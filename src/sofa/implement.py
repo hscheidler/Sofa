@@ -879,25 +879,38 @@ class Worker:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
 
-    def publish_branch(self, tree, branch):
+    def publish_branch(self, tree, branch, *, tracking=False, source=None):
         """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
 
         A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
         have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
         overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
         that one: the push is accepted over a stale local view and still refused if the branch moves between the
-        two calls. A branch the remote does not have yet is pushed without an expect clause.
+        two calls. A branch the remote does not have yet is pushed without an expect clause. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
+        keeps the argv identical for existing callers. ``source`` names the refspec to push instead of the
+        default ``HEAD:<ref>``, so a caller whose argv pushes the branch by name keeps that form.
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
         # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
         # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
-        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "origin", ref)
-        held = out.split()[0] if out.split() else ""
+        # ``--heads`` restricts the answer to branch heads, so a tag sharing the branch name is never read as
+        # the branch head, and the argv matches the ls-remote lookup push_and_open used inline before the move.
+        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "--heads", "origin", ref)
+        sha = out.split()[0] if out.split() else ""
+        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
+        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
+        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
+        # non-fast-forward re-push is refused by git rather than forced.
+        held = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
         if held:
             args.append("--force-with-lease=" + ref + ":" + held)
-        args += ["origin", "HEAD:" + ref]
+        if tracking:
+            # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
+            args.append("-u")
+        args += ["origin", source if source else "HEAD:" + ref]
         self.git(tree, *args)
 
     def ensure_worktree(self, task, m):
@@ -2052,21 +2065,12 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease bound to the
-        # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
-        # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
-        # not have yet carries no lease, and the push then creates it.
-        remote_refs = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null",
-                               "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
-        sha = remote_refs[0] if remote_refs else ""
-        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
-        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
-        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
-        # non-fast-forward re-push is refused by git rather than forced.
-        head_sha = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
-        lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, head_sha)] if head_sha else []
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", *lease,
-                 "-u", "origin", branch)
+        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
+        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
+        # never a blind force.
+        # The refspec stays the branch name: that is the argv the initial open has always pushed, and changing it
+        # under the move to the shared lease helper would rewrite a caller-visible push for no gain.
+        self.publish_branch(tree, branch, tracking=True, source=str(branch))
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):

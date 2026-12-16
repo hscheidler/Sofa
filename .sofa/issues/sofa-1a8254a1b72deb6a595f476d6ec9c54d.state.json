@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-1a8254a1b72deb6a595f476d6ec9c54d",
-  "rev": 46,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 49,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c38c127c802b922f1385e9b1",
+    "expires": 1797454345.4152179
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1a8254a1b72deb6a595f476d6ec9c54d",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.implement:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T14:17:13Z",
+  "updated": "2026-12-16T19:52:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -121,7 +125,7 @@
         "tests/sofa/test_planning.py:172-192",
         "tests/sofa/planning_conformance.py:175-183"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "34c4c7f095864bc08b8f8ed5362a453c",
       "approval_required": true,
       "decision": {
@@ -350,7 +354,7 @@
           "test_a_repeated_design_verdict_after_overrule_parks",
           "test_design_verdict_on_enhancement_opens_one_gate_and_routes_to_the_human_gate"
         ],
-        "protection_head": "32496de563c22ccbb945f91d6e6c623301487d7d",
+        "protection_head": "44f0e1ea7b6e13bba45767ad5e4f00a891500925",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1236,19 +1240,31 @@
               "old": "            if question:\n                open_decision(store, item, run, question, policy, q, resume)\n                nxt = \"human-gate\"",
               "new": "            if question:\n                open_decision(store, item, run, question, policy, q, resume)\n                nxt = \"define-done\""
             },
-            "evidence": "checks on head register the case by full id and it fails on the unchanged tree (open_decision called 0 times) \u2014 the feature-absent wrong change is caught before any mutation; the named mutation keeps the gate open but releases the item, and the case asserts next_step=='human-gate' plus sofa:waiting, so it fails under that wrong change too. Mutation applied to a scratch copy, run, failed, reverted; tree unchanged (git diff empty)."
+            "evidence": "case registered at head and red on the pre-feature tree (open_decision called 0 times), so feature absence is caught before any mutation; the mutation keeps the gate open but releases the item, and the case asserts next_step=='human-gate' plus sofa:waiting in store.update add, so it fails under the mutation too. scratch-copy proof run, failed, reverted; tree unchanged (git diff empty)."
+          },
+          {
+            "criterion": "A3",
+            "path": "src/sofa/planning.py",
+            "case": "tests.sofa.test_planning.PlanningRules.test_the_design_verdict_gate_opens_once_with_a_design_resume",
+            "wrong_change": "the design-verdict gate is opened without resume=\"design\" (resume clobbered to define-done), so the operator's approval cannot return the item to the design step and the answered question cannot be applied where it was asked",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "                    # sentence, so collapse its whitespace or the rendered question breaks mid-title.\n                    named = \" \".join(str(item.get(\"title\") or \"\").split())",
+              "new": "                    # sentence, so collapse its whitespace or the rendered question breaks mid-title.\n                    resume = \"define-done\"\n                    named = \" \".join(str(item.get(\"title\") or \"\").split())"
+            },
+            "evidence": "case registered at head (inventory) and asserts asked[0][\"resume\"]==\"design\" plus m[\"decision\"][\"id\"] keyed for decide; the mutation applies once at head (comment+named line unique in the design branch) and makes the resume assertion fail. scratch-copy proof run, failed, reverted; tree unchanged. A3's decide half (approved -> next_step=='design', operator_answer recorded, one gate under title dedupe) executes in tests/sofa/planning_conformance.py:175-183 under the m13_sandbox check, not unittest discovery; R1's source pin keeps that file from weakening."
           },
           {
             "criterion": "A4",
             "path": "src/sofa/planning.py",
             "case": "tests.sofa.test_planning.PlanningRules.test_a_repeated_design_verdict_after_overrule_parks",
-            "wrong_change": "the design-verdict path skips the reuse of the answered-question guard, so a verdict repeated after an overrule opens another gate instead of parking visibly",
+            "wrong_change": "the design-verdict path skips the reuse of the answered-question guard (touchpoint planning.py:445-447), so a verdict repeated after an overrule opens another gate instead of parking visibly",
             "mutation": {
               "path": "src/sofa/planning.py",
               "old": "def restates(text, recorded, threshold=0.6):\n    \"\"\"True when `text` repeats any of `recorded`: the same deciding question asked again.\"\"\"\n    return any(_similar(text, r) >= threshold for r in recorded)",
               "new": "def restates(text, recorded, threshold=0.6):\n    \"\"\"True when `text` repeats any of `recorded`: the same deciding question asked again.\"\"\"\n    return False  # wrong: a repeated question is never detected"
             },
-            "evidence": "the implementation is required to reuse this same guard (touchpoint src/sofa/planning.py:445-447) for design verdicts; killing restates makes the A4 case fail (open_gate.call_count 1 expected, second projection parks instead). The case registered in the head checks (runs and errors pre-implementation: open_gate.call_args None). Existing classification repeat case test_a_repeated_classification_question_parks_instead_of_regating fails under the same mutation, so the guard cannot be silently weakened. Mutation proof run in scratch copy and reverted; tree unchanged."
+            "evidence": "the required implementation reuses this same guard for design verdicts; killing restates makes the A4 case fail (open_gate.call_count 1 expected; second projection must park with 'repeated an answered question'). test_a_repeated_question_is_detected and test_a_repeated_classification_question_parks_instead_of_regating fail under the same mutation, so the guard cannot be silently weakened. scratch-copy proof run, failed, reverted; tree unchanged."
           },
           {
             "criterion": "A5",
@@ -1260,7 +1276,7 @@
               "old": "            elif step == \"design\":\n                m[\"design\"] = out[\"design\"]",
               "new": "            elif step == \"design\":\n                m[\"design\"] = out[\"design\"]\n                if out.get(\"design_verdict\") == \"not-intended-design\":\n                    question = \"Gate the design verdict\"  # wrong: gates every work class"
             },
-            "evidence": "the registered A5 case loops defect and refactoring with the verdict present and asserts open_decision never called, next_step stays 'define-done', no sofa:waiting/q-failed-work; the class-blind mutation fails it for both subTests while the A2 enhancement case still passes, so it names exactly the boundary the design promised. Mutation proof run and reverted; tree unchanged."
+            "evidence": "registered A5 case loops defect and refactoring with the verdict present and asserts open_decision never called, next_step stays 'define-done', no sofa:waiting/q-failed-work; the class-blind mutation fails it for both subTests while the A2 enhancement case still passes, naming exactly the promised boundary. scratch-copy proof run, failed, reverted; tree unchanged."
           },
           {
             "criterion": "R1",
@@ -1272,7 +1288,7 @@
               "old": "                        self.assertEqual(store.issue(denied)[\"metadata\"][\"sofa\"][\"park_reason\"], \"Restore not rehearsed\")",
               "new": "                        self.assertIn(\"Restore\", store.issue(denied)[\"metadata\"][\"sofa\"][\"park_reason\"])"
             },
-            "evidence": "new source-pin guard (pattern of test_dashboard_sensor_retarget_guard) reads the conformance module and asserts the exact assertEqual line survives; both the weakened assertion and its removal fail it. The pin itself is the existing conformance case run by m13_sandbox, not unittest discovery (pattern test_*.py, tests top level), so no unit case can execute it here; the source pin holds the invariant inside the protected suite."
+            "evidence": "source-pin guard (pattern test_dashboard_sensor_retarget_guard) reads the conformance module and asserts the exact assertEqual line survives; both the weakened assertion and its removal fail it. the pin itself runs under m13_sandbox (private namespace, not unittest discovery), so no unit case can execute it here; the source pin holds the invariant inside the protected suite. proof run, failed, reverted; tree unchanged."
           }
         ],
         "implement_head": "44f0e1ea7b6e13bba45767ad5e4f00a891500925",

@@ -76,8 +76,6 @@ def severity_rank(finding):
     that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
     severity = finding.get("severity") if isinstance(finding, dict) else None
     return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
-
-
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
 # closed is reported for the record but must not force another rework.
@@ -287,6 +285,21 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
+        # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
+        # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
+        # The probe needs the head to tell a renamed path from a newly added one; keep it on the worker so
+        # scope_by_base keeps its two-argument contract.
+        self._review_head = head
+        in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
+        if any(result == "absent" for result in base_probes.values()):
+            # Only a finding the base actually moved in scope may change the route. Re-routing on every review
+            # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
+            # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
+            # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
+            # stricter of the two makes that explicit and never drops an adjustment decide() applied.
+            rerouted = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            decision = self.stricter(decision, rerouted)
         if m.get("operator_merge_approved") and decision != "accept":
             # The operator already approved merging this task as-is through a review gate. Subsequent
             # reviews (for example after a merge-conflict resolution) must honor that decision instead of
@@ -298,10 +311,11 @@ class Promoter(Worker):
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
         follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
-        impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
+        impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
-                                          out_of_scope=out_of_scope, follow_ups=follow_ups)
+                                          out_of_scope=out_of_scope, follow_ups=follow_ups,
+                                          base_probes=base_probes)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
@@ -407,6 +421,12 @@ class Promoter(Worker):
                  f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        base = review.get("base")
+        if base:
+            lines.append("Reviewed base: `%s`" % base)
+        probes = review.get("base_probes") or {}
+        if probes:
+            lines.append("Base probe: " + ", ".join("%s=%s" % (k, v) for k, v in sorted(probes.items())))
         lines += ["", DECISION_TEXT.get(decision, decision)]
         out_of_scope = review.get("out_of_scope") or {}
         if not findings and not out_of_scope:
@@ -568,6 +588,27 @@ class Promoter(Worker):
                  severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
+    @staticmethod
+    def stricter(first, second):
+        """The stricter of two review outcomes, so a recomputation never weakens a decided one. The ordering is
+        DECISIONS: accept < polish < rework < gate."""
+        return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
+
+    def route(self, in_scope, verdicts):
+        """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
+        or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
+        mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
+        gate the change after the route split."""
+        open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
+        verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
+        if "blocked" in verdicts or "critical" in open_severities:
+            return "gate"
+        if "reject" in verdicts or open_severities & {"major", "unknown"}:
+            return "rework"
+        if open_severities & {"minor", "trivial"}:
+            return "polish"
+        return "accept"
+
     def decide(self, reports, names):
         """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed
         as out-of-scope follow-ups. A reasoner rarely matches the classification enums exactly, so each
@@ -616,17 +657,122 @@ class Promoter(Worker):
         # Only a finding that still needs work decides the route: a re-stated finding the implementer already
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
-        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = {reports[n].get("verdict") for n in names}
-        if "blocked" in verdicts or "critical" in open_severities:
-            decision = "gate"
-        elif "reject" in verdicts or open_severities & {"major", "unknown"}:
-            decision = "rework"
-        elif open_severities & {"minor", "trivial"}:
-            decision = "polish"
-        else:
-            decision = "accept"
-        return decision, in_scope, out_of_scope
+        return self.route(in_scope, verdicts), in_scope, out_of_scope
+
+    def scope_by_base(self, findings, base):
+        """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
+        finding whose probe is absent is this change's own defect: move it in scope, force attribution to
+        'introduced', keep the prior attribution and re-derive status as open. Present and unprobed stay out."""
+        in_scope, out_of_scope, probes = {}, {}, {}
+        for signature, finding in findings.items():
+            if finding.get("attribution") != "pre-existing-unrelated":
+                in_scope[signature] = finding
+                continue
+            result = self.probe_base(finding, base)
+            probes[signature] = result
+            self.log("implement.review_base_probe", signature=signature, location=finding.get("location"),
+                     path=self.finding_path(finding), symbol=self.finding_symbol(finding), result=result,
+                     base=base)
+            if result == "absent":
+                moved = dict(finding)
+                moved["reclassified_from"] = finding.get("attribution") or "pre-existing-unrelated"
+                moved["attribution"] = "introduced"
+                moved["status"] = "open"
+                in_scope[signature] = moved
+            else:
+                out_of_scope[signature] = finding
+        return in_scope, out_of_scope, probes
+
+    @staticmethod
+    def finding_path(finding):
+        """The file a finding cites, without its line suffix or backticks."""
+        location = str((finding or {}).get("location") or "").strip().strip("`")
+        path = location.split(":", 1)[0].strip()
+        return path if path and path != "none" else ""
+
+    @staticmethod
+    def finding_symbol(finding):
+        """The symbol a finding cites, trimmed like finding_path: a backtick-wrapped token is never a
+        substring of the base text, so the probe said 'absent' and reworked a pre-existing defect."""
+        return str((finding or {}).get("symbol") or "").strip().strip("`").strip() or "none"
+
+    def probe_base(self, finding, base):
+        """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
+        An absent path or symbol means the change introduced the problem. An unusable base, a location that
+        names no repo path, or a base blob that yields no text proves neither, so the finding stays out of
+        scope rather than being blamed on this change: a false 'absent' moved a pre-existing finding into
+        scope and reworked a pull request on evidence that does not exist."""
+        path = self.finding_path(finding)
+        symbol = self.finding_symbol(finding)
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+            return "unprobed"
+        try:
+            self.git(self.repo, "cat-file", "-e", base)
+        except Refused:
+            return "unprobed"
+        try:
+            text = self.git(self.repo, "show", "%s:%s" % (base, path))
+        except Refused:
+            # The cited path is absent at the base, but that alone does not prove the change introduced it:
+            # a rename moves a pre-existing defect to a new path. Ask the base..head diff what happened to
+            # the path; a rename is re-probed at the path it came from, and an unreadable answer proves
+            # neither presence nor absence.
+            head = getattr(self, "_review_head", None)
+            return self.probe_renamed(path, symbol, base, head)
+        if symbol == "none":
+            return "present"
+        if not text.strip():
+            # A base blob with no text shows no symbol present and none absent either; reporting 'absent' here
+            # read an unreadable lookup as proof the change introduced the symbol.
+            return "unprobed"
+        return "present" if symbol in text else "absent"
+
+    def probe_renamed(self, path, symbol, base, head):
+        """Whether a refused base lookup is a rename of a pre-existing path: present, absent, or unprobed.
+
+        A finding cites the head path where the problem is observed, so a change that renamed the file makes
+        `git show base:<head path>` refuse; mapping that refusal to 'absent' blamed the rename for a defect that
+        already existed and reworked the pull request. With the head known, the base..head diff says whether the
+        path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
+        Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
+        """
+        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+            # Missing evidence must not take the blame-the-change direction: without a head a new path and a
+            # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
+            return "unprobed"
+        try:
+            # No pathspec here: git limits the diff by pathspec *before* rename detection, so asking for
+            # `-- <head path>` turns the rename into a plain add of the new path and the base path it came
+            # from never appears. That read a renamed defect as absent at the base and reworked the pull
+            # request for a pre-existing problem. Read the whole name-status list and pick this path out.
+            status = self.git(self.repo, "diff", "--name-status", "-M", base, head)
+        except Refused:
+            return "unprobed"
+        for line in status.splitlines():
+            fields = line.split()
+            if len(fields) < 2:
+                continue
+            kind = fields[0][:1]
+            if kind == "A" and len(fields) == 2 and fields[1] == path:
+                return "absent"
+            if kind in ("R", "C") and len(fields) >= 3 and fields[2] == path:
+                try:
+                    old_text = self.git(self.repo, "show", "%s:%s" % (base, fields[1]))
+                except Refused:
+                    return "unprobed"
+                if symbol == "none":
+                    return "present"
+                if not old_text.strip():
+                    return "unprobed"
+                return "present" if symbol in old_text else "absent"
+        return "unprobed"
+
+    @staticmethod
+    def is_repo_path(path):
+        """Whether a finding's location names a repo-relative file: a path with a directory and no whitespace.
+        A free-text location ("line 12 of promote") would otherwise be looked up, fail, and read as absent."""
+        return bool(path) and "/" in path and not path.startswith("/") and not any(c.isspace() for c in path)
 
     @staticmethod
     def finding(raw):
@@ -953,9 +1099,8 @@ class Promoter(Worker):
                     "rejected_head": rejected, "round": conflict.get("round")}
                 self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
                          paths=paths)
-                step = self.send_to_rework(
-                    task, m, "unresolvable merge conflict: "
-                    + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
+                step = self.send_to_rework(task, m, "unresolvable merge conflict: "
+                                           + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
                 if step == "implement":
                     # A parked task has had its worktree removed by cleanup; resetting it would refuse.
                     try:

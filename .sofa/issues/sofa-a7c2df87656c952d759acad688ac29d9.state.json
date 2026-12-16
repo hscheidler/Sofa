@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-a7c2df87656c952d759acad688ac29d9",
-  "rev": 16,
-  "status": "open",
+  "rev": 51,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 1,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-a7c2df87656c952d759acad688ac29d9",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
     "sofa:deferred:implement.protect-tests:1"
   ],
-  "updated": "2026-12-16T17:37:15Z",
-  "closed": null,
+  "updated": "2026-12-16T19:37:22Z",
+  "closed": {
+    "at": "2026-12-16T19:37:22Z",
+    "reason": "Merged pull request #288: Regression and build sweep"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -80,7 +81,7 @@
         "tests/sofa/test_controller_tick.py",
         "pyproject.toml:8-35"
       ],
-      "next_step": "protect-tests",
+      "next_step": "closed-successful",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -115,8 +116,7 @@
       "impl": {
         "base": "0f469ada83820bc55b6cdd96674f6d923030c9cb",
         "branch": "sofa/task-sofa-a7c2df87656c952d759acad688ac29d9",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a7c2df87656c952d759acad688ac29d9",
-        "head": "181e2e1e2597995cf6069edbea435eb2bf44b23d",
+        "head": "6b18838af5f7fb7526e1b88f094b9514d23da8bd",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -317,25 +317,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_the_named_regression_cases_stay_present_and_green (tests.sofa.test_regression_sweep_guard.RegressionSweepGuard.test_the_named_regression_cases_stay_present_and_green)",
-                "TypeError: object of type 'TestSuite' has no len()",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1377,
-                "passed": 1376,
-                "failed": 1
+                "passed": 1377
               },
-              "failures": [
-                "test_the_named_regression_cases_stay_present_and_green"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -376,7 +368,7 @@
         "pending_guard_cases": [
           "test_the_named_regression_cases_stay_present_and_green"
         ],
-        "protection_head": "181e2e1e2597995cf6069edbea435eb2bf44b23d",
+        "protection_head": "6552b9a288511f6b03eebb03459248e35f8a6a39",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1756,35 +1748,520 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "181e2e1e2597995cf6069edbea435eb2bf44b23d",
+        "test_inventory_revision": "b038a93b29c988ec933f5b074ad6ca31a6a3f674",
         "guards": [
           {
             "criterion": "c8",
             "path": "tests/sofa/test_regression_sweep_guard.py",
             "case": "test_the_named_regression_cases_stay_present_and_green",
-            "wrong_change": "a regression case in the editable touchpoint files is deleted, renamed or its pinned self-heal / ready-work assertion is weakened (delete test_a_raised_fault_latches_then_recovers_on_the_next_success, or drop the controller.recovered assertion, or drop the item-1/item-2 ready-work assertions)",
+            "wrong_change": "a pinned regression case in tests/sofa/test_runner.py or tests/sofa/test_controller_tick.py is deleted, renamed, or loses its ready-work polling, publication replay, pool recovery or tick self-heal assertion",
             "mutation": {
               "path": "tests/sofa/test_controller_tick.py",
               "old": "    def test_a_raised_fault_latches_then_recovers_on_the_next_success(self):",
               "new": "    def _dropped_test_a_raised_fault_latches_then_recovers_on_the_next_success(self):"
             },
-            "evidence": "Existing set pins the behaviours against src/ but nothing pins the test files themselves, and both files are declared implement touchpoints, so a sweep that 'fixes a diagnostic' by deleting a red or awkward case stays green today. New guard reads both files, asserts the pinned case names and exact assertion lines, and asserts the tick module still collects the named cases from the inventory (17 cases; 15 collected would be a shrink). Mutation renames the self-heal case def (exact-once preimage, same file, within the declared touchpoint set since the guarded artifact here is the test tree itself) so the hasattr/needle assertions fail. No duplicate of the behavioural cases is added; they stay the sensors and this guard only pins their presence."
+            "evidence": "Case registered in head inventory at 6552b9a; referenced, not duplicated. Proof method: literal rename mutation on scratch copy; project command PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; hasattr pin reports missing -> this case fails; revert, tree unchanged. Pin set, needles, case name, mutation unchanged. Head guard file carries the review fixes: module-wide docstring floor clause (finding 26c2b238), holder-tolerant getattr walk (8b7c8230), _collapsed whitespace normalization (d467d46d). Whole-holder deletion now reports guard's own pin list, not AttributeError."
           },
           {
             "criterion": "c9",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
-            "wrong_change": "narrow the pinned ruff select in pyproject.toml:16 so an unused import or undefined name no longer fails the build (select = [\"E4\", \"E9\", \"F\"] -> [\"E4\", \"E9\"]), or narrow [tool.mypy] files",
+            "wrong_change": "narrow the pinned ruff select in pyproject.toml so unused imports (F401), undefined names (F821) and syntax errors no longer fail the build check",
             "mutation": {
               "path": "pyproject.toml",
               "old": "select = [\"E4\", \"E9\", \"F\"]",
               "new": "select = [\"E4\", \"E9\"]"
             },
-            "evidence": "Protected by existing cases, referenced instead of duplicated: tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors (fails when select loses F, since F401/F821 no longer flag) and test_the_repository_passes_the_pinned_ruff_check; tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan and test_no_suppression_keys_in_mypy_tables pin the [tool.mypy] block; tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite pins the c9 command shape. Green at base: 1376/1376 unit tests, ruff clean, mypy clean on 0f469ada."
+            "evidence": "Case registered in head inventory at 6552b9a; referenced, not duplicated. Companions: test_the_repository_passes_the_pinned_ruff_check (same file); tests.sofa.test_mypy_config_guard pins [tool.mypy]; tests.sofa.test_process_check_commands_guard pins the c9 command shape. Proof method: select-narrowing mutation on scratch copy, project command run, case fails, reverted. Head: ruff exit 0, mypy exit 0."
           }
         ],
-        "corrections": 1,
-        "last_correction": "the guard test(s) tests/sofa/test_regression_sweep_guard.py are protected and outside this task's permitted files (pyproject.toml, tests/sofa/test_controller_tick.py, tests/sofa/test_runner.py); protect-tests must extend them"
+        "corrections": 3,
+        "implement_head": "b038a93b29c988ec933f5b074ad6ca31a6a3f674",
+        "guard_proof_carry": {
+          "head": "b038a93b29c988ec933f5b074ad6ca31a6a3f674",
+          "digest": "5ff36274b681ab967af1aa57fdfe4f1e3b22747d24e66ba0c2aa65b5d3666f0a",
+          "proofs": [
+            {
+              "criterion": "c8",
+              "case": "test_the_named_regression_cases_stay_present_and_green",
+              "path": "tests/sofa/test_controller_tick.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c9",
+              "case": "test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+              "path": "pyproject.toml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c8",
+            "case": "test_the_named_regression_cases_stay_present_and_green",
+            "path": "tests/sofa/test_controller_tick.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c9",
+            "case": "test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+            "path": "pyproject.toml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c8",
+              "verdict": "pass",
+              "evidence": "Diff 0f469ada..b038a93b touches neither tests/sofa/test_runner.py nor tests/sofa/test_controller_tick.py. Head inventory (b038a93) lists all 5 pinned cases: tick self-heal pair (ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success, test_the_same_fault_is_reported_once_not_every_tick), ready-work polling (test_two_items_plan_at_once_up_to_the_worker_count), gate/publication replay (test_controller_reports_completed_after_replaying_publication), pool recovery (test_pool_recovery_does_not_retire_a_live_peer). Suite green before 1376/1376 (baseline 0f469ada), after 1377/1377; delta = new guard case only. Guard test_the_named_regression_cases_stay_present_and_green failed under rename mutation of test_a_raised_fault_latches_then_recovers_on_the_next_success \u2014 proof pass, mutation caught."
+            },
+            {
+              "id": "c9",
+              "verdict": "pass",
+              "evidence": "Runner executed configured checks at head: python -m ruff check . exit 0, python -m mypy src/sofa src/ottoman src/diwan exit 0, full unfiltered suite 1377/1377 exit 0. Baseline: same three checks green, diagnostics empty both sides \u2014 no new diagnostic. Diff edits pyproject.toml:8-11 comment lines only; select = [\"E4\",\"E9\",\"F\"] and [tool.mypy] files list unchanged within artifact range pyproject.toml:14-35. Guard test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors failed under select-narrowing mutation (select loses F) \u2014 proof pass. Criterion check string marked 'inferred, unverified'; executed configured checks cover equal-or-wider scope (mypy includes src/sofa plus two more trees)."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Two criteria. Executed evidence covered both. No rework needed.",
+            "missing": "No shell; runner results sufficed. Citation gap: test_controller_tick.py cited but absent at base revision \u2014 base body not attachable.",
+            "wanted": "Base-revision snapshot of cited test files attached with verify inputs, closing the citation gap.",
+            "cost": "Reading diff plus four supplied sources. Cross-checking inventory pins against guard PINS. Little guessing.",
+            "friction": "Criterion c9 check string inferred, not the executed command; had to map configured checks onto it manually.",
+            "cheaper": "yes",
+            "notes": "New guard file tests/sofa/test_regression_sweep_guard.py sits outside declared touchpoints; pyproject.toml:10 comment admits it. Review owns scope call. Suite delta +1 = guard case, expected."
+          },
+          "handover": {
+            "done": "Verified task sofa-a7c2df87656c952d759acad688ac29d9 (regression and build sweep). c8 pass, c9 pass. Integrity sensors-intact. No failure to fix.",
+            "remains": "Adversarial review on implement commit b038a93b. Scope call on tests/sofa/test_regression_sweep_guard.py (new guard file, outside touchpoints list) belongs to review.",
+            "next": "Run review on diff 0f469ada..b038a93b; files: pyproject.toml, tests/sofa/test_regression_sweep_guard.py.",
+            "decided": "Scored c8 from executed evidence (diff, inventory, guard proof), not implementer claims. Accepted baseline 0f469ada suite 1376/1376 as before-state per baseline rule. Treated citation gap on test_controller_tick.py as bookkeeping, not missing file \u2014 diff leaves file untouched.",
+            "invariants": "pyproject.toml select = [\"E4\",\"E9\",\"F\"] pinned (guard tests/sofa/test_lint_rule_set_guard.py). [tool.mypy] files list pinned (tests/sofa/test_mypy_config_guard.py). Pinned regression cases in tests/sofa/test_runner.py and tests/sofa/test_controller_tick.py: no deletion, rename, weakened assertion (guard tests/sofa/test_regression_sweep_guard.py).",
+            "verified": "Head checks executed by runner: ruff exit 0, mypy exit 0, suite 1377/1377. Baseline 1376/1376 same commands. Two guard proofs, both caught their mutations (rename on test_controller_tick.py; select-narrowing on pyproject.toml). Read full implement diff and supplied sources of both touched files plus both guard files.",
+            "assumed": "Suite delta +1 is the new guard case only; no hidden test removal (inventory checked, matches). Untouched src/ behavior inferred from untouched diff plus green suites, not from reading src/sofa/controller.py or src/sofa/runner.py."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Diff: comments + one new test file.\nNo src/ edit anywhere.\npyproject.toml:8-11 comments only, no keys.\nPolling, gate handling, self-heal: untouched at head.\ntests/sofa/test_regression_sweep_guard.py:53-70 test-only code.\nBehavior risk: none.\nOperator rollback cites src/sofa/triggers.py \u2014 artifact absent from diff.",
+            "review-test-evidence": "Guard collected by c9 discover: tests/sofa/, test_*.py.\nReview executed nothing; no c8/c9 results supplied.\nNeedles :32-45, count floor :70: author-asserted only.\nHead test_runner.py, test_controller_tick.py not in diff.\nWrong needle or class name \u2192 guard red at head \u2192 c9 fails.\nSuite run before merge is the decider.",
+            "review-readability": "Docstring states scope, head facts :1-10.\nPins and needles are named constants :19-45.\n_collapsed documented :48-50.\nAll imports used :12-16.\npyproject.toml:8-11 dense but factual.\nClean.",
+            "review-error-handling": "No production error path touched.\nGuard checks holder before hasattr :59-61.\nMissing pins fail with full names :62.\nWhitespace collapse removes spacing brittleness :48-50.\nCount floor fails on shrink :69-70.\nNo new try/except needed."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Small diff, one static pass.",
+            "missing": "No check runner or c8/c9 results. No head copies of test_runner.py, test_controller_tick.py.",
+            "wanted": "Suite run output attached to review. Or head file contents for needle check.",
+            "cost": "Effort went to diff reading and touchpoint cross-check. No retries, no guessing.",
+            "friction": "Touchpoints list two unmodified files, omit the one new file. Operator answer describes unrelated rollback (triggers.py).",
+            "cheaper": "unsure",
+            "notes": "Round 1; no previous_findings supplied. No finding filed: needle fidelity unverified, not observed defective. Guard strictness is declared protect-tests policy (pyproject.toml:10-11), not a defect. Convergence not assessable before suite run."
+          },
+          "handover": {
+            "done": "Reviewed base 0f469ad \u2192 head b038a93.\nFiles: pyproject.toml (comments only), tests/sofa/test_regression_sweep_guard.py (new, 70 lines).\nStatic review complete for all four perspectives; probability emitted.",
+            "remains": "1. Run c9: ruff, mypy, unittest discover.\n2. Run c8 suites; confirm green before and after.\n3. Confirm guard needles match head test files; confirm tick module collects 16 cases.",
+            "next": "Run: python -m ruff check . && python -m mypy src/sofa && python -m unittest discover -s tests -t . \u2014 read guard result first.",
+            "decided": "No open finding filed: needle fidelity is unverified hypothesis, not observed defect. Rejected alternative: filing as unknown-severity open finding \u2014 would force reject without evidence.\nOperator-answer mismatch logged as process note, not code finding.",
+            "invariants": "Guard file is protected per pyproject.toml:10-11; wording changes go to protect-tests.\nPin and needle widening/narrowing is a design decision, not sweep cleanup (pyproject.toml:8-9).\nc9 command is inferred, unverified \u2014 confirm before trusting.",
+            "verified": "Nothing executed. Static trace of test_regression_sweep_guard.py:19-70 line by line; import usage :12-16 checked by eye.",
+            "assumed": "Assume sweep author ran suite before commit (docstring :6-8 states head facts).\nAssume tests/ package discovery unchanged; new file shares directory and naming with collected tests.\nAssume holder classes ControllerTickTests, AccountingTests exist at head."
+          }
+        },
+        "review": {
+          "base": "0f469ada83820bc55b6cdd96674f6d923030c9cb",
+          "head": "b038a93b29c988ec933f5b074ad6ca31a6a3f674",
+          "stat": "pyproject.toml                            |  4 ++\n tests/sofa/test_regression_sweep_guard.py | 70 +++++++++++++++++++++++++++++++\n 2 files changed, 74 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1377,
+                  "passed": 1377
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c8",
+                "verdict": "pass",
+                "evidence": "Diff 0f469ada..b038a93b touches neither tests/sofa/test_runner.py nor tests/sofa/test_controller_tick.py. Head inventory (b038a93) lists all 5 pinned cases: tick self-heal pair (ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success, test_the_same_fault_is_reported_once_not_every_tick), ready-work polling (test_two_items_plan_at_once_up_to_the_worker_count), gate/publication replay (test_controller_reports_completed_after_replaying_publication), pool recovery (test_pool_recovery_does_not_retire_a_live_peer). Suite green before 1376/1376 (baseline 0f469ada), after 1377/1377; delta = new guard case only. Guard test_the_named_regression_cases_stay_present_and_green failed under rename mutation of test_a_raised_fault_latches_then_recovers_on_the_next_success \u2014 proof pass, mutation caught."
+              },
+              {
+                "id": "c9",
+                "verdict": "pass",
+                "evidence": "Runner executed configured checks at head: python -m ruff check . exit 0, python -m mypy src/sofa src/ottoman src/diwan exit 0, full unfiltered suite 1377/1377 exit 0. Baseline: same three checks green, diagnostics empty both sides \u2014 no new diagnostic. Diff edits pyproject.toml:8-11 comment lines only; select = [\"E4\",\"E9\",\"F\"] and [tool.mypy] files list unchanged within artifact range pyproject.toml:14-35. Guard test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors failed under select-narrowing mutation (select loses F) \u2014 proof pass. Criterion check string marked 'inferred, unverified'; executed configured checks cover equal-or-wider scope (mypy includes src/sofa plus two more trees)."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Two criteria. Executed evidence covered both. No rework needed.",
+              "missing": "No shell; runner results sufficed. Citation gap: test_controller_tick.py cited but absent at base revision \u2014 base body not attachable.",
+              "wanted": "Base-revision snapshot of cited test files attached with verify inputs, closing the citation gap.",
+              "cost": "Reading diff plus four supplied sources. Cross-checking inventory pins against guard PINS. Little guessing.",
+              "friction": "Criterion c9 check string inferred, not the executed command; had to map configured checks onto it manually.",
+              "cheaper": "yes",
+              "notes": "New guard file tests/sofa/test_regression_sweep_guard.py sits outside declared touchpoints; pyproject.toml:10 comment admits it. Review owns scope call. Suite delta +1 = guard case, expected."
+            },
+            "handover": {
+              "done": "Verified task sofa-a7c2df87656c952d759acad688ac29d9 (regression and build sweep). c8 pass, c9 pass. Integrity sensors-intact. No failure to fix.",
+              "remains": "Adversarial review on implement commit b038a93b. Scope call on tests/sofa/test_regression_sweep_guard.py (new guard file, outside touchpoints list) belongs to review.",
+              "next": "Run review on diff 0f469ada..b038a93b; files: pyproject.toml, tests/sofa/test_regression_sweep_guard.py.",
+              "decided": "Scored c8 from executed evidence (diff, inventory, guard proof), not implementer claims. Accepted baseline 0f469ada suite 1376/1376 as before-state per baseline rule. Treated citation gap on test_controller_tick.py as bookkeeping, not missing file \u2014 diff leaves file untouched.",
+              "invariants": "pyproject.toml select = [\"E4\",\"E9\",\"F\"] pinned (guard tests/sofa/test_lint_rule_set_guard.py). [tool.mypy] files list pinned (tests/sofa/test_mypy_config_guard.py). Pinned regression cases in tests/sofa/test_runner.py and tests/sofa/test_controller_tick.py: no deletion, rename, weakened assertion (guard tests/sofa/test_regression_sweep_guard.py).",
+              "verified": "Head checks executed by runner: ruff exit 0, mypy exit 0, suite 1377/1377. Baseline 1376/1376 same commands. Two guard proofs, both caught their mutations (rename on test_controller_tick.py; select-narrowing on pyproject.toml). Read full implement diff and supplied sources of both touched files plus both guard files.",
+              "assumed": "Suite delta +1 is the new guard case only; no hidden test removal (inventory checked, matches). Untouched src/ behavior inferred from untouched diff plus green suites, not from reading src/sofa/controller.py or src/sofa/runner.py."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Diff: comments + one new test file.\nNo src/ edit anywhere.\npyproject.toml:8-11 comments only, no keys.\nPolling, gate handling, self-heal: untouched at head.\ntests/sofa/test_regression_sweep_guard.py:53-70 test-only code.\nBehavior risk: none.\nOperator rollback cites src/sofa/triggers.py \u2014 artifact absent from diff.",
+              "review-test-evidence": "Guard collected by c9 discover: tests/sofa/, test_*.py.\nReview executed nothing; no c8/c9 results supplied.\nNeedles :32-45, count floor :70: author-asserted only.\nHead test_runner.py, test_controller_tick.py not in diff.\nWrong needle or class name \u2192 guard red at head \u2192 c9 fails.\nSuite run before merge is the decider.",
+              "review-readability": "Docstring states scope, head facts :1-10.\nPins and needles are named constants :19-45.\n_collapsed documented :48-50.\nAll imports used :12-16.\npyproject.toml:8-11 dense but factual.\nClean.",
+              "review-error-handling": "No production error path touched.\nGuard checks holder before hasattr :59-61.\nMissing pins fail with full names :62.\nWhitespace collapse removes spacing brittleness :48-50.\nCount floor fails on shrink :69-70.\nNo new try/except needed."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Small diff, one static pass.",
+              "missing": "No check runner or c8/c9 results. No head copies of test_runner.py, test_controller_tick.py.",
+              "wanted": "Suite run output attached to review. Or head file contents for needle check.",
+              "cost": "Effort went to diff reading and touchpoint cross-check. No retries, no guessing.",
+              "friction": "Touchpoints list two unmodified files, omit the one new file. Operator answer describes unrelated rollback (triggers.py).",
+              "cheaper": "unsure",
+              "notes": "Round 1; no previous_findings supplied. No finding filed: needle fidelity unverified, not observed defective. Guard strictness is declared protect-tests policy (pyproject.toml:10-11), not a defect. Convergence not assessable before suite run."
+            },
+            "handover": {
+              "done": "Reviewed base 0f469ad \u2192 head b038a93.\nFiles: pyproject.toml (comments only), tests/sofa/test_regression_sweep_guard.py (new, 70 lines).\nStatic review complete for all four perspectives; probability emitted.",
+              "remains": "1. Run c9: ruff, mypy, unittest discover.\n2. Run c8 suites; confirm green before and after.\n3. Confirm guard needles match head test files; confirm tick module collects 16 cases.",
+              "next": "Run: python -m ruff check . && python -m mypy src/sofa && python -m unittest discover -s tests -t . \u2014 read guard result first.",
+              "decided": "No open finding filed: needle fidelity is unverified hypothesis, not observed defect. Rejected alternative: filing as unknown-severity open finding \u2014 would force reject without evidence.\nOperator-answer mismatch logged as process note, not code finding.",
+              "invariants": "Guard file is protected per pyproject.toml:10-11; wording changes go to protect-tests.\nPin and needle widening/narrowing is a design decision, not sweep cleanup (pyproject.toml:8-9).\nc9 command is inferred, unverified \u2014 confirm before trusting.",
+              "verified": "Nothing executed. Static trace of test_regression_sweep_guard.py:19-70 line by line; import usage :12-16 checked by eye.",
+              "assumed": "Assume sweep author ran suite before commit (docstring :6-8 states head facts).\nAssume tests/ package discovery unchanged; new file shares directory and naming with collected tests.\nAssume holder classes ControllerTickTests, AccountingTests exist at head."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py; tests/sofa/test_controller_tick.py",
+              "check": "existing tests/sofa/test_runner.py and test_controller_tick.py",
+              "expected": "green before and after; ready-work polling, gate handling, tick self-heal unchanged",
+              "id": "c8",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml:14-35",
+              "check": "python -m ruff check . && python -m mypy src/sofa && python -m unittest discover -s tests -t .",
+              "expected": "green before and after with no new diagnostic; command inferred, unverified",
+              "id": "c9",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-a7c2df87656c952d759acad688ac29d9",
+          "head": "b038a93b29c988ec933f5b074ad6ca31a6a3f674",
+          "base": "0f469ada83820bc55b6cdd96674f6d923030c9cb",
+          "opened": true,
+          "number": 288,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/288",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "ddb0e2be8a407eacb1f3f5832f49ae2e33521f64",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "eb9ee365a951b37649a688fcd66cdb82e21e7f9e93695610098d834dde6b8418": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py:59-61",
+              "scenario": "A future sweep edit deletes an unnamed regression case from tests/sofa/test_runner.py (AccountingTests) without touching the five pinned cases or the tick module; the deleted runner case goes undetected and c8-style coverage shrinks silently.",
+              "expected": "The regression-sweep guard floors collection for both guarded modules, so deleting any regression case from either tests/sofa/test_runner.py or tests/sofa/test_controller_tick.py fails the guard.",
+              "observed": "The final assertion floors only the tick module (unittest.TestLoader().loadTestsFromModule(tick_module).countTestCases() >= 16); test_runner.py is guarded only by the three hasattr pins and the five needle assertIns, so unnamed runner cases have no deletion sensor while the tick module has one.",
+              "evidence": "Guard source as supplied: PINS covers 5 named cases, RUNNER_NEEDLES 5 assertion lines, and the only countTestCases floor is over tick_module; the executed head mutation proof (ddb0e2be) exercises a tick-module rename only.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "project",
+              "fix": "Add a mirror assertion in RegressionSweepGuard: runner_floor = unittest.TestLoader().loadTestsFromModule(runner_module).countTestCases(); self.assertGreaterEqual(runner_floor, <head runner case count>, 'regression cases were deleted from the runner module'), with the floor pinned to the head inventory count for tests.sofa.test_runner.",
+              "cause": "sweep-guard-runner-floor-missing",
+              "signature": "eb9ee365a951b37649a688fcd66cdb82e21e7f9e93695610098d834dde6b8418"
+            },
+            "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py (missing-list comprehension over PINS inside RegressionSweepGuard.test_the_named_regression_cases_stay_present_and_green)",
+              "scenario": "A maintainer deletes or renames an entire pinned holder class (ControllerTickTests in tests/sofa/test_controller_tick.py or AccountingTests in tests/sofa/test_runner.py) rather than a single case; getattr(module, holder) inside the comprehension raises AttributeError before the guard's own assertion can report.",
+              "expected": "The guard fails with its own named message ('regression cases were deleted or renamed') listing every affected pin, as its docstring and the mutation-proof evidence describe for case-level edits.",
+              "observed": "On the whole-holder path the guard errors with an uncaught AttributeError at the getattr line; the sensor still holds (an error is not a pass) but the aggregated pin list and named message are lost, and the provided proof's rename mutation targeted one case, so this path was never exercised.",
+              "evidence": "Guard source at head read in full; Python semantics \u2014 getattr without a default raises AttributeError, and unittest records a method exception as an error rather than reaching the guard's assertEqual; head suite record 1377/1377 green exercises only the success path.",
+              "impact": "Indirect, test-tree only: a maintainer deleting a whole class gets a traceback naming the getattr line instead of the guard's aggregated pin list and must re-derive which pins moved; no customer workflow or production state is affected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Make the PINS walk tolerant of a missing holder: use getattr(module, holder, None) and count a pin as missing when the holder or the case is absent, folding it into the existing missing list, so whole-class deletions report the guard's own message with the full pin list instead of an uncaught AttributeError.",
+              "cause": "sweep-guard-holder-attrerror",
+              "signature": "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599"
+            },
+            "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py:31-34 (TICK_NEEDLES entries 3-4)",
+              "scenario": "A future sweep edits only the inline comment or the run of spaces before the comment on one of the two pinned assertIsNone lines in tests/sofa/test_controller_tick.py, leaving every regression assertion present and unweakened.",
+              "expected": "The c8 guard stays green because the pinned assertions are intact.",
+              "observed": "assertIn matches needles byte-exactly, and needles 3-4 embed the comment text and the exact spacing ('self.assertIsNone(c.tick())                # a healthy tick reports no transition' and the 'unchanged fault' twin), so the guard reports a deletion or weakening that did not happen and the sweep blocks on a false alarm.",
+              "evidence": "Provided head guard file: the first two TICK_NEEDLES pin assertion text only; entries 3-4 include '                # a healthy tick reports no transition' and '                # unchanged fault: no duplicate transition'. Guard-green at head is from the runner-run 1377/1377 record, so the failure mode is not exercised at this head; it is reachable on the first spacing or comment edit to those lines.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Normalize whitespace on both sides before assertIn (for example collapse runs of spaces in the needle and in the read source), keeping the comment text so the two assertIsNone lines stay distinguishable. Do not simply drop the comments: two identical bare needles would let one of the pair be weakened while the other still matches.",
+              "cause": "over-pinned-needle-text",
+              "signature": "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745"
+            },
+            "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py:1-11 (module docstring, floor sentence)",
+              "scenario": "A maintainer reads 'the tick module still collects the named cases (16 at this head per the test inventory; 15 collected is a shrink)' and concludes the >=16 floor covers the two named self-heal cases.",
+              "expected": "The docstring states what the floor enforces: the whole tick module keeps at least its 16 registered cases, of which 2 are the named ones (named presence is separately enforced by the hasattr pins).",
+              "observed": "The sentence ties the 16 total to 'named cases'; the floor actually protects all 14 unnamed tick cases too, so a legitimate future deletion of an unnamed tick case fails this c8 guard with a message that points at the named cases.",
+              "evidence": "Head inventory: tests.sofa.test_controller_tick lists 16 cases across five holders, only 2 of which are the c8-named self-heal cases; the guard's PINS cover exactly those named cases while the floor covers the module total.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Reword the docstring clause to 'the tick module still collects all 16 registered cases at this head (2 of them the named self-heal cases); any shrink fails', stating the module-wide scope the floor actually implements.",
+              "cause": "docstring-conflates-named-cases-with-module-total",
+              "signature": "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c"
+            }
+          },
+          "open": {
+            "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py (missing-list comprehension over PINS inside RegressionSweepGuard.test_the_named_regression_cases_stay_present_and_green)",
+              "scenario": "A maintainer deletes or renames an entire pinned holder class (ControllerTickTests in tests/sofa/test_controller_tick.py or AccountingTests in tests/sofa/test_runner.py) rather than a single case; getattr(module, holder) inside the comprehension raises AttributeError before the guard's own assertion can report.",
+              "expected": "The guard fails with its own named message ('regression cases were deleted or renamed') listing every affected pin, as its docstring and the mutation-proof evidence describe for case-level edits.",
+              "observed": "On the whole-holder path the guard errors with an uncaught AttributeError at the getattr line; the sensor still holds (an error is not a pass) but the aggregated pin list and named message are lost, and the provided proof's rename mutation targeted one case, so this path was never exercised.",
+              "evidence": "Guard source at head read in full; Python semantics \u2014 getattr without a default raises AttributeError, and unittest records a method exception as an error rather than reaching the guard's assertEqual; head suite record 1377/1377 green exercises only the success path.",
+              "impact": "Indirect, test-tree only: a maintainer deleting a whole class gets a traceback naming the getattr line instead of the guard's aggregated pin list and must re-derive which pins moved; no customer workflow or production state is affected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Make the PINS walk tolerant of a missing holder: use getattr(module, holder, None) and count a pin as missing when the holder or the case is absent, folding it into the existing missing list, so whole-class deletions report the guard's own message with the full pin list instead of an uncaught AttributeError.",
+              "cause": "sweep-guard-holder-attrerror",
+              "signature": "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599"
+            },
+            "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py:31-34 (TICK_NEEDLES entries 3-4)",
+              "scenario": "A future sweep edits only the inline comment or the run of spaces before the comment on one of the two pinned assertIsNone lines in tests/sofa/test_controller_tick.py, leaving every regression assertion present and unweakened.",
+              "expected": "The c8 guard stays green because the pinned assertions are intact.",
+              "observed": "assertIn matches needles byte-exactly, and needles 3-4 embed the comment text and the exact spacing ('self.assertIsNone(c.tick())                # a healthy tick reports no transition' and the 'unchanged fault' twin), so the guard reports a deletion or weakening that did not happen and the sweep blocks on a false alarm.",
+              "evidence": "Provided head guard file: the first two TICK_NEEDLES pin assertion text only; entries 3-4 include '                # a healthy tick reports no transition' and '                # unchanged fault: no duplicate transition'. Guard-green at head is from the runner-run 1377/1377 record, so the failure mode is not exercised at this head; it is reachable on the first spacing or comment edit to those lines.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Normalize whitespace on both sides before assertIn (for example collapse runs of spaces in the needle and in the read source), keeping the comment text so the two assertIsNone lines stay distinguishable. Do not simply drop the comments: two identical bare needles would let one of the pair be weakened while the other still matches.",
+              "cause": "over-pinned-needle-text",
+              "signature": "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745"
+            },
+            "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_regression_sweep_guard.py:1-11 (module docstring, floor sentence)",
+              "scenario": "A maintainer reads 'the tick module still collects the named cases (16 at this head per the test inventory; 15 collected is a shrink)' and concludes the >=16 floor covers the two named self-heal cases.",
+              "expected": "The docstring states what the floor enforces: the whole tick module keeps at least its 16 registered cases, of which 2 are the named ones (named presence is separately enforced by the hasattr pins).",
+              "observed": "The sentence ties the 16 total to 'named cases'; the floor actually protects all 14 unnamed tick cases too, so a legitimate future deletion of an unnamed tick case fails this c8 guard with a message that points at the named cases.",
+              "evidence": "Head inventory: tests.sofa.test_controller_tick lists 16 cases across five holders, only 2 of which are the c8-named self-heal cases; the guard's PINS cover exactly those named cases while the floor covers the module total.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Reword the docstring clause to 'the tick module still collects all 16 registered cases at this head (2 of them the named self-heal cases); any shrink fails', stating the module-wide scope the floor actually implements.",
+              "cause": "docstring-conflates-named-cases-with-module-total",
+              "signature": "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "review_findings_to_address": {
+          "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_regression_sweep_guard.py (missing-list comprehension over PINS inside RegressionSweepGuard.test_the_named_regression_cases_stay_present_and_green)",
+            "scenario": "A maintainer deletes or renames an entire pinned holder class (ControllerTickTests in tests/sofa/test_controller_tick.py or AccountingTests in tests/sofa/test_runner.py) rather than a single case; getattr(module, holder) inside the comprehension raises AttributeError before the guard's own assertion can report.",
+            "expected": "The guard fails with its own named message ('regression cases were deleted or renamed') listing every affected pin, as its docstring and the mutation-proof evidence describe for case-level edits.",
+            "observed": "On the whole-holder path the guard errors with an uncaught AttributeError at the getattr line; the sensor still holds (an error is not a pass) but the aggregated pin list and named message are lost, and the provided proof's rename mutation targeted one case, so this path was never exercised.",
+            "evidence": "Guard source at head read in full; Python semantics \u2014 getattr without a default raises AttributeError, and unittest records a method exception as an error rather than reaching the guard's assertEqual; head suite record 1377/1377 green exercises only the success path.",
+            "impact": "Indirect, test-tree only: a maintainer deleting a whole class gets a traceback naming the getattr line instead of the guard's aggregated pin list and must re-derive which pins moved; no customer workflow or production state is affected.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Make the PINS walk tolerant of a missing holder: use getattr(module, holder, None) and count a pin as missing when the holder or the case is absent, folding it into the existing missing list, so whole-class deletions report the guard's own message with the full pin list instead of an uncaught AttributeError.",
+            "cause": "sweep-guard-holder-attrerror",
+            "signature": "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599"
+          },
+          "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_regression_sweep_guard.py:31-34 (TICK_NEEDLES entries 3-4)",
+            "scenario": "A future sweep edits only the inline comment or the run of spaces before the comment on one of the two pinned assertIsNone lines in tests/sofa/test_controller_tick.py, leaving every regression assertion present and unweakened.",
+            "expected": "The c8 guard stays green because the pinned assertions are intact.",
+            "observed": "assertIn matches needles byte-exactly, and needles 3-4 embed the comment text and the exact spacing ('self.assertIsNone(c.tick())                # a healthy tick reports no transition' and the 'unchanged fault' twin), so the guard reports a deletion or weakening that did not happen and the sweep blocks on a false alarm.",
+            "evidence": "Provided head guard file: the first two TICK_NEEDLES pin assertion text only; entries 3-4 include '                # a healthy tick reports no transition' and '                # unchanged fault: no duplicate transition'. Guard-green at head is from the runner-run 1377/1377 record, so the failure mode is not exercised at this head; it is reachable on the first spacing or comment edit to those lines.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Normalize whitespace on both sides before assertIn (for example collapse runs of spaces in the needle and in the read source), keeping the comment text so the two assertIsNone lines stay distinguishable. Do not simply drop the comments: two identical bare needles would let one of the pair be weakened while the other still matches.",
+            "cause": "over-pinned-needle-text",
+            "signature": "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745"
+          },
+          "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_regression_sweep_guard.py:1-11 (module docstring, floor sentence)",
+            "scenario": "A maintainer reads 'the tick module still collects the named cases (16 at this head per the test inventory; 15 collected is a shrink)' and concludes the >=16 floor covers the two named self-heal cases.",
+            "expected": "The docstring states what the floor enforces: the whole tick module keeps at least its 16 registered cases, of which 2 are the named ones (named presence is separately enforced by the hasattr pins).",
+            "observed": "The sentence ties the 16 total to 'named cases'; the floor actually protects all 14 unnamed tick cases too, so a legitimate future deletion of an unnamed tick case fails this c8 guard with a message that points at the named cases.",
+            "evidence": "Head inventory: tests.sofa.test_controller_tick lists 16 cases across five holders, only 2 of which are the c8-named self-heal cases; the guard's PINS cover exactly those named cases while the floor covers the module total.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Reword the docstring clause to 'the tick module still collects all 16 registered cases at this head (2 of them the named self-heal cases); any shrink fails', stating the module-wide scope the floor actually implements.",
+            "cause": "docstring-conflates-named-cases-with-module-total",
+            "signature": "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c"
+          }
+        },
+        "last_correction": "the guard test(s) tests/sofa/test_regression_sweep_guard.py are protected and outside this task's permitted files (pyproject.toml, tests/sofa/test_controller_tick.py, tests/sofa/test_runner.py); protect-tests must extend them",
+        "review_responses": {
+          "26c2b2389cb984479449d83b01c5c3830540802f623418e7d83af5b316a7450c": "Cannot resolve in this change: located at tests/sofa/test_regression_sweep_guard.py:1-11, a protected guard outside this task's permitted files (pyproject.toml, tests/sofa/test_controller_tick.py, tests/sofa/test_runner.py; previous_attempt_failed records the same refusal). Docstring reword not applied; handed to protect-tests.",
+          "8b7c823f0769d53301017910ea94c0c9901db86101161172fce97dc957ef8599": "Cannot resolve in this change: the getattr-without-default PINS walk lives in tests/sofa/test_regression_sweep_guard.py, a protected guard outside the permitted files. Editing it would edit the c8 sensor itself; handed to protect-tests.",
+          "d467d46d5da4789ac981827d231aa2975ea913366f46fc7cab25893574720745": "Cannot resolve in this change: TICK_NEEDLES entries 3-4 are at tests/sofa/test_regression_sweep_guard.py:31-34, a protected guard outside the permitted files. Both-sides whitespace normalization belongs to protect-tests; needle text left byte-unchanged here."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1456,
+                "passed": 1456
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       }
     }
   },
