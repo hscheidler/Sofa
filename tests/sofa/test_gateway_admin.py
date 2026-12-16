@@ -54,6 +54,37 @@ class ConfigTests(unittest.TestCase):
             self.assertLessEqual(floor["prompt"], float(rates[name]["input_cost_per_token"]) * 1e6)
             self.assertLessEqual(floor["completion"], float(rates[name]["output_cost_per_token"]) * 1e6)
 
+    def test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it(self):
+        # C6 promise: the rendered catalog is derived from config/models/models.yaml, so each row names
+        # the upstream it dispatches to (the parity checkers join on it) while the emitted LiteLLM config
+        # keeps litellm_params free of non-LiteLLM keys. A wrong change that drops the join key, or that
+        # leaks it into the gateway config, goes red.
+        catalog = gw.installed_catalog()
+        for row in catalog["model_list"]:
+            # All three views are pinned: the registry/catalog concurrency parity tests join on the
+            # row's own `upstream`, other readers take it from model_info or litellm_params.
+            self.assertIn("upstream", row)
+            self.assertIn("upstream", row["model_info"])
+            self.assertIn("upstream", row["litellm_params"])
+        config = gw.build_config({})
+        for row in config["model_list"]:
+            self.assertEqual(set(row), {"model_name", "litellm_params", "model_info"})
+            self.assertNotIn("upstream", row["litellm_params"])
+            # model_info is emitted verbatim, so the join key must be stripped there too or the gateway
+            # config gains a key LiteLLM does not document.
+            self.assertNotIn("upstream", row["model_info"])
+
+    def test_catalog_upstream_join_values_match_the_route_suffix(self):
+        # C6 value pin: a join key with a wrong value joins no consumer row and lets the parity
+        # check pass vacuously. Every view must carry the upstream derived from the route string.
+        for row in gw.installed_catalog()["model_list"]:
+            params = row["litellm_params"]
+            expected = gw.upstream_of(params["model"])
+            self.assertTrue(row["upstream"])
+            self.assertEqual(row["upstream"], expected)
+            self.assertEqual(row["model_info"]["upstream"], expected)
+            self.assertEqual(params["upstream"], expected)
+
     def test_master_key_still_reads_from_the_environment(self):
         # C6 promise: general_settings.master_key stays os.environ/SOFA_GATEWAY_KEY so the operator's
         # key never lands in the config file. A wrong change that hard-codes or renames it goes red.
@@ -72,6 +103,28 @@ class ConfigTests(unittest.TestCase):
         params = config["model_list"][0]["litellm_params"]
         self.assertEqual(params["model"], "openai/qwen/qwen4-35b-a3b")
         self.assertEqual(params["api_base"], "http://localhost:9090/v1")
+
+    def test_with_upstream_derives_only_missing_join_keys(self):
+        # C6 promise: the render reads binding['upstream'] (model_pools.py:215). The shared registry
+        # names the upstream inside the route string, so a binding without the key gets it derived, a
+        # binding that names it keeps its value, and the caller's registry is not mutated.
+        registry = {"pools": [{"bindings": [{"model_name": "a", "model": "openrouter/lab/a"},
+                                            {"model_name": "b", "model": "openrouter/lab/b",
+                                             "upstream": "kept/b"}]}]}
+        bindings = gw.with_upstream(registry)["pools"][0]["bindings"]
+        self.assertEqual(bindings[0]["upstream"], "lab/a")
+        self.assertEqual(bindings[1]["upstream"], "kept/b")
+        self.assertNotIn("upstream", registry["pools"][0]["bindings"][0])
+
+    def test_with_upstream_skips_mappings_that_name_no_route(self):
+        # C6 regression guard for the KeyError('model') the registry/catalog parity tests raised: a pool
+        # or a provider block that names no route must not gain `upstream`, or the render walks it as a
+        # route and subscripts ['model'] on it. Route-bearing bindings still get the key.
+        registry = {"pools": [{"name": "classifier", "api_base": "http://operator-host:8080/v1",
+                               "bindings": [{"model": "openrouter/lab/a"}]}]}
+        pools = gw.with_upstream(registry)["pools"]
+        self.assertNotIn("upstream", pools[0])
+        self.assertEqual(pools[0]["bindings"][0]["upstream"], "lab/a")
 
 
 class BindingTests(unittest.TestCase):
