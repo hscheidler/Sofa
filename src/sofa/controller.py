@@ -997,12 +997,19 @@ class Controller:
                 with self.lock:
                     self.trigger_requests = pending[index:] + self.trigger_requests
                 activity("trigger.drain_failed", kind=request["trigger"], reason=str(exc))
-                return len(pending) - index
+                return
+            except BaseException:
+                # An out-of-contract fault (a store defect, a bug) must not
+                # withhold acknowledged work: keep this request and every
+                # unprocessed one queued, then let the fault surface.
+                with self.lock:
+                    self.trigger_requests = pending[index:] + self.trigger_requests
+                activity("trigger.drain_unexpected", kind=request["trigger"])
+                raise
             # The fire landed (or was refused as a caller-key conflict), so the
             # durable record can go: a crash before this point replays a request
             # the caller key makes idempotent, never a second item.
             self.forget_trigger_request(request["key"])
-        return len(pending)
 
     def forget_trigger_request(self, key):
         """Delete a fired request's durable record; a failed delete only costs a replay."""
@@ -1120,9 +1127,12 @@ class Controller:
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         try:
-            # The store argument is evaluated before the lock-protected swap inside the drain, so an
-            # unreadable store leaves every accepted request queued for the next tick instead of losing it.
-            self.drain_trigger_requests(_store(self.repo))
+            # Store work happens only when something is queued: an idle controller must not build a Store
+            # on every tick (the tick timer exists for exactly this cost class). The gate reads without the
+            # lock; the drain re-swaps under it, so an accept racing the gate is drained on the next tick
+            # and never lost. An unreadable store leaves every accepted request queued.
+            if getattr(self, "trigger_requests", None):
+                self.drain_trigger_requests(_store(self.repo))
             # Drains before the ledger gate and the provider-budget stop: an accepted request is never
             # withheld because dispatch is paused, so its recorded fire still lands on this tick.
         except ERRORS as exc:
@@ -1249,23 +1259,14 @@ class Controller:
 def trigger_request(action):
     """Normalize a manual/event trigger control request, or None when malformed.
 
-    Only the declared kind, the caller idempotency key and the body cross into
-    the controller: nothing from a request is used to build a command or a path.
-    key and body are also length-bounded, because every accepted request is
-    persisted whole into triggers.json: an unbounded body would grow that file
-    per accept during the very store outage the outbox exists to survive.
+    The accepted kinds and the key/body shape have one definition, in
+    `triggers.trigger_request`: this transport gate and the persistence gate
+    that writes triggers.json cannot disagree about what a request is. Only the
+    declared kind, the caller idempotency key and the body cross into the
+    controller: nothing from a request builds a command or a path.
     """
-    from .triggers import PENDING_TEXT_LIMIT
-    if not isinstance(action, dict) or "trigger" not in action:
-        return None
-    kind, key, body = action.get("trigger"), action.get("key"), action.get("body")
-    if kind not in ("manual", "event") or not isinstance(key, str) or not key:
-        return None
-    if not isinstance(body, str) or not body:
-        return None
-    if len(key) > PENDING_TEXT_LIMIT or len(body) > PENDING_TEXT_LIMIT:
-        return None
-    return {"trigger": kind, "key": key, "body": body}
+    from .triggers import trigger_request as accepted
+    return accepted(action)
 
 
 def record_trigger_request(repo, request):

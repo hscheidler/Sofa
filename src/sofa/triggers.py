@@ -303,6 +303,21 @@ def _pending_entry(value: object, key: str) -> dict[str, str] | None:
     return {'trigger': str(value['trigger']), 'key': key, 'body': body}
 
 
+def trigger_request(action: object) -> dict[str, str] | None:
+    '''The one accepted shape of a manual/event trigger control request.
+
+    The control-protocol gate (``controller.serve_clients``), the drain and the
+    persistence gate (``TriggersState.record_request``) all call this, so a rule
+    change lands in one place instead of two validators that can drift apart.
+    '''
+    if not isinstance(action, dict) or 'trigger' not in action:
+        return None
+    key = action.get('key')
+    if not isinstance(key, str):
+        return None
+    return _pending_entry(action, key)
+
+
 class TriggersState:
     '''Fire keys, paused processes and edge counters persisted beside the project state.
 
@@ -319,6 +334,10 @@ class TriggersState:
     deletes it only after the fire landed, or was refused as a caller-key
     conflict. A deletion needs a tombstone in `_forgotten`, because `save`
     merges the disk copy back in; the save that wrote the file clears it.
+
+    Writes are serialized by one process-wide lock (``_SAVE_LOCK``). That scope
+    assumes a single active project per process, which is how the controller
+    runs today; key the lock per repo before two projects share a process.
     '''
 
     def __init__(self, repo: str | Path) -> None:
@@ -363,7 +382,9 @@ class TriggersState:
         recorded: dict[str, dict[str, str]] = {}
         for key, value in pending.items():
             entry = _pending_entry(value, key)
-            if not isinstance(key, str) or not key or entry is None:
+            # _pending_entry already refuses a non-str, empty or oversized key,
+            # so no second key clause belongs here.
+            if entry is None:
                 raise Refused('invalid trigger pending state: ' + str(self.path))
             recorded[key] = entry
         return dict(fired), set(paused), dict(edges), recorded
@@ -428,6 +449,17 @@ class TriggersState:
         if entry is None:
             raise Refused('invalid trigger request: ' + key)
         with _SAVE_LOCK:
+            # Another writer may have recorded since this instance loaded; the
+            # disk copy is the authority for the conflict and cap checks, not
+            # this snapshot. Without the refresh a stale instance accepts a
+            # conflicting body and reports success for a request the file will
+            # never hold.
+            on_disk = self._read()
+            if on_disk is not None:
+                # Rebuild from the disk authority instead of merging into this
+                # snapshot: a key another writer forgot since this instance
+                # loaded must stay forgotten, or the next save resurrects it.
+                self._pending = {k: v for k, v in on_disk[3].items() if k not in self._forgotten}
             known = self._pending.get(key)
             if known is not None and known.get('body') != entry['body']:
                 # The fire path refuses a conflicting body for a live key, so the

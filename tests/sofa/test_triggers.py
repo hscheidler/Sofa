@@ -699,6 +699,23 @@ class TriggerRequestPathTests(unittest.TestCase):
 class TriggerRequestDurabilityTests(unittest.TestCase):
     """An accepted request survives a drain whose store write fails."""
 
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
     def test_store_failure_keeps_request_for_next_drain(self) -> None:
         import threading
         from unittest.mock import patch
@@ -1152,6 +1169,31 @@ class PendingRequestStateTests(unittest.TestCase):
             [{"trigger": "manual", "key": "k1", "body": "first body"}],
         )
 
+    def test_stale_instance_cannot_overwrite_a_recorded_body(self) -> None:
+        """A stale snapshot must not accept a conflicting body.
+
+        The responder and controller threads each build their own
+        TriggersState. The save lock serializes writes, but the conflict check
+        must read what the other writer persisted, or the second caller is
+        told accepted for a body the file does not hold.
+        """
+        from diwan import Refused
+        from sofa.triggers import TriggersState
+
+        first = TriggersState(self.repo)
+        second = TriggersState(self.repo)
+        first.record_request(
+            {"trigger": "manual", "key": "k1", "body": "first body"}
+        )
+        with self.assertRaises(Refused):
+            second.record_request(
+                {"trigger": "manual", "key": "k1", "body": "second body"}
+            )
+        self.assertEqual(
+            TriggersState(self.repo).pending_requests(),
+            [{"trigger": "manual", "key": "k1", "body": "first body"}],
+        )
+
     def test_pending_map_is_bounded(self) -> None:
         from unittest.mock import patch
 
@@ -1265,6 +1307,23 @@ class TriggerRequestRecordFailureTests(unittest.TestCase):
     accepted) and dbcd9830 (a failed forget costs one idempotent replay).
     """
 
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
     def test_record_failure_is_refused_and_not_queued(self) -> None:
         import socket
         import threading
@@ -1370,4 +1429,197 @@ class TriggerRequestRecordFailureTests(unittest.TestCase):
             [fire_key(controller.repo, Trigger(kind="manual"), 0.0, "k1")],
         )
         self.assertIn("trigger.request_forget_failed", events)
+
+
+class PendingRequestForgetRaceTests(unittest.TestCase):
+    """Review finding 2e2aea28: a stale snapshot must not resurrect a forgotten key.
+
+    record_request refreshes its view from the disk authority, not by merging
+    into the snapshot it loaded, so a request another writer already fired and
+    forgot stays gone after this instance saves.
+    """
+
+    def test_stale_instance_does_not_resurrect_a_forgotten_key(self) -> None:
+        import os
+        import tempfile
+
+        from sofa.triggers import TriggersState
+
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            repo = tmp / "repo"
+            repo.mkdir()
+            previous = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_STATE_HOME"] = str(tmp / "state")
+            try:
+                TriggersState(repo).record_request(
+                    {"trigger": "manual", "key": "k1", "body": "body"}
+                )
+                stale = TriggersState(repo)          # snapshot still holds k1
+                TriggersState(repo).forget_request("k1")
+                stale.record_request(
+                    {"trigger": "manual", "key": "k2", "body": "body"}
+                )
+                # k1 was fired and forgotten by another writer; only k2 remains.
+                self.assertEqual(
+                    [r["key"] for r in TriggersState(repo).pending_requests()],
+                    ["k2"],
+                )
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_STATE_HOME", None)
+                else:
+                    os.environ["XDG_STATE_HOME"] = previous
+
+
+class AdvanceTriggerWiringTests(unittest.TestCase):
+    """Review finding 8fcdde99: advance() must drain and tick, executed.
+
+    Every other case calls the drain and the tick directly, so deleting either
+    call site from Controller.advance() left the suite green while an accepted
+    trigger never fired and a waiting gate never resolved in controller mode.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_advance_drains_requests_and_ticks_decisions(self) -> None:
+        import threading
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+        from sofa.storage import StoreError
+        from sofa.triggers import Trigger, fire_key
+
+        class Recorder:
+            """Duck Store for the shared fire path; duplicate create refused."""
+
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+
+            def create(self, **fields: object) -> None:
+                self.creates += 1
+                if fields["id"] in self.items:
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        store = Recorder()
+        controller = Controller.__new__(Controller)
+        controller.repo = "/tmp/sofa-advance-trigger-wiring"
+        controller.workers = {}
+        controller.pool_models = set()
+        controller.draining = False
+        controller.poll_at = 0
+        controller.lock = threading.Lock()
+        controller.trigger_requests = [
+            {"trigger": "manual", "key": "k1", "body": "manual fire body"}
+        ]
+        ticks: list[int] = []
+        with patch("sofa.controller._store", new=lambda repo: store), \
+                patch("sofa.controller.activity", new=lambda *a, **k: None), \
+                patch("sofa.triggers.TriggersState.forget_request",
+                      new=lambda self, key: None), \
+                patch.object(Controller, "pull_ready_edge", new=lambda self: None), \
+                patch.object(Controller, "maybe_tick_decisions",
+                             new=lambda self: ticks.append(1)), \
+                patch.object(Controller, "ledger_gate", new=lambda self: False):
+            controller.advance()
+        item_id = fire_key(controller.repo, Trigger(kind="manual"), 0.0, "k1")
+        # advance() fired the queued request through the shared path...
+        self.assertEqual(list(store.items), [item_id])
+        self.assertEqual(store.creates, 1)
+        # ...emptied the queue and took the decisions tick in the same pass.
+        self.assertEqual(ticks, [1])
+        with controller.lock:
+            self.assertEqual(controller.trigger_requests, [])
+
+
+class TriggerDrainUnexpectedFaultTests(unittest.TestCase):
+    """Review finding 9ca7401b: an out-of-contract drain fault keeps the queue.
+
+    The swap empties the in-memory queue before the loop, so only the ERRORS
+    handler re-queued; any other fault dropped every unprocessed request from
+    memory while its record persisted, and only a restart replayed it.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_unexpected_fault_requeues_and_propagates(self) -> None:
+        import threading
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+
+        class Boom(RuntimeError):
+            """Out-of-contract: neither Refused nor one of controller.ERRORS."""
+
+        controller = Controller.__new__(Controller)
+        controller.repo = self.repo
+        controller.lock = threading.Lock()
+        controller.trigger_requests = [
+            {"trigger": "manual", "key": "k1", "body": "b"},
+            {"trigger": "event", "key": "k2", "body": "b"},
+        ]
+        events: list[str] = []
+
+        def remember(event: str, **fields: object) -> None:
+            events.append(event)
+
+        def explode(*args: object, **fields: object) -> str:
+            raise Boom("store defect outside the contract")
+
+        class NoStore:
+            """The fire path is patched; the drain must not touch the store."""
+
+            def issue(self, item_id: str) -> dict:
+                raise KeyError(item_id)
+
+            def create(self, **fields: object) -> None:
+                raise AssertionError("unexpected fault was swallowed")
+
+        with patch("sofa.triggers.enqueue_fire", new=explode), \
+                patch("sofa.controller.activity", new=remember):
+            with self.assertRaises(Boom):
+                controller.drain_trigger_requests(NoStore())
+        # The fault surfaced, and no acknowledged request was withheld.
+        self.assertIn("trigger.drain_unexpected", events)
+        with controller.lock:
+            self.assertEqual(
+                [r["key"] for r in controller.trigger_requests], ["k1", "k2"]
+            )
 
