@@ -36,3 +36,36 @@ class FileIssueTests(unittest.TestCase):
             self.assertEqual(saved["description"], "Body text with a trailing newline")   # the store strips it
             self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
                              hashlib.sha256(saved["description"].encode()).hexdigest())
+
+    def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):
+        # Crash-window oracle: a crash after store.create must still leave entry_sha256
+        # equal to the digest of the stored body, so the create path may not write twice.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            updates = []
+            real_update = store.update
+
+            def recording_update(*args, **kwargs):
+                updates.append(kwargs.get("metadata", {}))
+                return real_update(*args, **kwargs)
+
+            store.update = recording_update
+
+            @contextmanager
+            def fake_serving(_repo, _env):
+                yield store
+
+            with patch("sofa.project_config.load_workflow", return_value=(None, {"profile": "sofa"}, None)), \
+                    patch("sofa.profile.load_profile", return_value=({"source": {"path": "internal"}}, None)), \
+                    patch("sofa.project.command", return_value="deadbeef"), \
+                    patch("sofa.project.serving", fake_serving):
+                made = file_issue(repo, {}, "Title", "x  \t\n")
+
+            self.assertEqual(set(made), {"id", "title", "source", "revision"})
+            saved = store.issue(made["id"])
+            self.assertEqual(saved["description"], "x")   # the store strips it
+            self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
+                             hashlib.sha256(saved["description"].encode()).hexdigest())
+            self.assertEqual(updates, [])   # the digest is right from the first write
