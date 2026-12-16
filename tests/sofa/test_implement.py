@@ -1827,6 +1827,12 @@ class PushAndOpenArgvTests(unittest.TestCase):
         self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
         self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+        # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
+        # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
+        calls = run("not-an-object-id")
+        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
+        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
 
 
 if __name__ == "__main__":
