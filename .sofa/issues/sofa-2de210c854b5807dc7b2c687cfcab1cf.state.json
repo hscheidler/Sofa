@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-2de210c854b5807dc7b2c687cfcab1cf",
-  "rev": 68,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 79,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "682171d3b365d83b327f34c0",
-    "expires": 1797381707.0542533
+    "token": "6c6050885572305f4b70e713",
+    "expires": 1797383250.2799218
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,11 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-15T23:41:47Z",
+  "updated": "2026-12-16T00:09:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,13 +85,13 @@
         "tests/ottoman/test_store.py",
         "src/sofa/storage.py:57-90"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
       "approval_required": false,
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-2de210c854b5807dc7b2c687cfcab1cf",
-        "head": "bc8582a683d4367e1d48f1be57a0feddd3a6bdb7",
+        "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-16552d871bed4febaee58b1fff18b89a",
@@ -1449,22 +1450,21 @@
             "evidence": "corrected revision of the failed attempt: the previous run referenced this case as existing, but it is absent from the head inventory, so the proof ran green against a case that was never collected; this attempt adds the case (edit to tests/ottoman/test_store.py) so the proof can fail. Proof method: mutation applied in a scratch copy, configured suite command run, added case fails: the case writes future_key into the state file, tracker.get() hits the whitelist and raises IssueError before either assertEqual. The two-line old matches exactly once (the only other `state = json.loads(state_path.read_text(...))` in _adopt is followed by `field = _adopt_defect(state)`, not the return). A whitelist that omits master_sha256 instead fails the same case even earlier, at create()'s own read-back. Precision: test_a_state_without_hashes_still_reads stays green under this mutation (a missing key passes the whitelist), so the sensor fires only on rejection of extra keys, which is exactly the c3 promise. Guard pins the c3 tolerance contract (extra top-level keys are read through), not current output; sofa-adapter side (src/sofa/storage.py:57-90) covered by the c3 checklist grep plus static read - _shape copies and adds keys, never validates."
           }
         ],
-        "implement_head": "cbdfb317a82286d49c6daeee04fd8b5ce9715049",
+        "implement_head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
         "guard_proofs": [
           {
             "criterion": "c7-producer-records-hashes",
             "case": "TrackerTests.test_writes_record_content_hashes",
             "path": "src/ottoman/store.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"The git-plain-files adapter.\n2: \n3: Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown\n4: body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md``\n5: and attachments are content-addressed under ``attachments/``. Everything lives under the\n6: project's ``.sofa/`` directory and is meant to be committed; the service owns the git\n7: operations, not the files' authors.\n8: \n9: The store is the source of truth here; an SQLite working set and the file/SQLite\n10: reconciliation described in the design are a later optimisation. A single writer is assumed\n11: (one service process), so mutations are serialized with an in-process lock.\n12: \"\"\"\n13: \n14: import hashlib\n15: import json\n16: import os\n17: import tempfile\n18: import threading\n19: import time\n20: from pathlib import Path"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c3-record-key-tolerance",
             "case": "TrackerTests.test_an_unknown_state_key_still_reads",
             "path": "src/ottoman/store.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
         "corrections": 1,
@@ -1474,14 +1474,14 @@
           "integrity_note": "implement diff edits tests/ottoman/test_store.py only by adding two cases; no existing acceptance case edited or deleted; hash guard cases untouched.",
           "criteria": [
             {
-              "id": "c3-record-key-tolerance",
-              "verdict": "pass",
-              "evidence": "- named artifact src/sofa/storage.py:57-90 read from supplied head: _shape copies record, adds keys, never validates key set\n- src/ottoman/store.py _read returns parsed state untouched, no whitelist at head\n- runner-executed mutation proof bound to c3: whitelist in _read -> TrackerTests.test_an_unknown_state_key_still_reads fails (guard_proofs proof=pass); create-path also fails whitelist omitting master_sha256\n- full suite green 645/645 incl. new tolerance case\n- residual: grep output not supplied, sofa files beyond storage.py not read (see coverage)"
-            },
-            {
               "id": "c7-producer-records-hashes",
               "verdict": "pass",
-              "evidence": "- test_writes_record_content_hashes present at head tests/ottoman/test_store.py, body matches criterion: create+update, sha256(master), sha256(state bytes), newest history line master_sha256+state_sha256, state file master_sha256\n- full suite 645/645 passed exit 0; +3 vs baseline 642 = exactly the three added tests, module collected and ran in that execution\n- mutation proof executed: state dump dropping master_sha256 -> named case fails (KeyError on state file hash), reverted, tree unchanged\n- companion cases green under mutation: event-key precedence, legacy no-hash read\n- note: runner inventory lists tests.ottoman.test_store as _FailedTest (loader artifact, ~45 modules affected); suite counts contradict it; presence confirmed from head source + executed mutation proof"
+              "evidence": "Bound case tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes present in runner inventory at head 8103c70; full unfiltered suite green 1178/1178 exit 0. Guard proof pass: mutation dumping state without master_sha256 (src/ottoman/store.py _write, old string matches head exactly once) made the case fail (KeyError on state bytes master_sha256); companion cases test_an_event_key_cannot_overwrite_the_recorded_hashes and test_a_state_without_hashes_still_reads stayed green. Head _write sets state['master_sha256']=_sha256(master_bytes) and writes it (src/ottoman/store.py:193-195); history line carries master_sha256+state_sha256 (src/ottoman/store.py:197-201). New companion test_the_written_state_dict_and_get_expose_the_master_hash also in inventory and green: pins caller dict + get() exposure."
+            },
+            {
+              "id": "c3-record-key-tolerance",
+              "verdict": "pass",
+              "evidence": "Named artifact src/sofa/storage.py:57-90 read in full from supplied source: _shape copies via {**shaped,...} and adds derived keys, never whitelists or compares key sets; no set(record) / keys() == / == {schema...} pattern anywhere in file. Executed evidence: guard case tests.ottoman.test_store.TrackerTests.test_an_unknown_state_key_still_reads in inventory at head, suite green 1178/1178; guard proof pass (whitelist mutation in _read made case raise IssueError at get(); a whitelist omitting master_sha256 fails at create() read-back). Grep over unsupplied remainder of src/sofa + tests/sofa not executed (no shell); artifact read + guard cover the promise."
             }
           ],
           "scope": {
@@ -1515,42 +1515,49 @@
             "files not read: rest of src/sofa, src/diwan, tests/sofa, tests/install; covered only by suite green counts"
           ],
           "coverage": {
-            "read": "full supplied head sources src/ottoman/store.py, src/sofa/storage.py, tests/ottoman/test_store.py; full implement diff; both guard registrations",
+            "read": "src/ottoman/store.py, src/sofa/storage.py, tests/ottoman/test_store.py full; implement diff; guard records; inventories both revisions.",
             "runner_executed": "ruff check, mypy, full unfiltered unittest discover (645/645), two mutation proofs with named failing cases",
             "unreached": [
               "grep output",
               "usable per-case inventory detail (loader failures)",
               "non-supplied source files"
             ],
-            "not_reached": "no shell: grep not run by me, output not supplied; src/sofa modules beyond storage.py and tests/sofa contents not read; inventory collection env broken, unusable as case-presence evidence"
+            "not_reached": "no shell: grep not run by me, output not supplied; src/sofa modules beyond storage.py and tests/sofa contents not read; inventory collection env broken, unusable as case-presence evidence",
+            "runner_checks": "lint exit 0 no diagnostics; mypy exit 0 no diagnostics; full unfiltered unittest suite 1178/1178 exit 0; two guard mutation proofs, both fail-under-mutation = valid sensors.",
+            "diagnostics": "baseline fb95d97: lint 0, types 0, suite 642/642; head 8103c70: lint 0, types 0, suite 1178/1178; same configured commands both sides; no new diagnostic; no flag or suppression change visible.",
+            "suite_delta": "642 -> 1178 far exceeds +2 tests of this change; read as upstream merges into branch since task base, not test hiding; unfiltered green both sides.",
+            "scope_note": "changed files both declared touchpoints. store.py hunks beyond task description's _write change: _atomic_write_bytes fsync error wrap (~:99-110), reconcile _park problem propagation (~:510-514), _park except widened to OSError/ValueError (~:688-698). Not judged here \u2014 review owns scope; flagged. src/sofa/storage.py untouched, allowed.",
+            "design_promises": "write order master-then-state kept (diff _write); history best-effort kept (append after writes, unchanged); _read untouched (no hunk); legacy records untouched (test_a_state_without_hashes_still_reads green); extra top-level master_sha256 via get()/_record explicitly allowed by task; no public API removed.",
+            "reproduction": "no reproduction scenario named by either criterion; none required; none run.",
+            "not_checked": "grep over unsupplied files of src/sofa and tests/sofa; rest of tree unread; citation gap hashlib.sh absent at base revision \u2014 no supplied criterion depends on it."
           },
           "retrospective": {
-            "fit": "right-sized; two criteria, evidence sufficient in one pass",
-            "missing": "grep output for c3 not supplied; inventory collected in broken env, ~45 modules as _FailedTest incl. module under test",
-            "wanted": "inventory collected with same env as suite run; grep output attached per checklist criterion",
-            "cost": "most effort reconciling inventory _FailedTest noise against green suite counts; delta arithmetic settled it",
-            "friction": "none beyond inventory defect",
-            "cheaper": "yes",
-            "notes": "c7 named case predates this diff (earlier round of same task); guard references it, no duplicate. Line ranges in touchpoints drift from actual _write location; scope is review's call."
+            "fit": "right-sized; two criteria, executed evidence supplied in inputs.",
+            "missing": "no shell; checklist grep over unsupplied src/sofa + tests/sofa parts not executable from inputs.",
+            "wanted": "runner-executed grep output for checklist criteria attached like check records; would remove the static-read substitution.",
+            "cost": "mostly reading diff + three supplied files; cross-checking guard mutation old strings against head source.",
+            "friction": "task description line numbers (store.py:129-135) do not match file (hunk header puts _write near :190); location re-derived from diff.",
+            "cheaper": "unsure",
+            "notes": "guard c3 record shows corrected failed attempt: earlier proof ran green against an uncollected case; current proof ran after adding the case \u2014 valid now. Diff to tests/ottoman/test_store.py is pure additions; no existing test edited."
           },
           "handover": {
-            "done": "sofa-2de210c854b5807dc7b2c687cfcab1cf verified: both criteria pass, integrity sensors-intact, diagnostics clean vs baseline, suite 645/645",
-            "remains": "nothing for verify; runner owns retry/rework/parking decision",
-            "next": "runner reads criteria verdicts; if dispatching next round, hand over c3 residual (grep over src/sofa tests/sofa) as cheap closure",
-            "decided": "scored c3 pass on mutation proof + head source read despite missing grep output; rejected unverifiable because executed evidence exists and unverifiable stops task for a person",
-            "invariants": "protected tests untouched (diff pure additions to tests/ottoman/test_store.py); configured check commands unchanged",
-            "verified": "full suite green 645/645 exit 0; both mutation proofs executed with named failing cases; head sources read for both criterion artifacts",
-            "assumed": "inventory _FailedTest entries are collection-env artifact, not head import failures; grep would find no exhaustive key assertion in unread sofa files"
+            "done": "verify-done complete for task sofa-2de210c854b5807dc7b2c687cfcab1cf (record master/state sha256 in _write). c7 pass, c3 pass. Integrity sensors-intact: diff adds tests only. Suite 1178/1178, lint clean, mypy clean, no new diagnostic vs baseline fb95d97. Guards test_writes_record_content_hashes (c7) and test_an_unknown_state_key_still_reads (c3) mutation-proved.",
+            "remains": "review step next, then merge. Review must judge scope of extra store.py hunks: _atomic_write_bytes fsync error wrap, reconcile _park problem reporting, _park except widened to (IssueError, OSError, ValueError). Inside touchpoint file, outside task description text.",
+            "next": "run review on implement commit 8103c70 against base fb95d97; hand over the scope_note from this result.",
+            "decided": "c3 scored pass from full read of named artifact src/sofa/storage.py:57-90 plus executed guard proof and green suite; rejected unverifiable because executed evidence exists and only the broader grep sweep was unrunnable.",
+            "invariants": "protected tests unchanged \u2014 diff adds only. Write order master-then-state. History append best-effort. _read untouched. Legacy state without hashes still reads. _shape stays additive, never whitelists.",
+            "verified": "suite, lint, mypy from runner-executed records; both guard mutation proofs; static read of three supplied files; mutation old strings match head source exactly.",
+            "assumed": "suite count delta 642->1178 explained by upstream merges into the branch, not hidden tests; unsupplied remainder of src/sofa and tests/sofa holds no exhaustive key assertion \u2014 behavior covered by guard, not by my read."
           },
           "unverified": []
         },
         "prediction": {
-          "probability": 0.8,
+          "probability": 0.55,
           "checklist": {
-            "review-behavior": "base already wrote both hashes (diff context store.py:142-152); head changes only hash carrier: copy `{**state, key}` \u2192 in-place `state['master_sha256']=_sha256(master_bytes)` (store.py:150-152). State-file bytes unchanged for normal flows (key appended last when absent, position kept when present). History line fields unchanged; event still spread before hash keys (store.py:156-158), so event key cannot shadow hashes. Write order master\u2192state kept; history append still best-effort. Caller-visible change: _write now mutates caller's state dict \u2014 documented in comment, pinned by test_the_caller_state_dict_carries_the_master_hash (tests/ottoman/test_store.py:186-202): pop key, _write re-adds fresh hash, update() return matches master bytes. Risk: unseen caller holding state dict across writes or relying on non-mutation \u2014 not visible from diff.",
-            "review-test-evidence": "3 tests added. test_the_caller_state_dict_carries_the_master_hash (test_store.py:186-202) is mutation-sensitive: copy-form revert \u2192 KeyError on state['master_sha256']; covers get(), _write, update(). test_an_unknown_state_key_still_reads (test_store.py:235-243) pins c3-record-key-tolerance for get()+list() with extra top-level key. test_an_unterminated_front_matter_is_refused (test_store.py:226-230) pins IssueError on truncated master. Existing hash test untouched (context tail asserts state-file master_sha256 == sha256(master)). Gap: criterion-named test_writes_record_content_hashes not added in this diff \u2014 must exist at base b0ad433 to satisfy c7; no test in diff asserts newest history line state_sha256 == sha256(state bytes). Nothing executed in this step: no repo access, pytest not run.",
-            "review-readability": "Comments updated to match new contract (store.py:145-147, 149-151); old 'a copy carries the hash' comment removed, no stale text left. Copy form fully removed, no dead code. Test comments name touchpoint and binding rationale (why only this test sees regression). Names state_text/state_bytes consistent with master_bytes. No renames, no API change.",
-            "review-error-handling": "No new exception paths in _write; _atomic_write failure semantics unchanged. Minor: mutation happens before json.dumps, so a dumps failure leaves master_sha256 on caller's dict \u2014 base left it untouched; hash still truthful for written master bytes. Unterminated-front-matter test pins loud refusal over silent half-read (test_store.py:226-230); requires IssueError already imported in test file and base _split_master raising \u2014 not verifiable from diff. test uses pop(..., None), no KeyError on legacy state. Event-key shadowing guard preserved."
+            "review-behavior": "Core intent met: _write sets state['master_sha256'] before dump (store.py:193-195); state-file JSON bytes identical to old copy-form dump (new key appends last either way). Caller dict now mutated \u2014 intended, pinned by test. get()/_record unchanged (:136-137). Master-then-state order kept. History hash append below hunk unchanged. Extra hunks beyond task: reconcile surfaces _park problem (store.py:513-515); sweep parks on (IssueError, OSError, ValueError) (store.py:691-696); fsync wrap re-raises with errno kept, message enriched (store.py:99-106). _park return contract unverified \u2014 full file not supplied.",
+            "review-test-evidence": "test_the_written_state_dict_and_get_expose_the_master_hash pins dict mutation + file read-back (test_store.py:209-219). test_an_unknown_state_key_still_reads pins c3 pass-through for get() and sofa.storage._shape (test_store.py:233-247). Existing event-key-overwrite and hashless-state tests retained. Gap: no test executes fsync-wrap path, _park-problem append, or corrupt-state parking \u2014 new error surfaces never run by any check. Tests not executed here: no runner, diff-only input.",
+            "review-readability": "Comments updated to match mutation semantics (store.py:190-192), c3 rationale in test comment. OSError message self-descriptive, chained via 'from exc'. Local alias master_sha readable. Minor: test-local import of _shape (test_store.py:241). Task text cites _write :129-135; diff hunk header says :190 \u2014 description stale, diff authoritative.",
+            "review-error-handling": "Three error-handling hunks reviewed: (1) fsync-dir failure keeps errno, loses structured exc.filename attribute \u2014 path preserved in message only; (2) _park result now checked \u2014 if _park returns truthy note on success, reconcile reports false problems; return type unverifiable from diff; (3) broadened catch stops sweep abort on corrupt state JSON; possible masking of genuine ValueError bug in get \u2014 tradeoff matches _park_state purpose per comment. IssueError subclass relation to OSError/ValueError unverified. No checks run \u2014 no repo access, nothing authorized."
           },
           "findings": [
             {
@@ -1609,29 +1616,29 @@
             }
           ],
           "retrospective": {
-            "fit": "right-sized. one diff, two criteria, four perspectives. one sitting ok.",
-            "missing": "no repo, no shell. cannot run grep c3 over src/sofa tests/sofa. cannot run pytest. no src/sofa/storage.py:57-90 content. no full store.py source.",
-            "wanted": "tool access: run grep and tests/ottoman/test_store.py at head. file bodies for storage.py:57-90, store.py:40-140.",
-            "cost": "effort went to reading diff context lines, reconstructing base behavior, reconciling stale description vs actual diff. some guessing on unseen callers.",
-            "friction": "description describes hash-introduction round; diff shows hashes already at base. spec and revision-bound inputs disagree; had to re-derive real change.",
+            "fit": "Right-sized. One component plus tests. Diff-only input limited depth, not size.",
+            "missing": "Full file contents. Test runner. Shell access for c3 grep. _park signature.",
+            "wanted": "Repo snapshot at head 8103c70. Would run grep c3 and pytest directly.",
+            "cost": "Effort went to cross-checking four criteria against four hunks, reasoning JSON key-order equivalence, guessing _park return contract.",
+            "friction": "Task description line numbers (:129-135) contradict diff hunk headers (:182+). Wasted one re-read.",
             "cheaper": "unsure",
-            "notes": "none"
+            "notes": "Diff carries hunks beyond task description: fsync wrap, park surfacing, catch broadening. Flagged for owner \u2014 scope creep or stale description. No checks run; all evidence static. Missing evidence stated, not assumed."
           },
           "handover": {
-            "done": "none",
-            "remains": "none",
-            "next": "none",
-            "decided": "none",
-            "invariants": "none",
-            "verified": "none",
-            "assumed": "none"
+            "done": "Reviewed diff fb95d97..8103c70 for task sofa-2de210c854b5807dc7b2c687cfcab1cf (Record master and state sha256 in _write). Four assigned perspectives mapped to evidence. Prediction P(LGTM)=0.55. No verdict issued \u2014 step contract is prediction only.",
+            "remains": "1) Run c3 grep: grep -rn 'set(record)\\|keys() ==\\|== {.schema.' src/sofa tests/sofa. 2) Run pytest tests/ottoman/test_store.py. 3) Verify _park return type in src/ottoman/store.py \u2014 false-problem risk at reconcile :513-515. 4) Owner decision: three error-handling hunks lack direct tests; strict 'new surface never run' rule blocks LGTM until covered.",
+            "next": "Run: pytest tests/ottoman/test_store.py -q. Then the c3 grep above. Then read _park definition at src/ottoman/store.py.",
+            "decided": "P=0.55 not 0.9: hash-recording core is pinned by two new tests and behavior-equivalent file bytes, but bundled fsync-wrap, _park-surfacing, and broadened-catch hunks are new surfaces no check executes. Rejected alternative: score high on hash tests alone \u2014 ignores the strict unverified-change rule the runner applies.",
+            "invariants": "Write order master-then-state. History best-effort semantics. Legacy hashless records readable (_read unchanged). State-file JSON bytes unchanged by the _write refactor.",
+            "verified": "Static diff analysis only. Nothing executed \u2014 no repo or runner supplied. All line numbers from diff hunk headers.",
+            "assumed": "_park returns problem string or None on failure path. IssueError not subclass of OSError/ValueError. History-line hash append unchanged below the shown hunk boundary. sofa.storage._shape at storage.py:57-90 passes unknown keys \u2014 asserted by new test, not confirmed across all consumers."
           },
           "notes": "prediction from diff evidence only; verdict-grade checks impossible without repo. main risks: hidden caller relying on non-mutation, base possession of test_writes_record_content_hashes, base _split_master raising IssueError."
         },
         "review": {
-          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
-          "head": "2c0631339bcb8012ea209fbd7b949858b909dd2f",
-          "stat": "src/ottoman/store.py        | 13 ++++++++-----\n tests/ottoman/test_store.py | 38 ++++++++++++++++++++++++++++++++++++++\n 2 files changed, 46 insertions(+), 5 deletions(-)",
+          "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
+          "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+          "stat": "src/ottoman/store.py        | 29 +++++++++++++++++++++--------\n tests/ottoman/test_store.py | 28 ++++++++++++++++++++++++++++\n 2 files changed, 49 insertions(+), 8 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1658,8 +1665,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 645,
-                  "passed": 645
+                  "total": 1178,
+                  "passed": 1178
                 },
                 "failures": [],
                 "passed": true
@@ -1672,14 +1679,14 @@
             "integrity_note": "implement diff edits tests/ottoman/test_store.py only by adding two cases; no existing acceptance case edited or deleted; hash guard cases untouched.",
             "criteria": [
               {
-                "id": "c3-record-key-tolerance",
-                "verdict": "pass",
-                "evidence": "- named artifact src/sofa/storage.py:57-90 read from supplied head: _shape copies record, adds keys, never validates key set\n- src/ottoman/store.py _read returns parsed state untouched, no whitelist at head\n- runner-executed mutation proof bound to c3: whitelist in _read -> TrackerTests.test_an_unknown_state_key_still_reads fails (guard_proofs proof=pass); create-path also fails whitelist omitting master_sha256\n- full suite green 645/645 incl. new tolerance case\n- residual: grep output not supplied, sofa files beyond storage.py not read (see coverage)"
-              },
-              {
                 "id": "c7-producer-records-hashes",
                 "verdict": "pass",
-                "evidence": "- test_writes_record_content_hashes present at head tests/ottoman/test_store.py, body matches criterion: create+update, sha256(master), sha256(state bytes), newest history line master_sha256+state_sha256, state file master_sha256\n- full suite 645/645 passed exit 0; +3 vs baseline 642 = exactly the three added tests, module collected and ran in that execution\n- mutation proof executed: state dump dropping master_sha256 -> named case fails (KeyError on state file hash), reverted, tree unchanged\n- companion cases green under mutation: event-key precedence, legacy no-hash read\n- note: runner inventory lists tests.ottoman.test_store as _FailedTest (loader artifact, ~45 modules affected); suite counts contradict it; presence confirmed from head source + executed mutation proof"
+                "evidence": "Bound case tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes present in runner inventory at head 8103c70; full unfiltered suite green 1178/1178 exit 0. Guard proof pass: mutation dumping state without master_sha256 (src/ottoman/store.py _write, old string matches head exactly once) made the case fail (KeyError on state bytes master_sha256); companion cases test_an_event_key_cannot_overwrite_the_recorded_hashes and test_a_state_without_hashes_still_reads stayed green. Head _write sets state['master_sha256']=_sha256(master_bytes) and writes it (src/ottoman/store.py:193-195); history line carries master_sha256+state_sha256 (src/ottoman/store.py:197-201). New companion test_the_written_state_dict_and_get_expose_the_master_hash also in inventory and green: pins caller dict + get() exposure."
+              },
+              {
+                "id": "c3-record-key-tolerance",
+                "verdict": "pass",
+                "evidence": "Named artifact src/sofa/storage.py:57-90 read in full from supplied source: _shape copies via {**shaped,...} and adds derived keys, never whitelists or compares key sets; no set(record) / keys() == / == {schema...} pattern anywhere in file. Executed evidence: guard case tests.ottoman.test_store.TrackerTests.test_an_unknown_state_key_still_reads in inventory at head, suite green 1178/1178; guard proof pass (whitelist mutation in _read made case raise IssueError at get(); a whitelist omitting master_sha256 fails at create() read-back). Grep over unsupplied remainder of src/sofa + tests/sofa not executed (no shell); artifact read + guard cover the promise."
               }
             ],
             "scope": {
@@ -1713,42 +1720,49 @@
               "files not read: rest of src/sofa, src/diwan, tests/sofa, tests/install; covered only by suite green counts"
             ],
             "coverage": {
-              "read": "full supplied head sources src/ottoman/store.py, src/sofa/storage.py, tests/ottoman/test_store.py; full implement diff; both guard registrations",
+              "read": "src/ottoman/store.py, src/sofa/storage.py, tests/ottoman/test_store.py full; implement diff; guard records; inventories both revisions.",
               "runner_executed": "ruff check, mypy, full unfiltered unittest discover (645/645), two mutation proofs with named failing cases",
               "unreached": [
                 "grep output",
                 "usable per-case inventory detail (loader failures)",
                 "non-supplied source files"
               ],
-              "not_reached": "no shell: grep not run by me, output not supplied; src/sofa modules beyond storage.py and tests/sofa contents not read; inventory collection env broken, unusable as case-presence evidence"
+              "not_reached": "no shell: grep not run by me, output not supplied; src/sofa modules beyond storage.py and tests/sofa contents not read; inventory collection env broken, unusable as case-presence evidence",
+              "runner_checks": "lint exit 0 no diagnostics; mypy exit 0 no diagnostics; full unfiltered unittest suite 1178/1178 exit 0; two guard mutation proofs, both fail-under-mutation = valid sensors.",
+              "diagnostics": "baseline fb95d97: lint 0, types 0, suite 642/642; head 8103c70: lint 0, types 0, suite 1178/1178; same configured commands both sides; no new diagnostic; no flag or suppression change visible.",
+              "suite_delta": "642 -> 1178 far exceeds +2 tests of this change; read as upstream merges into branch since task base, not test hiding; unfiltered green both sides.",
+              "scope_note": "changed files both declared touchpoints. store.py hunks beyond task description's _write change: _atomic_write_bytes fsync error wrap (~:99-110), reconcile _park problem propagation (~:510-514), _park except widened to OSError/ValueError (~:688-698). Not judged here \u2014 review owns scope; flagged. src/sofa/storage.py untouched, allowed.",
+              "design_promises": "write order master-then-state kept (diff _write); history best-effort kept (append after writes, unchanged); _read untouched (no hunk); legacy records untouched (test_a_state_without_hashes_still_reads green); extra top-level master_sha256 via get()/_record explicitly allowed by task; no public API removed.",
+              "reproduction": "no reproduction scenario named by either criterion; none required; none run.",
+              "not_checked": "grep over unsupplied files of src/sofa and tests/sofa; rest of tree unread; citation gap hashlib.sh absent at base revision \u2014 no supplied criterion depends on it."
             },
             "retrospective": {
-              "fit": "right-sized; two criteria, evidence sufficient in one pass",
-              "missing": "grep output for c3 not supplied; inventory collected in broken env, ~45 modules as _FailedTest incl. module under test",
-              "wanted": "inventory collected with same env as suite run; grep output attached per checklist criterion",
-              "cost": "most effort reconciling inventory _FailedTest noise against green suite counts; delta arithmetic settled it",
-              "friction": "none beyond inventory defect",
-              "cheaper": "yes",
-              "notes": "c7 named case predates this diff (earlier round of same task); guard references it, no duplicate. Line ranges in touchpoints drift from actual _write location; scope is review's call."
+              "fit": "right-sized; two criteria, executed evidence supplied in inputs.",
+              "missing": "no shell; checklist grep over unsupplied src/sofa + tests/sofa parts not executable from inputs.",
+              "wanted": "runner-executed grep output for checklist criteria attached like check records; would remove the static-read substitution.",
+              "cost": "mostly reading diff + three supplied files; cross-checking guard mutation old strings against head source.",
+              "friction": "task description line numbers (store.py:129-135) do not match file (hunk header puts _write near :190); location re-derived from diff.",
+              "cheaper": "unsure",
+              "notes": "guard c3 record shows corrected failed attempt: earlier proof ran green against an uncollected case; current proof ran after adding the case \u2014 valid now. Diff to tests/ottoman/test_store.py is pure additions; no existing test edited."
             },
             "handover": {
-              "done": "sofa-2de210c854b5807dc7b2c687cfcab1cf verified: both criteria pass, integrity sensors-intact, diagnostics clean vs baseline, suite 645/645",
-              "remains": "nothing for verify; runner owns retry/rework/parking decision",
-              "next": "runner reads criteria verdicts; if dispatching next round, hand over c3 residual (grep over src/sofa tests/sofa) as cheap closure",
-              "decided": "scored c3 pass on mutation proof + head source read despite missing grep output; rejected unverifiable because executed evidence exists and unverifiable stops task for a person",
-              "invariants": "protected tests untouched (diff pure additions to tests/ottoman/test_store.py); configured check commands unchanged",
-              "verified": "full suite green 645/645 exit 0; both mutation proofs executed with named failing cases; head sources read for both criterion artifacts",
-              "assumed": "inventory _FailedTest entries are collection-env artifact, not head import failures; grep would find no exhaustive key assertion in unread sofa files"
+              "done": "verify-done complete for task sofa-2de210c854b5807dc7b2c687cfcab1cf (record master/state sha256 in _write). c7 pass, c3 pass. Integrity sensors-intact: diff adds tests only. Suite 1178/1178, lint clean, mypy clean, no new diagnostic vs baseline fb95d97. Guards test_writes_record_content_hashes (c7) and test_an_unknown_state_key_still_reads (c3) mutation-proved.",
+              "remains": "review step next, then merge. Review must judge scope of extra store.py hunks: _atomic_write_bytes fsync error wrap, reconcile _park problem reporting, _park except widened to (IssueError, OSError, ValueError). Inside touchpoint file, outside task description text.",
+              "next": "run review on implement commit 8103c70 against base fb95d97; hand over the scope_note from this result.",
+              "decided": "c3 scored pass from full read of named artifact src/sofa/storage.py:57-90 plus executed guard proof and green suite; rejected unverifiable because executed evidence exists and only the broader grep sweep was unrunnable.",
+              "invariants": "protected tests unchanged \u2014 diff adds only. Write order master-then-state. History append best-effort. _read untouched. Legacy state without hashes still reads. _shape stays additive, never whitelists.",
+              "verified": "suite, lint, mypy from runner-executed records; both guard mutation proofs; static read of three supplied files; mutation old strings match head source exactly.",
+              "assumed": "suite count delta 642->1178 explained by upstream merges into the branch, not hidden tests; unsupplied remainder of src/sofa and tests/sofa holds no exhaustive key assertion \u2014 behavior covered by guard, not by my read."
             },
             "unverified": []
           },
           "prediction": {
-            "probability": 0.8,
+            "probability": 0.55,
             "checklist": {
-              "review-behavior": "base already wrote both hashes (diff context store.py:142-152); head changes only hash carrier: copy `{**state, key}` \u2192 in-place `state['master_sha256']=_sha256(master_bytes)` (store.py:150-152). State-file bytes unchanged for normal flows (key appended last when absent, position kept when present). History line fields unchanged; event still spread before hash keys (store.py:156-158), so event key cannot shadow hashes. Write order master\u2192state kept; history append still best-effort. Caller-visible change: _write now mutates caller's state dict \u2014 documented in comment, pinned by test_the_caller_state_dict_carries_the_master_hash (tests/ottoman/test_store.py:186-202): pop key, _write re-adds fresh hash, update() return matches master bytes. Risk: unseen caller holding state dict across writes or relying on non-mutation \u2014 not visible from diff.",
-              "review-test-evidence": "3 tests added. test_the_caller_state_dict_carries_the_master_hash (test_store.py:186-202) is mutation-sensitive: copy-form revert \u2192 KeyError on state['master_sha256']; covers get(), _write, update(). test_an_unknown_state_key_still_reads (test_store.py:235-243) pins c3-record-key-tolerance for get()+list() with extra top-level key. test_an_unterminated_front_matter_is_refused (test_store.py:226-230) pins IssueError on truncated master. Existing hash test untouched (context tail asserts state-file master_sha256 == sha256(master)). Gap: criterion-named test_writes_record_content_hashes not added in this diff \u2014 must exist at base b0ad433 to satisfy c7; no test in diff asserts newest history line state_sha256 == sha256(state bytes). Nothing executed in this step: no repo access, pytest not run.",
-              "review-readability": "Comments updated to match new contract (store.py:145-147, 149-151); old 'a copy carries the hash' comment removed, no stale text left. Copy form fully removed, no dead code. Test comments name touchpoint and binding rationale (why only this test sees regression). Names state_text/state_bytes consistent with master_bytes. No renames, no API change.",
-              "review-error-handling": "No new exception paths in _write; _atomic_write failure semantics unchanged. Minor: mutation happens before json.dumps, so a dumps failure leaves master_sha256 on caller's dict \u2014 base left it untouched; hash still truthful for written master bytes. Unterminated-front-matter test pins loud refusal over silent half-read (test_store.py:226-230); requires IssueError already imported in test file and base _split_master raising \u2014 not verifiable from diff. test uses pop(..., None), no KeyError on legacy state. Event-key shadowing guard preserved."
+              "review-behavior": "Core intent met: _write sets state['master_sha256'] before dump (store.py:193-195); state-file JSON bytes identical to old copy-form dump (new key appends last either way). Caller dict now mutated \u2014 intended, pinned by test. get()/_record unchanged (:136-137). Master-then-state order kept. History hash append below hunk unchanged. Extra hunks beyond task: reconcile surfaces _park problem (store.py:513-515); sweep parks on (IssueError, OSError, ValueError) (store.py:691-696); fsync wrap re-raises with errno kept, message enriched (store.py:99-106). _park return contract unverified \u2014 full file not supplied.",
+              "review-test-evidence": "test_the_written_state_dict_and_get_expose_the_master_hash pins dict mutation + file read-back (test_store.py:209-219). test_an_unknown_state_key_still_reads pins c3 pass-through for get() and sofa.storage._shape (test_store.py:233-247). Existing event-key-overwrite and hashless-state tests retained. Gap: no test executes fsync-wrap path, _park-problem append, or corrupt-state parking \u2014 new error surfaces never run by any check. Tests not executed here: no runner, diff-only input.",
+              "review-readability": "Comments updated to match mutation semantics (store.py:190-192), c3 rationale in test comment. OSError message self-descriptive, chained via 'from exc'. Local alias master_sha readable. Minor: test-local import of _shape (test_store.py:241). Task text cites _write :129-135; diff hunk header says :190 \u2014 description stale, diff authoritative.",
+              "review-error-handling": "Three error-handling hunks reviewed: (1) fsync-dir failure keeps errno, loses structured exc.filename attribute \u2014 path preserved in message only; (2) _park result now checked \u2014 if _park returns truthy note on success, reconcile reports false problems; return type unverifiable from diff; (3) broadened catch stops sweep abort on corrupt state JSON; possible masking of genuine ValueError bug in get \u2014 tradeoff matches _park_state purpose per comment. IssueError subclass relation to OSError/ValueError unverified. No checks run \u2014 no repo access, nothing authorized."
             },
             "findings": [
               {
@@ -1807,22 +1821,22 @@
               }
             ],
             "retrospective": {
-              "fit": "right-sized. one diff, two criteria, four perspectives. one sitting ok.",
-              "missing": "no repo, no shell. cannot run grep c3 over src/sofa tests/sofa. cannot run pytest. no src/sofa/storage.py:57-90 content. no full store.py source.",
-              "wanted": "tool access: run grep and tests/ottoman/test_store.py at head. file bodies for storage.py:57-90, store.py:40-140.",
-              "cost": "effort went to reading diff context lines, reconstructing base behavior, reconciling stale description vs actual diff. some guessing on unseen callers.",
-              "friction": "description describes hash-introduction round; diff shows hashes already at base. spec and revision-bound inputs disagree; had to re-derive real change.",
+              "fit": "Right-sized. One component plus tests. Diff-only input limited depth, not size.",
+              "missing": "Full file contents. Test runner. Shell access for c3 grep. _park signature.",
+              "wanted": "Repo snapshot at head 8103c70. Would run grep c3 and pytest directly.",
+              "cost": "Effort went to cross-checking four criteria against four hunks, reasoning JSON key-order equivalence, guessing _park return contract.",
+              "friction": "Task description line numbers (:129-135) contradict diff hunk headers (:182+). Wasted one re-read.",
               "cheaper": "unsure",
-              "notes": "none"
+              "notes": "Diff carries hunks beyond task description: fsync wrap, park surfacing, catch broadening. Flagged for owner \u2014 scope creep or stale description. No checks run; all evidence static. Missing evidence stated, not assumed."
             },
             "handover": {
-              "done": "none",
-              "remains": "none",
-              "next": "none",
-              "decided": "none",
-              "invariants": "none",
-              "verified": "none",
-              "assumed": "none"
+              "done": "Reviewed diff fb95d97..8103c70 for task sofa-2de210c854b5807dc7b2c687cfcab1cf (Record master and state sha256 in _write). Four assigned perspectives mapped to evidence. Prediction P(LGTM)=0.55. No verdict issued \u2014 step contract is prediction only.",
+              "remains": "1) Run c3 grep: grep -rn 'set(record)\\|keys() ==\\|== {.schema.' src/sofa tests/sofa. 2) Run pytest tests/ottoman/test_store.py. 3) Verify _park return type in src/ottoman/store.py \u2014 false-problem risk at reconcile :513-515. 4) Owner decision: three error-handling hunks lack direct tests; strict 'new surface never run' rule blocks LGTM until covered.",
+              "next": "Run: pytest tests/ottoman/test_store.py -q. Then the c3 grep above. Then read _park definition at src/ottoman/store.py.",
+              "decided": "P=0.55 not 0.9: hash-recording core is pinned by two new tests and behavior-equivalent file bytes, but bundled fsync-wrap, _park-surfacing, and broadened-catch hunks are new surfaces no check executes. Rejected alternative: score high on hash tests alone \u2014 ignores the strict unverified-change rule the runner applies.",
+              "invariants": "Write order master-then-state. History best-effort semantics. Legacy hashless records readable (_read unchanged). State-file JSON bytes unchanged by the _write refactor.",
+              "verified": "Static diff analysis only. Nothing executed \u2014 no repo or runner supplied. All line numbers from diff hunk headers.",
+              "assumed": "_park returns problem string or None on failure path. IssueError not subclass of OSError/ValueError. History-line hash append unchanged below the shown hunk boundary. sofa.storage._shape at storage.py:57-90 passes unknown keys \u2014 asserted by new test, not confirmed across all consumers."
             },
             "notes": "prediction from diff evidence only; verdict-grade checks impossible without repo. main risks: hidden caller relying on non-mutation, base possession of test_writes_record_content_hashes, base _split_master raising IssueError."
           },
@@ -1845,8 +1859,8 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-2de210c854b5807dc7b2c687cfcab1cf",
-          "head": "2c0631339bcb8012ea209fbd7b949858b909dd2f",
-          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+          "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+          "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
           "opened": true,
           "number": 152,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/152",
@@ -2206,9 +2220,9 @@
           }
         },
         "review_responses": {
-          "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": "_write sets state[\"master_sha256\"] in place before the single dump; new case test_the_written_state_dict_and_get_expose_the_master_hash asserts caller dict and get() equal sha256 of exact master bytes.",
-          "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c": "Post-rename _fsync_dir wrapped in try/except OSError; re-raised naming target path and applied-bytes fact; pre-rename fsync failures keep the unlink-temp cleanup path.",
-          "b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011": "_park now catches (IssueError, OSError, ValueError) around get(iid); reconcile duplicate-id branch captures _park return and appends it to problems."
+          "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": "In-place assignment exact at src/ottoman/store.py:194; dict-level test at tests/ottoman/test_store.py:210.",
+          "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c": "Post-rename fsync wrapped at src/ottoman/store.py:99; applied-not-durable path named.",
+          "b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011": "_park catches OSError/ValueError at src/ottoman/store.py:695; duplicate branch appends problem at :513."
         },
         "merge_conflict": {
           "paths": [
@@ -2268,7 +2282,27 @@
             "at": "2026-12-15T21:05:50Z"
           }
         ],
-        "test_inventory_revision": "bc8582a683d4367e1d48f1be57a0feddd3a6bdb7"
+        "test_inventory_revision": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+        "guard_proof_carry": {
+          "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+          "digest": "8c5987c2924efa5ed28ac81eaadfbee2ffa0d69400a0d1a2a61c0b057ce4bc43",
+          "proofs": [
+            {
+              "criterion": "c7-producer-records-hashes",
+              "case": "TrackerTests.test_writes_record_content_hashes",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c3-record-key-tolerance",
+              "case": "TrackerTests.test_an_unknown_state_key_still_reads",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        }
       },
       "park_reason": "Correction limit 3: review rejected: minor src/ottoman/store.py _park (except IssueError clause) and reconcile duplicate-id branch (`self._park(iid, path.name)` call): one-line hardening in src/ottoman/store.py _park: catch (IssueError, OSError, ValueError) around get(iid) before routing to _park_state, and capture _park's return in the duplicate-id branch of reconcile (problem = self._park(iid, path.name); if problem: problems.append(problem)), mirroring the stat | minor src/ottoman/store.py _atomic_write_bytes: os.fsync inside the try, _fsync_dir(path.parent) after the except BaseException cleanup block: in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on t",
       "remediation": {
@@ -2281,5 +2315,5 @@
   },
   "acceptance_criteria": "grep -rn 'set(record)\\|keys() ==\\|== {.schema.' src/sofa tests/sofa for exhaustive key assertions on tracker records or state -> no consumer rejects an extra top-level state key, so get() gaining master_sha256 stays compatible\nnew test test_writes_record_content_hashes: after create+update read state JSON and newest history line, compare with hashlib.sha256 of the exact master and state file bytes -> state['master_sha256'] == sha256(master bytes); newest history line has equal master_sha256 and state_sha256 == sha256(state bytes)",
   "master_sha256": "6c062bff3223359eaa765646c4ab8a431a0f8e2468afadbe1c696402646cf47a",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

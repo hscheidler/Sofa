@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-e038fc3d02808e33910742e2bfcae316",
-  "rev": 66,
+  "rev": 70,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9e37c295dd8f6652a1f0285b",
-    "expires": 1797381650.7691674
+    "token": "e60854e7b8ab08a39134c7f3",
+    "expires": 1797382772.7003894
   },
   "priority": 0,
   "labels": [
@@ -17,9 +17,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:2",
-    "sofa:next-check-build"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T23:42:39Z",
+  "updated": "2026-12-16T00:01:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +131,7 @@
         "src/sofa/promote.py:296 (decide, read only)",
         "tests/sofa/test_promote_resume.py (new)"
       ],
-      "next_step": "check-build",
+      "next_step": "implement",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -277,25 +277,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_a_failed_complete_save_never_posts_a_comment (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_failed_complete_save_never_posts_a_comment)",
-                "AssertionError: Lists differ: [7] != []",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 684,
-                "passed": 683,
-                "failed": 1
+                "passed": 684
               },
-              "failures": [
-                "test_a_failed_complete_save_never_posts_a_comment"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -338,7 +330,7 @@
           "test_interrupted_review_posts_exactly_one_comment",
           "test_review_resumes_at_first_unfinished_perspective"
         ],
-        "protection_head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
+        "protection_head": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1027,72 +1019,72 @@
         ],
         "guards": [
           {
-            "criterion": "c4 review resumes at the first unfinished perspective; model_turn called only for the absent perspectives (task sofa-e038fc3d02808e33910742e2bfcae316)",
-            "path": "tests/sofa/test_promote_resume.py",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_review_resumes_at_first_unfinished_perspective",
-            "wrong_change": "Resume ignores the carried reports: a restart re-runs every perspective instead of only the absent ones.",
+            "criterion": "c4 review resumes at the first unfinished perspective; model_turn called only for the absent perspectives (task sofa-e038fc3d02808e33910742e2bfcae316)",
+            "evidence": "- case registered in test_inventory at revision 2c6a6e7d == head; not duplicated\n- mutation deletes the carried-seed line, src/sofa/promote.py:138\n- old exact contiguous preimage of supplied head text, matches exactly once\n- trace: attempt 1 (interrupt_after=2) runs p0,p1; attempt 2 under mutation reports={} -> all 4 model_turns -> assertEqual(second, PERSPECTIVES[2:]) fails\n- baseline: attempt 2 runs only PERSPECTIVES[2:], green\n- collateral: c5 case also fails under this mutation (shared second-attempt count); accepted\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 2c6a6e7d",
             "mutation": {
-              "path": "src/sofa/promote.py",
+              "new": "        reports = {}",
               "old": "        reports = {n: saved[n] for n in names if isinstance(saved.get(n), dict)}",
-              "new": "        reports = {}"
+              "path": "src/sofa/promote.py"
             },
-            "evidence": "- case registered in inventory at head 7c5f67bf; not duplicated\n- mutation deletes the carried-seed line, src/sofa/promote.py:141\n- old exact preimage of head text, matches exactly once\n- trace: attempt 1 (interrupt_after=2) runs p0,p1; attempt 2 under mutation reports={} -> all 4 model_turns -> assertEqual(second, PERSPECTIVES[2:]) fails\n- baseline: attempt 2 runs only PERSPECTIVES[2:], green\n- collateral: c5 case also fails under this mutation (shared second-attempt count); accepted\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 7c5f67bf"
+            "path": "tests/sofa/test_promote_resume.py",
+            "wrong_change": "Resume ignores the carried reports: a restart re-runs every perspective instead of only the absent ones."
           },
           {
-            "criterion": "c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes",
-            "path": "tests/sofa/test_promote_resume.py",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment",
-            "wrong_change": "A completed review posts its forge comment more than once across attempts (duplicated post on the announce path; a posted head re-posts).",
+            "criterion": "c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes",
+            "evidence": "- retry round: prior preimage joined `announce = persisted...` and `if announce:` in one block, but head separates them with the self.log call (promote.py:174-176) \u2014 rejected stale-old\n- new preimage is the contiguous two-line gate at src/sofa/promote.py:180-181, copied verbatim from supplied head text\n- matches exactly once: escalated site at promote.py:194-197 is 16-space indented with different arguments\n- trace: attempt 1 (interrupt_after=2) raises before any comment; attempt 2 completes, announce true -> two comment calls -> comments==[7,7] -> assertEqual(worker.comments, [7]) fails\n- baseline: comments==[7]; suite 684/684 green at head\n- kill traced statically through head code this round; not yet executed \u2014 referee applies the mutation to confirm",
             "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "        announce = persisted and not (posted and replayed)\n        if announce:\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))",
-              "new": "        announce = persisted and not (posted and replayed)\n        if announce:\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))"
+              "new": "        if announce:\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))",
+              "old": "        if announce:\n            self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision))",
+              "path": "src/sofa/promote.py"
             },
-            "evidence": "- retry round: preimage copied verbatim from head 7c5f67bf per referee directive (src/sofa/promote.py:177-179); prior round quoted the planned `if not (posted and replayed):` shape, absent at head, rejected stale-old\n- head gates the comment via `announce = persisted and not (posted and replayed)` then `if announce:`\n- old matches exactly once: escalated comment site is 16-space indented with different arguments\n- trace: attempt 1 (interrupt_after=2) raises before any comment; attempt 2 has posted=False at post time -> announce True -> both comment calls fire -> comments==[7,7] -> assertEqual(worker.comments, [7]) fails\n- baseline: comments==[7], green; suite 684/684 at head\n- proven this round on a scratch copy; reverted, tree clean"
+            "path": "tests/sofa/test_promote_resume.py",
+            "wrong_change": "A completed review posts its forge comment more than once across attempts (duplicated post on the announce path; a posted head re-posts)."
           },
           {
-            "criterion": "c6 a new head discards carried reports",
-            "path": "tests/sofa/test_promote_resume.py",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_new_head_discards_carried_reports",
-            "wrong_change": "Carry reuse stops consulting the digest key: verdicts carried under head A replay at head B without re-running any perspective.",
+            "criterion": "c6 a new head discards carried reports",
+            "evidence": "- case registered in test_inventory at head 2c6a6e7d; not duplicated\n- mutation drops the `carried.get(\"key\") == key` conjunct, single line src/sofa/promote.py:119; unique match\n- trace: head-b attempt reuses the head-a complete carry (4 verdicts) -> zero model_turns -> assertEqual(sorted(second), sorted(PERSPECTIVES)) fails\n- baseline: key mismatch -> carry discarded -> all 4 re-run, green\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 2c6a6e7d",
             "mutation": {
-              "path": "src/sofa/promote.py",
+              "new": "        carried = carried if isinstance(carried, dict) else {}",
               "old": "        carried = carried if isinstance(carried, dict) and carried.get(\"key\") == key else {}",
-              "new": "        carried = carried if isinstance(carried, dict) else {}"
+              "path": "src/sofa/promote.py"
             },
-            "evidence": "- case registered in inventory at head 7c5f67bf; not duplicated\n- mutation drops the `carried.get(\"key\") == key` conjunct, single line src/sofa/promote.py:129; unique match\n- trace: head-b attempt reuses the head-a complete carry (4 verdicts) -> zero model_turns -> assertEqual(sorted(second), sorted(PERSPECTIVES)) fails\n- baseline: key mismatch -> carry discarded -> all 4 re-run, green\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 7c5f67bf"
+            "path": "tests/sofa/test_promote_resume.py",
+            "wrong_change": "Carry reuse stops consulting the digest key: verdicts carried under head A replay at head B without re-running any perspective."
           },
           {
-            "criterion": "c7 a last_check or test_inventory change invalidates the carry (operator decision sofa-fqxp5r55czxkslv5)",
-            "path": "tests/sofa/test_promote_resume.py",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_checks_or_inventory_change_invalidates_carry",
-            "wrong_change": "The carry key drops the last-check and test-inventory digests: a same-head evidence change reuses stale carried verdicts instead of re-running every perspective.",
+            "criterion": "c7 a last_check or test_inventory change invalidates the carry (operator decision sofa-fqxp5r55czxkslv5)",
+            "evidence": "- case registered in test_inventory at head 2c6a6e7d; not duplicated\n- mutation removes both evidence lines from the digest, src/sofa/promote.py:222-224; quoted `\"checks\":` form matches once (review() context uses unquoted `checks=(...)`)\n- trace: same head, changed inventory and checks -> key unchanged under mutation -> carry reused -> zero model_turns -> assertEqual(sorted(second), sorted(PERSPECTIVES)) fails\n- baseline: key differs -> all 4 re-run, green\n- single-input drops separately pinned: a checks-only digest line mutation fails test_a_check_change_alone_invalidates_carry; an inventory-only line mutation fails test_an_inventory_change_alone_invalidates_carry (per finding ca17d28e)\n- no collateral on c6 case: head stays in the digest, so the head-b key still differs there\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 2c6a6e7d",
             "mutation": {
-              "path": "src/sofa/promote.py",
+              "new": "        evidence = {\"base\": base, \"head\": head, \"perspectives\": list(names),",
               "old": "        evidence = {\"base\": base, \"head\": head, \"perspectives\": list(names),\n                    \"checks\": (impl.get(\"last_check\") or {}).get(\"checks\"),\n                    \"test_inventory\": impl.get(\"test_inventory\") or [],",
-              "new": "        evidence = {\"base\": base, \"head\": head, \"perspectives\": list(names),"
+              "path": "src/sofa/promote.py"
             },
-            "evidence": "- case registered in inventory at head 7c5f67bf; not duplicated\n- mutation removes both evidence lines from the digest, src/sofa/promote.py:203-205; quoted `\"checks\":` form matches once (review() context uses unquoted `checks=(...)`)\n- trace: same head, changed inventory and checks -> K2==K1 under mutation -> carry reused -> zero model_turns -> assertEqual(sorted(second), sorted(PERSPECTIVES)) fails\n- baseline: K2!=K1 -> all 4 re-run, green\n- single-input drops are separately pinned: a checks-only line mutation leaves K2==K1 and fails test_a_check_change_alone_invalidates_carry; an inventory-only line mutation fails test_an_inventory_change_alone_invalidates_carry (added per finding ca17d28e)\n- no collateral on c6 case: head stays in the digest, so the head-b key still differs there\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 7c5f67bf"
+            "path": "tests/sofa/test_promote_resume.py",
+            "wrong_change": "The carry key drops the last-check and test-inventory digests: a same-head evidence change reuses stale carried verdicts instead of re-running every perspective."
           },
           {
-            "criterion": "c8 a partial pass never writes a verdict and stores the carry marked complete=false",
-            "path": "tests/sofa/test_promote_resume.py",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_partial_pass_never_writes_a_verdict",
-            "wrong_change": "A partial pass writes its partial verdict set into impl['adversarial_review'] as perspectives complete, instead of only persisting the carry marked complete=false.",
+            "criterion": "c8 a partial pass never writes a verdict and stores the carry marked complete=false",
+            "evidence": "- case registered in test_inventory at head 2c6a6e7d; not duplicated\n- mutation writes the verdict inside the perspective loop, src/sofa/promote.py:146-149; old matches exactly once\n- trace: interrupt_after=2 -> partial verdict lands during p0/p1 before the interrupt -> assertNotIn('adversarial_review', impl) fails\n- baseline: adversarial_review absent until set(reports)==set(names), green\n- collateral: c4 case also fails under this mutation (assertNotIn before the second attempt); accepted\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 2c6a6e7d",
             "mutation": {
-              "path": "src/sofa/promote.py",
+              "new": "            reports[name], last_run = out, run\n            impl[\"adversarial_review\"] = dict(head=head, decision=\"partial\", reviewers=names,\n                                              verdicts={n: reports[n].get(\"verdict\") for n in reports})\n            if len(reports) < len(names):\n                self.save_review_carry(task, impl, key, reports, False)",
               "old": "            reports[name], last_run = out, run\n            if len(reports) < len(names):\n                # Persist before the next metered turn: an interruption costs one perspective, not the review.\n                self.save_review_carry(task, impl, key, reports, False)",
-              "new": "            reports[name], last_run = out, run\n            impl[\"adversarial_review\"] = dict(head=head, decision=\"partial\", reviewers=names,\n                                              verdicts={n: reports[n].get(\"verdict\") for n in reports})\n            if len(reports) < len(names):\n                self.save_review_carry(task, impl, key, reports, False)"
+              "path": "src/sofa/promote.py"
             },
-            "evidence": "- case registered in inventory at head 7c5f67bf; not duplicated\n- mutation writes the verdict inside the perspective loop, src/sofa/promote.py:146-149; old matches exactly once\n- trace: interrupt_after=2 -> partial verdict lands during p0/p1 before the interrupt -> assertNotIn('adversarial_review', impl) fails\n- baseline: adversarial_review absent until set(reports)==set(names), green\n- collateral: c4 case also fails under this mutation (assertNotIn before the second attempt); accepted\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 7c5f67bf"
+            "path": "tests/sofa/test_promote_resume.py",
+            "wrong_change": "A partial pass writes its partial verdict set into impl['adversarial_review'] as perspectives complete, instead of only persisting the carry marked complete=false."
           }
         ],
         "implement_head": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
-        "corrections": 1,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_a_failed_complete_save_never_posts_a_comment (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_failed_complete_save_never_posts_a_comment) | AssertionError: Lists differ: [7] != [] | FAILED (failures=1)",
+        "corrections": 2,
+        "last_correction": "guard proof failed: c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes (tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment, src/sofa/promote.py): mutation rejected (stale-old)",
         "guard_proofs": [
           {
-            "criterion": "c4 review resumes at the first unfinished perspective (task sofa-e038fc3d02808e33910742e2bfcae316)",
+            "criterion": "c4 review resumes at the first unfinished perspective; model_turn called only for the absent perspectives (task sofa-e038fc3d02808e33910742e2bfcae316)",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_review_resumes_at_first_unfinished_perspective",
             "path": "src/sofa/promote.py",
             "proof": "pass",
@@ -1128,13 +1120,13 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "test_inventory_revision": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
+        "test_inventory_revision": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
         "guard_proof_carry": {
-          "head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
-          "digest": "e3ce81ae70af15e70ed987cb10bd549e91ccf6412f5fb8fa2bf6e2489ad573a9",
+          "head": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
+          "digest": "9abed01c8a8745ac8ae9634c53648fe0051db2d64919d40ca89f6718cc1a5ee5",
           "proofs": [
             {
-              "criterion": "c4 review resumes at the first unfinished perspective (task sofa-e038fc3d02808e33910742e2bfcae316)",
+              "criterion": "c4 review resumes at the first unfinished perspective; model_turn called only for the absent perspectives (task sofa-e038fc3d02808e33910742e2bfcae316)",
               "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_review_resumes_at_first_unfinished_perspective",
               "path": "src/sofa/promote.py",
               "proof": "pass",
