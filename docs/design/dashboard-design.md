@@ -229,10 +229,71 @@ extend `REQUIRED_NEEDLES` in that same change, following the C4 precedent.
 Each pin is a literal substring of this document; rewording a pinned element
 means updating its guard in the same change.
 
-## TODO — owned by follow-up task T2
+## Coverage matrix
 
-Coverage matrix and delivery phases are not written here yet. T2 fills both.
-The matrix maps each of the four routes and each control action to the test
-that exercises it; the phases split the shipped read slice (`build` and
-`render` in `src/sofa/dashboard.py`) from the control slice. Until T2 lands,
-the routes and actions above carry no coverage claim.
+Every statement in `docs/design/requirements.md` §3 and every bullet under
+§3a, §3b, §3c, §3d and §3e carries exactly one disposition: **met** by this
+design or by a shipped read path, **deferred** with a reason and a named
+owner, or **corrected** — the requirement as written does not fit this
+console, and the named scope replaces it. No bullet is silently dropped.
+
+| Requirement | Disposition | Owner and reason |
+| --- | --- | --- |
+| §3 configurable graphs: bar, line, scatter, stacked or absolute | deferred | M3 metrics work item; the read panels land first, configurable graphs after them |
+| §3 goal lines and thresholds on graphs | deferred | M3 metrics work item; depends on the graph layer above |
+| §3 long-term graphs show configurable events | deferred | events are not recorded in the ledger, so there is no event series to annotate; owner: M3 metrics work item |
+| §3 per-project dashboards; team or global level open | met | one console per project; the team and global level stays open as the requirement states |
+| §3 events on graphs: model changes, skill version changes, experiment start and end | deferred | same missing event series as the annotations row; owner: M3 metrics work item |
+| §3 filter by process, step, skill, model and time range; drill down to items and step runs | met | `/api/snapshot` carries the whole rollup and `/transcript` carries one step by id; the page filters that one response |
+| §3 alarms: severity, configurable channels, silencing, automatic issue (requirements line 374) | corrected | the automatic issue open conflicts with the handler's `no writes` limit; the alarm worker owns the issue, not the HTTP handler |
+| §3 budget per task step; issue and task sums; waste; subscription cost distributed by tokens; period estimate | met | `report.build` in `src/sofa/report.py` already aggregates per step, per task and per issue |
+| §3a count per priority | met | `/api/snapshot` item counts from `report.build` |
+| §3a estimated cost per priority | met | same snapshot payload |
+| §3a age of waiting issues and tasks | met | `status` in `src/sofa/controller.py` reports queue occupancy and each waiting item's age at read time; a stored age series over a period is deferred with the §3b bottleneck row below |
+| §3a blocked work: dependency, gate or human, with waiting time | met | status reports blocked and gated items; the page renders them |
+| §3b budget use | met | `report.build` spend rollup |
+| §3b success rate of code reviews | met | report review outcome counts |
+| §3b running agents per project, queue and model, with concurrency limits, retries and rate-limit status | met | `status` in `src/sofa/controller.py` reports in-flight slots and cursors |
+| §3b budget forecast: spend rate against budget remaining | deferred | needs a spend-rate series over a period; no recorded rate field is verified; owner: M3 metrics work item |
+| §3b bottleneck (Theory of Constraints) | deferred | a bottleneck verdict needs queue wait time measured over a period; the ledger records no such series, so the read panels show single-point age only; owner: M3 metrics work item |
+| §3c look at a running agent and enter steering guidance | corrected | inspection is met by `/transcript` and `/api/snapshot`; per-agent steering is a real steering gap — guidance is delivered only at a step boundary, so the console records it for the resumed step and ships no mid-turn injection button |
+| §3c inspect past steps | met | `/transcript` serves one step record by id |
+| §3c trigger observer retrospectives, leave a human retrospective | met | `decide` in `src/sofa/decisions.py` is the entry point; the console delegates |
+| §3c pause, stop or restart a running agent | met | delegation table under "Control semantics": `pause` and `resume` in `src/diwan/__init__.py`, `stop_controller` and `launch` in `src/sofa/controller.py` |
+| §3d tasks and issues per priority per hour, day, week, month | met | report rollup rendered with a period selector |
+| §3d waste reporting at issue level | met | report waste fields |
+| §3d dollars per issue, workflow and task | met | report cost fields |
+| §3d age of issue per period | met | report records the open and close time |
+| §3d bad changes: reverts | deferred | no revert field is recorded and verified; owner: M3 metrics work item |
+| §3d unit test coverage | deferred | no recorded coverage field is verified; owner: M3 metrics work item |
+| §3d time from intake to merge, and the share of merged changes that later needed a fix | deferred | no verified field pair for intake time and later fix; owner: M3 metrics work item |
+| §3e running and completed experiments with measures, sample size and result | deferred | `src/sofa/experiment_report.py` computes the summary from a frozen checkpoint, but no HTTP read path serves it yet; that precondition is unverified and the read path belongs to M3 |
+
+A met row names the read path or delegate that carries it; a deferred row
+names its owner; a corrected row names the scope that replaces the
+requirement. The guard files under "Contract tests" pin the literals this
+document promises.
+
+## Delivery phases
+
+Three phases, each its own work item with its own risk assessment. This item
+ships the design only: it ships no control code, adds no HTTP handler and
+implements no route. The read slice (`build` and `render` in
+`src/sofa/dashboard.py`) is the part that already ships.
+
+- **M1 — read-only panels.** The routes above, the loopback listener, and the
+  read panels for queue status, budget use, completed work and one step
+  transcript. Risk: medium — several files in one component, no public API and
+  no persisted format change.
+- **M2 — control routes.** `/api/control` with the delegation table above, the
+  gate decision, and the step-boundary delivery of guidance and
+  observer-retrospective requests. Risk: high — caller-visible behaviour and a
+  coordinated rollback with the controller; the human gate applies.
+- **M3 — metrics and experiments.** Configurable graphs, goal lines, event
+  annotations, alarms with their own worker, the experiment read path over
+  `src/sofa/experiment_report.py`, and the deferred §3d series. Risk: high —
+  new components and a new event series.
+
+M2 and M3 are named so a reader sees the intended order; neither is promised
+as done here. The per-agent steering gap named in the matrix stays a gap until
+one of those phases states how guidance reaches a running turn.
