@@ -193,6 +193,17 @@ def concurrency(repo):
     return delivery + classifier
 
 
+def route_caps(repo):
+    """Per-alias request caps from the model catalogue (the gateway's max_parallel_requests for an alias).
+
+    The controller bounds in-flight work per alias with it: a step pinned to a route already serving its cap
+    queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
+    lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
+    """
+    from .project_config import route_caps as catalogue_caps
+    return catalogue_caps(repo)
+
+
 def our_peer(sock):
     _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     if uid != os.getuid():
@@ -676,6 +687,19 @@ class Controller:
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
+        # The catalogue's per-alias request cap (controller.py route_running/route_cap). An unreadable catalogue
+        # leaves the gate open ({}) and is reported once, so a catalogue outage cannot stop the factory.
+        caps, unreadable = {}, None
+        try:
+            caps = route_caps(repo)
+        except ERRORS as exc:
+            unreadable = f"{type(exc).__name__}: {exc}"
+        if not isinstance(caps, dict):
+            unreadable = unreadable or f"unexpected catalogue caps: {type(caps).__name__}"
+            caps = {}
+        self.route_caps = caps
+        if unreadable:
+            activity("route.cap_unavailable", error=unreadable)
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
@@ -1048,6 +1072,19 @@ class Controller:
         return sum(1 for w in self.workers.values()
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
+    def route_running(self, model):
+        """How many in-flight workers are pinned to one model alias."""
+        with self.lock:
+            return sum(1 for worker in self.workers.values() if worker.info.get("model") == model)
+
+    def route_cap(self, model):
+        """The catalogue cap for one alias; 1 for an unknown alias, the gateway's serial default."""
+        caps = self.route_caps if isinstance(self.route_caps, dict) else {}
+        try:
+            return max(1, int(caps.get(model, 1)))
+        except (TypeError, ValueError):
+            return 1
+
     def keep_alive(self):
         """No heartbeat: reclaim is event-driven, not time-based. Launch releases every orphaned claim (no
         owner can still be running), and a killed step releases its own claim in finish(). Nothing keeps a
@@ -1266,6 +1303,13 @@ class Controller:
             if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
+            if model and self.route_running(model) >= self.route_cap(model):
+                # The pinned route already runs at its catalogue cap. Leave the item unclaimed: claiming it would
+                # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
+                # although nothing was generated. No claim, no step log, no worker, no deadline.
+                activity("route.saturated", step=name, model=model, cap=self.route_cap(model),
+                         running=self.route_running(model))
+                continue
             if "queue" in spec and not spec.get("delivery"):
                 # Planning steps are bound to the operator's planner inventory; a delivery step carries its own
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.
