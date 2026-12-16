@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-53377801dd951c86fb47fce5fe0206c7",
-  "rev": 13,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-53377801dd951c86fb47fce5fe0206c7",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T03:15:42Z",
+  "updated": "2026-12-16T15:17:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -105,7 +105,7 @@
         "requirements.txt",
         "config/process/process.sofa.yaml:321-324"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "94748f5046494e0e844a2f6b20457c19",
       "approval_required": true,
       "decision": {
@@ -141,7 +141,7 @@
         "base": "8707b3be79eabbfdd9efca2015407c30b07f5a87",
         "branch": "sofa/task-sofa-53377801dd951c86fb47fce5fe0206c7",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-53377801dd951c86fb47fce5fe0206c7",
-        "head": "6779a4d05f3ee9650ac7d30b21244fe88afae3c0",
+        "head": "9958b28a76afc3830c480f3d99d72dbfe3a5cc93",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1610,7 +1610,7 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "6779a4d05f3ee9650ac7d30b21244fe88afae3c0",
+        "test_inventory_revision": "9958b28a76afc3830c480f3d99d72dbfe3a5cc93",
         "guards": [
           {
             "criterion": "C13",
@@ -1622,19 +1622,19 @@
               "old": "shaped = {**shaped, \"description\": shaped[\"body\"]}",
               "new": "shaped = {**shaped, \"description\": \"\"}"
             },
-            "evidence": "Baseline green at 8707b3be (1200/1200). The case asserts made[\"description\"] == 'the body text' across create, issue, list and update; with the presentation blanked the first assertEqual fails. The preimage appears exactly once in _shape. The other three C13 files are covered by existing cases: tick pause/recover by tests.sofa.test_controller_tick.ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success, planning deferral by tests.sofa.test_controller_deferrals.DeferralCapTests.test_a_deferral_never_holds_and_replaces_its_label, ledger gate by tests.sofa.test_controller_ledger_gate.LedgerGateTests.test_a_paused_ledger_skips_dispatch_without_setting_error"
+            "evidence": "Baseline green at 6779a4d: 1201/1201. Case asserts made[\"description\"] == 'the body text' across create, issue, list and update (tests/sofa/test_storage.py:15-24); with the presentation blanked the first assertEqual fails. Preimage appears exactly once in _shape. Remaining C13 areas hold registered cases, all green at baseline: tick pause/recover by tests.sofa.test_controller_tick.ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success, planning deferral by tests.sofa.test_controller_deferrals.DeferralCapTests.test_a_deferral_never_holds_and_replaces_its_label, ledger gate by tests.sofa.test_controller_ledger_gate.LedgerGateTests.test_a_paused_ledger_skips_dispatch_without_setting_error."
           },
           {
             "criterion": "C14",
-            "path": "config/process/process.sofa.yaml",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the profile's unit-tests command is narrowed to a filtered pattern, so a partial run could be read as a full-suite pass",
+            "wrong_change": "the profile's unit-tests command is narrowed to a filtered discovery pattern, so a partial run could be read as a full-suite pass",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "discover -s tests -t . -p 'test_*.py'",
               "new": "discover -s tests -t . -p 'test_sofa*.py'"
             },
-            "evidence": "The guard pins the exact check commands declared at config/process/process.sofa.yaml:322-327; the narrowed pattern breaks the pinned command string, so the case fails. The unfiltered-discovery evidence rule at the bottom of the same profile forbids a filtered or truncated run counting as a pass"
+            "evidence": "The case pins the exact lint, types and unit-tests commands declared at config/process/process.sofa.yaml:322-327; narrowing the pattern changes the pinned command string, so the case fails. Preimage appears exactly once in the profile. Unfiltered-discovery evidence rule (bottom of the same profile) forbids a truncated or filtered run counting as a pass; baseline ran the full suite unfiltered (1201/1201)."
           },
           {
             "criterion": "C15",
@@ -1646,9 +1646,63 @@
               "old": "mypy>=1.11,<2",
               "new": "mypy>=1.11,<2\nchange-added>=1,<2"
             },
-            "evidence": "Unprotected before this step: tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound accepts any well-pinned addition and test_pyyaml_pin_stays_first_and_unchanged pins only the first line, so no existing case fails for an added dependency. The new case asserts the exact declared set (PyYAML, ruff, mypy) and fails on the inserted line. Remaining C15 clauses are pinned by existing cases: no public Store method change by tests.sofa.test_storage.ReadyOrderTests.test_started_issue_tasks_precede_a_new_issue_of_the_same_priority (fails for the mutation 0 if issue_parent(r) in started else 1 -> 1 in Store._order) plus the full test_storage surface; no on-disk format change by the 28 tests.ottoman.test_store.TrackerTests format cases; alarm metadata stays inside free-form metadata.sofa with no migration schema, exercised by tests.sofa.test_alarm.* at suite level"
+            "evidence": "Inventory at head already holds this case, so it is referenced, not duplicated (the prior attempt's new-file edit was rejected as out of permitted files; the file is protected now). Mutation inserted a dependency line in a scratch copy: the exact-set assertion fails. Preimage appears exactly once. Remaining C15 clauses are pinned by existing cases: no public Store method change by the 13-case tests/sofa/test_storage.py surface (representative: tests.sofa.test_storage.ReadyOrderTests.test_started_issue_tasks_precede_a_new_issue_of_the_same_priority fails when '0 if issue_parent(r) in started else 1' in Store._order becomes '1'); no on-disk format change by the tests.ottoman.test_store.TrackerTests format cases (master/state split, content hashes, no temporary files); alarm metadata stays inside free-form metadata.sofa with no migration schema, exercised by tests/sofa/test_alarm.py cases at suite level. C0: reproduce produced no reproduction sensor and the criterion forbids adding one; no test added."
           }
-        ]
+        ],
+        "corrections": 2,
+        "last_correction": "criterion C0 has no executed guard proof",
+        "implement_head": "9958b28a76afc3830c480f3d99d72dbfe3a5cc93",
+        "guard_proof_carry": {
+          "head": "9958b28a76afc3830c480f3d99d72dbfe3a5cc93",
+          "digest": "d9164be799bcc1fa39579f19b60afe1c89ff43ede356a3e5ef9565ce7a6ad3cd",
+          "proofs": [
+            {
+              "criterion": "C13",
+              "case": "tests.sofa.test_storage.ShapeTests.test_records_present_description_from_the_body",
+              "path": "src/sofa/storage.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C14",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C15",
+              "case": "tests.sofa.test_requirements_set_pin.DependencySetPin.test_the_declared_dependency_set_gains_no_entry",
+              "path": "requirements.txt",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C13",
+            "case": "tests.sofa.test_storage.ShapeTests.test_records_present_description_from_the_body",
+            "path": "src/sofa/storage.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C14",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C15",
+            "case": "tests.sofa.test_requirements_set_pin.DependencySetPin.test_the_declared_dependency_set_gains_no_entry",
+            "path": "requirements.txt",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": []
       }
     }
   },
