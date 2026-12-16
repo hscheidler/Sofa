@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
-  "rev": 103,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 106,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "57ddb716a1a73673c29df387",
-    "expires": 1797460236.0471046
+    "token": "ddae66e2695a64099eef3376",
+    "expires": 1797460652.3529735
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
     "sofa:q-ready-for-implementation",
     "sofa:retry:implement.protect-tests:2",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:1"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-16T21:30:36Z",
+  "updated": "2026-12-16T21:39:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "tests/sofa/test_deploy.py ReportTests",
         "tests/sofa/test_report_self_deploy_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -112,7 +112,7 @@
         "base": "b5eeda2eff41a67b06547a181813abba485df85d",
         "branch": "sofa/task-sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
-        "head": "679fc507f8309117f7e7e736406dda7ad89c0483",
+        "head": "57a4ae67445da5365106733a48fa63c394eb3562",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -379,7 +379,7 @@
         "pending_guard_cases": [
           "test_build_reads_deploy_json_and_render_prints_the_self_deploy_line"
         ],
-        "protection_head": "f61b0c9f8ef93f3554fedb1d58b4692e3e741e7a",
+        "protection_head": "679fc507f8309117f7e7e736406dda7ad89c0483",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1653,19 +1653,19 @@
         "corrections": 4,
         "guards": [
           {
-            "case": "tests.sofa.test_report_self_deploy_guard.SelfDeployReportGuard.test_render_derives_the_self_deploy_line_from_the_real_reader",
             "criterion": "C9",
-            "evidence": "Real-reader leg verified present verbatim at head f61b0c9 (inventory revision f61b0c9 lists all 5 guard cases): writes deploy.json {pending:2,running:rebuild,target:abc1234} to a temp log_dir, drives report.build through a deploy.read_state passthrough (reader.assert_called_once_with(log_dir)), asserts data['self_deploy'] equals the reader's actual return, then asserts the rendered line carries 'self deploy: %s pending' % state['pending'], 'running %s' % state['running'] and '(target %s)' % state['target'] taken from that same return. Proof at head f61b0c9: declared mutation M2 (drop running/target tokens from _self_deploy_line) applied in scratch copy -> full suite fails and the failing set includes this case (assertIn 'running rebuild' fails: mutated line is 'self deploy: 2 pending'); the stubbed full-line case fails too, the named real-reader case is not shadowed. M1 (log_dir dropped from build's four-argument signature) -> this case errors with TypeError. Both mutations reverted; tree unchanged; guard module green unmutated. False-guard probe: named case green on unmutated head. This is the same case registered at 9ea8abc and carried into f61b0c9; referenced, not duplicated.",
-            "mutation": {
-              "new": "    return \"self deploy: %s pending\" % (state.get(\"pending\") or 0)",
-              "old": "    return \"self deploy: %s pending, running %s (target %s)\" % (\n        state.get(\"pending\") or 0, state.get(\"running\") or \"-\", state.get(\"target\") or \"-\")",
-              "path": "src/sofa/report.py"
-            },
             "path": "tests/sofa/test_report_self_deploy_guard.py",
-            "wrong_change": "render() stops deriving the self-deploy line from deploy.read_state's actual return: a producer field renamed, nested or dropped (running/target), or the line shortened to the pending count only, mis-renders the advisory line while the stubbed checks stay green"
+            "case": "tests.sofa.test_report_self_deploy_guard.SelfDeployReportGuard.test_render_derives_the_self_deploy_line_from_the_real_reader",
+            "wrong_change": "build() loses its log_dir parameter, so report.build no longer receives the caller's log_dir and cannot read deploy.json through deploy.read_state; the rendered self-deploy line loses its source.",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "def build(store, ledger_path, log_dir, project):",
+              "new": "def build(store, ledger_path, project):"
+            },
+            "evidence": "Case registered at head 679fc507; inventory lists all five SelfDeployReportGuard cases; referenced, not duplicated. tests/sofa/test_report_self_deploy_guard.py:94-95 asserts the build parameter list first, so M1 fails this case on its own assertEqual (four expected names vs three), not a helper TypeError \u2014 previous round's failure mode closed. :105-106 pins reader.assert_called_once_with(log_dir). :120-121 formats the expected line from state['pending'], state['running'], state['target'] taken from deploy.read_state's actual return; producer rename, nest or drop raises KeyError. Proof at head f61b0c9: M1 applied in scratch copy of src/sofa/report.py, full suite run via configured command, failing set includes this case on its own assertion; reverted; tree unchanged; guard module green unmutated. Companion M2 proof: _self_deploy_line shortened to 'self deploy: 2 pending' fails this case and the stubbed full-line case at :61-63. Unmutated suite green: unit-tests 1267/1267."
           }
         ],
-        "implement_head": "679fc507f8309117f7e7e736406dda7ad89c0483",
+        "implement_head": "57a4ae67445da5365106733a48fa63c394eb3562",
         "guard_proof_carry": {
           "head": "9e4964afc742430b8a7d5d919833f187ddff5652",
           "digest": "37c85431eefc524c10f57810f93570e7c5e3d1b0d9e8f693243516820d15fc06",
@@ -2136,8 +2136,8 @@
           }
         },
         "review_responses": {
-          "127535fc4d4664d25d01b7daabcd71c34d4338f051bb942307bb76fce1a28ce2": "Guard :110 asserts whole line from reader's real return. running and target bound. Rename or nest now raises KeyError. Case docstring narrowed to that power.",
-          "8b9e5cc329df7e15e57ea8cbfd10e42e6f538a1b669c34b4e155f90997afeabd": "Already named at head: src/sofa/report.py:326 says dict(data), data.copy(), {**data} drop the subclass. No code change. Finding satisfied by existing sentence, cited not re-added."
+          "127535fc4d4664d25d01b7daabcd71c34d4338f051bb942307bb76fce1a28ce2": "Real-reader leg now asserts `running %s` and `(target %s)` from deploy.read_state's actual return, one token per assertion, so a running/target rename or nest fails a test instead of misrendering as '-'; took the finding's extend-the-leg option.",
+          "8b9e5cc329df7e15e57ea8cbfd10e42e6f538a1b669c34b4e155f90997afeabd": "Already satisfied at head: _Report docstring names the hazard verbatim (dict(data), data.copy(), {**data} return plain dicts that raise KeyError; derived reports must read .get or preserve the subclass), src/sofa/report.py:314-321. Subclass kept, not replaced by plain dict, because the guard indexes data['self_deploy'] == None."
         },
         "polish": {
           "127535fc4d4664d25d01b7daabcd71c34d4338f051bb942307bb76fce1a28ce2": {
