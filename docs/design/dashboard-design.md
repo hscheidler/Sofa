@@ -1,8 +1,16 @@
 # Dashboard design
 
-Status: accepted and partly shipped. `build` ships at `src/sofa/dashboard.py:87`
-and `render` at `src/sofa/dashboard.py:127`; the HTTP routes and the control
-contract below are what this document now fixes.
+Status: accepted and partly shipped. `build` and `render` ship in
+`src/sofa/dashboard.py`; the HTTP routes and the control contract below are
+what this document now fixes. No line number is cited below, for a code pointer
+or for a document pointer: each pointer names a file and a symbol or a section
+heading. `tests/sofa/test_dashboard_control_contract_guard.py` pins the
+delegation targets under "Control semantics" and the shipped `build` and `serve`
+symbols in `src/sofa/dashboard.py` as a `def` in the module this document names
+— the exact set the Contract tests checklist enumerates below. A rename of one
+of those fails a test instead of misdirecting a reader; `render`, `report.build`
+and `status` are exercised by their own functional tests, not by that guard, and
+no anchor here can go stale against a grep.
 
 ## Purpose
 
@@ -14,14 +22,19 @@ It is an inspect-and-act console.
 
 ## Authority and correction
 
-The console answers requirements `docs/design/requirements.md:368` and the
-Inspector contract in §3c at `docs/design/requirements.md:396-401`: look at a
-running agent and enter steering guidance, inspect past steps, trigger observer
-retrospectives, and pause, stop or restart a running agent.
+The console answers the dashboard scope in `docs/design/requirements.md`, §3
+"Reporting and Dashboard", and the Inspector contract in §3c of that same file:
+look at a running agent and enter steering guidance, inspect past steps, trigger
+observer retrospectives, and pause, stop or restart a running agent. Both are
+section citations, never line numbers. §3c is pinned by
+`tests/sofa/test_dashboard_control_contract_guard.py`, whose
+`REQUIREMENTS_NEEDLES` matches that heading and three of its verbs inside
+`docs/design/requirements.md`, so the citation resolves to text a check
+establishes rather than to a line a rewrite can shift.
 
 This document corrects its own earlier claim that the dashboard only observes.
-The read slice is the shipped part (`src/sofa/dashboard.py:87`,
-`src/sofa/dashboard.py:127`). The action slice is a thin delegation to entry
+The read slice is the shipped part: `build` and `render` in
+`src/sofa/dashboard.py`. The action slice is a thin delegation to entry
 points the project already has, listed under "Control semantics": one write
 path per effect, and the console reimplements neither a pause, a stop, a
 relaunch nor a decision.
@@ -31,12 +44,12 @@ relaunch nor a decision.
 The dashboard adds no new data access. It calls the paths the project already
 has and treats them as its only source of truth.
 
-- `report.build` at `src/sofa/report.py:156` — the existing report builder.
+- `report.build` in `src/sofa/report.py` — the existing report builder.
   The snapshot reuses it instead of re-querying the store, so the dashboard
   and the printed report can never disagree about the same run.
-- `status` at `src/sofa/controller.py:518` — the controller status read.
+- `status` in `src/sofa/controller.py` — the controller status read.
   It supplies queue occupancy, in-flight slots and cursor positions.
-- Ledger schema at `src/diwan/__init__.py:93` — the persisted SQLite schema.
+- Ledger schema in `src/diwan/__init__.py` — the persisted SQLite schema.
   The dashboard reads it through the same accessor; it never opens the file
   with raw SQL of its own.
 
@@ -49,7 +62,7 @@ Four routes. Three read with `GET`; one acts with `POST`.
 
 | Route | Returns | Source |
 | --- | --- | --- |
-| `/` | the single HTML page; it fetches the routes below | static asset (`render`, `src/sofa/dashboard.py:127`) |
+| `/` | the single HTML page; it fetches the routes below | static asset (`render`, `src/sofa/dashboard.py`) |
 | `/api/snapshot` | `GET` JSON: report summary, controller status, item counts | `report.build`, `status` |
 | `/transcript` | `GET` JSON: one step transcript by id | ledger step records |
 | `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points |
@@ -83,6 +96,13 @@ Each limit is scoped to the HTTP handler in `src/sofa/dashboard.py`. None of
 them is a claim about the controller, the ledger or a worker: those own their
 own writes behind their own guards.
 
+The scoping is what lets the two limits survive the control route. The handler
+never performs a §3c action itself: `pause`, `resume`, `stop`, `restart` and
+`decide` are delegated, one entry point each, as the table under "Control
+semantics" states, so "no writes" and "no execution" are true of the handler
+while the delegate keeps its own durable write behind its own guard. The
+reading is stated here rather than left to inference.
+
 ### no writes
 
 The handler mutates no store, no ledger and no file. It opens the store, the
@@ -115,8 +135,9 @@ the request is rejected.
 The handler runs no command and starts no process from request data. An action
 is a call to a named Python entry point, never a shell string and never text a
 model wrote. Stop, restart and resume reach the controller and the ledger
-directly, and a relaunch they trigger is the one `src/sofa/controller.py:617`
-performs, not a command assembled from the request body.
+directly, and a relaunch they trigger is the one `launch` in
+`src/sofa/controller.py` performs, not a command assembled from the request
+body.
 
 ## Control semantics
 
@@ -126,11 +147,11 @@ Every action delegates, and the delegate is the only code that changes state.
 
 | Action | Delegates to |
 | --- | --- |
-| `pause` | `src/diwan/__init__.py:306` — the ledger `pause`; the handler passes the operator's reason only |
-| `resume` | `src/diwan/__init__.py:312` — the ledger `resume`, called only when `paused_reason():287` is `operator pause`, so the console lifts the pause it set and no other |
-| `stop` | `src/sofa/controller.py:602` — `stop_controller`, a graceful drain |
-| `restart` | `src/sofa/controller.py:602` then `:617` — drain through `stop_controller`, relaunch through `launch` |
-| `decide` | `src/sofa/decisions.py:51` — the operator `decide` entry point; the answer is the operator's own text |
+| `pause` | `pause` in `src/diwan/__init__.py` — the ledger `pause`; the handler passes the operator's reason only |
+| `resume` | `resume` in `src/diwan/__init__.py` — the ledger `resume`, called only when `paused_reason` reports `operator pause`, so the console lifts the pause it set and no other |
+| `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
+| `restart` | `stop_controller`, then `launch`, both in `src/sofa/controller.py` — drain, then relaunch |
+| `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 
 Steering guidance and observer-retrospective requests are delivered at a step
 boundary, not mid-turn: the console records them for the resumed step, and the
@@ -141,7 +162,8 @@ pause another actor set) is returned to the caller as a refusal. The console
 reports it; it never retries into a guard to make a refusal disappear.
 
 Restart is a launch, and a launch is a gated action: the console returns what
-`src/sofa/controller.py:617` reported, `shutdown in progress` included.
+`launch` in `src/sofa/controller.py` reported, `shutdown in progress`
+included.
 
 ## Contract checklist
 
@@ -186,9 +208,11 @@ protected: this task does not edit them, and widening their pins belongs to the
 protect-tests step. A later criterion whose mandate covers a missing pin may
 extend `REQUIRED_NEEDLES` in that same change, following the C4 precedent.
 
-- `tests/sofa/test_dashboard_design_guard.py` pins the three module paths, the
-  `/api/snapshot` and `/transcript` routes, the loopback binding, and the
-  `no writes` and `no secrets` limits.
+- `tests/sofa/test_dashboard_design_guard.py` pins the three module paths
+  (`src/sofa/report.py`, `src/sofa/controller.py`, `src/diwan/__init__.py`),
+  the `/api/snapshot` and `/transcript` routes, the loopback binding, the
+  `no outbound` claim under "Serving", and the `no writes` and `no secrets`
+  limits.
 - `tests/sofa/test_dashboard_design_needles_guard.py` pins the root route table
   row verbatim, because a bare `/` needle would also match `/api/snapshot` and
   so pin nothing, and the `transcript confinement` and `no execution` limits.
@@ -209,6 +233,6 @@ means updating its guard in the same change.
 
 Coverage matrix and delivery phases are not written here yet. T2 fills both.
 The matrix maps each of the four routes and each control action to the test
-that exercises it; the phases split the shipped read slice
-(`src/sofa/dashboard.py:87`, `src/sofa/dashboard.py:127`) from the control
-slice. Until T2 lands, the routes and actions above carry no coverage claim.
+that exercises it; the phases split the shipped read slice (`build` and
+`render` in `src/sofa/dashboard.py`) from the control slice. Until T2 lands,
+the routes and actions above carry no coverage claim.

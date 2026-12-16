@@ -37,17 +37,18 @@ REQUIREMENTS_NEEDLES = (
     "Trigger observer retrospectives",
 )
 
-# Delegation the design promises (control semantics): pause/resume through
-# the ledger pool, stop/restart through the controller, decide through the
-# decisions surface.
+# Delegation the design promises (control semantics): pause/resume through the
+# ledger pool, stop/restart through the controller, decide through the
+# decisions surface. The design cites symbols, never line numbers: a line
+# anchor is a claim no check in this suite can establish, while DELEGATE_SYMBOLS
+# below proves each named symbol still exists in the module the doc names.
 DELEGATION_NEEDLES = (
-    "src/diwan/__init__.py:306",
-    ":312",
-    "paused_reason():287",
-    "operator pause",
-    "src/sofa/controller.py:602",
-    ":617",
-    "src/sofa/decisions.py:51",
+    "`pause` in `src/diwan/__init__.py`",
+    "`resume` in `src/diwan/__init__.py`",
+    "`paused_reason` reports `operator pause`",
+    "`stop_controller` in `src/sofa/controller.py`",
+    "`launch`, both in `src/sofa/controller.py`",
+    "`decide` in `src/sofa/decisions.py`",
 )
 
 # The delegated entry points must keep existing in the code the doc names.
