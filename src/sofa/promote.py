@@ -434,9 +434,13 @@ class Promoter(Worker):
         # addressed is accept, not rework.
         open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = {reports[n].get("verdict") for n in names}
+        # The open findings decide the route, not the reviewer's verdict word alone: a reject whose findings are
+        # all minor/trivial is a polish (fix + checks + merge, no new review), and a reject whose findings are
+        # already addressed/follow-up is an accept. Otherwise one reviewer's reject on a nit forces endless
+        # rework rounds even though nothing blocking remains.
         if "blocked" in verdicts or "critical" in open_severities:
             decision = "gate"
-        elif "reject" in verdicts or open_severities & {"major", "unknown"}:
+        elif open_severities & {"major", "unknown"}:
             decision = "rework"
         elif open_severities & {"minor", "trivial"}:
             decision = "polish"

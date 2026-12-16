@@ -185,8 +185,12 @@ class DecisionTests(unittest.TestCase):
     def test_critical_findings_gate(self):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
 
-    def test_a_reject_with_minor_findings_reworks_not_polishes(self):
-        self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
+    def test_a_reject_with_minor_findings_polishes_not_reworks(self):
+        self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "polish")
+
+    def test_a_reject_whose_findings_are_all_addressed_accepts(self):
+        addressed = {**finding("major"), "status": "addressed"}
+        self.assertEqual(promoter().decide({"p": report("reject", [addressed])}, ["p"])[0], "accept")
 
     def test_a_first_review_never_escalates(self):
         self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
