@@ -540,6 +540,20 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("resolved", text)                          # the outcome contract is named
         self.assertIn("rework", text)
 
+    def test_a_conflict_after_an_operator_approved_gate_returns_to_merge(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["adversarial_review"] = {"decision": "gate"}
+        m["decision"] = {"id": "g1", "state": "approved", "resume": "merge", "queue": "pull-request"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"outcome": "resolved", "edits": [], "note": "ok"}, "run-1")
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "merge")
+        self.assertEqual(m["next_step"], "merge")
+        self.assertIn("implement.merge_conflict_approved_gate", log["logs"])
+
     def test_a_first_conflict_round_reaches_the_resolver(self):
         # Under the cap the conflict is not a park: round increments and the resolver turn is the next step.
         store, log = FakeStore(), {}
@@ -549,6 +563,21 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.merge(t, m), "merge-conflict")
         self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
         self.assertNotIn("park_reason", m)
+
+    def test_first_conflict_writes_the_exact_record_key_set(self):
+        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
+        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
+        # key fails here; every pre-existing case only reads individual keys, so an extra key
+        # kept the whole class green before this guard existed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        record = m["impl"]["merge_conflict"]
+        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
+        self.assertEqual(record["paths"], ["src/sofa/x.py"])
+        self.assertEqual(record["round"], 1)
 
     def test_a_repeated_conflict_parks_at_the_round_cap(self):
         # The cap is the mechanical stop the removed park-on-conflict provided: a conflict that survived the
@@ -637,6 +666,49 @@ class MergeConflictTests(unittest.TestCase):
                         if line.strip() and not line.strip().startswith("#")]
             self.assertTrue(any(line.startswith(needle) for line in executed),
                             "%s no longer executes the exact-set assertion" % name)
+
+    def test_main_moving_without_conflicted_path_change_keeps_the_round_cap(self):
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        base_git = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and a[-1] == "origin/main":
+                return "THEIRS1"                         # main moved (a store commit)
+            if a[0] == "diff" and "THEIRS0" in a and "THEIRS1" in a:
+                return ""                                # but the conflicted path did not change
+            return base_git(tree, *args)
+
+        p.git = git
+        self.assertEqual(p.merge(t, m), "parked")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)
+
+    def test_main_moving_a_conflicted_path_grants_one_fresh_resolution_round(self):
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        base_git = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and a[-1] == "origin/main":
+                return "THEIRS1"
+            if a[0] == "diff" and "THEIRS0" in a and "THEIRS1" in a:
+                return "src/sofa/x.py\n"
+            return base_git(tree, *args)
+
+        p.git = git
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
+        self.assertEqual(m["impl"]["merge_conflict"]["theirs"], "THEIRS1")
 
     def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
         # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
