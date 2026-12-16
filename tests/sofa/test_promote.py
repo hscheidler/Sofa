@@ -10,7 +10,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from diwan import Refused
-from sofa.promote import FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, refusal_body
+from sofa.promote import (FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, reanchor,
+                          refusal_body)
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -2100,6 +2101,171 @@ class ReviewInventoryRevisionTests(unittest.TestCase):
         # Explicit nulls are the RFC 7386 delete signal persisted to the store.
         self.assertIsNone(m["impl"].get("review_findings_to_address"))
         self.assertIsNone(m["impl"].get("polish"))
+
+
+class ReanchorUnitTests(unittest.TestCase):
+    def test_no_tree_leaves_the_finding_alone(self):
+        findings = {"a": finding("minor")}
+        self.assertIs(reanchor(findings, None, "HEAD0"), findings)
+
+    def test_a_location_is_clamped_to_the_head_file(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py:3")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+        self.assertEqual(out["a"]["location"], "src/a.py:9")   # the reviewer's text is preserved
+
+    def test_no_head_still_anchors_without_a_revision(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py:2"}}, tmp.name, None)
+        self.assertEqual(out["a"]["head_location"], "src/a.py:2")
+        self.assertNotIn("head_revision", out["a"])
+
+
+class ReworkReanchorTests(unittest.TestCase):
+    """C6: the rework/polish dispatch hands the implementer head-anchored findings."""
+
+    def dispatch(self, impl, polish=False):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        p.cleanup = lambda m: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            captured["findings"] = m["impl"].get("review_findings_to_address")
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = dict(impl)
+        step = p.send_to_polish(t, m) if polish else p.send_to_rework(t, m, "review rejected: major x")
+        return step, captured
+
+    def test_rework_dispatch_writes_head_anchored_findings_before_implement(self):
+        impl = {"base": "BASE0", "head": "HEAD0",
+                "review_findings_to_address": {"sig": {**finding("major"), "location": "src/a.py:2"}}}
+        with patch("sofa.promote.reanchor",
+                   lambda f, tree=None, head=None: {k: dict(v, head_location="src/a.py:2")
+                                                    for k, v in f.items()}):
+            step, captured = self.dispatch(impl)
+        self.assertEqual(step, "implement")
+        self.assertEqual(captured["findings"]["sig"]["head_location"], "src/a.py:2")
+
+    def test_rework_skips_reanchor_when_the_finding_dict_is_empty(self):
+        with patch("sofa.promote.reanchor", side_effect=AssertionError("reanchor called")):
+            step, captured = self.dispatch({"base": "BASE0", "head": "HEAD0"})
+        self.assertEqual(step, "implement")
+        self.assertIsNone(captured["findings"])
+
+    def test_polish_dispatch_also_anchors_the_findings(self):
+        impl = {"base": "BASE0", "head": "HEAD0",
+                "adversarial_review": {"open": {"a": finding("minor")}}}
+        with patch("sofa.promote.reanchor",
+                   lambda f, tree=None, head=None: {k: dict(v, head_location="src/a.py:2")
+                                                    for k, v in f.items()}):
+            step, captured = self.dispatch(impl, polish=True)
+        self.assertEqual(step, "implement")
+        self.assertEqual(captured["findings"]["a"]["head_location"], "src/a.py:2")
+
+
+class ReworkDispatchExecutedTests(unittest.TestCase):
+    """The executed dispatch wrapper: a head read from the worktree, and a refused head read tolerated."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        (Path(self.tmp.name) / "src").mkdir()
+        (Path(self.tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+
+    def dispatch(self, p, impl, findings):
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            captured["findings"] = m["impl"].get("review_findings_to_address")
+            return nxt
+
+        p.project_validate = project_validate
+        p.log = lambda event, **kw: None
+        p.cleanup = lambda m: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = dict(impl, review_findings_to_address=findings)
+        return p.send_to_rework(t, m, "review rejected: major x"), captured
+
+    def test_a_missing_head_is_read_from_the_worktree(self):
+        p = promoter(FakeStore())
+        p.git = lambda tree, *args: "HEAD2" if args[:1] == ("rev-parse",) else "SHA0"
+        step, captured = self.dispatch(p, {"base": "BASE0", "tree": self.tmp.name},
+                                       {"sig": {**finding("major"), "location": "src/a.py:2"}})
+        self.assertEqual(step, "implement")
+        self.assertEqual(captured["findings"]["sig"]["head_location"], "src/a.py:2")
+        self.assertEqual(captured["findings"]["sig"]["head_revision"], "HEAD2")
+
+    def test_refused_rev_parse_falls_back_to_tree_clamped_locations(self):
+        # The wrapper's `except Refused: head = None` branch: a tree-only record whose rev-parse fails must
+        # still dispatch, with tree-clamped locations and no revision stamp. Without this case a mutation that
+        # lets Refused propagate out of send_to_rework stays green.
+        p = promoter(FakeStore())
+
+        def git(tree, *args):
+            if args[:1] == ("rev-parse",):
+                raise Refused("rev-parse refused")
+            return "SHA0"
+
+        p.git = git
+        step, captured = self.dispatch(p, {"base": "BASE0", "tree": self.tmp.name},
+                                       {"sig": {**finding("major"), "location": "src/a.py:2"}})
+        self.assertEqual(step, "implement")
+        self.assertEqual(captured["findings"]["sig"]["head_location"], "src/a.py:2")
+        self.assertNotIn("head_revision", captured["findings"]["sig"])
+
+
+class ReviewPreviousFindingsTests(unittest.TestCase):
+    """C7: reviewers see the previous round's findings anchored at head."""
+
+    def test_previous_findings_reach_reviewers_head_anchored(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\n", encoding="utf-8")
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: tmp.name
+        p.git = lambda tree, *args: "HEAD0" if args[:1] == ("rev-parse",) else "SHA0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        seen = []
+
+        def model_turn(task, step, context, **kw):
+            seen.append(context)
+            return report("LGTM", []), "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "pull_request": {"number": 9},
+                     "adversarial_review": {"decision": "rework",
+                                            "open": {"sig": {**finding("minor"), "location": "src/a.py:9"}}}}
+        self.assertEqual(p.validate(t), "merge")
+        previous = seen[0]["previous_findings"]
+        self.assertEqual(previous["sig"]["head_location"], "src/a.py:2")
+        self.assertEqual(previous["sig"]["head_revision"], "HEAD0")
+        self.assertEqual(previous["sig"]["location"], "src/a.py:9")
 
 
 if __name__ == "__main__":
