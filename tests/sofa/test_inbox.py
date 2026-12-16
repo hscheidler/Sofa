@@ -1,9 +1,11 @@
 """Acceptance guards for the one-action inbox answer delegating to decide.
 
 The answer path resolves a gate id to its waiter and delegates to decide
-(src/sofa/decisions.py:51-100) unchanged: owner, actor, answer, at and the
+(src/sofa/decisions.py:51-110) byte-unchanged: owner, actor, answer, at and the
 metadata.sofa.decisions history are written exactly as a direct decide call,
-and decide keeps the only authorization rule.
+and decide keeps the only authorization rule. The answer path samples the clock
+once and passes that instant to decide, so its own pre-check and decide's expiry
+comparison cannot disagree.
 """
 
 import tempfile
