@@ -751,7 +751,7 @@ class Promoter(Worker):
         # payload; this one names it, which is equivalent and states the projection's intent.
         remove = set(cursor_labels(task)) - add
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"},
                           priority=0 if nxt == "implement" else None)
@@ -762,7 +762,7 @@ class Promoter(Worker):
         # Remove only labels the issue actually carries: bd fails on removing an absent one.
         remove = (set(cursor_labels(task)) | {"sofa:waiting"}) & set(task.get("labels", []))
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], remove=sorted(remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), remove=sorted(remove),
                           set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         self.store.close(task["id"], reason)

@@ -53,6 +53,40 @@ def item(next_step, labels):
     return {"id": "sofa-1", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
 
 
+class MetadataPatchTests(unittest.TestCase):
+    def test_removed_review_map_keys_are_nulled_for_the_rfc_merge(self):
+        old_impl = {
+            "adversarial_review": {"findings": {"old": {}, "keep": {}}, "open": {"old": {}},
+                                   "verdicts": {"gone": "reject"}},
+            "review_findings_to_address": {"old": {}},
+            "review_responses": {"old": "done"},
+            "keep": 1,
+        }
+        store = FakeStore({"sofa-1": {"id": "sofa-1", "metadata": {"sofa": {"impl": old_impl}}}})
+        p = promoter(store)
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {
+            "adversarial_review": {"findings": {"keep": {}}, "open": {}, "verdicts": {}},
+            "review_findings_to_address": {"new": {}},
+            "review_responses": {"new": "done"},
+            "keep": 1,
+        }
+        patch = p.store_metadata(t, m)["sofa"]["impl"]
+        self.assertIsNone(patch["adversarial_review"]["findings"]["old"])
+        self.assertIn("keep", patch["adversarial_review"]["findings"])
+        self.assertIsNone(patch["adversarial_review"]["open"]["old"])
+        self.assertIsNone(patch["adversarial_review"]["verdicts"]["gone"])
+        self.assertIsNone(patch["review_findings_to_address"]["old"])
+        self.assertIn("new", patch["review_findings_to_address"])
+        self.assertIsNone(patch["review_responses"]["old"])
+        self.assertEqual(patch["keep"], 1)
+        # The in-memory clean maps used for report rendering keep no null placeholders.
+        self.assertNotIn("old", m["impl"]["adversarial_review"]["findings"])
+        self.assertNotIn("old", m["impl"]["review_findings_to_address"])
+
+
 class RefusalBodyTests(unittest.TestCase):
     def test_a_bytes_error_body_never_reaches_the_json_log(self):
         p = Promoter.__new__(Promoter)

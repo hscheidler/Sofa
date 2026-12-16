@@ -229,6 +229,28 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def merge_patch_removed(old, new):
+    """RFC 7386 replace semantics for a dict tree: keys removed from ``new`` become explicit nulls.
+
+    Store.update merges metadata with a JSON merge patch, so assigning a smaller map (for example a new
+    review round's findings/open set, or the implementer's resolved responses) would otherwise leave every
+    removed key from earlier rounds behind in storage and re-present stale findings forever.
+    """
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out, changed = dict(new), False
+    for key in old:
+        if key not in new:
+            out[key] = None
+            changed = True
+        elif isinstance(old.get(key), dict) and isinstance(new.get(key), dict):
+            cleaned = merge_patch_removed(old[key], new[key])
+            if cleaned is not new[key]:
+                out[key] = cleaned
+                changed = True
+    return out if changed else new
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -1952,10 +1974,32 @@ class Worker:
             m["next_step"] = "bisect-blame"
             add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
+
+    def store_metadata(self, task, m):
+        """Build the metadata patch for Store.update, nulling impl subkeys removed from the in-memory tree.
+
+        The patch is computed against the stored impl so removed review findings/open entries/responses are
+        actually deleted by the RFC merge instead of lingering as stale open work.
+        """
+        new_impl = m.get("impl")
+        if not isinstance(new_impl, dict):
+            return task["metadata"]
+        try:
+            old = ((self.store.issue(task["id"]).get("metadata") or {}).get("sofa") or {}).get("impl")
+        except Exception:
+            old = None
+        if not isinstance(old, dict):
+            return task["metadata"]
+        cleaned = merge_patch_removed(old, new_impl)
+        if cleaned is new_impl:
+            return task["metadata"]
+        metadata = dict(task["metadata"])
+        metadata["sofa"] = {**m, "impl": cleaned}
+        return metadata
 
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
@@ -1976,7 +2020,7 @@ class Worker:
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
         self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
