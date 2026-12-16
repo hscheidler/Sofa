@@ -398,7 +398,7 @@ class MergeApprovalRouting(unittest.TestCase):
                         self.assertEqual(decision["resume"], "merge")
                         self.assertEqual(decision["revision"], m["delivery"]["head"])
                         self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
-                        self.assertNotIn("approval_gate", {k for k in m["delivery"] if k != "approval_gate"})
+                        self.assertEqual([k for k in m["delivery"] if "approval" in k], ["approval_gate"])
                         decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
                         m = meta()
                         self.assertEqual(m["decision"]["state"], "approved")
