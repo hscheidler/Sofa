@@ -477,7 +477,9 @@ class Tracker:
         every file stays where it is. A pair with no history line predates this store's event log (or was copied
         in), and adopting it writes the line a later reader needs without rewriting the master. An id the log
         records whose two files are both gone is reported and left gone, as a tombstone when the log records the
-        deletion: the store never recreates a record from history.
+        deletion: the store never recreates a record from history. A file the sweep cannot parse is named
+        ("unreadable state: <name>") and left byte-identical, so one damaged pair costs no other problem its
+        report.
         """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
