@@ -145,9 +145,14 @@ class ReviewResumeEvidenceGuard(unittest.TestCase):
         writes = [node for node in ast.walk(method)
                   if isinstance(node, ast.Call) and call_name(node) == "write_text"]
         self.assertTrue(writes, "the review-resume drill must write an evidence JSON")
-        names = [literal_str(w.func.value) if isinstance(w.func, ast.Attribute)
-                 and isinstance(w.func.value, ast.Call) else None for w in writes]
-        names = [n for n in names if n and "review-evidence.json" in n]
+        names = []
+        for w in writes:
+            if not (isinstance(w.func, ast.Attribute) and isinstance(w.func.value, ast.Call)):
+                continue
+            if w.func.value.args:
+                n = literal_str(w.func.value.args[0])
+                if n and "review-evidence.json" in n:
+                    names.append(n)
         self.assertTrue(names, "review evidence must be written next to delivery-evidence.json")
 
 

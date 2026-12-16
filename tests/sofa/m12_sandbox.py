@@ -39,7 +39,8 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
     with zipfile.ZipFile(archive, "w") as z:
         for file in [*(ROOT / "sofa").glob("*.py"),
                      *(ROOT / "tests" / name for name in {"store_conformance.py", "test_runner.py", pattern}
-                       | ({"planning_conformance.py", "delivery_conformance.py"} if delivery else set()))]:
+                       | ({"planning_conformance.py", "delivery_conformance.py", "store_conformance.py",
+                           "test_runner.py"} if delivery else set()))]:
             z.write(file, file.relative_to(ROOT).as_posix())
         z.writestr("fixture.json", json.dumps(bundle))
     stage = """
