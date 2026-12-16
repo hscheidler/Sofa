@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-ca3aeca83227b1655c6df5fdc20da9ae",
-  "rev": 35,
+  "rev": 39,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 1,
   "labels": [
     "sofa:task-sofa-ca3aeca83227b1655c6df5fdc20da9ae",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T11:45:27Z",
+  "updated": "2026-12-15T23:04:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -100,7 +101,7 @@
         "src/sofa/decisions.py",
         "src/sofa/planning.py:136"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "7927d94a7831465daa40cd4781837704",
       "approval_required": true,
       "decision": {
@@ -643,7 +644,7 @@
           }
         ],
         "implement_head": "715b15bff57969e8c4bb1ddcee423b569b1f19a3",
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
         "guard_proofs": [
           {
@@ -674,9 +675,34 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard proof C3 weak, code not at fault. Previous mutation text duplicated following for-line in src/sofa/decisions.py (tick, decisions.py:107); module unimportable; proof run failed on loader error, not on guard case. Head 715b15b now registers repaired mutation: closed-scan candidates line -> pass (guards entry C3, no duplicate). Head checks green: ruff 0, mypy 0, unit-tests 914/914. Only outstanding work: re-run C3 proof with registered mutation.",
+            "instruction": "Re-run the registered C3 guard mutation at src/sofa/decisions.py (drop closed-status candidates line, replace with pass) and accept the proof only when the suite failure lands on ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
+            "at": "2026-12-15T22:03:31Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard proof C3 weak, code not at fault. Previous mutation text duplicated following for-line in src/sofa/decisions.py (tick, decisions.py:107); module unimportable; proof run failed on loader error, not on guard case. Head 715b15b now registers repaired mutation: closed-scan candidates line -> pass (guards entry C3, no duplicate). Head checks green: ruff 0, mypy 0, unit-tests 914/914. Only outstanding work: re-run C3 proof with registered mutation.",
+          "instruction": "Re-run the registered C3 guard mutation at src/sofa/decisions.py (drop closed-status candidates line, replace with pass) and accept the proof only when the suite failure lands on ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case"
+      "park_reason": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-closed-waiter test> -> Given closed waiter with waiting decision and open gate, decisions.tick(store) returns it repaired: decision.state=='superseded', gate closed, label removed, no operator call. Absent today; tick only expires deadlines (decisions.py:107-115).\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-advanced-waiter test> -> Waiter at next_step='define-done' with waiting decision and open gate resolves on tick: decision terminal, gate closed, and store.ready() returns the waiter. Mirrors live case sofa-prrwsyxjvdv3fmzj/gate sofa-b43yuuxybpohyte5. Absent today.\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-keeps-live-gate test> -> A non-overdue item at next_step='human-gate' with a waiting decision keeps its gate open and its label after tick; no premature supersede. Absent today; must pass before the change changes nothing here.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit 0, zero new ruff/mypy diagnostics, full suite green (756/756 once C1-C4,C7 are valid). Base: ruff 0, mypy 0, 755 pass / 1 error (broken sensor).",

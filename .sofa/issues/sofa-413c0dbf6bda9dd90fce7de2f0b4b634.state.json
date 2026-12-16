@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-413c0dbf6bda9dd90fce7de2f0b4b634",
-  "rev": 9,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-413c0dbf6bda9dd90fce7de2f0b4b634",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T17:40:00Z",
+  "updated": "2026-12-15T21:09:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +70,7 @@
         "src/sofa/implement.py:1047-1048",
         "src/sofa/promote.py:131"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "f8a106d4353f4548ad81e5f6cfabe4f6",
       "approval_required": false,
       "impl": {
@@ -265,9 +266,22 @@
             }
           ],
           "passed": true
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "C4 cannot be guarded at the branch revision (base=head 4deb98a, diff empty). Findings:\n\n1. The criterion's own artifact is `rg 'proof=\"skipped\"' src/sofa`. The supplied src/sofa/implement.py (full text in revision-bound inputs) contains no `proof=\"skipped\"` emission anywhere. `prove_guards` (src/sofa/implement.py, defs near lines 743-746) can emit only proof in {pass, weak, fail} into `proofs`, or `rejected` (reason stale-old / did-not-apply) into `unproven`. `prove_guard` likewise returns pass/weak/fail/rejected only. So a live skipped record cannot be produced by real prove_guards at this revision.\n\n2. The plan's precondition: work only after origin/sofa/task-ef4a9f6cab769159d5b60312130db2e0 exists and its change (which makes guards yield proof='skipped') is in the tree. That production change is absent here; the precondition is not met on this branch.\n\n3. The composed guard the criterion asks for (extend GuardProofsCompositionTests: real prove_guards emits a live skipped record; advance at src/sofa/implement.py:1047-1048 schedules no protect-tests correction; promote context src/sofa/promote.py:131 carries the skipped entry) would be red at protection and stay red after implement, because this task's plan forbids production edits ('Do not edit production code'). Nothing in this task's implement step can turn the guard green; the guard would deadlock check-build and park the item rather than protect it.\n\n4. The filter half of the promise (src/sofa/implement.py:1047-1048 via",
+          "resume": "protect-tests",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "C4 cannot be guarded at the branch revision (base=head 4deb98a, diff empty). Findings:\n\n1. The criterion's own artifact is `rg 'proof=\"skipped\"' src/sofa`. The supplied src/sofa/implement.py (full text in revision-bound inputs) contains no `proof=\"skipped\"` emission anywhere. `prove_guards` (src/sofa/implement.py, defs near lines 743-746) can emit only proof in {pass, weak, fail} into `proofs`, or `rejected` (reason stale-old / did-not-apply) into `unproven`. `prove_guard` likewise returns pass/weak/fail/rejected only. So a live skipped record cannot be produced by real prove_guards at this revision.\n\n2. The plan's precondition: work only after origin/sofa/task-ef4a9f6cab769159d5b60312130db2e0 exists and its change (which makes guards yield proof='skipped') is in the tree. That production change is absent here; the precondition is not met on this branch.\n\n3. The composed guard the criterion asks for (extend GuardProofsCompositionTests: real prove_guards emits a live skipped record; advance at src/sofa/implement.py:1047-1048 schedules no protect-tests correction; promote context src/sofa/promote.py:131 carries the skipped entry) would be red at protection and stay red after implement, because this task's plan forbids production edits ('Do not edit production code'). Nothing in this task's implement step can turn the guard green; the guard would deadlock check-build and park the item rather than protect it.\n\n4. The filter half of the promise (src/sofa/implement.py:1047-1048 via proof_needs_protection, src/sofa/implement.py:980) already admits a skipped record: it flags only fail/weak and rejected+stale-old, so proof='skipped' is not routed to correct(). That half is a present-tense contract, but pinning it alone would not satisfy C4's check, which requires the composed path with a live skipped record; the missing half is the skipped emission, which lives outside this task's permitted files.\n\n5. A partial guard written only against current output (rejected/stale-old shapes) would be exactly the 'guard written from the current output' the skill forbids: it would go green when the dependency task rewrites those shapes into skipped, i.e. it would guard the wrong change.\n\nBaseline: green (checks block: lint exit 0, types exit 0, unit-tests 1103/1103 passed at head 4deb98a). No new defects found in the touched code beyond the missing skipped emission itself, which is the dependency task's change, not a defect of this baseline.\n\nRoute: protection deferred until origin/sofa/task-ef4a9f6cab769159d5b60312130db2e0 lands on this branch's base. Then protect-tests re-runs with C4 guardable: the composed case extends GuardProofsCompositionTests, uses the real prove_guards with a pending guard whose stale mutation yields the live skipped record, asserts advance schedules no protect-tests correction and Promoter.review context (src/sofa/promote.py:131) carries the skipped entry, with the mutation flipping the skipped shape into a protection-routed proof (src/sofa/implement.py:1047-1048 / proof_needs_protection) so the case fails under the wrong change.\n\nCoverage: ran nothing (no shell in this step); read the three supplied sources in full; relied on the recorded checks block for the green baseline. Not reached: `git rev-parse --verify --quiet origin/sofa/task-ef4a9f6cab769159d5b60312130db2e0` (no tools), any live run of prove_guards at the post-dependency revision."
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "run same composed test with proof='skipped' record; assert advance filter schedules no protect-tests correction -> skipped not routed to correct(); promote context carries it",

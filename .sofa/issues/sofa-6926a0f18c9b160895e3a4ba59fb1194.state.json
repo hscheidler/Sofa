@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6926a0f18c9b160895e3a4ba59fb1194",
-  "rev": 36,
+  "rev": 39,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "47d9a0a032ad19252d901cef",
+    "expires": 1797381424.3665369
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6926a0f18c9b160895e3a4ba59fb1194",
     "sofa:deferred:implement.protect-tests:7",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T15:04:40Z",
+  "updated": "2026-12-15T23:37:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,11 +77,12 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/project_planner.py:81-136",
-        "tests/sofa/test_derived_step_order.py (new)",
-        "config/process/process.sofa.yaml:415-421 (unchanged)"
+        "config/process/process.sofa.yaml",
+        "src/sofa/project_planner.py",
+        "tests/sofa/test_derived_step_order.py",
+        "tests/sofa/test_profile.py"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "bccd01678fd64f28ba83be0cf44d92d2",
       "approval_required": false,
       "impl": {
@@ -564,7 +570,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "check-build failed: unit-tests: ERROR: test_planning_order_declares_served_keys (tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys) (name='sofa') | KeyError: 'planning_order' | ERROR: test_planning_order_equals_the_served_step_reversal (tests.sofa.test_profile.ProfileTests.test_planning_order_equals_the_served_step_reversal) (name='sofa')",
         "guard_pending": "unit-tests: ERROR: test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order (tests.sofa.test_derived_step_order.DerivedStepOrderTest.test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order) | AttributeError: module 'sofa.project_planner' has no attribute 'process_steps' | FAIL: test_no_planning_order_key_anywhere_in_src_config_tests (tests.sofa.test_derived_step_order.",
         "pending_guard_cases": [
@@ -597,9 +603,37 @@
             "evidence": "mutation re-introduces a planning_order key in the scheduling block, the exact named wrong change for C2; guard walks src, config and tests for the token and asserts zero hits with a location-aware message, so the mutated tree fails the case; yaml path is declared touchpoint config/process/process.sofa.yaml:415-421"
           }
         ],
-        "implement_head": "f2e4cd7a00e35a11ddcb38f243a090cc1d2249e1"
+        "implement_head": "f2e4cd7a00e35a11ddcb38f243a090cc1d2249e1",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Task removes hand-maintained planning_order key (C2, config/process/process.sofa.yaml:419-455; diff already removed it). Existing tests tests/sofa/test_profile.py ProfileTests.test_planning_order_declares_served_keys and test_planning_order_equals_the_served_step_reversal still read that key: KeyError in check output. File is not a declared touchpoint, so corrections could not edit it. Same file's source text contains the needle, so the new C2 guard scan over tests/**/*.py also fails. Stale pins of a removed key; the implementation change itself matches criteria.",
+            "instruction": "Update tests/sofa/test_profile.py by removing the two obsolete planning_order-pinning tests (test_planning_order_declares_served_keys, test_planning_order_equals_the_served_step_reversal), since served-order coverage now lives in tests/sofa/test_derived_step_order.py and criterion C2 requires zero planning_order hits in src, config and tests.",
+            "allowed_paths": [
+              "tests/sofa/test_profile.py"
+            ],
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_planning_order_declares_served_keys (tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys) (name='sofa') | KeyError: 'planning_order' | ERROR: test_planning_order_equals_the_served_step_reversal (tests.sofa.test_profile.ProfileTests.test_planning_order_equals_the_served_step_reversal) (name='sofa')",
+            "at": "2026-12-15T23:37:04Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Task removes hand-maintained planning_order key (C2, config/process/process.sofa.yaml:419-455; diff already removed it). Existing tests tests/sofa/test_profile.py ProfileTests.test_planning_order_declares_served_keys and test_planning_order_equals_the_served_step_reversal still read that key: KeyError in check output. File is not a declared touchpoint, so corrections could not edit it. Same file's source text contains the needle, so the new C2 guard scan over tests/**/*.py also fails. Stale pins of a removed key; the implementation change itself matches criteria.",
+          "instruction": "Update tests/sofa/test_profile.py by removing the two obsolete planning_order-pinning tests (test_planning_order_declares_served_keys, test_planning_order_equals_the_served_step_reversal), since served-order coverage now lives in tests/sofa/test_derived_step_order.py and criterion C2 requires zero planning_order hits in src, config and tests.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_profile.py"
+          ]
+        }
       },
-      "park_reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_planning_order_declares_served_keys (tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys) (name='sofa') | KeyError: 'planning_order' | ERROR: test_planning_order_equals_the_served_step_reversal (tests.sofa.test_profile.ProfileTests.test_planning_order_equals_the_served_step_reversal) (name='sofa')"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_derived_step_order -> synthetic profile with an extra validate-and-merge step: project_planner.steps() emits it and its default next follows the graph; no Python constant edited\ngrep exit status and hit count -> exit 1, zero hits; scheduling block config/process/process.sofa.yaml:415-421 has no planning_order",

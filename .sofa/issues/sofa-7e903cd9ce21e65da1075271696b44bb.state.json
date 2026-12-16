@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7e903cd9ce21e65da1075271696b44bb",
-  "rev": 31,
+  "rev": 34,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "f081f315094b831558be34e9",
+    "expires": 1797381340.905536
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-7e903cd9ce21e65da1075271696b44bb",
     "sofa:retry:implement.protect-tests:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T14:29:30Z",
+  "updated": "2026-12-15T23:36:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -101,7 +106,7 @@
         "tests/sofa/test_criterion_execution.py",
         "tests/sofa/test_delivery.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "750f3f83e6004cb29a66af5b853e1139",
       "approval_required": true,
       "decision": {
@@ -598,7 +603,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "guard proof failed: C1 (CriterionExecutionTests.test_pass_without_executed_record_is_refused, src/sofa/delivery.py): the suite failed, but not on the guard's own case | C2 (AcceptExecutionWiringTests.test_accept_passes_verification_executions, src/sofa/delivery.py): mutation rejected (stale-old) | C3 (AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records, src/sofa/delivery.py): mutation rejected (stale-old)",
         "guard_pending": "unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | ERROR: test_verify_done_stores_run_criteria_records (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records)",
         "pending_guard_cases": [
@@ -688,9 +693,33 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard mutations stale, implementation sound. C2/C3: mutation preimages target pre-change lines (accept call, verify-done context.update) that the task diff itself rewrote; old text absent at head ea1177b3 -> rejected stale-old. C1: mutation appends dead code `executed = None` after the return in check_verification src/sofa/delivery.py; cannot flip the executable-pass requirement, suite failed on another case, proof weak. Checks green: lint, types, 935/935 unit tests; C8 guard proven. Root cause is stale/ineffective guard mutation preimages, not a code defect.",
+            "instruction": "Re-register the C1/C2/C3 guard mutations with preimages matching the implemented head in src/sofa/delivery.py - C1 mutate the executable-pass requirement inside check_verification so a pass without an executed record is accepted, C2 mutate the accept call that passes executions=executions to drop or fake it, C3 mutate the verify-done branch to omit the stored run_criteria records - then rerun the guard proofs before resuming verify-done.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: guard proof failed: C1 (CriterionExecutionTests.test_pass_without_executed_record_is_refused, src/sofa/delivery.py): the suite failed, but not on the guard's own case | C2 (AcceptExecutionWiringTests.test_accept_passes_verification_executions, src/sofa/delivery.py): mutation rejected (stale-old) | C3 (AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records, src/sofa/delivery.py): mutation rejected (stale-old)",
+            "at": "2026-12-15T23:35:40Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard mutations stale, implementation sound. C2/C3: mutation preimages target pre-change lines (accept call, verify-done context.update) that the task diff itself rewrote; old text absent at head ea1177b3 -> rejected stale-old. C1: mutation appends dead code `executed = None` after the return in check_verification src/sofa/delivery.py; cannot flip the executable-pass requirement, suite failed on another case, proof weak. Checks green: lint, types, 935/935 unit tests; C8 guard proven. Root cause is stale/ineffective guard mutation preimages, not a code defect.",
+          "instruction": "Re-register the C1/C2/C3 guard mutations with preimages matching the implemented head in src/sofa/delivery.py - C1 mutate the executable-pass requirement inside check_verification so a pass without an executed record is accepted, C2 mutate the accept call that passes executions=executions to drop or fake it, C3 mutate the verify-done branch to omit the stored run_criteria records - then rerun the guard proofs before resuming verify-done.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 4 reached: guard proof failed: C1 (CriterionExecutionTests.test_pass_without_executed_record_is_refused, src/sofa/delivery.py): the suite failed, but not on the guard's own case | C2 (AcceptExecutionWiringTests.test_accept_passes_verification_executions, src/sofa/delivery.py): mutation rejected (stale-old) | C3 (AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records, src/sofa/delivery.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "check_verification refuses a verdict pass whose executable criterion lacks an execution record with status=executed and exit=0; not-run refused -> Refused('criterion passed without an executed check'); clean pass accepted\ndelivery verify-done branch stores checks.run_criteria records in d['verification']['executions']; accept at src/sofa/delivery.py:437 refuses missing execution -> executions present and required; list-subparser mutation rejected\ndelivery path: list subparser with no args yields exit!=0 execution and verify-done refuses; add_parser('list') with args yield exit 0 -> refusal then pass\nexisting check_verification tests (mismatched, missing, failed) still pass with new signature -> green",

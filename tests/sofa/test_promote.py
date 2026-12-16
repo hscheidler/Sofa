@@ -357,6 +357,17 @@ class FindingStatusTests(unittest.TestCase):
         self.assertEqual(finding_status({"owner": "implementer of task X (implement step)"}), "open")
         self.assertEqual(finding_status({}), "open")
 
+    def test_a_none_status_uses_the_observed_or_fix_result(self):
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "Addressed at this head by the guard file.",
+                                          "fix": "none"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No further action: the pin exists at head.",
+                                          "fix": "No further action"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No file exists at head.", "fix": "Add the test"}),
+                         "open")
+
 
 class AddressedFindingTests(unittest.TestCase):
     def test_an_all_addressed_round_accepts_even_with_major_severities(self):
@@ -1049,6 +1060,55 @@ class SequentialFanoutGuardTests(unittest.TestCase):
         self.assertEqual(started, names)     # every perspective got its turn, in declared order
         self.assertEqual(max_inflight, 1,
                          "promote.py:139-143 must run the perspective turns one at a time")
+
+
+class ReviewInventoryRevisionTests(unittest.TestCase):
+    """C2: the review context carries the revision its test inventory was collected from, beside the
+    inventory list, so a reviewer can tell a stale snapshot from a fresh collection."""
+
+    def review_context(self, impl):
+        p = promoter()
+        seen = []
+
+        def model_turn(task, step, context, **kw):
+            seen.append(context)
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = dict(impl, base="BASE0")
+        self.assertEqual(p.review(t, m), "merge")          # an all-LGTM round still routes to merge
+        self.assertTrue(seen)
+        return seen[0]
+
+    def test_review_context_carries_the_collecting_revision_beside_the_inventory(self):
+        # Promoter.review must pass test_inventory_revision beside test_inventory; a bare list hides that the
+        # 221-entry inventory came from an earlier collection.
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
+                                   "test_inventory_revision": "REV42"})
+        self.assertEqual(ctx["test_inventory"], ["tests/sofa/test_promote.py"])
+        # .get, not [..]: with the production line reverted the context lacks the key, and the guard must
+        # fail as an assertion about the missing revision, not as an incidental KeyError.
+        self.assertEqual(ctx.get("test_inventory_revision"), "REV42")
+
+    def test_a_missing_inventory_revision_defaults_to_empty(self):
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"]})
+        self.assertEqual(ctx.get("test_inventory_revision"), "")
+
+    def test_an_explicit_null_inventory_revision_is_an_empty_string_not_none(self):
+        # A record written with "test_inventory_revision": null must still hand the reviewer text to compare;
+        # None would read as a revision that exists and merely disagrees with the inventory list.
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
+                                   "test_inventory_revision": None})
+        self.assertEqual(ctx.get("test_inventory_revision"), "")
 
 
 if __name__ == "__main__":

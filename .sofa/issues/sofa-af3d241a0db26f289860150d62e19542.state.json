@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-af3d241a0db26f289860150d62e19542",
-  "rev": 31,
+  "rev": 35,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 1,
   "labels": [
     "sofa:task-sofa-af3d241a0db26f289860150d62e19542",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T18:48:25Z",
+  "updated": "2026-12-15T23:31:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -120,7 +121,7 @@
         "src/sofa/implement.py:605",
         "tests/sofa/test_push_and_open_lease.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "6ca59aeaecad49d1b28517c609f24f04",
       "approval_required": false,
       "impl": {
@@ -758,10 +759,35 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 4,
-        "last_correction": "guard proof failed: C3 (PushAndOpenLeaseCommentGuard.test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it, src/sofa/implement.py): the suite failed, but not on the guard's own case"
+        "corrections": 0,
+        "last_correction": "guard proof failed: C3 (PushAndOpenLeaseCommentGuard.test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it, src/sofa/implement.py): the suite failed, but not on the guard's own case",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Implementation green, guard case logic broken. Checks at head bfa02de2: 1119/1119 unit pass, ruff exit 0, mypy exit 0. C3 proof failure only. Trace: C3 mutation swaps bound lease line for bare lease plus stale comment at src/sofa/implement.py. That trips C1 (bare flag) but NOT C3. Why: C3 argv_binds_lease scans whole push_and_open source (tests/sofa/test_push_and_open_lease.py:34). Fix comment text at src/sofa/implement.py:1327 contains literal '--force-with-lease=refs/heads/<branch>:<sha>'. Comment substring satisfies argv_binds_lease under mutation. assertFalse(claims and not argv) sees argv True, case passes. Suite failed on C1 case, not C3 case. Matches recorded detail 'the suite failed, but not on the guard's own case'. Guard cannot fire while any comment carries the flag-with-equals form. Not permissions problem. Not stale preimage this round: preimage matched exactly once.",
+            "instruction": "Fix PushAndOpenLeaseCommentGuard in tests/sofa/test_push_and_open_lease.py so argv_binds_lease is computed only over non-comment lines of push_and_open's source (the fix's own comment '--force-with-lease=refs/heads/<branch>:<sha>' at src/sofa/implement.py:1327 currently satisfies the scan and defeats the mutation), keep the C1 bare-lease assertion byte-identical, redeclare the C3 mutation as the bound lease line replaced by a lease-free line retaining the stale 'refuses if someone else moved the branch' comment so only the C3 case fires, and re-run the guard proof.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: guard proof failed: C3 (PushAndOpenLeaseCommentGuard.test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it, src/sofa/implement.py): the suite failed, but not on the guard's own case",
+            "at": "2026-12-15T22:30:21Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Implementation green, guard case logic broken. Checks at head bfa02de2: 1119/1119 unit pass, ruff exit 0, mypy exit 0. C3 proof failure only. Trace: C3 mutation swaps bound lease line for bare lease plus stale comment at src/sofa/implement.py. That trips C1 (bare flag) but NOT C3. Why: C3 argv_binds_lease scans whole push_and_open source (tests/sofa/test_push_and_open_lease.py:34). Fix comment text at src/sofa/implement.py:1327 contains literal '--force-with-lease=refs/heads/<branch>:<sha>'. Comment substring satisfies argv_binds_lease under mutation. assertFalse(claims and not argv) sees argv True, case passes. Suite failed on C1 case, not C3 case. Matches recorded detail 'the suite failed, but not on the guard's own case'. Guard cannot fire while any comment carries the flag-with-equals form. Not permissions problem. Not stale preimage this round: preimage matched exactly once.",
+          "instruction": "Fix PushAndOpenLeaseCommentGuard in tests/sofa/test_push_and_open_lease.py so argv_binds_lease is computed only over non-comment lines of push_and_open's source (the fix's own comment '--force-with-lease=refs/heads/<branch>:<sha>' at src/sofa/implement.py:1327 currently satisfies the scan and defeats the mutation), keep the C1 bare-lease assertion byte-identical, redeclare the C3 mutation as the bound lease line replaced by a lease-free line retaining the stale 'refuses if someone else moved the branch' comment so only the C3 case fires, and re-run the guard proof.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 3 reached: guard proof failed: C3 (PushAndOpenLeaseCommentGuard.test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it, src/sofa/implement.py): the suite failed, but not on the guard's own case"
+      "park_reason": "Correction limit 3 reached: guard proof failed: C3 (PushAndOpenLeaseCommentGuard.test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it, src/sofa/implement.py): the suite failed, but not on the guard's own case",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "run the reproduction guard: every --force-with-lease in sofa.implement.push_and_open carries an expect clause or is absent -> guard red at item head 4162429d (recorded: 1100 pass / 1 fail); green after fix\ndiff property: the inline comment's claim about the lease matches the push argv it describes -> no comment claims the push 'refuses if someone else moved the branch' unless the argv binds the lease to the remote head; correct or remove the stale claim\nPYTHONPATH=src python -m unittest tests.sofa.test_promote -> push_and_open keeps signature (task, m, tree, head) and return dict keys branch/head/base/opened; callers at implement.py:1322 and promote.py:404 unchanged; suite green\nfull unfiltered unit suite -> 0 failures; baseline at item head 1100 pass / 1 fail (the C1 guard only), so after fix 1101 pass / 0 fail\nlint exit status and diagnostics -> exit 0, no new diagnostic\ntype check exit status and diagnostics -> exit 0, no new diagnostic",

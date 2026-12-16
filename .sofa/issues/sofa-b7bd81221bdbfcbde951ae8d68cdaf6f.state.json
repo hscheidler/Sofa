@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-  "rev": 38,
+  "rev": 42,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T11:52:30Z",
+  "updated": "2026-12-15T23:35:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,10 +65,10 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/controller.py:127 (concurrency_limits)",
-        "src/sofa/controller.py:748-755 (worker env dict)"
+        "src/sofa/controller.py",
+        "tests/sofa/test_controller_concurrency.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "07e26f8d8a494ff3893505c2a0254bf9",
       "approval_required": true,
       "decision": {
@@ -568,9 +569,38 @@
         "guard_pending": "unit-tests: ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec) | TypeError: 'tuple' object does not support the context manager protocol | FAILED (errors=1)",
         "pending_guard_cases": [
           "test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec"
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "protected_test_exception",
+            "decision": "allow_exception",
+            "root_cause": "dc-10 artifact names tests/sofa/test_controller_concurrency.py; file protected, outside permitted files (src/sofa/controller.py). protect-tests must extend it; 4 corrections exhausted on same block. Added WorkerEnvProfileTests fixture errors before any assertion: `with (mock.patch(...), mock.patch(...)) as popen:` parses as a tuple context manager; unit-tests error: TypeError 'tuple' object does not support the context manager protocol, 865/866 pass. Guard proofs for the head cases rejected stale-old, consistent with fixture dying pre-assert. Fix requires editing that one file; additions extend coverage, weaken no guard; retry repeats the block, park unnecessary.",
+            "instruction": "Extend tests/sofa/test_controller_concurrency.py by repairing the WorkerEnvProfileTests fixture to enter its mock.patch context managers via contextlib.ExitStack, as tests/sofa/test_worker_env_profile_guard.py already does, so both guard cases run, pass and pin dc-10 without altering any pre-existing test.",
+            "allowed_paths": [
+              "tests/sofa/test_controller_concurrency.py"
+            ],
+            "request": "Correction limit 4 reached: the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them",
+            "at": "2026-12-15T22:35:14Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "dc-10 artifact names tests/sofa/test_controller_concurrency.py; file protected, outside permitted files (src/sofa/controller.py). protect-tests must extend it; 4 corrections exhausted on same block. Added WorkerEnvProfileTests fixture errors before any assertion: `with (mock.patch(...), mock.patch(...)) as popen:` parses as a tuple context manager; unit-tests error: TypeError 'tuple' object does not support the context manager protocol, 865/866 pass. Guard proofs for the head cases rejected stale-old, consistent with fixture dying pre-assert. Fix requires editing that one file; additions extend coverage, weaken no guard; retry repeats the block, park unnecessary.",
+          "instruction": "Extend tests/sofa/test_controller_concurrency.py by repairing the WorkerEnvProfileTests fixture to enter its mock.patch context managers via contextlib.ExitStack, as tests/sofa/test_worker_env_profile_guard.py already does, so both guard cases run, pass and pin dc-10 without altering any pre-existing test.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_controller_concurrency.py"
+          ]
+        }
       },
-      "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them"
+      "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency -> green before and after; shipped chufu/sofa workflows still resolve mvp/sofa (config/workflows/chufu-intake.json:3, sofa-native.json:3)",

@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-acb4d19b08ad1db5c19a2fdb2735db83",
-  "rev": 26,
+  "rev": 29,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "44578f2622e4ac3b0d89aab8",
+    "expires": 1797382844.56162
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-acb4d19b08ad1db5c19a2fdb2735db83",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T15:20:21Z",
+  "updated": "2026-12-16T00:01:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +68,7 @@
         "src/sofa/implement.py:605-611",
         "src/sofa/planning.py:90"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "1b68c60598f44c46a51081e527cad5c5",
       "approval_required": false,
       "impl": {
@@ -578,10 +583,34 @@
             "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: Nothing here runs a command named by a work item or a model.\n12: \"\"\"\n13: \n14: import hashlib\n15: import os\n16: import re\n17: import subprocess\n18: import sys\n19: from pathlib import Path, PurePosixPath\n20: from urllib.error import HTTPError"
           }
         ],
-        "corrections": 3,
-        "last_correction": "guard proof failed: C6 (tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git, src/sofa/implement.py): mutation rejected (stale-old)"
+        "corrections": 0,
+        "last_correction": "guard proof failed: C6 (tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git, src/sofa/implement.py): mutation rejected (stale-old)",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "stale guard mutation preimage, not a real defect. C6 proof preimage must match zero-args guard text at src/sofa/implement.py:605-611 on the head being mutated. prior preimage named the need() form; that implement change never landed at head, so it was stale-old. latest preimage taken from head text (if-not-args raise form) yet verdict still rejected stale-old; proof ran in scratch worktree at head 7109aeaa while task head is 31128d503179861cec0754102022ed77e1496967 - preimage and proof head out of sync with task head text. guard case green on unchanged tree and already registered; no permission gap; two correction rounds burned on the same mechanical mismatch.",
+            "instruction": "Rerun the C6 mutation proof taking the mutation old text byte-exact from the zero-args guard as it exists at src/sofa/implement.py:605-611 on task head 31128d503179861cec0754102022ed77e1496967 and execute the mutation in a scratch worktree created at that same head.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: guard proof failed: C6 (tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git, src/sofa/implement.py): mutation rejected (stale-old)",
+            "at": "2026-12-16T00:00:44Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "stale guard mutation preimage, not a real defect. C6 proof preimage must match zero-args guard text at src/sofa/implement.py:605-611 on the head being mutated. prior preimage named the need() form; that implement change never landed at head, so it was stale-old. latest preimage taken from head text (if-not-args raise form) yet verdict still rejected stale-old; proof ran in scratch worktree at head 7109aeaa while task head is 31128d503179861cec0754102022ed77e1496967 - preimage and proof head out of sync with task head text. guard case green on unchanged tree and already registered; no permission gap; two correction rounds burned on the same mechanical mismatch.",
+          "instruction": "Rerun the C6 mutation proof taking the mutation old text byte-exact from the zero-args guard as it exists at src/sofa/implement.py:605-611 on task head 31128d503179861cec0754102022ed77e1496967 and execute the mutation in a scratch worktree created at that same head.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 2 reached: guard proof failed: C6 (tests.sofa.test_worker_git_zero_args_guard.WorkerGitZeroArgsGuard.test_zero_args_raise_refused_without_spawning_git, src/sofa/implement.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> exit 0 both, no new diagnostic",

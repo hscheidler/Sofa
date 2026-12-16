@@ -1,25 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-qjdpdqyepkaw52f3",
-  "rev": 33,
+  "rev": 36,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "00bb13c297153861f24002c5",
-    "expires": 1797367335.654151
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:enhancement.understand-problem:1",
     "sofa:deferred:enhancement.design:1",
     "sofa:deferred:enhancement.classify:1",
-    "sofa:q-internal-enhancements",
-    "sofa:next-plan-tasks",
     "sofa:deferred:enhancement.plan-tasks:1"
   ],
-  "updated": "2026-12-15T19:52:38Z",
+  "updated": "2026-12-15T21:11:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,11 +34,12 @@
         "c92da2753a594cceb5477be1c73ed74c",
         "db321c8fcc6a4859850283cc3037fa66",
         "dbdd00a556e24d82827b571c6bed46cf",
-        "5726abc8e0e54697b5712862e70909f9"
+        "5726abc8e0e54697b5712862e70909f9",
+        "efed4d4a5d75445898c2e9c28e9fad59"
       ],
-      "last_step_run": "cb60009bdec84885942ded1c3819b67c",
-      "process_version": "84130af50ee3b3056b947058b7bc5444377d4712012b8cbf446c82797818563d",
-      "next_step": "plan-tasks",
+      "last_step_run": "286dc0a3a1804dbcb934f4f2d4e67ae7",
+      "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "> No candidate asks second workflow.\n> Candidates touch other components: producers, triggers, gates, deploy.\n> Single default process list: config/workflows/default.json:1-13.\n> Profiles only extend it: config/workflows/sofa-native.json:1-4; config/workflows/chufu-intake.json:1-5.\n> Two workflow bindings only: src/sofa/project_config.py:28 WORKFLOW_CHOICES chufu/sofa.\n> Init prompt offers only sofa/chufu/none: src/sofa/project_config.py:452-458.\n> Name \"Specification driven development\" absent: grep found no workflow string.\n> Name \"Lights-out Software Factory\" absent from code: only prose docs/reference/reading-list.md:48 region.\n> Overlapping pieces exist but are not the item: design step config/process/process.sofa.yaml:150,269; before_merge human-gate :313; refactoring-producer :311-321.\n> Item adds new workflow profile set, not a fix to those paths.",
@@ -273,6 +268,94 @@
           "id": "C13-display-names",
           "kind": "checklist"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-spec-profile-loads",
+            "C2-sofa-profile-unchanged",
+            "C3-spec-workflow-resolves",
+            "C9-defect-refactoring-gated",
+            "C10-ktlo-operations-untouched",
+            "C11-merge-approval-unchanged"
+          ],
+          "depends_on": [],
+          "description": "Add spec profile and workflow. Create config/process/process.spec.yaml as copy of process.sofa.yaml: keep `project: sofa`, add `approval_gates: [design, incremental-design]` top level, add steps `group-defect-themes` (skill group-updates) and `incremental-design` (skill design). Enhancement graph keeps design then classify (config/process/process.sofa.yaml:269). Defect graph becomes reproduce -> bisect-blame -> diagnostic-coverage -> group-defect-themes -> classify -> incremental-design -> define-done -> plan-tasks. Refactoring graph becomes classify-indirect -> incremental-design -> define-done -> plan-tasks. imported-ktlo, ktlo-producer, operations untouched (config/process/process.sofa.yaml:311-321). Create config/workflows/spec-driven.json `{extends: shared:default.json, profile: spec}` mirroring config/workflows/sofa-native.json:1-4. In src/sofa/profile.py validate_profile: `approval_gates` optional list, nonempty, each names a step declared in a declared graph; spec profile requires both, sofa rejects key. Add new tests/sofa/test_spec_workflow.py with C1/C2/C3/C9/C10 tests; extend nothing in test_profile.py.",
+          "key": "T1-spec-profile-and-workflow",
+          "title": "Spec profile, spec workflow file, approval_gates validator, spec graphs",
+          "touchpoints": [
+            "config/process/process.spec.yaml (new)",
+            "config/workflows/spec-driven.json (new)",
+            "src/sofa/profile.py:184-310",
+            "src/sofa/profile.py:407-419",
+            "tests/sofa/test_spec_workflow.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "C4-init-binds-spec",
+            "C13-display-names"
+          ],
+          "depends_on": [
+            "T1-spec-profile-and-workflow"
+          ],
+          "description": "Bind spec workflow in init. src/sofa/project_config.py:28 add WORKFLOW_CHOICES[\"spec\"] = (SPEC, \"spec\") with SPEC = \"shared:spec-driven.json\". Update prompt text and ValueError message at :452-459 to list sofa, spec, chufu, none; keep existing keys. Display names: key sofa -> \"Lights-out Software Factory\", key spec -> \"Specification driven development\" in prompt text and docs. Update docs/design/requirements.md:3 and README.md workflow section; no key rename. Extend tests/sofa/test_spec_workflow.py with init_binds_spec test mocking prompts like tests/sofa/test_profile.py:136-170.",
+          "key": "T2-init-binding-and-display-names",
+          "title": "sofa init binds spec profile; display names for both workflows",
+          "touchpoints": [
+            "src/sofa/project_config.py:25-28",
+            "src/sofa/project_config.py:452-459",
+            "README.md",
+            "docs/design/requirements.md:3",
+            "tests/sofa/test_spec_workflow.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5-design-gate-holds"
+          ],
+          "depends_on": [
+            "T2-init-binding-and-display-names"
+          ],
+          "description": "Hold item on settled gated step. In src/sofa/runner.py:196-208 carry `approval_gates` from profile into pin policy. In src/sofa/planning.py project(): when profile pin policy lists the settled step (design, incremental-design) as an approval gate and no approved decision covers it, open decision with the step's design text as question, resume = next graph step, record `revisit` = gated step in the decision record (src/sofa/planning.py:720-805), next_step = human-gate, add sofa:waiting. Add `design_revisions` to RUNNER_OWNED (src/sofa/planning.py:75-82). Item must not reach ready-for-implementation before approval. Add design_gate_holds test to tests/sofa/test_spec_workflow.py: enhancement resume classify, incremental-design resume define-done, revisit design, no ready label.",
+          "key": "T3-design-gate-holds",
+          "title": "Planning opens a hold gate after design and incremental-design under spec pin",
+          "touchpoints": [
+            "src/sofa/runner.py:196-208",
+            "src/sofa/planning.py:658-810",
+            "src/sofa/planning.py:75-82",
+            "tests/sofa/test_spec_workflow.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C6-revise-reruns-design",
+            "C7-revise-cap-parks",
+            "C8-old-gate-actions-replay",
+            "C12-build-and-suite"
+          ],
+          "depends_on": [
+            "T3-design-gate-holds"
+          ],
+          "description": "Add revise action. src/sofa/decisions.py:63 extend allowed actions with \"revise\" for gates whose decision record carries `revisit`: set next_step = revisit, operator_answer = answer, design_revisions += 1, add sofa:next-<revisit> and sofa:q-<queue> labels, close gate with reason prefix \"revise:\". At cap from operator.design_revision_limit (add to BINDINGS and validation src/sofa/operator.py:10-13,129; config/operator.example.yaml:39) park to failed-work with reason, no new gate. CLI choices at src/sofa/decisions.py:319 add \"revise\". approved still resumes next step, denied parks. Old gates without revisit reject revise. Extend tests/sofa/test_spec_workflow.py with revise_reruns_design and revise_cap_parks; keep tests/sofa/test_decisions.py green. Run full suite plus ruff and mypy (C12).",
+          "key": "T4-revise-action",
+          "title": "revise gate action re-runs design with feedback, capped by operator.design_revision_limit",
+          "touchpoints": [
+            "src/sofa/decisions.py:55-110",
+            "src/sofa/decisions.py:316-324",
+            "src/sofa/operator.py:10-13",
+            "src/sofa/operator.py:129-130",
+            "config/operator.example.yaml:39",
+            "tests/sofa/test_spec_workflow.py",
+            "tests/sofa/test_decisions.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-e6cc20a85c55614802784bb9417fbceb",
+        "sofa-3427bea2f25cd50faa65e6fcda922a9c",
+        "sofa-2e95ee3b6b29c00494bfc0cb41482954",
+        "sofa-6e831c2a688e3a9bd4b2f6be7c971b04"
       ]
     }
   },

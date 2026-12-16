@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-76316a6851c37720b6a138ad736c55dd",
-  "rev": 14,
+  "rev": 17,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b7979ceb2d3fd906d6593eb4",
-    "expires": 1797368006.4472456
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-76316a6851c37720b6a138ad736c55dd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:1"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T19:54:03Z",
+  "updated": "2026-12-15T21:10:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -138,7 +134,7 @@
         "src/sofa/citations.py:214-226",
         "tests/sofa/test_citation_resolution.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "53e1dc3e24a4426e9f23853cc576e3a1",
       "approval_required": false,
       "impl": {
@@ -333,7 +329,7 @@
           "test_read_failure_refuses_in_strict_mode",
           "test_readable_range_accepts_empty_in_strict_mode"
         ],
-        "protection_head": "2dfdb8888a0c85befa3a70452d1eb8a46af7aee6",
+        "protection_head": "187974651893ce58b2d5068cac6cd3546514ddee",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1496,40 +1492,44 @@
               "path": "src/sofa/citations.py",
               "old": "        found = os.path.isfile(full)",
               "new": "        found = False"
-            }
+            },
+            "evidence": "mutation traced at head 18797465: found=False returns ABSENT_PATH before _read_text, so strict resolve returns 'cited path absent at base revision: f.py:1-3' and assertTrue(startswith 'cited source unreadable at base revision: ') fails; carried unchanged from the previous round, where this proof passed"
           },
           {
             "criterion": "C3-strict-unparseable-refuses",
             "path": "tests/sofa/test_citation_resolution.py",
             "case": "StrictUnparseableCase.test_pathological_source_refuses_in_strict_mode",
-            "wrong_change": "strict flag not threaded through _check_symbol to _parse (unparseable source still a skip in strict mode)",
+            "wrong_change": "strict branch dropped in _check_symbol: module None keeps degrading to a skip, so strict mode never emits the UNPARSEABLE refusal for an unparseable source",
             "mutation": {
               "path": "src/sofa/citations.py",
-              "old": "def _parse(source: str) -> ast.Module | None:\n    try:\n        return ast.parse(source)\n    except (SyntaxError, ValueError, RecursionError, MemoryError):\n        return None",
-              "new": "def _parse(source: str, strict: bool = False) -> ast.Module | None:\n    try:\n        return ast.parse(source)\n    except (SyntaxError, ValueError, MemoryError):\n        if strict:\n            raise\n        return None"
-            }
+              "old": "    module = _parse(source)\n    if module is None:\n        return UNPARSEABLE + token if strict else \"\"",
+              "new": "    module = _parse(source)\n    if module is None:\n        return \"\""
+            },
+            "evidence": "correction of the rejected round-one mutation (which changed _parse's signature but left _check_symbol's None branch intact, so the guard stayed green): dropping the strict branch in _check_symbol at src/sofa/citations.py:196-198 makes resolve(tree,'deep.py:TABLE',strict=True) return '' and the case's assertTrue fails, while UnparseableSourceCase's default-mode skip stays green \u2014 the guard's own case is the failure"
           },
           {
             "criterion": "C4-strict-verified-accepts",
             "path": "tests/sofa/test_citation_resolution.py",
             "case": "StrictVerifiedCase.test_readable_range_accepts_empty_in_strict_mode",
-            "wrong_change": "off-by-one in the range bound over-refuses a checkable citation (end == total rejected)",
+            "wrong_change": "off-by-one in the range bound over-refuses a checkable citation (end == total rejected in strict mode)",
             "mutation": {
               "path": "src/sofa/citations.py",
               "old": "    if start < 1 or end < start or end > total:",
               "new": "    if start < 1 or end < start or end >= total:"
-            }
+            },
+            "evidence": "carried unchanged from round one, proof passed: mutated bound makes resolve(tree,'f.py:1-3',strict=True) return RANGE_PAST_EOF instead of '' and the assertEqual fails"
           },
           {
             "criterion": "C5-default-pins",
             "path": "tests/sofa/test_citation_resolution.py",
             "case": "ReadFailureCase.test_read_failure_degrades_to_skip",
-            "wrong_change": "default mode stops degrading a read failure to a skip (default branch returns a refusal, breaking the pinned pre-change contract)",
+            "wrong_change": "the strict conditional on the read-failure branch is dropped so default mode also returns the UNREADABLE refusal, breaking the pinned pre-change skip contract",
             "mutation": {
               "path": "src/sofa/citations.py",
-              "old": "    source = _read_text(full)",
-              "new": "    source = None"
-            }
+              "old": "    source = _read_text(full)\n    if source is None:\n        return UNREADABLE + token if strict else \"\"",
+              "new": "    source = _read_text(full)\n    if source is None:\n        return UNREADABLE + token"
+            },
+            "evidence": "correction of the rejected round-one mutation (source=None broke PastEof/Symbol/Oversized first, so the suite failed off-guard): dropping the 'if strict else \"\"' half keeps every readable-source case intact and makes ReadFailureCase's assertEqual(resolve(...), \"\") fail with 'cited source unreadable at base revision: f.py:1-3' \u2014 the guard's own case is the failure"
           }
         ],
         "implement_head": "187974651893ce58b2d5068cac6cd3546514ddee",

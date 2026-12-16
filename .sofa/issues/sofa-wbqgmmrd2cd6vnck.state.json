@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-wbqgmmrd2cd6vnck",
-  "rev": 45,
+  "rev": 48,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4f773fe1060490747df6f9e6",
-    "expires": 1797367819.2656028
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-ktlo",
-    "sofa:deferred:imported-ktlo.classify-indirect:1",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:imported-ktlo.classify-indirect:1"
   ],
-  "updated": "2026-12-15T19:57:57Z",
+  "updated": "2026-12-15T21:11:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -45,11 +39,12 @@
         "51c1919477fb404ab8e5a19c38eff829",
         "ad0da2ed4901424b95b5908d252778bf",
         "a4838d9143e1464b968aaf40de7ffa93",
-        "cf3458802f80474b99a23cb93dd1e8f5"
+        "cf3458802f80474b99a23cb93dd1e8f5",
+        "7163c1e37da54fbe995a8f1f54f211b0"
       ],
-      "last_step_run": "db3aa28b3d28461cb5f30cad5b2c0848",
-      "process_version": "84130af50ee3b3056b947058b7bc5444377d4712012b8cbf446c82797818563d",
-      "next_step": "plan-tasks",
+      "last_step_run": "472437c96f59426282ed3da3752a8eaa",
+      "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "> /source at f09bf8b5 (HEAD matches item source.revision). `grep -rn legacy_signature src tests` = 0 hits. Only signature consumer: src/sofa/promote.py:264 `ref = \"sofa:review-finding:\" + key`. No legacy triple-digest probe in tree; item describes unmerged PR #116 diff (origin/sofa-115d64400a5dd9e97c7e6251ea638b3c absent, rev-parse exit 1).\n> Closest candidates rejected:\n> - sofa-pcuxytl6fn4kfsvo: same function find_followup (src/sofa/promote.py:246-256). Defect = swallowed store.list exception fails open. Item defect = optional field legacy_signature has no producer. Different fix.\n> - sofa-qhltwxwbnkh5zwey: signature dedupe by problem not signature. Theme overlaps, fix is a merge rule at filing, not a field producer.\n> - sofa-35qvdp5g6jhstv53: file_followup records repo HEAD not PR revision (src/sofa/promote.py:274). Same function, different defect.\n> - sofa-3lugueggkehl3rh6: no base-revision existence check before filing. Different guard.\n> - sofa-rcszqlhmfnvni3t5: review_convergence escalates on open-set growth. Different component path.\n> - sofa-r5p7xudlrjadfbzo: implementer response keys mismatch finding signatures. Different code.\n> None is same root problem in same component.",
@@ -204,6 +199,51 @@
           "id": "C6",
           "kind": "executable"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "Verify the legacy half of the follow-up dedupe is absent at HEAD and record the operator decision. Touch nothing in src/sofa/promote.py: file_followup already builds ref from key alone (promote.py:264) and find_followup matches external_ref (promote.py:253). Confirm FINDING_KEYS has no legacy_signature (promote.py:81-83) and SKILL.md still dedupes by signature (config/skills/review/review-change-coordinator/SKILL.md:38). Append the operator decision text from sofa-vbkbs2l6mels4tsv to item sofa-wbqgmmrd2cd6vnck notes as a checklist change, not code. After: repo grep for legacy_signature still empty, suite still 39 OK, ruff clean, reviewer contract untouched.",
+          "key": "T1",
+          "title": "Verify signature-only follow-up dedupe at HEAD and record decision",
+          "touchpoints": [
+            "src/sofa/promote.py:246-254",
+            "src/sofa/promote.py:257-292",
+            "src/sofa/promote.py:81-83",
+            "config/skills/review/review-change-coordinator/SKILL.md:32-48",
+            "tests/sofa/test_promote.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Conditional on PR #116 (origin/sofa-115d64400a5dd9e97c7e6251ea638b3c) landing: in file_followup remove the `(finding or {}).get(\"legacy_signature\")` legacy triple-digest probe and any second ref it builds, leaving only `ref = \"sofa:review-finding:\" + key` (promote.py:264) and the single find_followup probe (promote.py:253). Delete only the legacy half; keep key-only dedupe. No producer added, FINDING_KEYS unchanged (promote.py:81), SKILL.md unchanged, store.create/external_ref untouched (promote.py:286). After: no 'legacy' token in file_followup, re-review of a finding with only a signature files no duplicate, suite and ruff green. Not dispatchable at HEAD f09bf8b5: no legacy branch exists to delete.",
+          "key": "T2",
+          "title": "Delete legacy_signature half of file_followup when PR #116 lands",
+          "touchpoints": [
+            "src/sofa/promote.py:257-292",
+            "src/sofa/promote.py:246-254",
+            "src/sofa/promote.py:133"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-55f8455a48c57ee20dd0799e7e0edd60",
+        "sofa-14b367f24fd72eeec720f39f44c6f8a7"
       ]
     }
   },

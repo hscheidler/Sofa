@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-a84e79bea54dac7b6304aeec4be1071e",
-  "rev": 26,
+  "rev": 27,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a84e79bea54dac7b6304aeec4be1071e",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T19:14:06Z",
+  "updated": "2026-12-15T21:10:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -177,7 +178,7 @@
         "tests/sofa/test_storage.py:36-48",
         "tests/sofa/test_planning_pool.py:48-67"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "b934c5d30f9946dcbded3cfbad774b0e",
       "approval_required": false,
       "impl": {
@@ -923,9 +924,22 @@
             "reason": "stale-old",
             "head_excerpt": "1: \"\"\"D1 guard: the protect-tests contract states the head-preimage contract.\n2: \n3: The change rewrites the protect-tests sentence in ``DELIVERY_CONTRACTS``\n4: (src/sofa/delivery.py) so it states that a mutation's old is an exact preimage\n5: of the merged head (or a new-file edit), that the permitted set is the task's\n6: declared touchpoints plus the new-test allowance, and that a stale preimage\n7: returns as a correction, not a skip. The needles pin the documented\n8: requirement, not the current output, so this case is red until implement lands\n9: the sentence. The implement contract and the shared EDIT text are a promised\n10: boundary: they stay unchanged, and the declared mutation edits them to prove it.\n11: \"\"\"\n12: import unittest\n13: \n14: from sofa.delivery import DELIVERY_CONTRACTS, EDIT\n15: \n16: CONTRACT_NEEDLES = (\n17:     \"exact preimage\",\n18:     \"merged head\",\n19:     \"new-file edit\",\n20:     \"declared touchpoints\","
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_malformed_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool) | diwan.Refused: closed_at must be an ISO-8601 timestamp with a timezone, got 'not-a-timestamp' | ERROR: test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_close",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
+        }
       },
-      "park_reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_malformed_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool) | diwan.Refused: closed_at must be an ISO-8601 timestamp with a timezone, got 'not-a-timestamp' | ERROR: test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_close"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_storage_closed_at_write_boundary -v in task worktree; source: reproduction.test_ref -> test_update_must_not_persist_unparseable_closed_at passes; round-tripped closed_at parses as aware UTC\nreal Store temp dir; store.update(item, set={'closed_at':'not-a-timestamp'}) inside try; source: operator decision sofa-5eavlp466ua52t2y -> diwan.Refused raised, message names closed_at and the value; stored closed_at unchanged\nreal Store; store.update(item, set={'closed_at':None}) inside try; source: decision sofa-5eavlp466ua52t2y -> diwan.Refused raised; None not persisted\nreal Store; store.update(item, set={'closed_at':'2026-12-15T00:00:00'}) inside try; source: decision sofa-5eavlp466ua52t2y -> diwan.Refused raised; naive stamp not persisted\nreal Store; store.update(item, set={'closed_at':'2026-12-15T00:00:00Z'}) then store.issue; source: src/ottoman/store.py:33-34 _now shape, src/sofa/planning.py:231 parse -> no exception; stored closed_at equal to input string\nPYTHONPATH=src python -m unittest tests.sofa.test_storage -v; green before change (ran, OK) -> test_a_closed_record_exposes_a_flat_closed_at green: close() sets closed_at, _shape flat contract unchanged\nPYTHONPATH=src python -m unittest tests.sofa.test_planning_pool -v; green before change (ran, OK) -> dedupe pool projection keeps id,title,description,path,labels,status,closed_at\npython -m ruff check . -> exit 0, no new diagnostic\npython -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (full, unfiltered) -> 0 failures, 0 errors; baseline 1002 passed + C1 red now\ngit diff --name-only against revision 22c122d -> src/sofa/storage.py plus new test/guard files only; no src/ottoman, no src/sofa/planning.py, no src/sofa/runner.py",

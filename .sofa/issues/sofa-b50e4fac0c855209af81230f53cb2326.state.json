@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b50e4fac0c855209af81230f53cb2326",
-  "rev": 24,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "79574838cec5201c8b8554dc",
+    "expires": 1797381242.4899373
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b50e4fac0c855209af81230f53cb2326",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T14:00:20Z",
+  "updated": "2026-12-15T23:34:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -119,7 +124,7 @@
         "src/sofa/report.py",
         "tests/sofa/test_stalled_dependents.py"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "0f6ad9d9990f43cf8a0318844c634f25",
       "approval_required": false,
       "impl": {
@@ -679,10 +684,34 @@
           }
         ],
         "implement_head": "06119175838b84f37e922c1818afce8060f0d546",
-        "corrections": 4,
-        "last_correction": "the proposed edit did not apply: edit preimage is missing or ambiguous: src/sofa/storage.py"
+        "corrections": 0,
+        "last_correction": "the proposed edit did not apply: edit preimage is missing or ambiguous: src/sofa/storage.py",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Test bug, not code bug. Sole failing case: test_cascade_count_matches_stalled_dependents, AssertionError 'sofa-46fijdzp6n2xfu3t' (d_plain id) not found in report. d_plain has a plain open prereq, so contract (C3, task description: helper lists only dependents whose every open blocks prerequisite is parked/held) correctly keeps it out of STALLED DEPENDENTS; failure output shows section rendering right with exactly the three parked/held entries. But the test's last line runs assertIn(d_plain['id'], text), demanding presence \u2014 contradiction. Line also malformed: `assertIn(...) is None or assertNotIn(...)` can never express the intended negative check. previous_attempt_failed blames src/sofa/storage.py preimage, but head renders the stalled section, so that error is stale; only this test line blocks.",
+            "instruction": "Fix the final assertion of test_cascade_count_matches_stalled_dependents in tests/sofa/test_stalled_dependents.py to self.assertNotIn(d_plain['id'], text) so it checks the non-stalled dependent is absent from the rendered report, leave all other code and guards unchanged, and rerun the full unit suite.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: the proposed edit did not apply: edit preimage is missing or ambiguous: src/sofa/storage.py",
+            "at": "2026-12-15T23:34:02Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Test bug, not code bug. Sole failing case: test_cascade_count_matches_stalled_dependents, AssertionError 'sofa-46fijdzp6n2xfu3t' (d_plain id) not found in report. d_plain has a plain open prereq, so contract (C3, task description: helper lists only dependents whose every open blocks prerequisite is parked/held) correctly keeps it out of STALLED DEPENDENTS; failure output shows section rendering right with exactly the three parked/held entries. But the test's last line runs assertIn(d_plain['id'], text), demanding presence \u2014 contradiction. Line also malformed: `assertIn(...) is None or assertNotIn(...)` can never express the intended negative check. previous_attempt_failed blames src/sofa/storage.py preimage, but head renders the stalled section, so that error is stale; only this test line blocks.",
+          "instruction": "Fix the final assertion of test_cascade_count_matches_stalled_dependents in tests/sofa/test_stalled_dependents.py to self.assertNotIn(d_plain['id'], text) so it checks the non-stalled dependent is absent from the rendered report, leave all other code and guards unchanged, and rerun the full unit suite.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 3 reached: the proposed edit did not apply: edit preimage is missing or ambiguous: src/sofa/storage.py"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "unittest: report.build over fixture store, then render(data) -> dependent id and parked prerequisite id appear in data['stalled'] with state 'parked'; render output contains both\nunittest: fixture prerequisite with label sofa:needs-inspection -> data['stalled'] entry for dependent has state 'held' and prerequisite id\nunittest: internal['stalled'] count vs len(stalled list); render line -> count equals number of dependents whose every open blocks prerequisite is parked/held; rendered line shows the count\nunittest: existing DependencyReadyTests -> _ready still withholds a dependent while its prerequisite is open; offers it after close\nunittest: test_render_shows_parked_items_and_blocked_ready_work -> '44 labeled (0 claimable, 44 blocked)' and 'FAILED WORK (parked; their dependents wait)' lines still rendered\nchecklist: reviewer confirms one shared parked predicate after change -> parked/held state computed once; duplicate predicate removal noted or filed, not silently diverging",

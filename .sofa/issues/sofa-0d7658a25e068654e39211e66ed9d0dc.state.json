@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-0d7658a25e068654e39211e66ed9d0dc",
-  "rev": 17,
+  "rev": 20,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0a6e4212db3306a92e2b69c6",
+    "expires": 1797383061.0730112
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0d7658a25e068654e39211e66ed9d0dc",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T18:47:37Z",
+  "updated": "2026-12-16T00:04:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -99,7 +104,7 @@
         "tests/sofa/test_promote.py:466 (unchanged, non-cap value assert)",
         "config/process/process.sofa.yaml:342-350 (checks to run, unchanged)"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "f4aa1052ac804528958a50a91e453da9",
       "approval_required": false,
       "impl": {
@@ -654,7 +659,7 @@
             "evidence": "Protected by existing case, referenced not duplicated; the config is a read touchpoint this task does not edit. A filtered discover pattern is exactly the wrong change the named guard exists to catch (cf. test_checks.test_a_filtered_or_empty_suite_is_not_a_pass). Commands themselves executed at head: lint exit 0, types exit 0, full suite 1115/1115 passed."
           }
         ],
-        "corrections": 1,
+        "corrections": 0,
         "last_correction": "the proposed edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_promote.py",
         "implement_head": "80836b0806391209c5d939c4db7f11bbcc95fc8d",
         "guard_proofs": [
@@ -776,9 +781,33 @@
             "verified": "read the diff vs base 19f8318a and the head sources of test_promote.py, promote.py and process.sofa.yaml; compared baseline and head check records (lint, mypy, 1115/1115 suite, exit 0 both); read guard_proofs for c1, c3, c4",
             "assumed": "the inventory's _FailedTest rows are a degraded collection pass, not a fact about head, because the executed full suite is green with zero failures and the guard proofs show test_promote cases running; the class count 14 versus the criterion's 13 comes from a stale authoring read"
           }
+        },
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c2 bound check = executed mutant run. No record in checks, guards, guard_proofs: no command, no exit, no output. guard_proofs cover c1 (>= to >), c3 (theirs WRONG0), c4 (filtered discover) only. Full suite green covers GREEN-on-HEAD half only; pre-change gap GREEN and post-change mutant RED unproven. Prior attempt failed on edit preimage, tests/sofa/test_promote.py; diff vs base shows +7-line hunk already at head. Fix needs executed evidence, not permission widening.",
+            "instruction": "Execute the /tmp/rc.py-pattern in-process harness (promote.py:460 cap spread plus \"base\": None) against test_a_repeated_conflict_parks_at_the_round_cap and record command, exit status, output for pre-edit mutant GREEN, post-edit mutant RED on assertEqual(mc['base'],'BASE0'), and HEAD promote.py GREEN, re-applying the tests/sofa/test_promote.py hunk only if head lacks it.",
+            "allowed_paths": [],
+            "request": "verify-done failed: c2 unverifiable: Not verified as met, so not met. The criterion's bound check is the in-process mutant experiment: cap spread at src/sofa/promote.py:460 with \"base\": None added, park case run against it. No executed record of that run exists in the inputs: guards and guard_proofs cover only c1 (condition mutation >= to >), c3 (theirs WRONG0) and c4 (filtered discover pattern); no entry for c2, no command, no exit status, no output. Missing evidence to make it pass: (1) executed pre-change run, extended-test-abse",
+            "at": "2026-12-16T00:04:21Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "c2 bound check = executed mutant run. No record in checks, guards, guard_proofs: no command, no exit, no output. guard_proofs cover c1 (>= to >), c3 (theirs WRONG0), c4 (filtered discover) only. Full suite green covers GREEN-on-HEAD half only; pre-change gap GREEN and post-change mutant RED unproven. Prior attempt failed on edit preimage, tests/sofa/test_promote.py; diff vs base shows +7-line hunk already at head. Fix needs executed evidence, not permission widening.",
+          "instruction": "Execute the /tmp/rc.py-pattern in-process harness (promote.py:460 cap spread plus \"base\": None) against test_a_repeated_conflict_parks_at_the_round_cap and record command, exit status, output for pre-edit mutant GREEN, post-edit mutant RED on assertEqual(mc['base'],'BASE0'), and HEAD promote.py GREEN, re-applying the tests/sofa/test_promote.py hunk only if head lacks it.",
+          "decision": "retry",
+          "paths": []
         }
       },
-      "park_reason": "verify-done failed: c2 unverifiable: Not verified as met, so not met. The criterion's bound check is the in-process mutant experiment: cap spread at src/sofa/promote.py:460 with \"base\": None added, park case run against it. No executed record of that run exists in the inputs: guards and guard_proofs cover only c1 (condition mutation >= to >), c3 (theirs WRONG0) and c4 (filtered discover pattern); no entry for c2, no command, no exit status, no output. Missing evidence to make it pass: (1) executed pre-change run, extended-test-abse"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v` -> 13 tests pass; park case returns 'parked', round stays 2, park_reason names path and 'merge conflict', label sofa:q-failed-work added\nRun park case against in-memory mutant of src/sofa/promote.py:460 spread with `\"base\": None` added, extended by one triple assertEqual; harness at /tmp/rc.py pattern (in-process module replace, read-only checkout) -> RED on mutant (base None vs BASE0), GREEN on HEAD promote.py; before change: mutant GREEN (gap proven)\n`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only` -> Green before and after; non-cap spread still seeds merge-base/HEAD/origin/main; resolver context still cites BASE0/OURS0/THEIRS0\n`python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> lint exit 0, types exit 0, full unfiltered suite pass, zero new ruff/mypy/unittest diagnostics on candidate revision",

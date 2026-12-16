@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-aa9b67add16c0999cd9000bdb157d23e",
-  "rev": 24,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9f65fcb86491601d58996a96",
+    "expires": 1797382957.6876943
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-aa9b67add16c0999cd9000bdb157d23e",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T18:35:31Z",
+  "updated": "2026-12-16T00:03:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +70,7 @@
         "src/install/install.py:53 put()",
         "tests/install/test_install.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -602,7 +607,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "guard proof failed: C3 (tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head, src/install/install.py): the suite failed, but not on the guard's own case",
         "guard_pending": "unit-tests: FAIL: test_c3_revision_marker_is_the_git_head (tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head) | AssertionError: False is not true | FAILED (failures=1)",
         "pending_guard_cases": [
@@ -631,9 +636,33 @@
             "proof": "weak",
             "detail": "the suite failed, but not on the guard's own case"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Stale guard mutation preimage. Mutation inserts (lib / '.revision').write_text('unknown\\n') right after the package copy loop, src/install/install.py. Landed implementation writes the real _revision(source) marker after that point, same file; overwrites the mutation. Guard case passes under mutation. Recorded proof 'weak': 'the suite failed, but not on the guard's own case' (guard_proofs). Four correction rounds re-ran the same inert mutation; preimage never fixed. Implementation itself sound: lint/types exit 0, unit-tests 1109/1109.",
+            "instruction": "Rewrite the C3 guard mutation so it neutralizes the landed revision source - make `_revision` in src/install/install.py return 'unknown' unconditionally, or replace the landed `marker.write_text(_revision(source) ...)` with a constant - then re-prove that tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head is the case failing under the mutation, without editing, skipping or weakening the guard test.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: guard proof failed: C3 (tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head, src/install/install.py): the suite failed, but not on the guard's own case",
+            "at": "2026-12-16T00:02:37Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Stale guard mutation preimage. Mutation inserts (lib / '.revision').write_text('unknown\\n') right after the package copy loop, src/install/install.py. Landed implementation writes the real _revision(source) marker after that point, same file; overwrites the mutation. Guard case passes under mutation. Recorded proof 'weak': 'the suite failed, but not on the guard's own case' (guard_proofs). Four correction rounds re-ran the same inert mutation; preimage never fixed. Implementation itself sound: lint/types exit 0, unit-tests 1109/1109.",
+          "instruction": "Rewrite the C3 guard mutation so it neutralizes the landed revision source - make `_revision` in src/install/install.py return 'unknown' unconditionally, or replace the landed `marker.write_text(_revision(source) ...)` with a constant - then re-prove that tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head is the case failing under the mutation, without editing, skipping or weakening the guard test.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 4 reached: guard proof failed: C3 (tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head, src/install/install.py): the suite failed, but not on the guard's own case"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "new case added to tests/install/test_install.py (ExistingArtifactsTest untouched); install() into temp prefix from temp git repo -> prefix/libexec/sofa/.revision == git HEAD; existing layout/modes unchanged",
