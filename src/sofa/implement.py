@@ -22,6 +22,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
+from . import forge
 from .delivery import check_verification
 from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
@@ -1889,7 +1890,7 @@ class Worker:
         if not (remote and token):
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
-        api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        api = forge.api_base(remote)
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         number = url = None
         try:
@@ -1954,15 +1955,7 @@ class Worker:
         return "\n".join(lines)
 
     def remote(self):
-        try:
-            url = self.git(self.repo, "remote", "get-url", "origin")
-        except Refused:
-            return None
-        match = re.search(r"(?:git@|https?://)([^/:]+)[/:](.+?)(?:\.git)?$", url)
-        if not match:
-            return None
-        parts = match[2].split("/")
-        return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+        return forge.remote(self.git, self.repo)
 
     # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
     # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
@@ -1974,8 +1967,7 @@ class Worker:
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-               "/pulls?state=all&limit=50")
+        api = forge.api_base(remote) + "/pulls?state=all&limit=50"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         for page in range(1, self.PR_PAGE_LIMIT + 1):
             data, _ = local_json(f"{api}&page={page}", headers, None, 30)
@@ -1988,17 +1980,48 @@ class Worker:
         return None
 
     def forge_token(self):
-        if token := os.environ.get("SOFA_FORGE_TOKEN"):
-            return token.strip()
-        name = self.op.get("forge_token_file")
-        if not name:
-            return None
-        path, uid = Path(name), os.getuid() if hasattr(os, "getuid") else None
-        info = path.stat()
-        if (not path.is_file() or path.is_symlink() or (uid is not None and info.st_uid != uid)
-                or info.st_mode & 0o077):
-            raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
-        return path.read_text(encoding="utf-8").strip()
+        return forge.forge_token(self.op)
+
+    def abandon_pull_request(self, task, m):
+        """Close the task's pull request once; the marker makes a retry a no-op.
+
+        The marker is stored only after the forge call succeeds, so a resumed run can retry a
+        failed abandon without closing a second pull request.
+        """
+        pr = (m.get("impl") or {}).get("pull_request") or {}
+        if pr.get("abandoned"):
+            return
+        number = pr.get("number")
+        if not number:
+            # Nothing was opened, so a no-op reads no token and writes no empty impl/pull_request
+            # into the task metadata; setdefault would have stored a container nothing uses.
+            return
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            return
+        api = forge.api_base(remote)
+        forge.close(api, token, number, "Sofa abandoned this task: " + str(task.get("id") or ""))
+        pr["abandoned"] = True
+
+    def resume_pull_request(self, m):
+        """Reopen an abandoned pull request and clear its marker, once."""
+        pr = (m.get("impl") or {}).get("pull_request") or {}
+        if not pr.get("abandoned"):
+            return
+        number = pr.get("number")
+        if not number:
+            # No pull request to reopen: the marker has nothing left to protect, so clear it
+            # without a forge call rather than leaving a permanent no-op marker behind.
+            pr.pop("abandoned", None)
+            return
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            # Keep the marker: clearing it here would report the pull request as live while it is
+            # still closed on the forge, and the next resume would have nothing left to retry.
+            return
+        api = forge.api_base(remote)
+        forge.reopen(api, token, number)
+        pr.pop("abandoned", None)
 
     def reproduce(self, task):
         """Reproduce one defect in a per-issue worktree: the model writes the minimal failing test, the runner
