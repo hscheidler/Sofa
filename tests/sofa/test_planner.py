@@ -28,6 +28,26 @@ class ClassifierOpTests(unittest.TestCase):
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
 
 
+class DeliveryModelDescriptorTests(unittest.TestCase):
+    def test_merge_conflict_descriptor_names_the_model_the_worker_actually_calls(self):
+        p = {"project": "sofa",
+             "processes": [{"name": "validate-and-merge", "in": ["pull-request"],
+                            "graph": "adversarial-review -> merge-conflict -> merge"}],
+             "steps": {"adversarial-review": {"skill": "review-change-coordinator"},
+                       "merge-conflict": {"skill": "merge-conflict"}, "merge": {}}}
+        op = {"model": "deepseek/implementer", "verifier_model": "z-ai/verifier", "timeout": 600}
+        files = {"x/review-change-coordinator/SKILL.md": Path("a"),
+                 "x/merge-conflict/SKILL.md": Path("b")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["validate-and-merge"], "profile": "sofa"}
+        with patch.object(project_planner, "bindings",
+                          lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                patch.object(project_planner, "project_models", lambda *a: {}):
+            got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+        self.assertEqual(got["validate-and-merge.adversarial-review"]["model"], "z-ai/verifier")
+        self.assertEqual(got["validate-and-merge.merge-conflict"]["model"], "deepseek/implementer")
+
+
 class HealthLabelTests(unittest.TestCase):
     """The step is claimed, health-checked and (so) labelled with the model that will actually run it."""
 

@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "id": "sofa-tzjxj3koe5bvfb2b",
+  "rev": 25,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1"
+  ],
+  "updated": "2026-12-15T15:25:38Z",
+  "closed": {
+    "at": "2026-12-15T15:25:38Z",
+    "reason": "All 1 planned tasks completed (last sofa-8a99dd2b2c714faac86e1a1fd63f93db)"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "72493183a237c96c33af9bb8222bd977e60a481f",
+        "entry_sha256": "d81aa8e2f44a401c7c0eb81f81f6fe4a9c155c994761472113fec515aa550a96"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-7ccdd0945885f2579e2b80fd47ca472f",
+        "pull_request": 151,
+        "signature": "8888f3bc5052a5e26347e69b231b7f4c832a034667790f0ad9c7b71fac698ea3",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Request is a missing test, not a behavior fix. Read src/ottoman/store.py:59-75: _atomic_write_bytes does mkstemp, write, os.replace, and except BaseException -> os.unlink(temp) -> raise, so cleanup already exists. Read tests/ottoman/test_store.py (24 test methods): line 117 test_writes_leave_no_temporary_file globs *.tmp only after successful create/update; grep for fsync/mock/patch/monkeypatch in that file returns nothing (only unrelated lines 16-17 merge_metadata patch dict). Grep for unlink in that file hits only link removal (line 83) and state.json deletion (line 163). So no case injects a pre-replace failure; reporter's claim matches source. No guard_proofs file at this revision: grep -rln guard_proofs returns only src/sofa/promote.py and src/sofa/implement.py (implement.py:684 prove_guards, :1009); the PR #151 guard file is not present at base 72493183. Not run: no pytest execution, so 'test fails if unlink removed' is unmeasured mutation proof, only static gap.",
+      "step_runs": [
+        "b1297e0e9328404fb2afb068cbf824d8",
+        "fa883772d2184156b10cca3441f736f3",
+        "1d9da5758fc14c42b25b0fa886a021f9",
+        "7daf970bf2bb48bf8ed3a577b13419cf",
+        "d2e6d07cb44544e3a3a8cf24893ad09e",
+        "1615d83473f0438a82bcb8de913b1e8a",
+        "857b16b93f1047b3993362b6c0aac519",
+        "401af6a858c243b9bfabfabc9770abe8"
+      ],
+      "last_step_run": "d7eda6690e43444fb6ab3319d1f44127",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks only for a sensor pinning the temp-unlink-on-error path in src/ottoman/store.py:67-75; source has the cleanup, tests have no pre-replace failure case. Compared closest candidates: sofa-k7jl6h5u3kynw4rh is about inter-file consistency between master and state writes in Tracker._write (store.py:130-131) and needs a transactional/ordering fix, not an unlink test; its fix leaves this except path untested. sofa-vf5nmg5yvlqluwwp is about missing fsync durability in _atomic_write_bytes and needs fsync calls plus a durability decision, not a pre-replace failure test; its fix neither adds nor exercises this cleanup. Shared component (src/ottoman/store.py) and shared origin (PR #151 review) are not the same work: one root problem = one fix doctrine, none of these single fixes resolves both.",
+        "compared": [
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-bhouflyewhnttwiy",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-k7jl6h5u3kynw4rh",
+          "sofa-opzbazxh3uwrhlks",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-uzki6545icvlhump",
+          "sofa-v6synokymga3jxen",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "problem": "Observed at base 72493183: src/ottoman/store.py:65-75 creates a sibling *.tmp, writes, os.replace's, and on any pre-replace exception unlinks the temp then re-raises. tests/ottoman/test_store.py covers only the success path (test_writes_leave_no_temporary_file:115-117, glob only after create/update succeeds); no test makes write/os.replace raise, so the except-unlink branch runs in no test. No guard_proofs file exists under tests/ottoman. Expected: a test fails if the temp-unlink-on-error cleanup is removed or weakened. Problem statement: the temp-cleanup-on-failure behavior is unprotected by any test, so a future edit could silently reintroduce .tmp litter in the issues directory on every failed write. This is a missing-sensor/enhancement, not a behavior defect: the cleanup exists and is correct today. Requested edit (add one test injecting a pre-replace failure, asserting no *.tmp remains and OSError propagates) is a FULL fix for this scope. Scenario class/path: every write that reaches _atomic_write_bytes and fails before os.replace \u2014 i.e. all issue create/update/close/reopen paths via Tracker._write (store.py:146,148) and the memory/attachment writes that share the helper. Out of scope (separate items): _write inter-file consistency (store.py:140-149) and missing fsync durability in the helper \u2014 different fixes. Ambiguities: none needing a human; deciding choice (patch os.replace vs fsync vs stream.write) is an implementation detail, any pre-replace raise suffices. Coverage: read store.py:59-82,140-155; test_store.py:88-117 plus greps; no pytest executed, so mutation-proves-gap is static, not measured.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Item asks for a missing test pinning existing cleanup behavior in this project's ottoman tracker. The code owns the behavior: src/ottoman/store.py:59-75 unlinks temp on pre-replace exception, and tests/ottoman/test_store.py:114-117 covers only success. Guards are part of this suite, not another product."
+      },
+      "design": "Deliverable: one deterministic sensor pinning existing temp-unlink-on-error cleanup.\n\n- Add TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file in tests/ottoman/test_store.py next to test_writes_leave_no_temporary_file (test_store.py:114-117).\n- Imports: `import errno`, `from unittest import mock` (test_store.py:3-9).\n- with mock.patch(\"ottoman.store.os.replace\", side_effect=OSError(errno.ENOSPC, \"no space\")): self.assertRaises(OSError, self.tracker.create, title=\"t\", body=\"b\"); after block assertEqual([], list(self.tracker.issues.glob(\"*.tmp\"))) and assertEqual([], self.tracker.list()).\n- Declare one executable guard {criterion, case, mutation} for protect-tests: mutation path src/ottoman/store.py, old = verbatim store.py:70-76 except block, new = `    except BaseException:\\n        raise`; expected proof=pass (implement.py:707-751, prose rejected implement.py:719-721).\n- No src change. Cleanup exists and is correct: store.py:59-76 mkstemp, write, os.replace, except BaseException unlink+raise.\n\nWhy this raise point: mkstemp leaves `<name>.<rand>.tmp` in path.parent (store.py:65-66); patching os.replace forces the except path after a successful write, so the mutant keeps the temp and only the glob assertion goes red.\n\nBoundaries: Tracker.create/update/close/reopen and memory/attachment writes keep current behavior; public API unchanged; success-path guard test_writes_leave_no_temporary_file must stay green.\n\nRejected alternatives:\n- patch stream.write / os.fsync: no fsync in helper (durability is sofa-vf5nmg5yvlqluwwp); stream.write patch is wider blast radius, same branch.\n- chmod read-only dir: root/platform dependent.\n- call _atomic_write_bytes directly: skips the Tracker paths the scenario names.\n- guard_proofs only without a case: no tests/ottoman guard file at base; nothing exercises the branch.\n- fix _write inter-file consistency: different root problem, sofa-k7jl6h5u3kynw4rh.\n\nDeciding check made now: patched os.replace raises OSError errno 28 out of tracker.create (not IssueError), temp cleaned, list() empty - measured ad-hoc on base 72493183.",
+      "research_carry": "- `sed -n '55,90p' /source/src/ottoman/store.py; echo ---; sed -n '85,120p' /source/tests/ottoman/test_store.py; echo ---; grep -rn \"fsync\\|guard_proofs\\|mock\\|patch\" /source/tests/ottoman/ | head -20; echo ---; ls /source/tests/ottoman/\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\nconventions` -> head = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).strip(\"\\n\") return f\"{FRONT}\\n{head}\\n{FRONT}\\n\\n{body.strip()}\\n\" def _atomic_write_bytes(path, data): \"\"\"Write a sibling temp file and rename over the target. The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in another process catch a half-written file (\"missing front matter\") a",
+      "assessment": {
+        "basis": "- Cleanup exists. store.py:65-75 mkstemp, write, os.replace, except BaseException unlink temp then raise.\n- No behavior defect. Request is sensor, not fix. Class = enhancement.\n- Coverage gap confirmed. test_store.py:114-117 globs *.tmp only after success.\n- Grep tests/ottoman: no mock/patch/fsync/monkeypatch hits.\n- No guard_proofs under tests/ottoman. Hits only src/sofa/implement.py:943,1009 and src/sofa/promote.py:118.\n- Severity minor. Criteria 'missing diagnostic / dead test coverage'. No customer path broken.\n- Likelihood not-applicable. No defect occurs. Only future regression risk.\n- Risk low. One test file. No public API. No src change. Existing suite pins behavior.\n- Cost s. Touchpoints: import lines, one case, optional guard decl. No test rewrite.\n- Boundary noted. Extending beyond local coverage could argue m. Case mirrors existing test_store.py:114-117. Stays s.\n- Priority factors: impact indirect, raises little. Effort s, lowers little. Risk low, lowers nothing.\n- Backlog override not applied. Not a performance claim.\n- Origin sofa-7ccdd0945885f2579e2b80fd47ca472f PR #151 review, attribution pre-existing-unrelated, base 72493183.\n- Not measured: no pytest run, so mutation-detection proof is static only.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Delete added test case. No product file touched. - No data or consumer affected. store.py unchanged. - No migration, no restore needed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Test-only. Pins cleanup that already works. Guards future edits to store.py write path."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
+          "expected": "case exists and passes at base; with mock.patch(\"ottoman.store.os.replace\", side_effect=OSError(errno.ENOSPC, \"no space\")) around self.tracker.create(title=\"t\", body=\"b\") the *.tmp glob under self.tracker.issues is empty",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:707-751",
+          "check": "prove_guard over mutation old=store.py:70-76 except block, new=\"    except BaseException:\\n        raise\"",
+          "expected": "proof=pass: suite red only on the c1 case name; a mutant that keeps the temp turns the glob assertion red",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
+          "check": "assertRaises(OSError) on tracker.create under the patched os.replace; observed ad-hoc on base 72493183: OSError errno 28",
+          "expected": "the injected OSError reaches the caller unchanged (Tracker.create wraps nothing, store.py:179)",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
+          "check": "tracker.list() equals [] and tracker.get(iid) raises IssueError after the failed create",
+          "expected": "no half-written record committed; state written last (store.py:146-148). Observed ad-hoc: list []",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests.test_writes_leave_no_temporary_file",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store",
+          "expected": "existing success-path no-temp guard still green (regression guard, green at base apart from the sandbox error noted)",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:327-336",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all three exit 0 with no new ruff/mypy diagnostic and full unfiltered suite passed; sandbox baseline shows 24 ran / 1 error (test_a_reader_never_sees_a_partial_issue_file, OSError ENOSPC 27 from /tmp quota) - environment limit, must be clean on candidate",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff base..candidate",
+          "check": "git diff --stat 72493183",
+          "expected": "only tests/ottoman/test_store.py changes; src/ottoman/store.py untouched; no acceptance test edited to pass",
+          "id": "c7",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c6",
+            "c7"
+          ],
+          "depends_on": [],
+          "description": "Add one sensor for the temp-unlink-on-error branch; no src change.\n- tests/ottoman/test_store.py:3-9 add `import errno` and `from unittest import mock`.\n- tests/ottoman/test_store.py:114-117 area add TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file: with mock.patch(\"ottoman.store.os.replace\", side_effect=OSError(errno.ENOSPC, \"no space\")) assertRaises(OSError, self.tracker.create, title=\"t\", body=\"b\"); then assertEqual([], list(self.tracker.issues.glob(\"*.tmp\"))) and assertEqual([], self.tracker.list()); assertRaises(IssueError, self.tracker.get, iid) for the attempted id if captured.\n- Declare one executable guard {criterion: c1, case: '<module>.TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file', mutation: {path: 'src/ottoman/store.py', old: verbatim store.py:70-76 except block, new: '    except BaseException:\\n        raise'}}.\n- Must hold: branch src/ottoman/store.py:67-75 unchanged; existing success-path guard test_store.py:114-117 green; guard proof=pass (c2).\n- Do not edit src/ottoman/store.py; do not touch other tracker paths.",
+          "key": "t1",
+          "title": "Add pre-replace failure sensor and its guard for _atomic_write_bytes temp unlink",
+          "touchpoints": [
+            "tests/ottoman/test_store.py:3-9",
+            "tests/ottoman/test_store.py:29-33",
+            "tests/ottoman/test_store.py:114-117",
+            "src/ottoman/store.py:59-76",
+            "src/ottoman/store.py:171-179"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8a99dd2b2c714faac86e1a1fd63f93db"
+      ]
+    }
+  },
+  "master_sha256": "277fb8730dbf496ca668b572d6d5e60caaa857cd22f2ad5e81d5a06fc82ac7f0",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

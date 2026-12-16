@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-14T17:25:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b5beb8a7f3754ff08119dc6db8220e2b",
+      "parent": "sofa-i6ntdkxz6ixbzd2h",
+      "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/implement.py:600 signature accepts zero args; :604 indexes args[0] inside Refused, so Refused is never constructed. Confirmed src/diwan/__init__.py:14 Refused(RuntimeError) and `except Refused` at implement.py:580,730,747,812,852,864 and promote.py:487,492,505,509,560. Runner unit run at base b0ad433f: 790 passed, 1 error `IndexError: tuple index out of range` in test_zero_arg_git_raises_refused; ruff and mypy both exit 0, so the mismatch is invisible to lint/types. Likelihood rare: every visible call site passes args (implement.py:613-619,654,661-662,724-725,834-835,851,863,884-888,1112-1174; promote.py:113-116,271,381,486-520,559); trigger is a future caller. No guard exists (`grep args[0]` in src/ finds only implement.py:604 and storage.py:51).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the two edited hunks in src/sofa/implement.py (the empty-args guard and the message build) and delete GitNoArgsTests; no data, ledger or on-disk state is written by this change.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "zero-argument Worker.git fails as Refused with cwd and \"no command\" instead of an IndexError from inside the Refused format expression"
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_zero_arg_git_is_refused",
+          "check": "Test declares a Worker (repo/state in a temp dir, FakeStore) and calls `Worker.git(tempdir)` with zero command args inside `assertRaises(Refused)`; it also patches `sofa.implement.subprocess.run` and asserts the mock was never called.",
+          "expected": "`Refused` is raised, `IndexError` is not, and no git subprocess is spawned.",
+          "id": "c1-early-refusal",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_zero_arg_refusal_names_cwd",
+          "check": "Same zero-arg call; assert the `Refused` message contains the cwd string and the words \"no command\", and does not contain \"tuple index\".",
+          "expected": "Refusal text names the cwd and states git received no command, so a caller's `except Refused` report stays actionable.",
+          "id": "c2-message-facts",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py::GitNoArgsTests.test_refusal_names_command_and_exit",
+          "check": "Call `Worker.git(tempdir, \"rev-parse\", \"no-such-ref\")` in a temp dir and `assertRaisesRegex(Refused, \"git\")`; assert the message still carries the exit code and a stderr excerpt.",
+          "expected": "Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
+          "id": "c3-present-args-unchanged",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-i6ntdkxz6ixbzd2h",
+          "discovered-from"
+        ],
+        [
+          "sofa-4131e87b83ef70b8bee0e9e41502b7d4",
+          "validates"
+        ],
+        [
+          "sofa-47f77ef56857d6538b9f343c6d29e0f1",
+          "validates"
+        ],
+        [
+          "sofa-701e20d27acc2dda261e9394a75dfbb8",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "b5beb8a7f3754ff08119dc6db8220e2b",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Test declares a Worker (repo/state in a temp dir, FakeStore) and calls `Worker.git(tempdir)` with zero command args inside `assertRaises(Refused)`; it also patches `sofa.implement.subprocess.run` and asserts the mock was never called. -> `Refused` is raised, `IndexError` is not, and no git subprocess is spawned.\nSame zero-arg call; assert the `Refused` message contains the cwd string and the words \"no command\", and does not contain \"tuple index\". -> Refusal text names the cwd and states git received no command, so a caller's `except Refused` report stays actionable.\nCall `Worker.git(tempdir, \"rev-parse\", \"no-such-ref\")` in a temp dir and `assertRaisesRegex(Refused, \"git\")`; assert the message still carries the exit code and a stderr excerpt. -> Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
+  "master_sha256": "994b7446f2c2e28afc171911b10435a04877dc7fffc21edbaf6feccc968cedf3"
+}

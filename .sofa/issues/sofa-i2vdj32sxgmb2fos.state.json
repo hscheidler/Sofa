@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-i2vdj32sxgmb2fos",
-  "rev": 2,
-  "status": "open",
+  "rev": 21,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T04:27:02Z",
-  "closed": null,
+  "updated": "2026-12-15T08:32:36Z",
+  "closed": {
+    "at": "2026-12-15T08:32:36Z",
+    "reason": "All 1 planned tasks completed (last sofa-a6813d75274bc0fb4af5e2f21715640a)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,7 +29,261 @@
         "signature": "28c49323dfd033ad16424a846aade5071ccbbcfbe76ff90933e9f5262ca142a4",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-yiipr3aci5tdtxmz": "Independently found by the review of sofa-590839329aba838d02504f2dbd4b497a (pull request #121) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/planning.py:222-241 (step_context dedupe branch, datetime.fromisoformat(closed_at ...))\nscenario: The tracker holds a closed row on the dedupe source path whose closed_at is a malformed timestamp; every dedupe step for items on that path raises ValueError while building the pool and the step fails until the data is repaired.\nexpected: An unparseable closed_at is skipped (treated as stale) or surfaces as a named diagnostic instead of crashing step_context.\nobserved: Base raised KeyError for a closed row without closed_at and ValueError for a malformed one; this change removes the KeyError case (r.get('closed_at') with 'not closed_at' treated as stale) but keeps the unguarded fromisoformat parse, so the malformed-string crash survives the rewrite unchanged.\nevidence: Base and head hunks of the dedupe predicate in planning.py; the parse is reached only for r['status'] == 'closed' in both revisions.\nsuggested fix: Wrap the parse: on ValueError treat the row as stale and record a one-line diagnostic naming the row id and the raw timestamp."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- Request: guard malformed closed_at parse in dedupe predicate. Not a fix request for new behavior -> defect.\n- Verified src/sofa/planning.py:226-227 (checkout HEAD): predicate `r[\"status\"] != \"closed\" or datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\",\"+00:00\")) >= since`. No try/except. No `not closed_at` guard here, so this checkout shows the base form, not the head form the item quotes.\n- Reporter's claim (not mine): head revision 0b0c9357 adds `not closed_at` treating missing as stale. Not verified in this checkout.\n- Write path: src/ottoman/store.py:227 sets `state[\"closed\"] = {\"at\": _now(), ...}`; _now() = `time.strftime(\"%Y-%m-%dT%H:%M:%SZ\")` (store.py:33-34). Only writer found for the close timestamp.\n- src/sofa/storage.py:35-38 `_shape` prefers an existing top-level `closed_at` over `closed.at`. `closed_at` is not in MASTER_KEYS (store.py:29), so `update(set={\"closed_at\": ...})` writes it into state verbatim (store.py:192-199). Reachable via caller, no format check.\n- No producer of a malformed closed_at found. Store state is raw JSON read from disk (store.py:132-138) and comments warn of foreign writers (store.py:141-145).\n- Tests: tests/sofa/test_storage.py:36-48 only assert a flat closed_at exists; no malformed-timestamp test anywhere found.\n- Ran `datetime.fromisoformat(\"garbage\")` -> ValueError, confirming crash shape.",
+      "step_runs": [
+        "fb5399c587894992b1bb864bc6834d68",
+        "edc7c0e878a14560972f2001c1eb7525",
+        "41383d77348647b09c4b9ad40ae2fe56",
+        "51bdc72a3ab14ea1b29e2e3ef6a9431b",
+        "ea8f3b43c4a34814936c7be5d5ce0b06",
+        "ce5598de7d534571a918931ccb775e66",
+        "60b77e7df06f4e159240477ad15bbeb8"
+      ],
+      "last_step_run": "f5a7a3ab733644c093e88fdc4c403758",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "- Checked candidate sofa-yiipr3aci5tdtxmz (item metadata.duplicate_sources): same PR #121, same planning.py dedupe parse, same malformed closed_at. It is recorded as a source already merged into this item, so this item cannot be its duplicate; reverse direction.\n- Other 7 wording matches rejected: src/sofa/research.py SEARCH wording (sofa-zzwrup3sazkfkpm3), json.loads refusal (sofa-uzki6545icvlhump), refusal diagnostics (sofa-weetnkfilptsh6j7), promote.find_followup (sofa-pcuxytl6fn4kfsvo), store.py JSON parses (sofa-bd2tlm5okf3al2sp, sofa-vf5nmg5yvlqluwwp), report ledger tables (sofa-zgtxf6ehhft772zt, sofa-wrtn4bvemhq7qhqx), Worker.git args[0] (sofa-i6ntdkxz6ixbzd2h), metadata RMW (sofa-i2wvnpiur5h7gc2j), test inventory (sofa-5r2ergzivpubhjc6), _read_only relative path (sofa-laip7hjwm4kkoin2). Different component or different fix each.\n- No tracker item found for malformed closed_at parse. Planning.py:226-227 in /source shows base form (`r[\"status\"] != \"closed\" or datetime.fromisoformat(...)`), no try/except, no `not closed_at` guard; head-form claim unverified here.\n- Only close-timestamp writer found: src/ottoman/store.py:227 `_now()` = time.strftime(\"%Y-%m-%dT%H:%M:%SZ\") (store.py:33-34). Flat closed_at honored by src/sofa/storage.py:35-38; no format check.\n- Search coverage: search_issues, 4 queries, 8 results each, truncated=false; cap means wider coverage unknown.",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-ryb333yz22or23mn",
+          "sofa-uzki6545icvlhump",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "impl": {
+        "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+        "branch": "sofa/task-sofa-i2vdj32sxgmb2fos",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-i2vdj32sxgmb2fos",
+        "head": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_dedupe_pool_treats_malformed_closed_at_as_stale (tests.sofa.test_planning_malformed_closed_at.StepContextMalformedClosedAtTest.test_dedupe_pool_treats_malformed_closed_at_as_stale)",
+                "AttributeError: 'Store' object has no attribute 'put'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 777,
+                "passed": 776,
+                "failed": 1
+              },
+              "failures": [
+                "test_dedupe_pool_treats_malformed_closed_at_as_stale"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_planning_malformed_closed_at.py",
+        "observation": "the added test module fails: test_dedupe_pool_treats_malformed_closed_at_as_stale",
+        "scenario": "New guard test tests/sofa/test_planning_malformed_closed_at.py.\nRun: PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v\nMinimal scenario: temp-dir store; two closed rows written at one source path 'src/notes.md': closed_at 'not-a-timestamp' (malformed, no ISO-8601 date) and '2099-01-01T00:00:00Z' (well-formed fresh control). step_context called with item at that path, dedupe step. Fewest inputs: one store, one path, one call.",
+        "expected": "Per work item sofa-i2vdj32sxgmb2fos description: step_context skips the malformed row as stale (or records a diagnostic), the dedupe pool build completes without exception. Control: well-formed fresh closed row stays in the pool. Source: item description (reviewer-stated expectation from PR #121 review of sofa-590839329aba838d02504f2dbd4b497a).",
+        "observed": "Static evidence, not run locally (no execution available in this step; runner runs the suite). Predicate at src/sofa/planning.py:227-231 is 'r[\"status\"] == \"closed\" and (not closed_at or datetime.fromisoformat(closed_at.replace(\"Z\", \"+00:00\")) < since)' with no try/except around the parse (item evidence, reviewer diff of base f09bf8b vs head 22c122d). datetime.fromisoformat('not-a-timestamp') raises ValueError (stdlib, platform-independent). So step_context raises ValueError, dedupe step fails for every item on the path \u2014 matches item 'observed'. Reviewer confirms identical behavior at base: pre-existing-unrelated to that PR. Guard test must be red on head with ValueError from that predicate; green only after the parse is guarded.",
+        "diagnostic_gaps": [
+          "Store seam src/sofa/storage.py does not validate or flag closed_at format on write: malformed strings enter the store silently.",
+          "No diagnostic when the parse fails: a ValueError traceback names planning.py line only, not row id or path \u2014 any future log should carry row id + source path.",
+          "Existing pool tests only exercise well-formed closed_at ('2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z'): no malformed-input coverage existed; guard test now pins it.",
+          "step_context has no per-row tolerance or error report: one bad row kills the dedupe step for every item on that path."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed:-change-4e0e2f3-(\"m1.3:-turn-classified-issues-into-eligible-tasks-with-durable-approvals\")-introduced-the-unguarded-`datetime.fromisoformat(closed_at...)`-parse-in-the-dedupe-pool-predicate.-attribution:-introduced.",
+        "evidence": "- Line that introduced it: src/sofa/planning.py:226-227 in HEAD is the same expression born at sofa/planning.py:101-102 in 4e0e2f3 (`and (r[\"status\"] != \"closed\" or datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\", \"+00:00\")) >= since)`). No try/except at either revision.\n- 4e0e2f3 created sofa/planning.py (388 lines added, `git show --stat 4e0e2f3`). Its parent a08396e (M1.2) has no planning.py at all (`git show a08396e:sofa/planning.py` -> \"path does not exist\"). So this file's first revision is the introducing revision for this code.\n- Later revisions only moved the lines, did not change the expression: 424af45c sofa/planning.py:127-128, f09bf8b src/sofa/planning.py:226-227, HEAD 0b0c9357 src/sofa/planning.py:226-227. All identical text (`git show <rev>:<path>`).\n- `git log -S 'fromisoformat(r[\"closed_at\"]' -- sofa/planning.py src/sofa/planning.py` returns exactly one commit: 4e0e2f3. No earlier or later introduction point.\n- The dedupe step itself existed before the defect was reachable in code: dedupe route is registered in 4e0e2f3^:sofa/profile.py:110-111, and pre-change code parsed timestamps elsewhere (4e0e2f3^:sofa/gateway.py:72, sofa/runner.py:126), so the repo already held fromisoformat-with-Z-replace as pattern; 4e0e2f3 copied it into the new planning module.\n- The reported defect could not predate the repository because the file and expression both start at 4e0e2f3; no revision in this repository can build the dedupe predicate without it.\n- Runtime check on HEAD /source with the reproduction's minimal shape (fake row store, one closed row closed_at 'not-a-timestamp', one well-formed control, `planning.step_context(..., pin step=dedupe)`): raised `ValueError: Invalid isoformat string: 'not-a-timestamp'` from src/sofa/planning.py:227. Confirms the scenario still fails at HEAD.\n- No diagnostics: no producer of a malformed closed_at found in code. Only writer src/ottoman/store.py:226-227 sets `state[\"closed\"] = {\"at\": _now()}` and _now() = `time.strftime(\"%Y-%m-%dT%H:%M:%SZ\")` (store.py:33-34). But src/sofa/storage.py:35-38 prefers a flat `closed_at` already present in state, and `closed_at` is not in MASTER_KEYS (src/ottoman/store.py:29), so `Store.update(set={\"closed_at\": ...})` writes it verbatim (src/ottoman/store.py:186-197). The malformed-value path is reachable through that seam; source site is pre-existing, not introduced by 4e0e2f3.\n- Could not bisect forward by running the reproduce test: the worktree at work/sofa-i2vdj32sxgmb2fos does not exist in this environment, and tests/sofa/test_planning_malformed_closed_at.py is absent from /source (HEAD 0b0c9357). The reproduction artifact was therefore re-created by me as a local standalone script, not the committed guard test.\n- Cannot mark the blamed change defective in the store from this step: no store-write tool was available to me, only inspect_source/read_memory. The attribution is recorded here; the runner must write the defect record against 4e0e2f3.\n- Bounds reached: earliest testable revision 4e0e2f3 (first revision containing planning.py); latest tested HEAD 0b0c9357. No 'before' revision exists in this repo's history.",
+        "handover": {
+          "assumed": "That the work-item's reproduce test exercises the same predicate path as my standalone script (same step_context dedupe branch, same malformed value). That a future malformed closed_at can enter via Store.update(set=closed_at) from some caller; no caller currently does it in-repo.",
+          "decided": "Attribution introduced, not pre-existing-unrelated as the review said: the code file and the exact expression originate in 4e0e2f3; there is no earlier revision in this repository containing planning.py. Rejected: treating gateway.py:72 / runner.py:126 as the origin, because those parse unrelated records and are not the dedupe predicate the reproduction exercises. Decided the storage seam (flat closed_at written via Store.update) makes malformed values reachable; rejected 'never-reachable' because closed_at is absent from MASTER_KEYS (src/ottoman/store.py:29) and storage.py:35-38 accepts a pre-existing flat value.",
+          "done": "Bisect-blame for work item sofa-i2vdj32sxgmb2fos complete. Change 4e0e2f3 identified as introducing the unguarded `datetime.fromisoformat(r[\"closed_at\"]...)` in the dedupe pool predicate. Attribution: introduced. Revisions checked: 4e0e2f3 (introduces sofa/planning.py:101-102), 424af45c (sofa/planning.py:127-128, same text), f09bf8b (src/sofa/planning.py:226-227, same text), HEAD 0b0c9357 (same text). Parent a08396e has no planning.py.",
+          "invariants": "src/sofa/planning.py:226-227 expression text unchanged from 4e0e2f3 to HEAD. src/ottoman/store.py:29 MASTER_KEYS excludes closed_at. Reproduce artifact test path tests/sofa/test_planning_malformed_closed_at.py must not be edited. /source is read-only checkout at revision 0b0c9357.",
+          "next": "Open src/sofa/planning.py:220-233 in /source and confirm the unguarded parse; then write the defect record naming change id 4e0e2f3 with attribution introduced.",
+          "remains": "1. Write the defect record against change 4e0e2f3 so step runs and cost attribute to it (no store tool in this step). 2. Re-run the reproduction guard test tests/sofa/test_planning_malformed_closed_at.py from the item's reproduce step in a real worktree; the worktree path in item metadata does not exist here and the test is not in /source. 3. Record coverage fact that no pre-4e0e2f3 revision can be built for this predicate.",
+          "verified": "Ran `git log -S 'fromisoformat(r[\"closed_at\"]'` -> single commit 4e0e2f3. Ran `git show 4e0e2f3:sofa/planning.py` lines 96-104 -> predicate present. Ran `git show a08396e:sofa/planning.py` -> path does not exist. Ran a standalone script calling planning.step_context with one malformed and one well-formed closed row -> ValueError raised from planning.py:227. Checked `ls tests/sofa/test_planning_malformed_closed_at.py` -> absent from HEAD checkout."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Most effort went to proving the commit boundary: checking each historical revision of planning.py with git show, and confirming the parent commit lacks the file.",
+          "fit": "Right-sized: the commit that creates the file is the blame point, found in a handful of git commands.",
+          "friction": "The checkout has an incomplete object graph (`git log -S ... --all` failed once with 'unable to read 1aa4ce5'), so `--all` searches had to be narrowed to specific paths.",
+          "missing": "No reproduction artifact in reach: the item's worktree path does not exist and tests/sofa/test_planning_malformed_closed_at.py is not in /source. No store-write tool, so the required defect mark against the change could not be recorded by this step.",
+          "notes": "Review attributed this pre-existing-unrelated; the code history shows the dedupe predicate exists only from 4e0e2f3, so on this repository it is introduced there.",
+          "wanted": "The runner should expose the reproduce worktree (or the guard test content) and a store-write API for marking the blamed change, instead of leaving both to the next agent."
+        }
+      },
+      "diagnostics": [
+        "sofa-9268032e4421731049dedee89f5e71a1",
+        "sofa-c6f865f138ac87811289fc13db3a9052"
+      ],
+      "assessment": {
+        "basis": "- Confirmed in /source HEAD 0b0c935: src/sofa/planning.py:226-227 predicate `r[\"status\"] != \"closed\" or datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\",\"+00:00\")) >= since`. No try/except, no `not closed_at` guard. Base form, not head form the item quotes.\n- Head form unverified: `git diff origin/sofa/task-sofa-i2vdj32sxgmb2fos` -> \"unknown revision\". Branch absent from this checkout.\n- Own writer always ISO-8601: src/ottoman/store.py:227 `state[\"closed\"] = {\"at\": _now(), ...}`, `_now()` = `time.strftime(\"%Y-%m-%dT%H:%M:%SZ\")` (store.py:33-34). Answers the item's suggested first check: store's close path guarantees the format.\n- Seam still open: src/sofa/storage.py:35-38 prefers a pre-existing flat `closed_at`; `closed_at` not in MASTER_KEYS (store.py:29), so `update(set={\"closed_at\": ...})` writes verbatim (store.py:192-199). No format check anywhere.\n- No in-repo producer of malformed value: grep for `set={` with closed found only src/sofa/controller.py:691 (`status`, not `closed_at`). Reachable only by foreign writer / hand-edited state; store.py:141-145 comments acknowledge foreign writers.\n- Coverage gap: tests/sofa/test_storage.py:36-48 only well-formed values. No malformed test in /source; tests/sofa/test_planning_malformed_closed_at.py absent (ls tests/sofa -> only test_planning.py). So the changed branch has zero current protection -> high per risk boundary.\n- Reproduction artifact suspect: item metadata impl.last_check shows the guard test erroring `AttributeError: 'Store' object has no attribute 'put'`, not ValueError. The sensor does not yet prove the crash path; it proves the test harness is wrong.\n- Severity pair: degraded (one dedupe step fails for all items on that source path; workaround = repair the row) + rare (needs malformed data no in-repo caller writes) -> minor (rare, localized, workaround covers; not a wrong-result).\n- Cost: 1 predicate in src/sofa/planning.py:226-227 + one new test file. No API change. Band s.\n- Not performance. No throughput claim.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should an unparseable closed_at be treated silently as stale, or raise a named diagnostic carrying row id and source path? Item says \"optionally logging a diagnostic\"; the reproduction lists the missing diagnostic as a gap. Silence drops a candidate invisibly.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert one predicate expression in src/sofa/planning.py:226-227 plus drop the added test. No migration, no state rewrite, no consumer contract. Evidence: change touches no writer and no on-disk format (src/ottoman/store.py:141-148 state file only). Residual: malformed row stays in store, dedupe crashes again after revert. Readily reversible.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Small guard. Dedupe step stops crashing on one bad row. Blast radius wide per path, but trigger rare."
+      },
+      "design": "Guard closed-row freshness in dedupe context.\n\nTarget: src/sofa/planning.py:221-227, `step_context` dedupe branch predicate `(r[\"status\"] != \"closed\" or datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\", \"+00:00\")) >= since)`.\nFix shape: replace inline parse with one local helper, `_fresh_closed(closed_at, since) -> bool`, at module scope near `utcnow` (planning.py:123):\n- `closed_at` falsy -> False (stale, kept out of pool).\n- try `datetime.fromisoformat(str(closed_at).replace(\"Z\", \"+00:00\"))`.\n- except (TypeError, ValueError) -> False.\n- result naive (`tzinfo is None`) -> False; aware result compared to `since`.\n- parsed and `>= since` -> True.\nPredicate becomes `r[\"status\"] != \"closed\" or _fresh_closed(r.get(\"closed_at\"), since)`.\nFail closed = row treated stale = drop candidate. Bounded loss: one fuzzy duplicate candidate, never a step failure.\n\nMeasured on /source HEAD 0b0c935 (read-only checkout), scripted `Store` + `step_context(pin step=dedupe)`:\n- malformed `'not-a-timestamp'` -> `ValueError: Invalid isoformat string` (planning.py:227).\n- `closed_at=None` -> `AttributeError: 'NoneType' object has no attribute 'replace'`. Head-form `not closed_at` guard quoted in item is NOT in this checkout; item's head claim unverified here.\n- naive `'2099-01-01T00:00:00'` -> `TypeError: can't compare offset-naive and offset-aware datetimes`. Same predicate family, same crash class.\n- control mixed rows -> fresh closed True, stale closed False, open True: control behaviour to keep.\n\nRejected alternative A: validate/normalise in `src/sofa/storage.py:31-38` `_shape` or in `src/ottoman/store.py:186-197` update write path. Rejected because the seam is generic (`closed_at` absent from MASTER_KEYS, `src/ottoman/store.py:29`), so a write-time refusal changes a shared contract for every caller and still leaves already-corrupted rows crashing on read. Read-side guard fixes both.\nRejected alternative B: raise a named `Refused` carrying row id and path. Rejected: converts one bad row into a step failure for every item on the path, which is the reported symptom.\nRejected alternative C: treat malformed as fresh (keep in pool). Rejected: unbounded staleness, defeats the recent-window policy (`config/process/process.sofa.yaml:132`).\n\nComponents/files: src/sofa/planning.py (helper + predicate). Tests: new tests/sofa/test_planning_malformed_closed_at.py (acceptance, author in protected set), plus the reproduce-step sensor of the same path.\n\nBoundaries kept:\n- `step_context` signature, return keys (`candidates`, `_pool`, `_shown`) unchanged; src/sofa/runner.py:517-520 caller unchanged.\n- Well-formed ISO with `Z` or offset still compares by window; verified mixed run.\n- `_shape`/Store/flat `closed_at` semantics unchanged; no writer or on-disk format touched.\n- Diagnostic emission: deliberately none. Item says \"optionally logging a diagnostic\"; planning.py has no logging infrastructure (grep: no logging/print in planning.py), and the missing diagnostic is already recorded in `reproduction.diagnostic_gaps`, which diagnostic-coverage owns. Silent skip recorded as a decision, not a new channel.\n- Diagnostic gap about Store write seam stays open (storage.py validates nothing); filed, not folded into this fix.\n\nUnresolved: none blocking. Risk high -> human gate applies at review, not to this design.\n\nBuild rule (same at every level): config/process/process.sofa.yaml:331-333\n- `python -m ruff check .` exit-zero\n- `python -m mypy src/sofa src/ottoman src/diwan` exit-zero\n- `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full unfiltered suite\nNo new ruff/mypy diagnostic; no new failure in the 777-test suite.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_planning_malformed_closed_at.py (absent from /source HEAD 0b0c935; lives in item's worktree, branch origin/sofa/task-sofa-i2vdj32sxgmb2fos not resolvable here)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v",
+          "expected": "Reproduce-step sensor. Before fix: red (ValueError from src/sofa/planning.py:227; currently red for the wrong reason, AttributeError 'Store' object has no attribute 'put' \u2014 the test calls a nonexistent Store.put, so it must be rewritten onto Store.create/Store.update). After fix: green: dedupe step_context completes, malformed row absent from `_pool`.",
+          "id": "C0-repro",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+          "check": "unit test: Store with one closed row closed_at='not-a-timestamp' and one closed row closed_at='2099-01-01T00:00:00Z', same metadata.sofa.source.path; call planning.step_context(item, pin step=dedupe, policy.recent_seconds=86400)",
+          "expected": "No exception. Malformed row id not in ctx['_pool']. Replaces the current ValueError observed at planning.py:227.",
+          "id": "C1-malformed-stale",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+          "check": "same test setup with closed row closed_at=None",
+          "expected": "No exception; row treated stale, absent from `_pool`. Currently AttributeError 'NoneType' has no 'replace' at planning.py:227 on this checkout.",
+          "id": "C2-none-stale",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+          "check": "closed row closed_at='2099-01-01T00:00:00' (naive ISO)",
+          "expected": "No exception; treated stale, absent from `_pool`. Currently TypeError offset-naive/aware at planning.py:227.",
+          "id": "C3-naive-stale",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+          "check": "regression guard: closed rows '2099-01-01T00:00:00Z' (fresh), '2000-01-01T00:00:00Z' (stale), one open row; step_context dedupe",
+          "expected": "fresh True, stale False, open True in `_pool`. Observed green now on /source (script run).",
+          "id": "C4-window-control",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage.py:37",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v",
+          "expected": "LockedRows/StorageTests test_a_closed_record_exposes_a_flat_closed_at still green: storage.py:31-38 flat closed_at contract unchanged. Observed green (34 tests OK across test_planning, test_storage, test_shortlist_guards).",
+          "id": "C5-flat-closed-at",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-333",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0 all three; suite total 777 (776 pass + the acceptance test), zero failures; no new ruff/mypy diagnostic. Baseline before change: ruff 0, mypy 0 (item impl.last_check).",
+          "id": "C6-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff",
+          "check": "git diff on candidate revision",
+          "expected": "Only src/sofa/planning.py plus new test file changed; no change to src/sofa/storage.py, src/ottoman/store.py, runner.py:517-520 call, or step_context return keys.",
+          "id": "C7-boundary",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C0-repro",
+            "C1-malformed-stale",
+            "C2-none-stale",
+            "C3-naive-stale",
+            "C4-window-control",
+            "C5-flat-closed-at",
+            "C6-build",
+            "C7-boundary"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/planning.py. Add module helper `_fresh_closed(closed_at, since) -> bool` next to utcnow (src/sofa/planning.py:123). Helper returns False when `closed_at` is falsy; parses `datetime.fromisoformat(str(closed_at).replace(\"Z\", \"+00:00\"))` inside try/except (TypeError, ValueError); returns False when result is naive (`tzinfo is None`); else returns `parsed >= since`. Replace dedupe predicate at src/sofa/planning.py:226-227 `(r[\"status\"] != \"closed\" or datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\", \"+00:00\")) >= since)` with `(r[\"status\"] != \"closed\" or _fresh_closed(r.get(\"closed_at\"), since))` so a closed row without the key, with None, malformed string, or naive ISO is treated stale (kept out of `_pool`), never crashes. Fail closed: malformed row drops one fuzzy candidate, no step failure. Emit no log line: planning.py has no logging, and the missing diagnostic is filed as sofa-9268032e4421731049dedee89f5e71a1 / sofa-c6f865f138ac87811289fc13db3a9052. Author tests/sofa/test_planning_malformed_closed_at.py from scratch; it does not exist in /source and the item's version calls nonexistent `Store.put` (impl.last_check AttributeError). Use real Store API: Store(tmp), store.create(...), store.update(id, set={\"closed_at\": \"not-a-timestamp\"}), close row, store.close or set status closed. Cover C1 malformed, C2 None, C3 naive ISO, C4 window control (fresh '2099-01-01T00:00:00Z' True, stale '2000-01-01T00:00:00Z' False, open row True). Call planning.step_context(store, item, pin={step:dedupe, policy:{recent_seconds:86400}, source_path:...}, observation=None). Keep step_context signature and return keys (`candidates`, `_pool`, `_shown`) unchanged; runner.py:517-521 untouched. Do not change src/sofa/storage.py `_shape`, src/ottoman/store.py, or add closed_at to MASTER_KEYS (src/ottoman/store.py:29). Guard test file is protected: no later task edits it.",
+          "key": "T1-guard-and-test",
+          "title": "Guard closed_at parse in dedupe pool and pin it with guard tests",
+          "touchpoints": [
+            "src/sofa/planning.py:123 (helper location, next to utcnow)",
+            "src/sofa/planning.py:221-233 (step_context dedupe branch, predicate)",
+            "tests/sofa/test_planning_malformed_closed_at.py (new, protected)",
+            "tests/sofa/test_storage.py:36 (unchanged contract check, C5)",
+            "src/sofa/runner.py:517-521 (caller, must stay unchanged)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a6813d75274bc0fb4af5e2f21715640a"
+      ]
     }
   },
   "master_sha256": "ebb87a770066af657b0e6ce914daa4fe18ebdf20b64210b4c9a240375ae724bd"

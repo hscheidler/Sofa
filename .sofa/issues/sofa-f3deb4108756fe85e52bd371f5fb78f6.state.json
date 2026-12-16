@@ -1,0 +1,1199 @@
+{
+  "schema": 1,
+  "id": "sofa-f3deb4108756fe85e52bd371f5fb78f6",
+  "rev": 43,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-f3deb4108756fe85e52bd371f5fb78f6",
+    "sofa:deferred:implement.protect-tests:1"
+  ],
+  "updated": "2026-12-15T17:07:48Z",
+  "closed": {
+    "at": "2026-12-15T17:07:48Z",
+    "reason": "Merged pull request #244: Guard gateway probe subprocess.run with except OSError"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "0a3f788c1be44111abc47e7bad5501a5",
+      "parent": "sofa-za2sby55lkc7etfb",
+      "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Defect. Contract text: 'a skip never aborts the install' at src/install/install.py:119 (function `_note`, item says `_log`).\n- Probe call unguarded: src/install/install.py:140-141 (item cites ~146-148 at its head revision).\n- Sibling guards exist: venv catch src/install/install.py:135; pip catch src/install/install.py:148.\n- Caller unguarded: install_gateway(prefix) at src/install/install.py:115 inside install().\n- Spawn gate only checks existence: `if not python.is_file()` at src/install/install.py:130; non-executable python reaches probe.\n- So OSError at probe escapes install() and aborts after file copies.\n- Coverage missing, confirmed by grep: tests/install/test_install.py holds only ExistingArtifactsTest:72 and InstallTests:149; 'gateway' matches only strata.yaml lines 68,119.\n- Item names no gateway test file at this revision: tests/install/ lists only __init__.py, test_install.py.\n- Reporter attribution checked in history: commit e6f82b5 'Machine-level sofa gateway and litellm provisioning' exists; item calls defect pre-existing-unrelated to PR #185.\n- Severity match: minor criteria, real defect with workaround (repair or delete target venv so is_file branch recreates), rare occurrence, localized to install.\n- Minor boundary applied: not wrong results, it aborts; --gateway is a secondary path.\n- Likelihood rare: needs broken-permission or wrong-arch venv python, or interpreter removed between check and spawn.\n- Risk factor, coverage: no test pins install_gateway, so high criteria 'existing coverage thin or missing' holds; medium's own criterion (working tests pin fix) fails.\n- Risk factor, scope: one file, one function group, no API change.\n- Risk floor: rollback plain, does not lower coverage-driven level.\n- Cost factors: touchpoints src/install/install.py:140-141 plus new degradation test module; no test rewrite; no API change; one component.\n- Cost boundary applied: tests extended beyond local coverage -> m, not s.\n- Priority impact: rare, secondary flag, workaround -> low criteria.\n- Priority cost: m, small -> does not lower further; on boundary small change prefers higher, but impact factor is weak, so low holds.\n- Priority risk: high risk gate -> lowers confidence, keeps low.\n- Not read: item head a54e480 not in this checkout; item metadata reports reproduced failing tests tests/install/test_gateway_probe_degrade.py, runner evidence block for this step empty, so I did not run them.\n- Line numbers differ by revision: item head ~146-148 vs this checkout 140-141; same call, verified.\n- Relationship candidates, not links: related sofa-a7zvgqni6lm7bo32 (same probe line, hang fix timeout=60, different root); origin task sofa-3b8159eeb2bcda1fa6bf77fed1840257, PR #185.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Patch revert restores prior state; no data, no format, no external consumers touched. - Evidence: change confined to src/install/install.py install_gateway body (lines 126-152 at this revision). - Residual: none known; gateway venv state on disk unchanged by the guard.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Install degrades per its own stated contract. Gateway failure stops whole install."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+          "expected": "install_gateway returns None on PermissionError from probe; test goes red before change",
+          "id": "C1-probe-permission-degrades",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:140-141",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades -v",
+          "expected": "Both red before change; no OSError escapes install_gateway",
+          "id": "C2-probe-vanished-interpreter-degrades",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:97-115",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+          "expected": "install() completes, copies remain, returns None gateway",
+          "id": "C3-install-survives-gateway-failure",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:126-134",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+          "expected": "OSError for missing venv python still routes to venv-create branch",
+          "id": "C4-venv-created-when-absent",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:143-150",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+          "expected": "Probe exit 0 returns target; existing venv not recreated",
+          "id": "C5-healthy-gateway-still-succeeds",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install.py:72",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install",
+          "expected": "Protected guard unchanged and green after fix",
+          "id": "C6-c8-install-outputs-unchanged",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-za2sby55lkc7etfb",
+          "parent-child"
+        ],
+        [
+          "sofa-25a30aea3fabce6a174a31c4f7d56a53",
+          "validates"
+        ],
+        [
+          "sofa-1eb2208e77420ecde7bbd2e5705e49df",
+          "validates"
+        ],
+        [
+          "sofa-679d681990559256031b78e2d157ff10",
+          "validates"
+        ],
+        [
+          "sofa-e618bbd2a414c56d8269e2307099f054",
+          "validates"
+        ],
+        [
+          "sofa-a5bf22a2df2d5bca5bb0818d1b2d3d62",
+          "validates"
+        ],
+        [
+          "sofa-b7ef1a48283b5adabfcf3ad0830d407b",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/install/install.py:141-142 probe call",
+        "src/install/install.py:118-120 _note contract",
+        "src/install/install.py:126-152 install_gateway body",
+        "tests/install/test_gateway_probe_degrade.py imports and two tests",
+        "tests/install/test_install.py:72 read-only protected"
+      ],
+      "next_step": "closed-successful",
+      "released_by": "0a3f788c1be44111abc47e7bad5501a5",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-uo5xpou4nhuxhfcw",
+        "run": "0a3f788c1be44111abc47e7bad5501a5",
+        "owner": "vscode",
+        "question": "Approve high risk for Guard gateway probe subprocess.run with except OSError? Rollback: - Patch revert restores prior state; no data, no format, no external consumers touched. - Evidence: change confined to src/install/install.py install_gateway body (lines 126-152 at this revision). - Residual: none known; gateway venv state on disk unchanged by the guard.",
+        "deadline": "2026-12-22T11:35:20+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved high risk: rollback is verified and reversible - revert the patch restores the prior state; no data, format or external consumers change; the change is confined to install_gateway and the gateway venv state on disk is unchanged by the guard.",
+        "at": "2026-12-15T11:45:23.499739+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-uo5xpou4nhuxhfcw",
+          "run": "0a3f788c1be44111abc47e7bad5501a5",
+          "owner": "vscode",
+          "question": "Approve high risk for Guard gateway probe subprocess.run with except OSError? Rollback: - Patch revert restores prior state; no data, no format, no external consumers touched. - Evidence: change confined to src/install/install.py install_gateway body (lines 126-152 at this revision). - Residual: none known; gateway venv state on disk unchanged by the guard.",
+          "deadline": "2026-12-22T11:35:20+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved high risk: rollback is verified and reversible - revert the patch restores the prior state; no data, format or external consumers change; the change is confined to install_gateway and the gateway venv state on disk is unchanged by the guard.",
+          "at": "2026-12-15T11:45:23.499739+00:00"
+        }
+      ],
+      "operator_answer": "Approved high risk: rollback is verified and reversible - revert the patch restores the prior state; no data, format or external consumers change; the change is confined to install_gateway and the gateway venv state on disk is unchanged by the guard.",
+      "impl": {
+        "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+        "branch": "sofa/task-sofa-f3deb4108756fe85e52bd371f5fb78f6",
+        "head": "cd6a54160a225f2d441eb5325c78e10f5843942a",
+        "candidate_ids": [
+          "sofa-00628b1e8324c86db974050ccfa3d3c3",
+          "sofa-0354d6a4a4ef693f293f8d673be1fb71",
+          "sofa-03998eebcc38e79a5462e84d7c92c130",
+          "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
+          "sofa-05d1863951d295581e8fb5a8b189a15b",
+          "sofa-080bdb8f3acc5f27bb0358222127a472",
+          "sofa-098908e0d92ae146dd22bd4e53d63c05",
+          "sofa-09f22d263ed0f3401e9c3c128a23be6d",
+          "sofa-1111d7a78f5017f1b6d178efb6854a8f",
+          "sofa-16260b9e24da8b383d21e5d7a6f96e09",
+          "sofa-170cdd330137f5a4eb48602c9d47877d",
+          "sofa-176c666fc5887eefe2c034f08fc329ec",
+          "sofa-17ca73c8b2e0dfe82724d764476730d7",
+          "sofa-186d64fbb89e9be00342b7dfa681b761",
+          "sofa-1a6cf739b96720e72d12e6f9e32a050c",
+          "sofa-1a8254a1b72deb6a595f476d6ec9c54d",
+          "sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
+          "sofa-1b991cbb64904d6cfaf31bf139dc5c22",
+          "sofa-1c9342d48b449c730ce1c2d4b58df242",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "sofa-25e6533ee4c9a5d66c02fc08062463ab",
+          "sofa-26e47f40066fdf2a622da04eca1807b1",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2ad5eff931138b1223114db2fd938aa5",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-3157f359382ca82a6dd66b4166fe90ea",
+          "sofa-3978570ad48b97a6dc65823edf08ee46",
+          "sofa-3a3773979ba329c8018954fff7da3f17",
+          "sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
+          "sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
+          "sofa-412d8350252e5ce276bbbd94fc139b0b",
+          "sofa-45460f56745227b157b8bcbc58ad4627",
+          "sofa-476782afb66ba34657ee28f829b44aed",
+          "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-519260651c5285c28c0e5742c87acb47",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-54b8ee6313db7ccf802aa4b49075add1",
+          "sofa-5ba23daef09d782b287f153792830213",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-6471fdbda7b431c322ea3c4fff70a920",
+          "sofa-647d6d2ce1969749a38dec4924c8d832",
+          "sofa-653154d143d94c8bf62ac7a5f3862a5d",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-679a13a6f55b60f38ea987ba0748c82d",
+          "sofa-6817b4021762a8e790055fe316df86e5",
+          "sofa-6926a0f18c9b160895e3a4ba59fb1194",
+          "sofa-6a044bf55608e984bdb0d1d42897951f",
+          "sofa-6c3836b83201cdfaec5d073d3cc17800",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-6d681dea171b3da58eb0c4225cb37978",
+          "sofa-6f542f2d0113e4974ec34de5585da7b0",
+          "sofa-71bd85483d80527bc4f0c9471a087ca9",
+          "sofa-734ecd7582bcd3522921f254a43667fd",
+          "sofa-740de81e3093077bcc2f42c1dcea4303",
+          "sofa-74f8eb45b9c2ce4951294b59855c450d",
+          "sofa-7e903cd9ce21e65da1075271696b44bb",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-848a045f9a3382a827f76087bb6fe0c1",
+          "sofa-874518557c510f025ca89975ca9259cb",
+          "sofa-8a99dd2b2c714faac86e1a1fd63f93db",
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
+          "sofa-8c49ffacfb1d12f6deb84f2d74ecfc45",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-915cbb841c20045b154657058521db19",
+          "sofa-917d0301dce9ec39b91e189ff13fb5c4",
+          "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+          "sofa-954365163a566bc0ce2e4bf0b8a2229e",
+          "sofa-987fbfefa2ecbe5128ddbb57871c4e44",
+          "sofa-9b5128a6635b3d856e36cc531d39526f",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a02c571930a69b733ce92a8e0f480d22",
+          "sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+          "sofa-a5049b6ec202196f07e5f0598684d0a1",
+          "sofa-a6defba3751fc87a05dadc63d0a2db62",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-aa8a9a59e423b08c33d1605db007cf91",
+          "sofa-aaa488b3e446b5a88ff70127234a39e3",
+          "sofa-ad3cb255c1954347a75688c01c117e74",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+          "sofa-b29d063f9034f923f065772ad7857eec",
+          "sofa-b50e4fac0c855209af81230f53cb2326",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b9ace7665538953c45f7b35d9aa9a27c",
+          "sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c0e294d738e68aef636f3bc4250ce962",
+          "sofa-c1b4164d6d15c6f72df13e585c52a7bd",
+          "sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
+          "sofa-c31f6cc0c994fc62d0c21e6bc59bde16",
+          "sofa-c323c7e469196bb6392e8ac923bf80d8",
+          "sofa-c3767cbba31fb7031565304c3c72c6dd",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
+          "sofa-cb611a3f4b5f93054ca392a37f8e5439",
+          "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-ceebfabc358d02d5f3557fa37c25a0bc",
+          "sofa-d02256f4526d69293ee52dec051bc895",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4517aa7a365be938bd74d5606d2be4e",
+          "sofa-d7da11af0d08728e92eec9730463221d",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-db52e96211571afa8082c82c621e42f0",
+          "sofa-dd696d22d037446bd6c427dbb61b2d91",
+          "sofa-dde4e475d544f00402b8546f4b760ccc",
+          "sofa-ddfd100c0490c8539c8c82f6c9033616",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e2180c665ee54f31ccb5f308ee3f0109",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+          "sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
+          "sofa-e803c22895995334bf32162594d01715",
+          "sofa-eabf7b465d1f11b808664a41b4a6e56e",
+          "sofa-ee6ba32284694e7c98105445860c9011",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f86d4fa09fd6e110a4a61c376df1e367",
+          "sofa-f8c32e18ef9559a13872ede821c9777f",
+          "sofa-fdf006637d1084c3b42cb928cb301e44",
+          "sofa-ffae93f15f5892d813c136c31d86dea6",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1007,
+                "passed": 1007
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1002,
+                "passed": 1002
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "guard_pending": "unit-tests: ERROR: test_non_executable_venv_python_returns_none (tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none) | PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpouoqwyym/prefix/lib/sofa/venvs/gateway/bin/python' | ERROR: test_vanished_interpreter_returns_none (tests.install.test_gateway_probe_degrade.GatewayProbeOSEr",
+        "pending_guard_cases": [
+          "test_missing_venv_python_still_routes_to_the_venv_create_branch",
+          "test_non_executable_venv_python_returns_none",
+          "test_probe_exit_zero_returns_target_without_recreation",
+          "test_vanished_interpreter_returns_none"
+        ],
+        "protection_head": "d91ed63f17c8b565e94fb061875e4e6b808c362e",
+        "test_inventory": [
+          "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+          "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
+          "tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged.test_probe_exit_zero_returns_target_without_recreation",
+          "tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades",
+          "tests.install.test_gateway_probe_degrade.MissingVenvStillCreates.test_missing_venv_python_still_routes_to_the_venv_create_branch",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "tests.install.test_install.NoToolLinkTest.test_install_keeps_the_two_argument_contract",
+          "tests.install.test_install.NoToolLinkTest.test_no_tool_links_are_created",
+          "unittest.loader._FailedTest.tests.ottoman.test_atomic_write_fsync",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_named_fields",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_stamp_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
+          "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
+          "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
+          "tests.sofa.test_carry.PutTests.test_put_truncates_and_persists_one_part",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_group_that_already_exited_is_not_an_error",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_non_timeout_exception_still_kills_the_group",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises",
+          "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+          "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "tests.sofa.test_controller_model_fallback.InventoryExhaustionGuard.test_exhausting_every_model_defers_with_a_reason_naming_each",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_planner_blocker",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
+          "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_c4_no_outbound_needle_and_sentence",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_dashboard_module_makes_no_outbound_request",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_lock",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind_in_writer",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_records",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_diff_base_after_merge",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_truncated_provider_answer_defers_instead_of_failing_the_item",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_clears_an_unreconciled_pause_with_a_live_peer_request_pending",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_filing_dedupe",
+          "unittest.loader._FailedTest.tests.sofa.test_gates",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_price_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_guard_case_pins_head_content",
+          "tests.sofa.test_hold_label_parity.HoldLabelParityTests.test_the_controller_hold_label_is_the_store_park_label",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_merge_conflict_contract_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools_catalog",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_closed_original",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_malformed_closed_at",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_stubbing_another_items_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_requires_executing_a_caller_visible_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_review_rejects_an_unexecuted_change",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file_title",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_defaults_the_project_to_the_current_directory",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_runs_with_an_explicit_project",
+          "unittest.loader._FailedTest.tests.sofa.test_project_optional_arg",
+          "tests.sofa.test_project_usage_metavar.HelpWordingUnchangedGuard.test_the_parent_help_listing_keeps_the_documented_wording",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_metavar_names_exactly_the_listed_subcommands",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "unittest.loader._FailedTest.tests.sofa.test_prove_guards_pending_stale_drop",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_reopened_reversal",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_outcome",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.InspectDescriptionContractGuard.test_the_inspect_description_states_the_documented_runtime_contract",
+          "tests.sofa.test_research.InspectTmpWiringGuard.test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_research_python_env_falls_through",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_venv_candidate_is_skipped",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_research_python_env_wins_over_the_tools_and_the_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_resolver_probes_no_subprocess",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_pycheck_python_is_the_next_choice",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_venv_runtime_python_wins_over_pycheck_and_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_with_nothing_resolved_anywhere_the_result_is_none",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_without_tools_binaries_python3_comes_from_the_path",
+          "tests.sofa.test_research.SandboxCommandUntouchedGuard.test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_bytecode_writing_is_disabled_in_every_sandbox",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_python_prepends_its_directory_ahead_of_the_path",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_absent_branch_is_not_a_human_question",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_branch_presence_is_described_as_conditional",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_process_profile_notes_research_checks_may_execute_python",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_requirements_security_records_research_sandbox_contract",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_research_search_filters",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_resume_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_both_profiles_keep_the_separate_defects_human_gate_route",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_guidance_carries_both_clauses",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_separate_defects_keeps_its_research_tools",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_the_inspection_mandate_and_classes_stay_intact",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_timeout",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "unittest.loader._FailedTest.tests.sofa.test_store_commit",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout",
+          "tests.sofa.test_timeout_partial_output.PayloadlessTimeout.test_payloadless_timeout_keeps_the_timed_out_record",
+          "tests.sofa.test_timeout_partial_output.RecordShape.test_only_timeout_records_gain_output",
+          "tests.sofa.test_timeout_partial_output.SubprocessBoundary.test_subprocess_returns_exit_and_combined_output",
+          "unittest.loader._FailedTest.tests.sofa.test_triggers",
+          "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
+        ],
+        "guards": [
+          {
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+            "criterion": "C1-probe-permission-degrades",
+            "evidence": "case green at supplied head with fix present; mutation (probe try/except reverted to bare call) reintroduces the escape: real subprocess.run on mode-0o644 python raises PermissionError out of install_gateway, case fails; revert restores green",
+            "mutation": {
+              "new": "    if subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],\n                      capture_output=True).returncode == 0:",
+              "old": "    try:\n        probe = subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],\n                               capture_output=True)\n    except OSError as exc:\n        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a\n        # failed venv create, never reroute to a pip repair, and never abort the whole install.\n        _log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        return None\n    if probe.returncode == 0:",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "wrong_change": "probe PermissionError escapes install_gateway and aborts install() instead of degrading to a logged None like the venv catch (src/install/install.py:135-137) and pip catch (src/install/install.py:147-150)"
+          },
+          {
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
+            "criterion": "C2-probe-vanished-interpreter-degrades",
+            "evidence": "case green at supplied head; mutation narrows probe catch to PermissionError, FileNotFoundError side_effect escapes install_gateway, case fails; revert restores green",
+            "mutation": {
+              "new": "    except PermissionError as exc:\n        _log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        return None",
+              "old": "    except OSError as exc:\n        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a\n        # failed venv create, never reroute to a pip repair, and never abort the whole install.\n        _log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        return None",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "wrong_change": "probe FileNotFoundError (vanished interpreter) escapes install_gateway instead of degrading to a logged None; narrowed except OSError lets OSError subclasses other than PermissionError escape"
+          },
+          {
+            "case": "tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades",
+            "criterion": "C3-install-survives-gateway-failure",
+            "evidence": "case green at supplied head; mutation makes install() raise RuntimeError when install_gateway returns None, test call errors and copied-output asserts never hold; revert restores green",
+            "mutation": {
+              "new": "    if gateway:\n        if install_gateway(prefix) is None:\n            raise RuntimeError(\"gateway degraded\")",
+              "old": "    if gateway:\n        install_gateway(prefix)",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "wrong_change": "install() aborts or loses copied outputs when the gateway degrades to None instead of finishing the plain install"
+          },
+          {
+            "case": "tests.install.test_gateway_probe_degrade.MissingVenvStillCreates.test_missing_venv_python_still_routes_to_the_venv_create_branch",
+            "criterion": "C4-venv-created-when-absent",
+            "evidence": "case red at supplied head only from guard-file self-defect probe.call_count (mock never called, always 0 != 1, matches head check failure test_missing_venv_python_still_routes_to_the_venv_create_branch); repaired this run to run.call_count, then green; mutation kills create branch, env_builder.call_count is 0 not 1, case fails; revert restores green",
+            "mutation": {
+              "new": "    if False and not python.is_file():",
+              "old": "    if not python.is_file():",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "wrong_change": "fix reorders probe ahead of the is_file() check or drops the venv-create branch, so a missing venv python no longer creates the venv"
+          },
+          {
+            "case": "tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged.test_probe_exit_zero_returns_target_without_recreation",
+            "criterion": "C5-healthy-gateway-still-succeeds",
+            "evidence": "case green at supplied head; mutation recreates venv on healthy path, env_builder.call_count is 1 not 0, case fails; revert restores green",
+            "mutation": {
+              "new": "    if probe.returncode == 0:\n        _log(f\"gateway present: {binary}\")\n        venv.EnvBuilder(with_pip=True).create(target)\n        return target",
+              "old": "    if probe.returncode == 0:\n        _log(f\"gateway present: {binary}\")\n        return target",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "wrong_change": "healthy gateway path altered: venv recreated or pip install run although the probe exits 0, or target no longer returned"
+          },
+          {
+            "case": "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+            "criterion": "C6-c8-install-outputs-unchanged",
+            "evidence": "pre-existing protected acceptance guard in inventory, green at head, untouched; mutation changes launcher mode to 0o644, test mode assert fails; test_install.py not edited",
+            "mutation": {
+              "new": "    put(Path(__file__).resolve().parent / \"sofa\", prefix / \"bin/sofa\", 0o644, lf=True)",
+              "old": "    put(Path(__file__).resolve().parent / \"sofa\", prefix / \"bin/sofa\", 0o755, lf=True)",
+              "path": "src/install/install.py"
+            },
+            "path": "tests/install/test_install.py",
+            "wrong_change": "degrade handling changes install() outputs or launcher mode, or install(source, prefix, gateway) contract drifts"
+          }
+        ],
+        "corrections": 4,
+        "last_correction": "the guard test(s) tests/install/test_gateway_probe_degrade.py are protected and outside this task's permitted files (src/install/install.py, tests/install/test_gateway_probe_degrade.py imports and two tests, tests/install/test_install.py); protect-tests must extend them",
+        "implement_head": "8a1b46ae2d0d6e90e163e85e55ff07d55928c985",
+        "guard_proofs": [
+          {
+            "criterion": "C1-probe-permission-degrades",
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C2-probe-vanished-interpreter-degrades",
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C3-install-survives-gateway-failure",
+            "case": "tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C4-venv-created-when-absent",
+            "case": "tests.install.test_gateway_probe_degrade.MissingVenvStillCreates.test_missing_venv_python_still_routes_to_the_venv_create_branch",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5-healthy-gateway-still-succeeds",
+            "case": "tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged.test_probe_exit_zero_returns_target_without_recreation",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C6-c8-install-outputs-unchanged",
+            "case": "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1-probe-permission-degrades",
+              "verdict": "pass",
+              "evidence": "Executed: case in runner inventory; full suite green at head 8a1b46a (1007/1007, PYTHONPATH=src unittest discover). Red-before via mutation proof: try/except reverted to bare subprocess.run (pre-change shape) lets real PermissionError on mode-0o644 python escape install_gateway, case fails; revert restores green. Code: src/install/install.py:148-155 wraps probe in except OSError, _log + return None, mirrors venv catch :143-145. No pip reroute."
+            },
+            {
+              "id": "C2-probe-vanished-interpreter-degrades",
+              "verdict": "pass",
+              "evidence": "Executed: both GatewayProbeOSErrorDegrades cases in inventory, suite green 1007/1007. Mutation proof: except narrowed to PermissionError, FileNotFoundError side_effect escapes install_gateway, test_vanished_interpreter_returns_none fails; revert restores green. Code: src/install/install.py:151-155 one except OSError covers vanished interpreter; args unchanged (no timeout added)."
+            },
+            {
+              "id": "C3-install-survives-gateway-failure",
+              "verdict": "pass",
+              "evidence": "Executed: case in inventory, suite green 1007/1007. Mutation proof: install() made to raise RuntimeError on None gateway \u2014 case errors, copied-output asserts unreachable; revert restores green. Case asserts install() completes, bin/sofa + libexec + share copies remain, 'gateway venv could not be created' logged, no 'pip install'. Code: src/install/install.py:117-118 calls install_gateway, no abort on None."
+            },
+            {
+              "id": "C4-venv-created-when-absent",
+              "verdict": "pass",
+              "evidence": "Executed: case in inventory, suite green 1007/1007. Guard self-defect (assertion read probe.call_count, always 0) repaired this run to run.call_count per task mandate; mutation `if False and not python.is_file():` kills venv-create branch, env_builder.call_count 0!=1, case fails; revert restores green. Code: src/install/install.py:138-145 missing-python branch intact: create venv, catch OSError, log, return None."
+            },
+            {
+              "id": "C5-healthy-gateway-still-succeeds",
+              "verdict": "pass",
+              "evidence": "Executed: case in inventory, suite green 1007/1007. Mutation proof: venv recreated on healthy path (env_builder.call_count 1!=0), case fails; revert restores green. Case also pins probe argv 'import litellm.proxy.proxy_server', run called once. Code: src/install/install.py:156-158 returncode==0 -> return target unchanged; no broad except, no timeout on probe call (owned by sofa-a7zvgqni6lm7bo32)."
+            },
+            {
+              "id": "C6-c8-install-outputs-unchanged",
+              "verdict": "pass",
+              "evidence": "Executed: tests.install.test_install green inside suite 1007/1007; 16 cases in inventory incl. ExistingArtifactsTest.test_c8_existing_artifacts_unchanged. Implement diff touches only src/install/install.py + new tests/install/test_gateway_probe_degrade.py; test_install.py not edited. Guard proof: mutation launcher mode 0o755->0o644 fails the case, file untouched. Guard import repair keeps real module object shared with test_install; TypeError/AttributeError from impl log gone."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One source file, one new guard file, six criteria. One sitting.",
+            "missing": "Guard file snapshot at protection commit absent from inputs. Could not diff guard edits directly.",
+            "wanted": "Protection-commit copy of test_gateway_probe_degrade.py in inputs. Then direct diff, no inference from task text.",
+            "cost": "Reading diff and sources. Recounting suite delta 1002 to 1007. Re-deriving post-change line numbers. Matching six mutation proofs.",
+            "friction": "Criteria cite pre-change line numbers (140-141, 143-150). Had to recount against post-change file.",
+            "cheaper": "unsure",
+            "notes": "C4 repair judgment (guard assertion fix vs weakening) needed care. Integrity rule exception for new task-local guard file is the deciding context. Inventory holds pre-existing unittest.loader._FailedTest entries; baseline counts only, could not compare entry-by-entry."
+          },
+          "handover": {
+            "done": "Task sofa-f3deb4108756fe85e52bd371f5fb78f6 verified. Probe degrade implemented, src/install/install.py:148-155. Guard file tests/install/test_gateway_probe_degrade.py green, five cases. Six of six criteria pass. Suite 1007/1007, lint clean, mypy clean, no new diagnostics vs baseline 1002/1002.",
+            "remains": "Review step next: scope and design verdicts on implement commit 8a1b46a. Then runner-owned gate/retry per high risk profile.",
+            "next": "Run review step on diff base 365722a to head 8a1b46a; touchpoints list in task record.",
+            "decided": "Integrity sensors-intact. Guard-file repairs (drop unused os import, import wiring, probe.call_count to run.call_count) judged task-mandated repair, not sensor weakening. Rejected sensors-touched: task text mandates repairs, all mutation proofs re-pass, no assertion weakened, C4 fix turns dead assertion into live sensor.",
+            "invariants": "tests/install/test_install.py protected, untouchable. Guard file forbids edit/skip/delete. Probe call keeps no timeout (owned by sofa-a7zvgqni6lm7bo32). except stays OSError-narrow, no broad except. Degrade path logs + returns None, never reroutes to pip install.",
+            "verified": "Suite delta 1002 to 1007 equals exactly five new guard cases. Six mutation proofs: fail under mutation, green at head. Diff touches only install.py + new guard file. Sources read line-by-line against criteria. Baseline and head check commands identical, no flag or suppression change.",
+            "assumed": "Protection-commit guard content known only via task text and guard evidence, not direct diff. Loader _FailedTest inventory entries pre-existing, inferred from baseline counts, not compared entry-by-entry."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "OSError from probe degrades to logged None: try/except OSError at install.py:146-153, _log + return None. Matches venv catch install.py:135-137 and pip catch install.py:147-150 pattern. Probe args unchanged: no timeout (owner sofa-a7zvgqni6lm7bo32), no broad except, no pip reroute. Exit-0 path still returns target; C5 test pins run count 1, env build count 0, probe command contains 'import litellm.proxy.proxy_server'. Missing venv python still routes to venv-create branch; C4 pins env count 1 + run count 1. install() survives gateway degrade; C3 pins copies (prefix/bin/sofa, libexec, config) plus 'gateway venv could not be created' and no 'pip install' in stderr. Deviation: description says call _note, diff calls _log (install.py:150); _log appears in unchanged base context lines of same function - stale name in description, not a code defect.",
+            "review-test-evidence": "New tests/install/test_gateway_probe_degrade.py covers C1-C5: real non-executable python (0o644) raises PermissionError at exec; mocked FileNotFoundError covers vanished interpreter; both assert None + 'install:' in stderr. Patches install.subprocess.run on module object, imports real src/install/install.py once via sys.path (_ROOT, _ROOT/src, _ROOT/src/install); unused os import dropped (F401). test_install.py absent from diff - untouched, C6 guard at test_install.py:72 read-only. Limitation: base 365722a predates guard file (new in diff), so red-before-change state unverifiable from supplied base. Residual: file lacks trailing newline - W292 lint may fail 'lint clean' claim if that rule is enabled. Tests execute no untrusted code.",
+            "review-readability": "Docstring names all three failure paths (venv create, probe, pip install) degrading to logged None - matches code. Except comment explains exec-time OSError and no-reroute policy. Degrade message carries operator remediation ('remove {target} and reinstall with --gateway'). Late import carries justified noqa: E402. Cosmetic: missing final newline on new test file.",
+            "review-error-handling": "except OSError only, not Exception - matches 'no broad except'. Error text ({exc}) logged for diagnosis; remediation hint included. No control, default or test removed by this diff; compatibility surface is the previously crashing call site only. FileNotFoundError variant covered by mocked side_effect. Residual risk: if helper at install.py:118-120 is _note and _log does not exist, degrade path raises NameError - mitigated by _log appearing in unchanged context lines of install_gateway at base."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One guard, one guard-file. Single-pass diff review.",
+            "missing": "No repo checkout in step. Could not execute C1-C6. Protected-head red state not in supplied base.",
+            "wanted": "Head 8a1b46ae checkout. Run unittest, lint, mypy for executable criteria C1-C6.",
+            "cost": "Static diff reading. Import path and patch target traced twice for module identity.",
+            "friction": "Description names _note; diff uses _log. Needed context lines to resolve.",
+            "cheaper": "unsure",
+            "notes": "Two residuals: _note/_log name mismatch (stale description), missing final newline (W292 lint risk). Neither rejects change on supplied evidence."
+          },
+          "handover": {
+            "done": "Reviewed diff 365722a..8a1b46ae, task sofa-f3deb4108756fe85e52bd371f5fb78f6. Probe guard try/except OSError -> _log -> return None at install.py:146-153. Args unchanged, no timeout, no reroute. Guards cover C1-C5. test_install.py untouched.",
+            "remains": "Execute C1-C6 on head 8a1b46ae: degrade tests, full suite, lint, mypy. Confirm helper at install.py:118-120 is _log, not _note.",
+            "next": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v on head 8a1b46ae.",
+            "decided": "Degrade contract satisfied on static evidence. Rejected _note/_log mismatch as reject: _log confirmed in base context lines of install_gateway. Missing final newline downgraded to lint risk, not defect.",
+            "invariants": "Probe args unchanged, no timeout (owner sofa-a7zvgqni6lm7bo32). No broad except. tests/install/test_install.py read-only. Guards unedited, unskipped.",
+            "verified": "Static read of supplied diff and criteria only. Nothing executed; no checkout given this step.",
+            "assumed": "Assumed _log writes 'install:' prefix to stderr per test assertions. Assumed venv catch install.py:135-137 and pip catch install.py:147-150 return None per description. Assumed suite green at head per operator answer."
+          }
+        },
+        "review": {
+          "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+          "head": "8a1b46ae2d0d6e90e163e85e55ff07d55928c985",
+          "stat": "src/install/install.py                      |  18 +++-\n tests/install/test_gateway_probe_degrade.py | 137 ++++++++++++++++++++++++++++\n 2 files changed, 152 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1007,
+                  "passed": 1007
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1-probe-permission-degrades",
+                "verdict": "pass",
+                "evidence": "Executed: case in runner inventory; full suite green at head 8a1b46a (1007/1007, PYTHONPATH=src unittest discover). Red-before via mutation proof: try/except reverted to bare subprocess.run (pre-change shape) lets real PermissionError on mode-0o644 python escape install_gateway, case fails; revert restores green. Code: src/install/install.py:148-155 wraps probe in except OSError, _log + return None, mirrors venv catch :143-145. No pip reroute."
+              },
+              {
+                "id": "C2-probe-vanished-interpreter-degrades",
+                "verdict": "pass",
+                "evidence": "Executed: both GatewayProbeOSErrorDegrades cases in inventory, suite green 1007/1007. Mutation proof: except narrowed to PermissionError, FileNotFoundError side_effect escapes install_gateway, test_vanished_interpreter_returns_none fails; revert restores green. Code: src/install/install.py:151-155 one except OSError covers vanished interpreter; args unchanged (no timeout added)."
+              },
+              {
+                "id": "C3-install-survives-gateway-failure",
+                "verdict": "pass",
+                "evidence": "Executed: case in inventory, suite green 1007/1007. Mutation proof: install() made to raise RuntimeError on None gateway \u2014 case errors, copied-output asserts unreachable; revert restores green. Case asserts install() completes, bin/sofa + libexec + share copies remain, 'gateway venv could not be created' logged, no 'pip install'. Code: src/install/install.py:117-118 calls install_gateway, no abort on None."
+              },
+              {
+                "id": "C4-venv-created-when-absent",
+                "verdict": "pass",
+                "evidence": "Executed: case in inventory, suite green 1007/1007. Guard self-defect (assertion read probe.call_count, always 0) repaired this run to run.call_count per task mandate; mutation `if False and not python.is_file():` kills venv-create branch, env_builder.call_count 0!=1, case fails; revert restores green. Code: src/install/install.py:138-145 missing-python branch intact: create venv, catch OSError, log, return None."
+              },
+              {
+                "id": "C5-healthy-gateway-still-succeeds",
+                "verdict": "pass",
+                "evidence": "Executed: case in inventory, suite green 1007/1007. Mutation proof: venv recreated on healthy path (env_builder.call_count 1!=0), case fails; revert restores green. Case also pins probe argv 'import litellm.proxy.proxy_server', run called once. Code: src/install/install.py:156-158 returncode==0 -> return target unchanged; no broad except, no timeout on probe call (owned by sofa-a7zvgqni6lm7bo32)."
+              },
+              {
+                "id": "C6-c8-install-outputs-unchanged",
+                "verdict": "pass",
+                "evidence": "Executed: tests.install.test_install green inside suite 1007/1007; 16 cases in inventory incl. ExistingArtifactsTest.test_c8_existing_artifacts_unchanged. Implement diff touches only src/install/install.py + new tests/install/test_gateway_probe_degrade.py; test_install.py not edited. Guard proof: mutation launcher mode 0o755->0o644 fails the case, file untouched. Guard import repair keeps real module object shared with test_install; TypeError/AttributeError from impl log gone."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One source file, one new guard file, six criteria. One sitting.",
+              "missing": "Guard file snapshot at protection commit absent from inputs. Could not diff guard edits directly.",
+              "wanted": "Protection-commit copy of test_gateway_probe_degrade.py in inputs. Then direct diff, no inference from task text.",
+              "cost": "Reading diff and sources. Recounting suite delta 1002 to 1007. Re-deriving post-change line numbers. Matching six mutation proofs.",
+              "friction": "Criteria cite pre-change line numbers (140-141, 143-150). Had to recount against post-change file.",
+              "cheaper": "unsure",
+              "notes": "C4 repair judgment (guard assertion fix vs weakening) needed care. Integrity rule exception for new task-local guard file is the deciding context. Inventory holds pre-existing unittest.loader._FailedTest entries; baseline counts only, could not compare entry-by-entry."
+            },
+            "handover": {
+              "done": "Task sofa-f3deb4108756fe85e52bd371f5fb78f6 verified. Probe degrade implemented, src/install/install.py:148-155. Guard file tests/install/test_gateway_probe_degrade.py green, five cases. Six of six criteria pass. Suite 1007/1007, lint clean, mypy clean, no new diagnostics vs baseline 1002/1002.",
+              "remains": "Review step next: scope and design verdicts on implement commit 8a1b46a. Then runner-owned gate/retry per high risk profile.",
+              "next": "Run review step on diff base 365722a to head 8a1b46a; touchpoints list in task record.",
+              "decided": "Integrity sensors-intact. Guard-file repairs (drop unused os import, import wiring, probe.call_count to run.call_count) judged task-mandated repair, not sensor weakening. Rejected sensors-touched: task text mandates repairs, all mutation proofs re-pass, no assertion weakened, C4 fix turns dead assertion into live sensor.",
+              "invariants": "tests/install/test_install.py protected, untouchable. Guard file forbids edit/skip/delete. Probe call keeps no timeout (owned by sofa-a7zvgqni6lm7bo32). except stays OSError-narrow, no broad except. Degrade path logs + returns None, never reroutes to pip install.",
+              "verified": "Suite delta 1002 to 1007 equals exactly five new guard cases. Six mutation proofs: fail under mutation, green at head. Diff touches only install.py + new guard file. Sources read line-by-line against criteria. Baseline and head check commands identical, no flag or suppression change.",
+              "assumed": "Protection-commit guard content known only via task text and guard evidence, not direct diff. Loader _FailedTest inventory entries pre-existing, inferred from baseline counts, not compared entry-by-entry."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "OSError from probe degrades to logged None: try/except OSError at install.py:146-153, _log + return None. Matches venv catch install.py:135-137 and pip catch install.py:147-150 pattern. Probe args unchanged: no timeout (owner sofa-a7zvgqni6lm7bo32), no broad except, no pip reroute. Exit-0 path still returns target; C5 test pins run count 1, env build count 0, probe command contains 'import litellm.proxy.proxy_server'. Missing venv python still routes to venv-create branch; C4 pins env count 1 + run count 1. install() survives gateway degrade; C3 pins copies (prefix/bin/sofa, libexec, config) plus 'gateway venv could not be created' and no 'pip install' in stderr. Deviation: description says call _note, diff calls _log (install.py:150); _log appears in unchanged base context lines of same function - stale name in description, not a code defect.",
+              "review-test-evidence": "New tests/install/test_gateway_probe_degrade.py covers C1-C5: real non-executable python (0o644) raises PermissionError at exec; mocked FileNotFoundError covers vanished interpreter; both assert None + 'install:' in stderr. Patches install.subprocess.run on module object, imports real src/install/install.py once via sys.path (_ROOT, _ROOT/src, _ROOT/src/install); unused os import dropped (F401). test_install.py absent from diff - untouched, C6 guard at test_install.py:72 read-only. Limitation: base 365722a predates guard file (new in diff), so red-before-change state unverifiable from supplied base. Residual: file lacks trailing newline - W292 lint may fail 'lint clean' claim if that rule is enabled. Tests execute no untrusted code.",
+              "review-readability": "Docstring names all three failure paths (venv create, probe, pip install) degrading to logged None - matches code. Except comment explains exec-time OSError and no-reroute policy. Degrade message carries operator remediation ('remove {target} and reinstall with --gateway'). Late import carries justified noqa: E402. Cosmetic: missing final newline on new test file.",
+              "review-error-handling": "except OSError only, not Exception - matches 'no broad except'. Error text ({exc}) logged for diagnosis; remediation hint included. No control, default or test removed by this diff; compatibility surface is the previously crashing call site only. FileNotFoundError variant covered by mocked side_effect. Residual risk: if helper at install.py:118-120 is _note and _log does not exist, degrade path raises NameError - mitigated by _log appearing in unchanged context lines of install_gateway at base."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One guard, one guard-file. Single-pass diff review.",
+              "missing": "No repo checkout in step. Could not execute C1-C6. Protected-head red state not in supplied base.",
+              "wanted": "Head 8a1b46ae checkout. Run unittest, lint, mypy for executable criteria C1-C6.",
+              "cost": "Static diff reading. Import path and patch target traced twice for module identity.",
+              "friction": "Description names _note; diff uses _log. Needed context lines to resolve.",
+              "cheaper": "unsure",
+              "notes": "Two residuals: _note/_log name mismatch (stale description), missing final newline (W292 lint risk). Neither rejects change on supplied evidence."
+            },
+            "handover": {
+              "done": "Reviewed diff 365722a..8a1b46ae, task sofa-f3deb4108756fe85e52bd371f5fb78f6. Probe guard try/except OSError -> _log -> return None at install.py:146-153. Args unchanged, no timeout, no reroute. Guards cover C1-C5. test_install.py untouched.",
+              "remains": "Execute C1-C6 on head 8a1b46ae: degrade tests, full suite, lint, mypy. Confirm helper at install.py:118-120 is _log, not _note.",
+              "next": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v on head 8a1b46ae.",
+              "decided": "Degrade contract satisfied on static evidence. Rejected _note/_log mismatch as reject: _log confirmed in base context lines of install_gateway. Missing final newline downgraded to lint risk, not defect.",
+              "invariants": "Probe args unchanged, no timeout (owner sofa-a7zvgqni6lm7bo32). No broad except. tests/install/test_install.py read-only. Guards unedited, unskipped.",
+              "verified": "Static read of supplied diff and criteria only. Nothing executed; no checkout given this step.",
+              "assumed": "Assumed _log writes 'install:' prefix to stderr per test assertions. Assumed venv catch install.py:135-137 and pip catch install.py:147-150 return None per description. Assumed suite green at head per operator answer."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+              "expected": "install_gateway returns None on PermissionError from probe; test goes red before change",
+              "id": "C1-probe-permission-degrades",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/install/install.py:140-141",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades -v",
+              "expected": "Both red before change; no OSError escapes install_gateway",
+              "id": "C2-probe-vanished-interpreter-degrades",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/install/install.py:97-115",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+              "expected": "install() completes, copies remain, returns None gateway",
+              "id": "C3-install-survives-gateway-failure",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/install/install.py:126-134",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+              "expected": "OSError for missing venv python still routes to venv-create branch",
+              "id": "C4-venv-created-when-absent",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/install/install.py:143-150",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+              "expected": "Probe exit 0 returns target; existing venv not recreated",
+              "id": "C5-healthy-gateway-still-succeeds",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_install.py:72",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_install",
+              "expected": "Protected guard unchanged and green after fix",
+              "id": "C6-c8-install-outputs-unchanged",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-f3deb4108756fe85e52bd371f5fb78f6",
+          "head": "8a1b46ae2d0d6e90e163e85e55ff07d55928c985",
+          "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+          "opened": true,
+          "number": 244,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/244"
+        },
+        "adversarial_review": {
+          "head": "8a1b46ae2d0d6e90e163e85e55ff07d55928c985",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "c384d87b464a3be604e3e70e604ffae0e7e327888b3fef2f1a5edb8e20653c5d": {
+              "attribution": "introduced",
+              "location": "tests/install/test_gateway_probe_degrade.py:137 (end of file)",
+              "scenario": "A future contributor edits or regenerates the guard file and diff tooling flags the missing final newline; preimage checks over the file compare byte-exact content where a trailing newline is the conventional final byte.",
+              "expected": "Test files end with a newline so diffs and the pinned tooling treat the file as conventionally terminated.",
+              "observed": "The new guard file has no trailing newline ('\\\\ No newline at end of file' in the diff). The repo's pinned ruff rule set does not flag this, so no check fails and the file is functionally correct.",
+              "evidence": "Diff footer of tests/install/test_gateway_probe_degrade.py; pinned lint passes at head (exit 0).",
+              "impact": "None on runtime or on any guard's sensitivity; cosmetic-only friction in future byte-exact diffs of the guard file.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa-f3deb4108756fe85e52bd371f5fb78f6 owner",
+              "fix": "File as a trivial standalone cleanup item: append a single trailing newline to tests/install/test_gateway_probe_degrade.py in a later correction round, never inside this PR (the guard file's edit policy restricts edits to task-mandated repairs).",
+              "signature": "c384d87b464a3be604e3e70e604ffae0e7e327888b3fef2f1a5edb8e20653c5d"
+            },
+            "f39dbeb3548e124cf104885ea60d71280cb59d2ec8a9be39dbe0c67c74b98ec7": {
+              "attribution": "introduced",
+              "location": "tests/install/test_gateway_probe_degrade.py MissingVenvStillCreates.test_missing_venv_python_still_routes_to_the_venv_create_branch (assertion on probe.call_count)",
+              "scenario": "Reviewer or future implementer mutates install_gateway's venv-create routing or probe wiring; the guard's call-count assertion never observes the patched subprocess.run because it counts the unpatched mock object, so the pin silently asserts nothing about run invocation.",
+              "expected": "The guard asserts observable effects of the patched boundary: run.call_count == 1 and env_builder.call_count == 1, so mutations to the create branch or probe wiring are killed.",
+              "observed": "At the protection commit the case asserted probe.call_count, which is always 0 (the mock is only the return value of the patched run); the assertion was dead. Fixed in head to run.call_count (head diff shows run.call_count == 1); the C4 mutation (if False and not python.is_file()) now fails the case via env_builder.call_count 0 != 1 and the revert restores green.",
+              "evidence": "guard proof for C4-venv-created-when-absent: 'case red at supplied head only from guard-file self-defect probe.call_count (mock never called, always 0 != 1 ...); repaired this run to run.call_count, then green; mutation kills create branch, env_builder.call_count is 0 not 1'; head diff line 'self.assertEqual(run.call_count, 1)'; suite 1007/1007 at head 8a1b46ae.",
+              "impact": "No customer-workflow damage; the guard would have under-pinned the venv-create/probe wiring contract (indirect maintenance impact only).",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Assert run.call_count (the patched callable) and env_builder.call_count instead of the unused probe mock \u2014 applied in head per the task-mandated guard repair (drop unused os import, real-module import wiring, run.call_count); verified non-weakening because all six mutation proofs still kill their cases and the full suite is green.",
+              "signature": "f39dbeb3548e124cf104885ea60d71280cb59d2ec8a9be39dbe0c67c74b98ec7"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "ad9b641497369386e7a07f4e07a02eb9edb8dbb83599d070d7fad58ef4047ecb": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/install/install.py:148-155 (head; base ~141-142), probe subprocess.run inside install_gateway",
+              "scenario": "A host has a gateway venv whose bin/python exists but stalls at startup or floods output when asked to import litellm.proxy.proxy_server; the operator runs sofa install --gateway.",
+              "expected": "The probe subprocess is bounded in time and captured output so a stalled or runaway interpreter cannot hang the install.",
+              "observed": "subprocess.run([...], capture_output=True) carries no timeout and no output bound; a hung child blocks install() indefinitely while holding the capture pipes. The change wraps the call in except OSError but leaves the argument list unchanged, as the task requires.",
+              "evidence": "Diff shows only try/except OSError added around the existing call; verifier confirms no timeout added; task text assigns timeout ownership to sofa-a7zvgqni6lm7bo32; guard C5 pins the argv but no bound.",
+              "impact": "blocked",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa-a7zvgqni6lm7bo32 (existing item)",
+              "fix": "Resolve in sofa-a7zvgqni6lm7bo32: add a bounded timeout (and if needed an output bound) to the probe call there. Deliberately not fixed in this change \u2014 the task forbids touching the timeout here.",
+              "signature": "ad9b641497369386e7a07f4e07a02eb9edb8dbb83599d070d7fad58ef4047ecb"
+            },
+            "cfd90c9604a7b4ad4e52e1f7abb327f09cf3cda858dd50ab3ed4d67323d4ba9f": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/install/install.py install_gateway (head ~131-158): is_file() check, venv create, probe and pip repair against prefix/lib/sofa/venvs/gateway",
+              "scenario": "Two sofa installs run concurrently on one host against the same prefix; both see bin/python missing, or one probes/pip-repairs while the other creates or uses the venv.",
+              "expected": "Creation and repair of the shared machine-level venv are serialized (or concurrent installs of one prefix are documented unsupported) so runs cannot interleave create/probe/pip on the same target.",
+              "observed": "No lock or atomic claim guards EnvBuilder.create, the probe or the pip repair; a concurrent run can observe or produce a partial venv. This change neither introduces nor worsens the race \u2014 its except OSError narrows one TOCTOU window (vanished interpreter now degrades instead of aborting install()).",
+              "evidence": "Docstring itself calls the venv shared machine-level; diff and cited code show no locking on any path; suite 1007/1007 shows no observed interference under the single-installer test conditions.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 file as new follow-up item",
+              "fix": "File a follow-up item: serialize machine-level venv create/repair (e.g. a lock file beside target) or document single-installer usage; optionally have the venv-create failure path clean a partial target per the operator guidance the code already logs.",
+              "signature": "cfd90c9604a7b4ad4e52e1f7abb327f09cf3cda858dd50ab3ed4d67323d4ba9f"
+            },
+            "644517dc17d38d3026d5b138a43d44467595d8787ee32a4a8d74e50175ef8bb5": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/install/install.py:138-145 (venv-create branch, unchanged by this diff)",
+              "scenario": "venv.EnvBuilder(with_pip=True).create(target) fails midway (for example disk full or EACCES during ensurepip) after bin/python already exists; the pre-existing OSError catch logs and returns None leaving the partial target directory in place; on any later run python.is_file() is true so the create branch is skipped and recovery depends entirely on the pip-repair path succeeding or on an operator removing the directory",
+              "expected": "a failed venv creation should not leave a half-built venv that later runs treat as an existing gateway; the failure path should best-effort remove the partial target or otherwise force clean recreation",
+              "observed": "the create-failure catch only logs and returns None with no cleanup of target; the diff under review does not touch this branch (C4 mutation confirms the branch is intact), so this predates the change",
+              "evidence": "supplied diff context plus guard evidence for C4 (missing-python branch intact: create venv, catch OSError, log, return None); static reasoning over the multi-step EnvBuilder create; no reproduction run attempted",
+              "impact": "gateway features stay unavailable on that host until a later pip repair succeeds or the directory is removed manually; plain install outputs are unaffected",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "in the create-failure catch, best-effort shutil.rmtree(target, ignore_errors=True) before returning None so the next run recreates the venv cleanly; file as its own work item, it must not hold this pull request",
+              "signature": "644517dc17d38d3026d5b138a43d44467595d8787ee32a4a8d74e50175ef8bb5"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-vcbkduulgeuoourx",
+              "title": "Resolve in sofa-a7zvgqni6lm7bo32: add a bounded timeout (and if needed an\u2026"
+            },
+            {
+              "id": "sofa-lvwq2jyy44bscfqy",
+              "title": "File a follow-up item: serialize machine-level venv create/repair (e.g. a lock\u2026"
+            },
+            {
+              "id": "sofa-aft2cdwigt4c7xgr",
+              "title": "in the create-failure catch, best-effort shutil.rmtree(target,\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1115,
+                "passed": 1115
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none -> install_gateway returns None on PermissionError from probe; test goes red before change\nPYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades -v -> Both red before change; no OSError escapes install_gateway\nPYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v -> install() completes, copies remain, returns None gateway\nPYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v -> OSError for missing venv python still routes to venv-create branch\nPYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v -> Probe exit 0 returns target; existing venv not recreated\nPYTHONPATH=src python -m unittest tests.install.test_install -> Protected guard unchanged and green after fix",
+  "master_sha256": "7068c9b52ebfd0bb97b9c2b46461ece1bc3f60ad303449444d90e82277aaf793",
+  "notes": "Planning paused: Refused: Your last reply is missing these required keys: verdict, evidence, edits. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged"
+}
