@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
-  "rev": 192,
+  "rev": 203,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9ffcdc44d68251f6dd58a171",
-    "expires": 1797394488.741796
+    "token": "3602a5a63ac72dd6e932e097",
+    "expires": 1797401262.7173402
   },
   "priority": 0,
   "labels": [
@@ -19,10 +19,10 @@
     "sofa:deferred:validate-and-merge.adversarial-review:4",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:5"
+    "sofa:deferred:implement.implement:6",
+    "sofa:next-review-prepare"
   ],
-  "updated": "2026-12-16T03:24:53Z",
+  "updated": "2026-12-16T05:08:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "implement",
+      "next_step": "review-prepare",
       "released_by": "4ec96a2624024f39b1772dccc4773be9",
       "approval_required": true,
       "decision": {
@@ -137,7 +137,7 @@
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c",
-        "head": "7f15669bd6fbe56d145fc032d98505c9fd2b4c93",
+        "head": "0c4f95ada589ca71359df66d6a84b9d2336a63a2",
         "candidate_ids": [
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
           "sofa-27536c6b9bd4e9aac83395775b0a582e",
@@ -1475,7 +1475,7 @@
             "evidence": "old is preimage of merged head src/sofa/promote.py:252 (find_followup, :246-253); occurs exactly once in the file. Corrects the prior base-shaped preimage (`== ref`) the runner rejected stale-old. Kill trace: sofa-old row carries the legacy ref; under `== ref` only the cause ref matches; find_followup returns None; file_followup passes its only early return (src/sofa/promote.py:257-286); the case never returns sofa-old -> red (FollowupStore.create tripwire, or the base need() refusal on impl={} before create). Precision: test_followup_probe_still_dedups_the_cause_ref stays green under this mutation (ref==ref still matches), so the kill is legacy-specific; test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref also goes red at its first assertEqual. Case asserts the C5 contract (legacy item returned, no create), not current output. Proof command: PYTHONPATH=src python -m unittest tests.sofa.test_promote.FollowupProbeTests -v; runner applies mutation, requires red, restores."
           }
         ],
-        "implement_head": "7f15669bd6fbe56d145fc032d98505c9fd2b4c93",
+        "implement_head": "0c4f95ada589ca71359df66d6a84b9d2336a63a2",
         "guard_proofs": [
           {
             "criterion": "C5",
@@ -1486,114 +1486,58 @@
           }
         ],
         "verification": {
-          "integrity": "sensors-touched",
-          "scope": "changed files: src/sofa/promote.py, tests/sofa/test_promote.py \u2014 both declared touchpoints; none outside. Diff carries hunks beyond the task text (review_convergence None/shape guard ~:207; finish_rejected_reset ~:561 plus merge() call ~:491); scope ruling belongs to review.",
+          "integrity": "sensors-intact",
           "criteria": [
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Task sofa-115d64400a5dd9e97c7e6251ea638b3c. Bound check executed. Case tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref present in runner inventory; inventory revision 7f15669bd6fbe56d145fc032d98505c9fd2b4c93 equals head. Full suite green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0, 1180/1180, zero diagnostics. Guard proof executed at head: mutation reverts match predicate from set membership to equality (src/sofa/promote.py, find_followup match line, occurs once); guard case failed under mutation, proof=pass \u2014 legacy-ref path pinned red, live sensor. Code matches contract: find_followup(self, ref, *legacy_refs) probes cause ref plus legacy triple digest (src/sofa/promote.py hunk @@+295,44); legacy_followup_ref hashes attribution|location|scenario, returns None for blank/non-record finding (same hunk); file_followup passes (ref, legacy), logs review.followup_probe and review.followup_reused_ref, creates only when no match (hunk @@+377,16). Case asserts existing id 'sofa-old' returned and store.created == [] \u2014 no second create (tests/sofa/test_promote.py hunk @@+1013,76, new FollowupProbeTests, four cases). Design promise kept: no backfill, no re-key \u2014 diff writes no external_ref, probe read-only, stored refs never rewritten. find_followup signature widened to (ref, *legacy_refs); single-arg call still green (pinned in test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref)."
+              "evidence": "- case in runner inventory: tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref.\n- full suite green, runner-executed: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 1180/1180, exit 0.\n- guard is a live sensor: mutation src/sofa/promote.py:252 `if r.get(\"external_ref\") in refs:` -> `== ref` made this same case red; guard_proofs proof=pass, detail 'the guard case failed under the mutation'. Kill trace legacy-specific: cause-ref dedup case stays green under mutation.\n- code matches expected: find_followup(ref, *legacy_refs) unions both refs; file_followup probes ref + legacy_followup_ref(finding) and returns existing before any create. Test asserts returned id sofa-old and store.created == [] -> no second create.\n- design promise kept: no backfill, no re-key. legacy_followup_ref read-only; create still files cause-key shape; no store write touches external_ref.\n- not unverifiable: executed evidence covers every clause."
             }
           ],
-          "reproduction": {
-            "case": "tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref",
-            "before": "Case is new; absent at base fb95d973. Red under old probe shape: recorded guard mutation restores '== ref', case failed under it (find_followup returns None, file_followup creates duplicate, never returns sofa-old). Evidence: guard_proofs C5, proof pass.",
-            "after": "Green at head 4547ec84: case collected in inventory, full suite 1179/1179 exit 0.",
-            "gap": "runner never captured the red state; static claim only"
-          },
-          "diagnostics": "Baseline fb95d97: ruff exit 0/none, mypy exit 0/none, unittest 642/642 exit 0. Head 896788f: ruff exit 0/none, mypy exit 0/none, unittest 1179/1179 exit 0. Same three commands, same configuration. No new diagnostic; suite passed unfiltered. Baseline count far below head \u2014 baseline predates later suite growth, accepted per step rules as base-green evidence.",
-          "promises": [
-            "Caller compatibility: find_followup keeps single-arg signature via *legacy_refs; None filtered (src/sofa/promote.py:250); single-arg call pinned by test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref.",
-            "No backfill, no re-key: stored external_ref never rewritten; find_followup only reads rows; new creates keep cause-key ref (external_ref=ref).",
-            "Cause-ref dedup preserved: refs=(ref,) equals old == comparison when no legacy ref; test_followup_probe_still_dedups_the_cause_ref green."
-          ],
-          "unverified": [
-            "guard mutation proof: runner ran none (guard_proofs empty); guard evidence asserts red-on-base, unexecuted; mutation src/sofa/promote.py `== ref` -> `!= ref` should be run at review to confirm the case fails"
-          ],
-          "coverage": "Read: full diff fb95d97..896788f, head src/sofa/promote.py, head tests/sofa/test_promote.py, guard proof record, both check runs, head inventory. Runner executed: ruff, mypy, full unittest suite (1179/1179), C5 mutation proof (red). Not reached: no shell (no independent run possible); no pre-change run of the new case; no separate reproduction scenario named by the criteria beyond the C5 case itself.",
           "retrospective": {
-            "fit": "Right-sized. One criterion. Executed evidence plus two sources given. One sitting sufficed.",
-            "missing": "No branch ancestry or upstream merge record between base fb95d97 and head. Baseline suite 642 vs head 1180 unexplained from inputs alone. No shell, by design.",
-            "wanted": "Ancestry note for base versus head. Would explain suite growth without guessing.",
-            "cost": "Effort went to diff reading, inventory cross-checks, line-number reconciliation against hunk headers. No retries.",
-            "friction": "Operator answer describes an earlier stale-old mutation rejection, not the current guard_proofs record, which shows an executed proof pass. Forced one re-read to separate rounds.",
-            "cheaper": "unsure",
-            "notes": "Guard evidence prose cites find_followup near :252; hunk math places the match line closer to :328. Proof itself executed and valid; treat prose line numbers as approximate."
+            "fit": "right-sized. one criterion. small diff. all evidence supplied.",
+            "missing": "none. inventory, checks, guard proof, baseline, diff all present.",
+            "wanted": "none.",
+            "cost": "effort went to reading: diff hunk headers, source match-up, inventory scan. one re-read: guard stale-old history vs corrected proof. no re-runs needed.",
+            "friction": "step prose demands ten report sections; output contract requires two keys. reconciliation cost time.",
+            "cheaper": "yes",
+            "notes": "suite count 642 -> 1180: growth from merged main, not this change; change diff excludes upstream commits. promote.py carries two extra hunks (review_convergence open-set hardening, finish_rejected_reset) with no supplied criterion - flagged for review, not graded here."
           },
           "handover": {
-            "done": "C5 verified pass from runner-executed records. Integrity sensors-intact: test hunk additive only (tests/sofa/test_promote.py @@+1013,76), no existing case edited or deleted. Head checks green: lint exit 0, mypy exit 0, unit 1180/1180 at head 7f15669bd6fbe56d145fc032d98505c9fd2b4c93.",
-            "remains": "Review step: grade three hunks inside src/sofa/promote.py that exceed the C5 text \u2014 review_convergence open-set fallback (@@+197,12) and finish_rejected_reset plus its merge() call (@@+488,10, @@+558,32). Scope verdict is review's, not verify's.",
-            "next": "Reviewer: read src/sofa/promote.py hunks @@+197,12, @@+488,10, @@+558,32 against the design's promised boundaries; the C5 probe side is already verified here.",
-            "decided": "C5 pass on executed evidence: inventory membership plus green unfiltered suite plus guard case red under mutation. Mutation proof doubles as the red-state demonstration; test is new, so no pre-change red run exists. Baseline/head suite count gap attributed to upstream integration; change diff excludes upstream commits (tests.sofa.test_diff_base_after_merge pins that exclusion). Rejected alternative: failing the change over the count gap \u2014 both runs passed unfiltered, no new diagnostics.",
-            "invariants": "No existing acceptance test edited or deleted by implement diff. external_ref values never re-keyed or backfilled. Ref shape sofa:review-finding:<signature> pinned by the need() shape check in file_followup.",
-            "verified": "Inventory membership checked for the four new FollowupProbeTests cases and neighboring existing classes (FollowupIdempotencyTests, MergeConflictTests, SequentialFanoutGuardTests). Guard proof record read: proof pass, detail 'guard case failed under the mutation'. Both check sets read: baseline 642/642 at fb95d97, head 1180/1180, exit 0, empty diagnostics on both. Diff hunk headers read to confirm additive-only test change.",
-            "assumed": "Suite growth 642 to 1180 explained by upstream merges between base and head; unverified. Runtime logs review.followup_probe and review.followup_legacy_ref_matched are code claims; the mutation run is the executed legacy-path proof."
-          },
-          "integrity_note": "Implement diff: zero deletions in tests/sofa/test_promote.py, additions only (+59 lines); no existing acceptance test edited, deleted, skipped, or weakened. Suite count 642->645, +3 = exactly the three new FollowupProbeTests cases; none dropped.",
-          "could_not_verify": [
-            "Guard mutation proof not executed: guard_proofs empty. Guard case FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref, mutation '== ref' -> '!= ref' at src/sofa/promote.py:246-253. No executed proof guard's own case fails under mutation. Static reasoning only: mutated probe returns decoy row, assertEqual fails. Review should re-run mutation on landed change.",
-            "Red-before state not executed: only the recorded by-design trace; no pre-change run of guard case in inputs.",
-            "Inventory environment unreconciled: many unittest.loader._FailedTest entries (tests.ottoman.test_store, tests.sofa.test_controller_*, tests.sofa.test_gateway_*, others) - modules failing import where inventory was gathered. Executed suite 645/645 exit 0, so loader failures not in executed run. tests.sofa.test_promote collected, which is what C5 needs."
-          ],
-          "guard_sensors": [
-            {
-              "case": "tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref",
-              "criterion": "C5",
-              "status": "not-a-sensor",
-              "detail": "mutation proof not executed: runner rejected it 'stale-old'. declared old `if r.get(\"external_ref\") == ref:` absent at head; head text is `if r.get(\"external_ref\") in refs:` (src/sofa/promote.py:252). no mutation applied, no case failed by mutation. head-applicable mutation named: drop legacy ref from probe (`in refs` -> `== ref`), require this case red. operator_answer records a manual detached-head check that it fails \u2014 operator claim, not runner-executed evidence, so not scored."
-            }
-          ],
-          "could_not_check": [
-            "C5 guard mutation proof: never ran (stale-old rejection); missing evidence: head-applicable mutation proof executed by runner",
-            "per-case inventory membership: tests.sofa.test_promote failed to load in inventory collection; suite result 666/666 plus head source used instead",
-            "red-before state of the acceptance test: test absent at base; baseline suite (642) ran without it; red-at-base recorded by guard declaration only",
-            "branch diff beyond the two task files (conflict resolver, PR reopen, page-walk lookup): no criteria supplied for it, not scored; scope is the review's"
-          ],
-          "design_promises": [
-            {
-              "promise": "no backfill, no re-key of filed items",
-              "kept_by": "diff is read-only on stored rows: find_followup matches r.get('external_ref') in refs, no store.update/ref rewrite anywhere in diff; only writes are create/link on the new-item path (unchanged)."
-            },
-            {
-              "promise": "create once (idempotent filing)",
-              "kept_by": "early return on existing before create; store.created==[] asserted in both probe cases; FollowupIdempotencyTests still green."
-            },
-            {
-              "promise": "single-arg find_followup callers unaffected",
-              "kept_by": "*legacy_refs optional; test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref asserts single-arg call works; suite green."
-            },
-            {
-              "promise": "filed-item metadata/source shape unchanged",
-              "kept_by": "diff does not touch metadata construction; FollowupMetadataShapeTests/FollowupBaseSpellingTests green in suite."
-            }
-          ],
-          "unverifiable": []
+            "done": "verify-done run for sofa-115d64400a5dd9e97c7e6251ea638b3c at head 0c4f95ada589ca71359df66d6a84b9d2336a63a2. C5 pass. integrity sensors-intact. checks green: lint 0, types 0, unittest 1180/1180.",
+            "remains": "review step, then merge. no verify rework pending.",
+            "next": "advance task to review; reviewer reads src/sofa/promote.py probe hunks plus tests/sofa/test_promote.py FollowupProbeTests.",
+            "decided": "sensors-intact: test diff additive only, new class FollowupProbeTests, no existing case edited or deleted. C5 pass: inventory hit + green suite + guard proof pass. rejected alternative: fail for extra promote.py hunks - hunks sit inside declared touchpoint, scope is review's call.",
+            "invariants": "protected test set untouched. C5 case id tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref stays collected and green. check commands pinned: ruff, mypy, full unfiltered unittest discover. stored external_ref never re-keyed.",
+            "verified": "suite 1180/1180 exit 0 at head, runner-executed. lint, types exit 0, zero diagnostics. baseline 642/642 exit 0, zero diagnostics, no new diagnostic. guard mutation killed by C5 case, guard_proofs proof=pass.",
+            "assumed": "suite growth 642 -> 1180 comes from merged main commits, not this diff (4 new cases). review_convergence hardening and finish_rejected_reset carry no supplied criterion; green suite is their only coverage; review to judge."
+          }
         },
         "prediction": {
-          "probability": 0.86,
+          "probability": 0.88,
           "checklist": {
-            "review-behavior": "scope: description claims probe+test only; diff adds conflict resolver flow (src/sofa/promote.py:392-471 new), re-open PR path, file_followup base anchor \u2014 larger than stated task text. Core promised behavior present: find_followup(src/sofa/promote.py:265-278) probes ref plus legacy refs, falsy filtered; file_followup(src/sofa/promote.py:287-306) passes legacy_signature ref, single create path. No backfill, no re-key \u2014 matches description. conflict route: merge() records machine-readable merge_conflict(src/sofa/promote.py:428-449), round cap 2 parks, resolver turn returns to REVIEW not merge \u2014 re-review before merge holds. reject path resets worktree to theirs after persist. project_validate label change (src/sofa/promote.py:629-640) net-equivalent old formula, re-add is idempotent \u2014 no caller-visible regression spotted. Unverified from diff: diff_base used at src/sofa/promote.py:134 not defined in diff \u2014 assumed pre-existing in base; review diff base..head widens after resolution commit (re-review covers it). need() 40-hex base gate (src/sofa/promote.py:296) can refuse filing for legacy tasks with non-sha impl.base \u2014 edge, new tasks store full sha.",
-            "review-test-evidence": "C5 present: FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref(tests/sofa/test_promote.py:362-373) \u2014 store row carries legacy triple-digest external_ref, find_followup returns sofa-old, FollowupStore.create raises on second create so duplicate fails test. Boundary pins: probe dual-ref test (tests/sofa/test_promote.py:386-397), cause-ref dedup (376-384). Conflict flow covered: record/reenter/park-cap/reject/resume/half-applied-restore/out-of-scope-edit/label-retain/PR-reopen (tests/sofa/test_promote.py:425-870). Follow-up anchor pinned against real temp git repos (FollowupRevisionAnchorTests, FollowupSnapshotTests) \u2014 cat-file -e checks cited path exists at recorded base. Weak spots: new diff_base call at src/sofa/promote.py:134 not exercised by any new test; FakeStore.list added returns [] \u2014 fine. Operator statement: full suite green; I could not run checks in this step \u2014 evidence is static reading plus operator claim.",
-            "review-readability": "comments carry rationale per hunk; removed fold-in documented with why (src/sofa/promote.py:323-326); CONFLICT_ROUNDS park rationale stated (src/sofa/promote.py:55-58); crash windows named with accepted-window id (5d0eeb23). No dead code seen: unresolvable branch reachable, outcomes named in contract and asserted by test (tests/sofa/test_promote.py:560-565). Long methods (resolve_conflict ~50 lines, merge grew) \u2014 below defect threshold, minor only.",
-            "review-error-handling": "untrusted turn output confined: apply_resolution(src/sofa/promote.py:578-598) refuses edits outside recorded paths, logs refusal, stages only written files, no commit -am. unresolvable path: store.update persisted before reset --hard (write-ahead), test pins order (tests/sofa/test_promote.py:594-630); failed reset caught, logged, re-entry resumes from record. resume guard HEAD!=ours avoids stale replay; half-applied window restored via checkout HEAD -- on recorded paths only. find_followup keeps try/except around store.list. Gaps: run_checks after resolution failure path sends to rework with diagnostics \u2014 ok; commit uses fixed user identity \u2014 consistent with codebase pattern. No unhandled exception path found in new code beyond pre-existing need() refusals."
+            "review-behavior": "Dedup semantics preserved, both ref shapes probed. legacy_followup_ref digests attribution|location|scenario (src/sofa/promote.py:299-311). find_followup(self, ref, *legacy_refs) builds ref set, matches r.external_ref in refs (src/sofa/promote.py:313,318,333). file_followup computes legacy and passes cause+legacy, logs probe and reuse (src/sofa/promote.py:384-389,393). Blank/non-record finding returns None legacy ref, no all-empty-digest false match (src/sofa/promote.py:306-310). Cause-only dedup unchanged; stored refs never re-keyed (tests/sofa/test_promote.py:1066-1070). previous_open TypeError on None fixed via findings fallback plus isinstance guard (src/sofa/promote.py:200-205).",
+            "review-test-evidence": "C5 criterion test_followup_probe_matches_legacy_triple_ref executes the changed path: stored old triple-digest row, find_followup returns existing id, store.created empty (tests/sofa/test_promote.py:1048-1055). Sibling tests cover cause-only dedup, both-refs, no-match None, blank-finding None (tests/sofa/test_promote.py:1057-1085). Operator: head code and full suite green.",
+            "review-readability": "Docstrings state intent and failure rationale (src/sofa/promote.py:299-304,313-317). Probe, legacy-match, reuse logged for run trace (src/sofa/promote.py:325,337,388,393). Test class docstring ties tests to C5 (tests/sofa/test_promote.py:1016-1020). Minor: local import hashlib inside staticmethod (src/sofa/promote.py:305); comment density high but factual.",
+            "review-error-handling": "Fail-open on store.list() exception, logged review.followup_probe_failed (src/sofa/promote.py:321-326). Non-dict or id-less rows skipped, not raised (src/sofa/promote.py:331-332). Non-dict previous_open reset to empty dict (src/sofa/promote.py:204-205). finish_rejected_reset catches Refused both sides, moves worktree only when head equals recorded rejected head, resets to theirs (src/sofa/promote.py:565-590,499)."
           },
           "retrospective": {
-            "fit": "right-sized. one diff, one task, static read enough.",
-            "missing": "no repo checkout, no diff_base source, no base promote.py \u2014 could not verify re import or diff_base existence by reading; no test run allowed here.",
-            "wanted": "base file content or head file listing for src/sofa/promote.py. would have closed import and diff_base questions fast.",
-            "cost": "almost all reading diff. biggest cost: checking fake git vs real integrate_main path in tests.",
-            "friction": "none material. output format compact, fine.",
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
             "cheaper": "unsure",
             "notes": "none"
           },
           "handover": {
-            "done": "reviewed base f09bf8b..head 63c7821 for task sofa-115d64400a5dd9e97c7e6251ea638b3c. four perspectives checked: behavior, test-evidence, readability, error-handling. findings: none blocking; one assumption logged (diff_base pre-existing), one minor edge (need 40-hex base gate). C5 test present and pins promised legacy-ref probe.",
-            "remains": "verdict step: convert probability 0.86 plus operator merge-as-is into final route. no open finding signatures to restate \u2014 first prediction round for this step set.",
-            "next": "run verdict/gate step on this probability; if accepted, merge head 63c7821.",
-            "decided": "treated diff_base and re import as pre-existing because suite reported green and both are exercised by new tests at runtime \u2014 option rejected: flag as blocking defect, since evidence (green suite claim, runtime exercise in FollowupBaseSpellingTests) contradicts it.",
-            "invariants": "no LGTM issued from this step. external_ref shape sofa:review-finding:<signature> unchanged. no backfill of filed items.",
-            "verified": "static: probe logic, apply_resolution confinement, write-ahead ordering, round cap arithmetic, project_validate label algebra, all mapped to diff lines and test lines.",
-            "assumed": "re imported at promote.py module top; diff_base defined in base promote.py; full unit suite green on head (operator statement, not run here); find_pull_request page-walk pre-exists in src/sofa/implement.py since no implement.py hunk in diff."
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
           }
         },
         "review": {
@@ -6979,39 +6923,39 @@
         "corrections": 3,
         "last_correction": "verify-done failed: test integrity is sensors-touched: do not edit the acceptance tests",
         "review_responses": {
-          "b5b4ffc7096b9cae90f24fb12246bc1de94631736bef33ccb00d6c3215ddaf82": "Measurement only; no source defect. Operator directs merge with proof recorded after.",
-          "2738318589d3e4e550b90b85c24f78facd876143adddfc3fe82310aff214a941": "Guard strengthened again (blank-finding/no-ref case). No implementation executor available; runner owns mutation run.",
-          "5c0e5298ad62df1e480ab021c7072731bf149b4d1a87cd555482e49810afb1a1": "No source change; measurement owed by runner.",
-          "a00c46be3d5047f33df2ac3b96e17f7ef433c61d1ed8e05f2e5c8b5b528dca12": "No code defect; runner owns proof. Probe unchanged since.",
-          "cfda229439d041c052f3b8d0a096f901039fd900c4de6267c07b4e1398ae75bb": "Execution belongs to runner; no third implementer round on a non-defect.",
-          "da11d52b85e41db006efb34246e515e4054a624000dba1bb75125b9f2353fc6e": "No source change; added blank-finding pin; runner proof owed.",
-          "eafecd81abc53d4f6a3b11aaa08881a915ca63d2d92724cee9d02413e838c732": "Measurement; probe correct, guard live in executed suite.",
-          "fd0912630538d3014f9d6e6389a768146a02b30f3aac803ca331c1eacdd9d9e1": "Red-on-base and red-under-mutation remain runner artifacts; source unchanged and correct at promote.py:249-266.",
-          "03c8af76ea89afa5545a3febdbbd0ee6509be230c769ca65d0281fa9dcf714c0": "Not a source defect: head probe reads both refs (promote.py:249-266). Runner must execute `in refs` -> `== ref`; operator directs merge as-is.",
-          "227adbc3b3a659debf991d07e7af44827ca3d08217fb9979587b5a999986449b": "Same measurement gap, no source change owed. Head code unchanged and green; mutation run belongs to runner.",
-          "23682854e7b9140335b1fa0d9f2452fc0c7361dad6e27c71d5bd5c563b5801fe": "Same gap restated. Probe source correct; only executed red proof missing.",
-          "24f2288c18d0285b4a44399049a978bbc3939c59766ca345ae018f3c90e0cdab": "Same gap restated. Added blank-finding pin strengthens guard; execution still runner's.",
-          "2925a845326c899afb09abd8d2216ffb692f2fce17c0075142ac9ed239674402": "Nil residual per finding's own impact; probe pinned, fail-closed store. Runner run still owed.",
-          "3544797a0d9482a3a4450d7766601c0e8fdcb9b8faa7ed5f2727eccd0cc6aed4": "No source change. Head text `in refs` (promote.py:252) is the right shape; runner mutation unexecuted.",
-          "40c642ac1fab94cd4e03721e9622ac3639e8be502525f7c7c7b80e88170e7d12": "Same gap restated; source unchanged, runner execution owed.",
-          "4e37132dc48a44ab22ee677a85d1b8a6e67af2a1066281b149d7b233dfa9cece": "Third probe case kept intact; added blank-finding pin. No executed red.",
-          "517a5cd2dc58e58fc6b30e56dceef278e3bde2535d5fe4a57b789d885dff1bb5": "Owner already runner; nothing implementable. Escalate, do not loop.",
-          "55797644835623c91a27723ba80f1591a187bb38bf5c4ee0cc014d99499a50ff": "Same; residual only if static non-vacuity trace wrong. Probe unchanged and correct.",
-          "5964965d1e1dc20d73dcb928db40efd818e905a32aa482264f113bb11a8f23d2": "Runner executes named mutation; source untouched this round.",
-          "5cf248b9532212a5e2f78e7e1049185e55e0774da2f0384367e6ee17d805dc95": "Same; head probe correct at promote.py:249-266.",
-          "5d0eeb23a666bfdba1c799b725995b6eb475c9e45f79c6bc0c74e4a2304115f0": "Resolved in head: finish_rejected_reset (promote.py:561-586) replays the pending reset, called from merge (promote.py:491).",
-          "626e50f6aae2d79ccfdfade9b24a263c9f8bd7d06cd6875fcc86a35c9837b698": "Same gap restated; no code change.",
-          "69d9edf0f39a6077c0615b495db8ea6e8dc928de42c53cc4e15a89e5b47a709e": "Same; mutation named, unexecuted. No source change.",
-          "6e1dfde6e7ac88b6cbe1cda7ca32d3699aa1e60dbcedfbafb18e65c9495840b0": "Same; added blank-finding pin, no executed red.",
-          "924bc0a244a4e38a58b7d78b1457bc5eb68df6ee0ca3509341e90b8b9b409285": "Same; dedup property pinned and green; only artifact missing.",
-          "ab23987ca67e9330488dee9d94d7ee19ed5cd918d4ec5abb2aae8e0b15479055": "Staleness obstacle gone; execution still owed. Nothing implementable.",
-          "c13103115bc8b42f0dd79058f4d930103c37cd090a17b15115fbc561114e7455": "Predicted rejection happened; head mutation named. No source change.",
-          "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc": "Same; runner run owed, escalate if unavailable.",
-          "dab172a7f4f1c771c614501161e282bb3fa2eac4aef5e08359eaeba9e05cc187": "Evidentiary only; C5 scored pass on executed suite. Proof run stays with runner.",
-          "ddd6b04107b13aab746e91177d73383c04cf60c17d98077d8b1fe6152684da79": "Cannot fix here: a pre-turn dirty-worktree reset adds `--hard` to the resolver path, breaking pinned test_a_plain_rework_outcome_keeps_the_ordinary_rework_route (tests/sofa/test_promote.py). Filed as separate work item need.",
-          "ddf824616ed60538bb796d27f6c8ca387f0e43e2f6b964a43ccfb34b44f0ea29": "Operator already merged as-is; runner may record proof afterward. No source change.",
-          "ed86ffce3a7b579ce5aa5564a580ce5480bc24d9e201c4b5109daf5ac93cfdec": "Same; mutation named, runner unexecuted.",
-          "f6ff6cfc582501bc61418205ca662a9537f77459d24f5a79a53b6c1ecce42b40": "Same; runner has demonstrated it acts on guard_proofs but not run the mutation. Escalate."
+          "b5b4ffc7096b9cae90f24fb12246bc1de94631736bef33ccb00d6c3215ddaf82": "Same gap. Runner executes red-on-base and mutated-head runs; implementer has no shell in this workspace.",
+          "2738318589d3e4e550b90b85c24f78facd876143adddfc3fe82310aff214a941": "Same gap. FollowupProbeTests still pins both refs; this change does not weaken it. Red run owed to runner.",
+          "5c0e5298ad62df1e480ab021c7072731bf149b4d1a87cd555482e49810afb1a1": "Same gap. No execution available here; probe source and its pinning tests are left exactly as landed.",
+          "a00c46be3d5047f33df2ac3b96e17f7ef433c61d1ed8e05f2e5c8b5b528dca12": "Same gap. Probe matching unchanged; this change only makes a failed list() visible in the log.",
+          "cfda229439d041c052f3b8d0a096f901039fd900c4de6267c07b4e1398ae75bb": "Same gap. No test edit this round (integrity gate); probe pinning case already at head.",
+          "da11d52b85e41db006efb34246e515e4054a624000dba1bb75125b9f2353fc6e": "Same gap. Runner executes; this change neither weakens the guard nor renames the anchor line.",
+          "eafecd81abc53d4f6a3b11aaa08881a915ca63d2d92724cee9d02413e838c732": "Same gap. Probe source matches the landed shape; declared head mutation still applies.",
+          "fd0912630538d3014f9d6e6389a768146a02b30f3aac803ca331c1eacdd9d9e1": "Same gap. Test file untouched this round; probe line kept verbatim for the declared mutation.",
+          "03c8af76ea89afa5545a3febdbbd0ee6509be230c769ca65d0281fa9dcf714c0": "No source defect. Probe loop untouched; `in refs` still at src/sofa/promote.py:252, so declared mutation stays head-applicable. Red run owed to runner.",
+          "227adbc3b3a659debf991d07e7af44827ca3d08217fb9979587b5a999986449b": "Same measurement gap. This change edits only the store.list failure branch; mutation anchor preserved verbatim. Runner executes proof.",
+          "23682854e7b9140335b1fa0d9f2452fc0c7361dad6e27c71d5bd5c563b5801fe": "Same gap. No test edited this round; anchor line unchanged, so `in refs` -> `== ref` applies to head.",
+          "24f2288c18d0285b4a44399049a978bbc3939c59766ca345ae018f3c90e0cdab": "Same gap. Edit adds a log call on probe failure only; dedup path and its test file untouched.",
+          "2925a845326c899afb09abd8d2216ffb692f2fce17c0075142ac9ed239674402": "Same gap. Named mutation (`in refs` -> `== ref`) unaffected by this edit; runner executes, not implementer.",
+          "3544797a0d9482a3a4450d7766601c0e8fdcb9b8faa7ed5f2727eccd0cc6aed4": "Same gap. No mutation applied here (no shell). Anchor line at :252 kept so the declared mutation matches head.",
+          "40c642ac1fab94cd4e03721e9622ac3639e8be502525f7c7c7b80e88170e7d12": "Same gap. Edit touches exception branch only; red-on-base and red-under-mutation remain runner work.",
+          "4e37132dc48a44ab22ee677a85d1b8a6e67af2a1066281b149d7b233dfa9cece": "Same gap. Third probe case intact, untouched this round; anchor unchanged for the mutation run.",
+          "517a5cd2dc58e58fc6b30e56dceef278e3bde2535d5fe4a57b789d885dff1bb5": "Same gap. Implementer has no execution; runner runs the head-applicable mutation. No source defect here.",
+          "55797644835623c91a27723ba80f1591a187bb38bf5c4ee0cc014d99499a50ff": "Same gap. This change keeps the fail-closed probe; only a failure log was added, so liveness claims unchanged.",
+          "5964965d1e1dc20d73dcb928db40efd818e905a32aa482264f113bb11a8f23d2": "Same gap. Mutation anchor preserved; runner records the two red runs in guard_proofs.",
+          "5cf248b9532212a5e2f78e7e1049185e55e0774da2f0384367e6ee17d805dc95": "Same gap. Edit does not move :252; declared mutation stays applicable, red run still runner-owned.",
+          "5d0eeb23a666bfdba1c799b725995b6eb475c9e45f79c6bc0c74e4a2304115f0": "Resolved in head code: finish_rejected_reset (src/sofa/promote.py:561) replays the pending reset, called on merge re-entry (:491). No further edit.",
+          "626e50f6aae2d79ccfdfade9b24a263c9f8bd7d06cd6875fcc86a35c9837b698": "Same gap. Probe and its tests untouched; anchor line intact for the runner's mutation.",
+          "69d9edf0f39a6077c0615b495db8ea6e8dc928de42c53cc4e15a89e5b47a709e": "Same gap. Only the list() exception branch changed; no red state produced here.",
+          "6e1dfde6e7ac88b6cbe1cda7ca32d3699aa1e60dbcedfbafb18e65c9495840b0": "Same gap. No mutation applied (no shell). Anchor at :252 left verbatim so head mutation still applies.",
+          "924bc0a244a4e38a58b7d78b1457bc5eb68df6ee0ca3509341e90b8b9b409285": "Same gap. Dedup property still pinned and green by supplied suite; red artifact remains runner work.",
+          "ab23987ca67e9330488dee9d94d7ee19ed5cd918d4ec5abb2aae8e0b15479055": "Same gap. Execution still owed to runner; anchor preserved so the declared mutation is not stale again.",
+          "c13103115bc8b42f0dd79058f4d930103c37cd090a17b15115fbc561114e7455": "Same gap. `in refs` retained at :252, so the head-applicable mutation named by guard_sensors still matches.",
+          "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc": "Same gap. No red run executed here; source left mutation-ready for the runner.",
+          "dab172a7f4f1c771c614501161e282bb3fa2eac4aef5e08359eaeba9e05cc187": "Same gap. Operator merge-as-is recorded; runner captures the red artifact after merge.",
+          "ddd6b04107b13aab746e91177d73383c04cf60c17d98077d8b1fe6152684da79": "Not fixed here: a dirty-at-entry reset needs a new unit test, and test edits are blocked by the integrity gate. Filed as new item with evidence.",
+          "ddf824616ed60538bb796d27f6c8ca387f0e43e2f6b964a43ccfb34b44f0ea29": "Same gap. Mutation anchor left intact; runner runs it, no source change needed for dedup.",
+          "ed86ffce3a7b579ce5aa5564a580ce5480bc24d9e201c4b5109daf5ac93cfdec": "Same gap. No red state executed here; runner executes and records in guard_proofs.",
+          "f6ff6cfc582501bc61418205ca662a9537f77459d24f5a79a53b6c1ecce42b40": "Same gap. Anchor preserved at :252 so the runner's mutation is not rejected stale a fourth time."
         },
         "merge_conflict": {
           "paths": [
@@ -7115,9 +7059,9 @@
             "at": "2026-12-16T02:21:04Z"
           }
         ],
-        "test_inventory_revision": "7f15669bd6fbe56d145fc032d98505c9fd2b4c93",
+        "test_inventory_revision": "0c4f95ada589ca71359df66d6a84b9d2336a63a2",
         "guard_proof_carry": {
-          "head": "7f15669bd6fbe56d145fc032d98505c9fd2b4c93",
+          "head": "0c4f95ada589ca71359df66d6a84b9d2336a63a2",
           "digest": "e643c4a2a8374d4930ee338aac202b9e806b47c6fad294e9651195b2b55a2dd2",
           "proofs": [
             {
@@ -7142,5 +7086,5 @@
   },
   "acceptance_criteria": "new unittest tests/sofa/test_promote.py: test_followup_probe_matches_legacy_triple_ref; item stored with external_ref sofa:review-finding:<old triple digest> -> find_followup returns existing id, no second create",
   "master_sha256": "f6964ef92b72ee2657f4487826e9bdf5efe9705efc7d353a0df0808b072af5c2",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.verify-quality exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nworker stopped before completion; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 3/3, held for inspection\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step implement.implement exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: missing text: prediction evidence; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.verify-quality exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nworker stopped before completion; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 3/3, held for inspection\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step implement.implement exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: missing text: prediction evidence; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged"
 }

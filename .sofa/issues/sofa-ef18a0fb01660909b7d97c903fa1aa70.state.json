@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-ef18a0fb01660909b7d97c903fa1aa70",
-  "rev": 183,
+  "rev": 212,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d01b05b447700c8fd3d3cd42",
-    "expires": 1797397401.7599275
+    "token": "63cb7a6debb5d0556e386333",
+    "expires": 1797401102.1984906
   },
   "priority": 0,
   "labels": [
@@ -17,13 +17,14 @@
     "sofa:retry:validate-and-merge.merge:1",
     "sofa:deferred:implement.verify-quality:2",
     "sofa:retry:implement.implement:1",
-    "sofa:deferred:validate-and-merge.adversarial-review:4",
     "sofa:deferred:implement.implement:3",
     "sofa:deferred:implement.verify-done:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:deferred:implement.review-prepare:1",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:5"
   ],
-  "updated": "2026-12-16T04:07:33Z",
+  "updated": "2026-12-16T05:09:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,7 +93,7 @@
         "tests/sofa/test_inbox.py (answer tests)",
         "tests/sofa/planning_conformance.py:159-171 (protected reference)"
       ],
-      "next_step": "check-build",
+      "next_step": "adversarial-review",
       "released_by": "d067e300192f44f3bd52a9af4b6c7424",
       "approval_required": true,
       "decision": {
@@ -153,7 +154,7 @@
       "impl": {
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-ef18a0fb01660909b7d97c903fa1aa70",
-        "head": "194558d0fa66eb0edb8ca3cb6a2820fc1227fb9a",
+        "head": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -1237,7 +1238,7 @@
             "evidence": "Case pins C3: non-owner before deadline raises Refused, no state change (state waiting, no decisions history, sofa:waiting kept, gate open) \u2014 decide stays the only authorization rule (src/sofa/decisions.py:67-69). Mutation passes the intruder through, case expects Refused, fails. Deadline prong pins the pre-check implement adds in answer (gate_seconds=0 waiter, owner actor, now past deadline \u2192 Refused, no state change); its mutation is 'remove the deadline refusal' inside the answer body, not writable as literal old/new until that body exists."
           }
         ],
-        "implement_head": "194558d0fa66eb0edb8ca3cb6a2820fc1227fb9a",
+        "implement_head": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
         "guard_proofs": [
           {
             "criterion": "C2",
@@ -1260,86 +1261,71 @@
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "Bound case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_answer_records_actor_and_time (head 56904639). Suite green: 865/865; baseline 862/862, +3 new cases, none removed. Guard proof pass: mutation drops decisions append (src/sofa/decisions.py, m.setdefault('decisions', [])); case failed under mutation, sensor live. Case body (tests/sofa/test_inbox.py:43-68) asserts decision state/actor/answer/at written, decisions history == [record], next_step='worktree', operator_answer set, 'sofa:waiting' removed, gate closed with close_reason 'Approved: proceed', parity with direct decide minus id/deadline/at. Matches expected at src/sofa/decisions.py:65-73 semantics; decide body untouched in branch diff."
+              "evidence": "Case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_answer_records_actor_and_time, inventory rev 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409 = head. Full suite green: unit-tests 865/865, exit 0 (PYTHONPATH=src python -m unittest discover, unfiltered). Guard sensor valid: mutation src/sofa/decisions.py m.setdefault(\"decisions\", []).append(dict(d)) -> m.setdefault(\"decisions\", []) made this case fail (guard_proofs proof=pass), pins decisions history write. Test asserts decision.state/actor/answer/at, metadata.sofa.decisions==[record], next_step=worktree, operator_answer, sofa:waiting removed, gate closed reason 'Approved: proceed', parity with direct decide on second identical gate (skip id/deadline/at). Matches decide write semantics src/sofa/decisions.py:65-73; decide byte-unchanged in diff."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Bound case in inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_keeps_owner_and_expiry_rules. Suite green 865/865. Guard proof pass: decide owner rule inverted 'and'->'or' (src/sofa/decisions.py:67); case failed under mutation, sensor live. Case body (tests/sofa/test_inbox.py:70-80): intruder answer before deadline -> Refused, state unchanged (waiting, no history, label kept, gate open); gate_seconds=0 owner answer past deadline -> Refused, state unchanged. Deadline refusal comes from answer pre-check (src/sofa/decisions.py:131-132); decide stays sole authorization rule; no second rule added."
+              "evidence": "Case in inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_keeps_owner_and_expiry_rules; suite 865/865 exit 0. Guard sensor valid: mutation decide owner rule 'action != \"expired\" and actor == d[\"owner\"]' -> 'or' made this case fail (guard_proofs proof=pass), pins single owner rule. Test: non-owner before deadline raises Refused, no state change (state waiting, no decisions key, sofa:waiting kept, gate open via _unchanged); gate_seconds=0 past-deadline owner answer raises Refused, no state change. Deadline refusal pinned behaviorally: without answer's pre-check (src/sofa/decisions.py:133-134) decide would coerce to expired and assertRaises(Refused) fails. Owner rule unchanged at src/sofa/decisions.py:67-69."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Two executable criteria, small diff, checks pre-run.",
-            "missing": "No dedicated mutation proof for answer's deadline pre-check (C3 prong 2); owner-rule mutation in decide carried the guard.",
-            "wanted": "Guard runner to add one mutation against answer body (drop deadline need) once it exists; pairs with missing.",
-            "cost": "Mostly reading diff, test body, guard proofs; minimal re-derivation.",
-            "friction": "Criterion line cites (decisions.py:65-73) are pre-change numbering; remapped to head lines by hand.",
+            "fit": "Right-sized. One added function, one new test file, two criteria. One sitting.",
+            "missing": "Runner check output gave suite totals only, no per-case result lines. Guard proofs summary-level.",
+            "wanted": "Per-case unittest lines in check output. Would confirm named cases directly, skip inventory cross-check.",
+            "cost": "Reading diff, decide body, test file. Counting hunk lines for citations. Small, mostly reading.",
+            "friction": "Description cites await_type=='manual' at creation; actual decide pins gate type=='gate' (src/sofa/decisions.py:60 check, storage manual_gate sets type). Reconciled before trusting fixture confirmation.",
             "cheaper": "unsure",
-            "notes": "Stale-base artifacts (_decision_lock, supersede_decision, changed decide) are main's PR #142 code per operator_answer; branch diff shows only answer() plus new test file. Diagnostics identical baseline vs head; suite count 862->865 only delta. No defect reproduction bound to these criteria."
+            "notes": "Suite delta 862->865 = exactly 3 new cases, no removal elsewhere. No defect reproduction scenario in criteria; task adds a path, not a defect fix, so rule 6 has no case here. storage.py touchpoint was conditional and not triggered."
           },
           "handover": {
-            "done": "verify-done complete for sofa-ef18a0fb01660909b7d97c903fa1aa70. C2 pass, C3 pass. Integrity sensors-intact. Head 569046396131a7417f1e9233cb4a38ad7348878e.",
-            "remains": "Nothing on verify. Runner next: review step, then promote per process.",
-            "next": "Runner advances task to review; verdicts and evidence above travel with it.",
-            "decided": "sensors-intact: implement diff edits only src/sofa/decisions.py and adds tests/sofa/test_inbox.py; no existing acceptance test edited or deleted. Baseline 0777bf7f accepted as revision evidence; rejected demanding a run at the criterion-cited commit. Guard proofs accepted: both cases failed under their mutations.",
-            "invariants": "decide() body unchanged; owner rule lives only in decide (src/sofa/decisions.py:67). Guard file tests/sofa/test_inbox.py stays unweakened. Full unfiltered suite (862+3) stays green; ruff and mypy stay clean.",
-            "verified": "Suite 865/865 at head vs 862/862 baseline; lint and mypy diagnostics empty both sides. Both bound cases present in collected inventory. Guard mutation proofs: C2 history-drop caught, C3 owner-rule inversion caught.",
-            "assumed": "Branch diff vs base is the whole change surface; operator_answer names stale-base findings as main's PR #142 code, not branch changes. C3 deadline prong judged from green case plus code read; no dedicated mutation for it."
-          },
-          "scope": "Changed: src/sofa/decisions.py (one additive hunk, answer at src/sofa/decisions.py:113-137) and tests/sofa/test_inbox.py (new file). Both within declared touchpoints. src/sofa/storage.py:161-164 and tests/sofa/planning_conformance.py untouched; storage change was conditional on fixture failure, fixture passed. Formal scope verdict belongs to review.",
-          "reproduction": "No defect reproduction scenario bound to this task \u2014 additive operator path, no red/green defect test. Before: both guard cases absent at base 0777bf7f (guard evidence: cases error on import of sofa.decisions.answer until implement adds it \u2014 expected acceptance signal, not baseline defect). After: both green in 864/864.",
-          "diagnostics": "Before (base 0777bf7): ruff 0 diagnostics, mypy 0 diagnostics, unittest 862/862. After (head 2063fe38): same three commands, same build configuration, no flag or suppression change; zero new diagnostics, 864/864 unfiltered. No reproduction scenario named in criteria, none required.",
-          "promises": "decide semantics unchanged: diff adds only answer() between decide and tick, no existing line edited. Single authorization rule stays in decide; answer adds only waiter lookup plus deadline pre-check. Decision record and history written by decide itself, so answer output equals direct decide (proven by test parity assertion). One clock read passed as now=now (src/sofa/decisions.py:129,137), pre-check and expiry comparison cannot disagree. New public function answer is the task's planned addition; no other caller-visible change.",
-          "unverifiable": "none",
-          "coverage": "Read: implement diff, src/sofa/decisions.py, src/sofa/storage.py, tests/sofa/test_inbox.py, tests/sofa/planning_conformance.py, both guard proofs, both check results, head test inventory. Runner-executed checks: ruff, mypy, unfiltered unittest discover, all exit 0. Not reached: no shell, nothing re-run; ottoman tracker internals unread; storage seam not exercised by this change because untouched.",
-          "integrity_basis": "Diff is additions-only: new answer() in src/sofa/decisions.py plus new file tests/sofa/test_inbox.py. No existing acceptance test edited, deleted, renamed, skipped or weakened. Suite 862\u2192864 (+2 = the two new cases), inventory at head 829c7cfe lists both new cases and every prior suite (test_decisions, test_storage, planning guards all present).",
-          "design_promises": [
-            "decide unchanged, stays the single owner check and decision record \u2014 additions-only hunk after decide; answer delegates decide(store, waiter, gate_id, action, actor, reply, now=now).",
-            "owner/actor/answer/at + metadata.sofa.decisions history written exactly as direct decide \u2014 pinned by C2's parity assertions and by the guard mutation (history append removed \u2192 case fails).",
-            "non-owner before deadline and past-deadline offers refused with no state change \u2014 pinned by C3; decide's need() rule intact; answer pre-refuses late offer so it never silently becomes an 'expired' record.",
-            "no public API change beyond the additive answer function \u2014 decide/open_decision/release_task/tick/CLI untouched; now= kwarg pre-existing (used by tick), no signature change.",
-            "protected reference tests/sofa/planning_conformance.py:159-171 untouched \u2014 file absent from diff.",
-            "no persistent/metadata format change \u2014 decisions history append shape unchanged because decide is untouched."
-          ],
-          "not_verified": [
-            "C3 deadline prong: no executed mutation proof of its own (guard notes name the mutation but could not write it pre-implementation); green case + static reasoning only.",
-            "tests/sofa/planning_conformance.py not executed by the runner's recorded checks (discovery pattern 'test_*.py' excludes it); verified untouched via diff only.",
-            "Pre-implementation fixture confirmation ('gate satisfies decide') not separately recorded; evidenced post-change by the green C2 case running open_decision\u2192manual_gate\u2192answer\u2192decide end to end.",
-            "I ran no check myself (no shell); every verdict rests on the runner's executed evidence, none on declarative claims.",
-            "Did not read the bodies of the other ~862 suite cases; integrity judged from the diff (no existing test file touched) plus inventory composition."
-          ]
+            "done": "Verified task sofa-ef18a0fb01660909b7d97c903fa1aa70 at head 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409. answer() added src/sofa/decisions.py:113-139 after decide; decide byte-unchanged. New tests/sofa/test_inbox.py, 3 cases. C2 pass, C3 pass. Integrity sensors-intact.",
+            "remains": "Review step: scope verdict (answer body at src/sofa/decisions.py:113-139 vs cited touchpoint range 51-100) and design-promise grading. Runner owns retry/rework/park on this task.",
+            "next": "Reviewer: diff base 0777bf7f9ea4153f0be02ca813470878e5a61318 vs head 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409; read src/sofa/decisions.py answer() and tests/sofa/test_inbox.py.",
+            "decided": "storage.py untouched: fixture satisfied decide without change; open_decision/manual_gate already create type=='gate' with waiter->gate blocks edge, proven by green test_inbox cases through decide. Rejected: adding await_type in storage.py per description wording; that field is not the actual decide check.",
+            "invariants": "decide() body byte-unchanged. One authorization rule, inside decide. Answer refuses past-deadline offers, never coerces to expired. One clock read shared via now=. Full unfiltered suite 865/865 must stay green.",
+            "verified": "Read full diff, both supplied sources, test file. Runner-executed checks: ruff exit 0, mypy exit 0, unittest 865/865 exit 0; baseline 862/862 with same commands, no new diagnostics, build config unchanged. Guard mutations applied at src/sofa/decisions.py; both cases failed under mutation (proof=pass). Both named cases in inventory rev 2fc0e916.",
+            "assumed": "Guard proof 'pass' read as 'case failed under mutation' per detail field. Assumed inventory revision equals head; both stated 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409."
+          }
         },
         "prediction": {
-          "probability": 0.9,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "answer() is lookup-only; delegates decide(store,waiter,gate_id,action,actor,reply,now=now) src/sofa/decisions.py:137. decide untouched \u2014 branch diff vs main is answer()+test file only per operator_answer. Owner/actor/answer/at + metadata.sofa.decisions history written by decide alone; no second rule. One clock read (:129-137) prevents accepted-offer\u2192expired substitution. Parity with direct decide asserted tests/sofa/test_inbox.py:61-69 (records equal minus id/deadline/at, history [record], gate closed). Late offer refused before decide :131-132; expiry stays with tick.",
-            "review-test-evidence": "C2 ::test_inbox_answer_records_actor_and_time tests/sofa/test_inbox.py:43-69 \u2014 actor, answer, at parses, decision==record, decisions==[record], next_step, operator_answer, sofa:waiting dropped, gate closed+close_reason, decide parity. C3 ::test_inbox_keeps_owner_and_expiry_rules :71-81 \u2014 non-owner Refused, gate_seconds=0 late Refused, _unchanged :101-106 asserts no state change. Extra ::test_inbox_refuses_a_gate_it_cannot_resolve :83-99 pins 3 unresolvable-gate refusals. Criteria C2/C3 executable; operator reports merge-as-is.",
-            "review-readability": "Docstring states contract: lookup here only, decide keeps single owner check + record src/sofa/decisions.py:114-121. Comment explains single clock read and names the failure it prevents :133-136. Names match file idioms (need, utcnow, store.issue). No dead code, no duplicated expiry logic, no second authorization path.",
-            "review-error-handling": "All preconditions via need()\u2192Refused: not-a-gate :123, no waiter :126, gate/decision-id mismatch :128, naive clock :130, elapsed deadline :131-132. Empty-decision case guarded: d.get('id')==gate_id fails before d['state'] access. Refusal paths tested :83-99 (plain item, bare gate, swapped waiter); late refusal leaves state untouched :78-81. No swallowed errors, no new exception types."
+            "review-behavior": "Branch diff = pure insertion of answer() at src/sofa/decisions.py:113-141 plus new test file; no decide/_decision_lock/supersede hunks present, matching operator scope claim. answer() adds lookup only, delegates with identical arg order (waiter, gate_id, action, actor, reply->answer); owner check stays solely in decide \u2014 no second who-may-answer rule. Past-deadline refusal is task-specified divergence (C3) documented in docstring: expiry belongs to tick, offer must not become expired record. Single clock read passed as now=now removes double-sample race per inline comment; decide keeps only authorization rule.",
+            "review-test-evidence": "C2 -> tests/sofa/test_inbox.py:43-69: answer with owner actor; state/actor/answer/at asserted (48-51); waiter decision==record and decisions history length 1 (53-54); gate closed with close_reason (59-60); direct decide equivalence excluding id/deadline/at which legitimately differ (61-69). C3 -> 71-81: intruder before deadline and owner past deadline (gate_seconds=0) both Refused; _unchanged 101-106 asserts state waiting, no decisions key, sofa:waiting label, gate open. Bonus test 83-99 covers unresolvable gates. Surface is executed by checks; run result not observed in this step.",
+            "review-readability": "Module docstring states delegation contract and one-clock rationale (test_inbox.py:1-9); criteria C2/C3 named at 25. answer docstring explains deadline-refusal rationale; inline comments give cause for single clock read. skip tuple at test_inbox.py:64 names the three differing fields. No config, generated artifacts, or renames in diff.",
+            "review-error-handling": "Refusal order in answer(): gate type, waiter presence, decision-id match, aware clock, deadline (src/sofa/decisions.py:113-141). answer performs no mutation itself; decide is sole writer, so every refusal path leaves state untouched \u2014 asserted via _unchanged (test_inbox.py:101-106) after all three refusal cases including redirected-waiter gate at 96-99. Bare manual_gate without waiter refused at 91-93."
           },
           "retrospective": {
-            "fit": "Right-sized. One function, one test file, four perspectives.",
-            "missing": "No execution tool. C2/C3 not runnable by this step.",
-            "wanted": "Runner-attached test result for tests/sofa/test_inbox.py on head.",
-            "cost": "Reading diff, mapping line numbers. Reconciling stale base against operator scope note.",
-            "friction": "Base 0777bf7 stale; diff surfaces main PR #142 code as branch content. Scope re-derivation needed before judging.",
-            "cheaper": "yes",
-            "notes": "Out-of-scope items (_decision_lock, supersede_decision, changed decide) classified pre-existing main code, not open here. No open in-scope finding. Prediction only; no LGTM issued."
+            "fit": "Right-sized. Two-file diff, one pass, four perspectives merged.",
+            "missing": "Execution fixture absent; C2/C3 run output not provided. Merge-base vs current main not regenerable from inputs.",
+            "wanted": "Runner-supplied pytest result for tests/sofa/test_inbox.py. Would upgrade static-reasoning to confirmed-by-check.",
+            "cost": "Reading dominated. Re-derived decide contract from hunk context; numbered new test file line by line for citations.",
+            "friction": "Task cites decisions.py:51-100 and storage.py:161-164 but supplies no file bodies. Line-cited verification limited to hunk context.",
+            "cheaper": "unsure",
+            "notes": "Zero open findings; not a correctness guarantee \u2014 checked scope only. Stale-base items (_decision_lock, supersede_decision, changed decide) recorded as out-of-scope, not restated findings: no structured previous_findings supplied."
           },
           "handover": {
-            "done": "Reviewed change sofa-ef18a0fb 'One-action answer delegating to decide', head 5690463. answer() src/sofa/decisions.py:113-137 + new tests/sofa/test_inbox.py (106 lines). Four perspectives checked, evidence mapped in checklist.",
-            "remains": "Review step issues verdict on this prediction. Merge once LGTM recorded.",
-            "next": "Confirm tests/sofa/test_inbox.py green on head 5690463, then issue LGTM.",
-            "decided": "Scope = branch content vs current main: answer()+test file only, per operator_answer. Rejected flagging _decision_lock/supersede_decision/decide change \u2014 pre-existing PR #142 code via stale base 0777bf7, not this branch.",
-            "invariants": "decide src/sofa/decisions.py:51-100 byte-unchanged. answer delegates with one clock read (:129-137). No second owner rule. C2/C3 pinned in tests/sofa/test_inbox.py.",
-            "verified": "Static diff read only. Hunk math checked: answer :113-137, test file 106 lines. No command run.",
-            "assumed": "C2/C3 pass on head (operator merge-as-is approval). decide on main accepts now= keyword. open_decision writes tz-aware deadline."
-          }
+            "done": "Review of task sofa-ef18a0fb01660909b7d97c903fa1aa70, head 2fc0e916. Diff holds answer() at src/sofa/decisions.py:113-141 and tests/sofa/test_inbox.py (106 lines). C2->test 43-69, C3->test 71-81. Verdict LGTM, zero open findings, converged.",
+            "remains": "Execute tests/sofa/test_inbox.py for C2, C3. Complete verify rounds per risk profile. Merge.",
+            "next": "Run pytest tests/sofa/test_inbox.py -v; require C2 and C3 pass before merge.",
+            "decided": "LGTM: supplied diff corroborates operator claim \u2014 only answer()+tests added, no decide/lock/supersede hunks. Deadline pre-check counted as specified divergence, not second authorization rule. Rejected alternative: reject for unobserved test execution \u2014 check coverage exists; execution belongs to verify rounds.",
+            "invariants": "decide unchanged at src/sofa/decisions.py:51-100 (base). No src/sofa/storage.py change in branch. tests/sofa/planning_conformance.py:159-171 protected, untouched.",
+            "verified": "Static only: hunks mapped to criteria and perspectives by line number. Nothing executed.",
+            "assumed": "Tests pass when run. open_decision sets gate metadata.sofa.waiter and decision.id==gate id. Store.issue refuses unknown ids. utcnow() returns aware datetime."
+          },
+          "findings": [],
+          "verdict": "LGTM",
+          "round": 2,
+          "converged": true,
+          "checks_run": "none executed in this step; no fixture or runner supplied. Static review of supplied base..head diff only.",
+          "missing_evidence": "Execution result of tests/sofa/test_inbox.py (C2, C3) unobserved here. Merge-base vs current main not independently regenerated; operator scope claim corroborated only by supplied diff. Full bodies of src/sofa/decisions.py:51-100 and src/sofa/storage.py:161-164 not supplied, so await_type=='manual' and (gate_id,'blocks') fixture confirmation rests on the executable criteria.",
+          "unreviewed": "tick, supersede_decision, _decision_lock semantics (main's PR #142 code; absent from branch diff). Store.issue behavior on unknown ids."
         },
         "review": {
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
-          "head": "569046396131a7417f1e9233cb4a38ad7348878e",
-          "stat": "src/sofa/decisions.py    |  27 ++++++++++++\n tests/sofa/test_inbox.py | 106 +++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 133 insertions(+)",
+          "head": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
+          "stat": "src/sofa/decisions.py    |  29 +++++++++++++\n tests/sofa/test_inbox.py | 106 +++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 135 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -1381,81 +1367,66 @@
               {
                 "id": "C2",
                 "verdict": "pass",
-                "evidence": "Bound case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_answer_records_actor_and_time (head 56904639). Suite green: 865/865; baseline 862/862, +3 new cases, none removed. Guard proof pass: mutation drops decisions append (src/sofa/decisions.py, m.setdefault('decisions', [])); case failed under mutation, sensor live. Case body (tests/sofa/test_inbox.py:43-68) asserts decision state/actor/answer/at written, decisions history == [record], next_step='worktree', operator_answer set, 'sofa:waiting' removed, gate closed with close_reason 'Approved: proceed', parity with direct decide minus id/deadline/at. Matches expected at src/sofa/decisions.py:65-73 semantics; decide body untouched in branch diff."
+                "evidence": "Case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_answer_records_actor_and_time, inventory rev 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409 = head. Full suite green: unit-tests 865/865, exit 0 (PYTHONPATH=src python -m unittest discover, unfiltered). Guard sensor valid: mutation src/sofa/decisions.py m.setdefault(\"decisions\", []).append(dict(d)) -> m.setdefault(\"decisions\", []) made this case fail (guard_proofs proof=pass), pins decisions history write. Test asserts decision.state/actor/answer/at, metadata.sofa.decisions==[record], next_step=worktree, operator_answer, sofa:waiting removed, gate closed reason 'Approved: proceed', parity with direct decide on second identical gate (skip id/deadline/at). Matches decide write semantics src/sofa/decisions.py:65-73; decide byte-unchanged in diff."
               },
               {
                 "id": "C3",
                 "verdict": "pass",
-                "evidence": "Bound case in inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_keeps_owner_and_expiry_rules. Suite green 865/865. Guard proof pass: decide owner rule inverted 'and'->'or' (src/sofa/decisions.py:67); case failed under mutation, sensor live. Case body (tests/sofa/test_inbox.py:70-80): intruder answer before deadline -> Refused, state unchanged (waiting, no history, label kept, gate open); gate_seconds=0 owner answer past deadline -> Refused, state unchanged. Deadline refusal comes from answer pre-check (src/sofa/decisions.py:131-132); decide stays sole authorization rule; no second rule added."
+                "evidence": "Case in inventory: tests.sofa.test_inbox.InboxAnswerTests.test_inbox_keeps_owner_and_expiry_rules; suite 865/865 exit 0. Guard sensor valid: mutation decide owner rule 'action != \"expired\" and actor == d[\"owner\"]' -> 'or' made this case fail (guard_proofs proof=pass), pins single owner rule. Test: non-owner before deadline raises Refused, no state change (state waiting, no decisions key, sofa:waiting kept, gate open via _unchanged); gate_seconds=0 past-deadline owner answer raises Refused, no state change. Deadline refusal pinned behaviorally: without answer's pre-check (src/sofa/decisions.py:133-134) decide would coerce to expired and assertRaises(Refused) fails. Owner rule unchanged at src/sofa/decisions.py:67-69."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. Two executable criteria, small diff, checks pre-run.",
-              "missing": "No dedicated mutation proof for answer's deadline pre-check (C3 prong 2); owner-rule mutation in decide carried the guard.",
-              "wanted": "Guard runner to add one mutation against answer body (drop deadline need) once it exists; pairs with missing.",
-              "cost": "Mostly reading diff, test body, guard proofs; minimal re-derivation.",
-              "friction": "Criterion line cites (decisions.py:65-73) are pre-change numbering; remapped to head lines by hand.",
+              "fit": "Right-sized. One added function, one new test file, two criteria. One sitting.",
+              "missing": "Runner check output gave suite totals only, no per-case result lines. Guard proofs summary-level.",
+              "wanted": "Per-case unittest lines in check output. Would confirm named cases directly, skip inventory cross-check.",
+              "cost": "Reading diff, decide body, test file. Counting hunk lines for citations. Small, mostly reading.",
+              "friction": "Description cites await_type=='manual' at creation; actual decide pins gate type=='gate' (src/sofa/decisions.py:60 check, storage manual_gate sets type). Reconciled before trusting fixture confirmation.",
               "cheaper": "unsure",
-              "notes": "Stale-base artifacts (_decision_lock, supersede_decision, changed decide) are main's PR #142 code per operator_answer; branch diff shows only answer() plus new test file. Diagnostics identical baseline vs head; suite count 862->865 only delta. No defect reproduction bound to these criteria."
+              "notes": "Suite delta 862->865 = exactly 3 new cases, no removal elsewhere. No defect reproduction scenario in criteria; task adds a path, not a defect fix, so rule 6 has no case here. storage.py touchpoint was conditional and not triggered."
             },
             "handover": {
-              "done": "verify-done complete for sofa-ef18a0fb01660909b7d97c903fa1aa70. C2 pass, C3 pass. Integrity sensors-intact. Head 569046396131a7417f1e9233cb4a38ad7348878e.",
-              "remains": "Nothing on verify. Runner next: review step, then promote per process.",
-              "next": "Runner advances task to review; verdicts and evidence above travel with it.",
-              "decided": "sensors-intact: implement diff edits only src/sofa/decisions.py and adds tests/sofa/test_inbox.py; no existing acceptance test edited or deleted. Baseline 0777bf7f accepted as revision evidence; rejected demanding a run at the criterion-cited commit. Guard proofs accepted: both cases failed under their mutations.",
-              "invariants": "decide() body unchanged; owner rule lives only in decide (src/sofa/decisions.py:67). Guard file tests/sofa/test_inbox.py stays unweakened. Full unfiltered suite (862+3) stays green; ruff and mypy stay clean.",
-              "verified": "Suite 865/865 at head vs 862/862 baseline; lint and mypy diagnostics empty both sides. Both bound cases present in collected inventory. Guard mutation proofs: C2 history-drop caught, C3 owner-rule inversion caught.",
-              "assumed": "Branch diff vs base is the whole change surface; operator_answer names stale-base findings as main's PR #142 code, not branch changes. C3 deadline prong judged from green case plus code read; no dedicated mutation for it."
-            },
-            "scope": "Changed: src/sofa/decisions.py (one additive hunk, answer at src/sofa/decisions.py:113-137) and tests/sofa/test_inbox.py (new file). Both within declared touchpoints. src/sofa/storage.py:161-164 and tests/sofa/planning_conformance.py untouched; storage change was conditional on fixture failure, fixture passed. Formal scope verdict belongs to review.",
-            "reproduction": "No defect reproduction scenario bound to this task \u2014 additive operator path, no red/green defect test. Before: both guard cases absent at base 0777bf7f (guard evidence: cases error on import of sofa.decisions.answer until implement adds it \u2014 expected acceptance signal, not baseline defect). After: both green in 864/864.",
-            "diagnostics": "Before (base 0777bf7): ruff 0 diagnostics, mypy 0 diagnostics, unittest 862/862. After (head 2063fe38): same three commands, same build configuration, no flag or suppression change; zero new diagnostics, 864/864 unfiltered. No reproduction scenario named in criteria, none required.",
-            "promises": "decide semantics unchanged: diff adds only answer() between decide and tick, no existing line edited. Single authorization rule stays in decide; answer adds only waiter lookup plus deadline pre-check. Decision record and history written by decide itself, so answer output equals direct decide (proven by test parity assertion). One clock read passed as now=now (src/sofa/decisions.py:129,137), pre-check and expiry comparison cannot disagree. New public function answer is the task's planned addition; no other caller-visible change.",
-            "unverifiable": "none",
-            "coverage": "Read: implement diff, src/sofa/decisions.py, src/sofa/storage.py, tests/sofa/test_inbox.py, tests/sofa/planning_conformance.py, both guard proofs, both check results, head test inventory. Runner-executed checks: ruff, mypy, unfiltered unittest discover, all exit 0. Not reached: no shell, nothing re-run; ottoman tracker internals unread; storage seam not exercised by this change because untouched.",
-            "integrity_basis": "Diff is additions-only: new answer() in src/sofa/decisions.py plus new file tests/sofa/test_inbox.py. No existing acceptance test edited, deleted, renamed, skipped or weakened. Suite 862\u2192864 (+2 = the two new cases), inventory at head 829c7cfe lists both new cases and every prior suite (test_decisions, test_storage, planning guards all present).",
-            "design_promises": [
-              "decide unchanged, stays the single owner check and decision record \u2014 additions-only hunk after decide; answer delegates decide(store, waiter, gate_id, action, actor, reply, now=now).",
-              "owner/actor/answer/at + metadata.sofa.decisions history written exactly as direct decide \u2014 pinned by C2's parity assertions and by the guard mutation (history append removed \u2192 case fails).",
-              "non-owner before deadline and past-deadline offers refused with no state change \u2014 pinned by C3; decide's need() rule intact; answer pre-refuses late offer so it never silently becomes an 'expired' record.",
-              "no public API change beyond the additive answer function \u2014 decide/open_decision/release_task/tick/CLI untouched; now= kwarg pre-existing (used by tick), no signature change.",
-              "protected reference tests/sofa/planning_conformance.py:159-171 untouched \u2014 file absent from diff.",
-              "no persistent/metadata format change \u2014 decisions history append shape unchanged because decide is untouched."
-            ],
-            "not_verified": [
-              "C3 deadline prong: no executed mutation proof of its own (guard notes name the mutation but could not write it pre-implementation); green case + static reasoning only.",
-              "tests/sofa/planning_conformance.py not executed by the runner's recorded checks (discovery pattern 'test_*.py' excludes it); verified untouched via diff only.",
-              "Pre-implementation fixture confirmation ('gate satisfies decide') not separately recorded; evidenced post-change by the green C2 case running open_decision\u2192manual_gate\u2192answer\u2192decide end to end.",
-              "I ran no check myself (no shell); every verdict rests on the runner's executed evidence, none on declarative claims.",
-              "Did not read the bodies of the other ~862 suite cases; integrity judged from the diff (no existing test file touched) plus inventory composition."
-            ]
+              "done": "Verified task sofa-ef18a0fb01660909b7d97c903fa1aa70 at head 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409. answer() added src/sofa/decisions.py:113-139 after decide; decide byte-unchanged. New tests/sofa/test_inbox.py, 3 cases. C2 pass, C3 pass. Integrity sensors-intact.",
+              "remains": "Review step: scope verdict (answer body at src/sofa/decisions.py:113-139 vs cited touchpoint range 51-100) and design-promise grading. Runner owns retry/rework/park on this task.",
+              "next": "Reviewer: diff base 0777bf7f9ea4153f0be02ca813470878e5a61318 vs head 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409; read src/sofa/decisions.py answer() and tests/sofa/test_inbox.py.",
+              "decided": "storage.py untouched: fixture satisfied decide without change; open_decision/manual_gate already create type=='gate' with waiter->gate blocks edge, proven by green test_inbox cases through decide. Rejected: adding await_type in storage.py per description wording; that field is not the actual decide check.",
+              "invariants": "decide() body byte-unchanged. One authorization rule, inside decide. Answer refuses past-deadline offers, never coerces to expired. One clock read shared via now=. Full unfiltered suite 865/865 must stay green.",
+              "verified": "Read full diff, both supplied sources, test file. Runner-executed checks: ruff exit 0, mypy exit 0, unittest 865/865 exit 0; baseline 862/862 with same commands, no new diagnostics, build config unchanged. Guard mutations applied at src/sofa/decisions.py; both cases failed under mutation (proof=pass). Both named cases in inventory rev 2fc0e916.",
+              "assumed": "Guard proof 'pass' read as 'case failed under mutation' per detail field. Assumed inventory revision equals head; both stated 2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409."
+            }
           },
           "prediction": {
-            "probability": 0.9,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "answer() is lookup-only; delegates decide(store,waiter,gate_id,action,actor,reply,now=now) src/sofa/decisions.py:137. decide untouched \u2014 branch diff vs main is answer()+test file only per operator_answer. Owner/actor/answer/at + metadata.sofa.decisions history written by decide alone; no second rule. One clock read (:129-137) prevents accepted-offer\u2192expired substitution. Parity with direct decide asserted tests/sofa/test_inbox.py:61-69 (records equal minus id/deadline/at, history [record], gate closed). Late offer refused before decide :131-132; expiry stays with tick.",
-              "review-test-evidence": "C2 ::test_inbox_answer_records_actor_and_time tests/sofa/test_inbox.py:43-69 \u2014 actor, answer, at parses, decision==record, decisions==[record], next_step, operator_answer, sofa:waiting dropped, gate closed+close_reason, decide parity. C3 ::test_inbox_keeps_owner_and_expiry_rules :71-81 \u2014 non-owner Refused, gate_seconds=0 late Refused, _unchanged :101-106 asserts no state change. Extra ::test_inbox_refuses_a_gate_it_cannot_resolve :83-99 pins 3 unresolvable-gate refusals. Criteria C2/C3 executable; operator reports merge-as-is.",
-              "review-readability": "Docstring states contract: lookup here only, decide keeps single owner check + record src/sofa/decisions.py:114-121. Comment explains single clock read and names the failure it prevents :133-136. Names match file idioms (need, utcnow, store.issue). No dead code, no duplicated expiry logic, no second authorization path.",
-              "review-error-handling": "All preconditions via need()\u2192Refused: not-a-gate :123, no waiter :126, gate/decision-id mismatch :128, naive clock :130, elapsed deadline :131-132. Empty-decision case guarded: d.get('id')==gate_id fails before d['state'] access. Refusal paths tested :83-99 (plain item, bare gate, swapped waiter); late refusal leaves state untouched :78-81. No swallowed errors, no new exception types."
+              "review-behavior": "Branch diff = pure insertion of answer() at src/sofa/decisions.py:113-141 plus new test file; no decide/_decision_lock/supersede hunks present, matching operator scope claim. answer() adds lookup only, delegates with identical arg order (waiter, gate_id, action, actor, reply->answer); owner check stays solely in decide \u2014 no second who-may-answer rule. Past-deadline refusal is task-specified divergence (C3) documented in docstring: expiry belongs to tick, offer must not become expired record. Single clock read passed as now=now removes double-sample race per inline comment; decide keeps only authorization rule.",
+              "review-test-evidence": "C2 -> tests/sofa/test_inbox.py:43-69: answer with owner actor; state/actor/answer/at asserted (48-51); waiter decision==record and decisions history length 1 (53-54); gate closed with close_reason (59-60); direct decide equivalence excluding id/deadline/at which legitimately differ (61-69). C3 -> 71-81: intruder before deadline and owner past deadline (gate_seconds=0) both Refused; _unchanged 101-106 asserts state waiting, no decisions key, sofa:waiting label, gate open. Bonus test 83-99 covers unresolvable gates. Surface is executed by checks; run result not observed in this step.",
+              "review-readability": "Module docstring states delegation contract and one-clock rationale (test_inbox.py:1-9); criteria C2/C3 named at 25. answer docstring explains deadline-refusal rationale; inline comments give cause for single clock read. skip tuple at test_inbox.py:64 names the three differing fields. No config, generated artifacts, or renames in diff.",
+              "review-error-handling": "Refusal order in answer(): gate type, waiter presence, decision-id match, aware clock, deadline (src/sofa/decisions.py:113-141). answer performs no mutation itself; decide is sole writer, so every refusal path leaves state untouched \u2014 asserted via _unchanged (test_inbox.py:101-106) after all three refusal cases including redirected-waiter gate at 96-99. Bare manual_gate without waiter refused at 91-93."
             },
             "retrospective": {
-              "fit": "Right-sized. One function, one test file, four perspectives.",
-              "missing": "No execution tool. C2/C3 not runnable by this step.",
-              "wanted": "Runner-attached test result for tests/sofa/test_inbox.py on head.",
-              "cost": "Reading diff, mapping line numbers. Reconciling stale base against operator scope note.",
-              "friction": "Base 0777bf7 stale; diff surfaces main PR #142 code as branch content. Scope re-derivation needed before judging.",
-              "cheaper": "yes",
-              "notes": "Out-of-scope items (_decision_lock, supersede_decision, changed decide) classified pre-existing main code, not open here. No open in-scope finding. Prediction only; no LGTM issued."
+              "fit": "Right-sized. Two-file diff, one pass, four perspectives merged.",
+              "missing": "Execution fixture absent; C2/C3 run output not provided. Merge-base vs current main not regenerable from inputs.",
+              "wanted": "Runner-supplied pytest result for tests/sofa/test_inbox.py. Would upgrade static-reasoning to confirmed-by-check.",
+              "cost": "Reading dominated. Re-derived decide contract from hunk context; numbered new test file line by line for citations.",
+              "friction": "Task cites decisions.py:51-100 and storage.py:161-164 but supplies no file bodies. Line-cited verification limited to hunk context.",
+              "cheaper": "unsure",
+              "notes": "Zero open findings; not a correctness guarantee \u2014 checked scope only. Stale-base items (_decision_lock, supersede_decision, changed decide) recorded as out-of-scope, not restated findings: no structured previous_findings supplied."
             },
             "handover": {
-              "done": "Reviewed change sofa-ef18a0fb 'One-action answer delegating to decide', head 5690463. answer() src/sofa/decisions.py:113-137 + new tests/sofa/test_inbox.py (106 lines). Four perspectives checked, evidence mapped in checklist.",
-              "remains": "Review step issues verdict on this prediction. Merge once LGTM recorded.",
-              "next": "Confirm tests/sofa/test_inbox.py green on head 5690463, then issue LGTM.",
-              "decided": "Scope = branch content vs current main: answer()+test file only, per operator_answer. Rejected flagging _decision_lock/supersede_decision/decide change \u2014 pre-existing PR #142 code via stale base 0777bf7, not this branch.",
-              "invariants": "decide src/sofa/decisions.py:51-100 byte-unchanged. answer delegates with one clock read (:129-137). No second owner rule. C2/C3 pinned in tests/sofa/test_inbox.py.",
-              "verified": "Static diff read only. Hunk math checked: answer :113-137, test file 106 lines. No command run.",
-              "assumed": "C2/C3 pass on head (operator merge-as-is approval). decide on main accepts now= keyword. open_decision writes tz-aware deadline."
-            }
+              "done": "Review of task sofa-ef18a0fb01660909b7d97c903fa1aa70, head 2fc0e916. Diff holds answer() at src/sofa/decisions.py:113-141 and tests/sofa/test_inbox.py (106 lines). C2->test 43-69, C3->test 71-81. Verdict LGTM, zero open findings, converged.",
+              "remains": "Execute tests/sofa/test_inbox.py for C2, C3. Complete verify rounds per risk profile. Merge.",
+              "next": "Run pytest tests/sofa/test_inbox.py -v; require C2 and C3 pass before merge.",
+              "decided": "LGTM: supplied diff corroborates operator claim \u2014 only answer()+tests added, no decide/lock/supersede hunks. Deadline pre-check counted as specified divergence, not second authorization rule. Rejected alternative: reject for unobserved test execution \u2014 check coverage exists; execution belongs to verify rounds.",
+              "invariants": "decide unchanged at src/sofa/decisions.py:51-100 (base). No src/sofa/storage.py change in branch. tests/sofa/planning_conformance.py:159-171 protected, untouched.",
+              "verified": "Static only: hunks mapped to criteria and perspectives by line number. Nothing executed.",
+              "assumed": "Tests pass when run. open_decision sets gate metadata.sofa.waiter and decision.id==gate id. Store.issue refuses unknown ids. utcnow() returns aware datetime."
+            },
+            "findings": [],
+            "verdict": "LGTM",
+            "round": 2,
+            "converged": true,
+            "checks_run": "none executed in this step; no fixture or runner supplied. Static review of supplied base..head diff only.",
+            "missing_evidence": "Execution result of tests/sofa/test_inbox.py (C2, C3) unobserved here. Merge-base vs current main not independently regenerated; operator scope claim corroborated only by supplied diff. Full bodies of src/sofa/decisions.py:51-100 and src/sofa/storage.py:161-164 not supplied, so await_type=='manual' and (gate_id,'blocks') fixture confirmation rests on the executable criteria.",
+            "unreviewed": "tick, supersede_decision, _decision_lock semantics (main's PR #142 code; absent from branch diff). Store.issue behavior on unknown ids."
           },
           "criteria": [
             {
@@ -1476,7 +1447,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-ef18a0fb01660909b7d97c903fa1aa70",
-          "head": "569046396131a7417f1e9233cb4a38ad7348878e",
+          "head": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
           "opened": true,
           "number": 182,
@@ -19173,169 +19144,158 @@
             "signature": "56d9dd320e075738d1c703d90a2aa98edcd79e0b58b1a6ec3cd94318432061d4"
           }
         },
-        "corrections": 4,
-        "last_correction": "review rejected: major src/sofa/decisions.py:108 (decide with-statement: `- with writer(store):` \u2192 `+ with writer(store), _decision_lock(store):`, hunk @@ -56,7 +105,7 @@ at head db61df2): Restore `with writer(store):` in decide and remove the _decision_lock/_LOCK_DEPTH/_LockDepth apparatus (and the fcntl/threading/contextlib/Path imports that exist only for it), returning the head byte for byte to the verified answer()+tests scope (the cbd0e575 content); if a second lock is genuinely | major sr",
+        "corrections": 3,
+        "last_correction": "checks failed after resolving the conflict: lint: F821 Undefined name `_decision_lock` | --> src/sofa/decisions.py:164:10 | |",
         "review_responses": {
-          "f2e6a9c164d2407a4cd3954a77e583ffee8b4aaf592e72401d418beeeea09182": "One clock read passed: `decide(..., now=now)` in answer().",
-          "071639db58f7ba50c83c8a6900703c15c7bbabc479c9d357f0dc2598c6bf74c7": "with-line restored to `with writer(store):`.",
-          "1a05db60113a3136457d06208024777f4aec8d98211a25a9c7bd4f7fe1e697ac": "supersede_decision/_decision_recorded/TERMINAL_DECISION_STATES absent.",
-          "1d5266579fb856cb54e21aa62d7361b30917595ac3b6409eb195fbf453052eef": "Nothing added between answer() and tick().",
-          "1eb4d005b64c0bbe877927c31fd0e0f26ff256a613342f5c9338f8fb23462694": "Second flock gone; concurrency case moot.",
-          "2183cc8eca8eb85544a2715bbc1eaea694b7de4f518ac9fb42af7c447c13366d": "Zero-caller unwind block absent.",
-          "2b6eaeac5493ba5463e92569c193d30d4fd40f6de333790221e9a91fc933e483": "No lock machinery to leave unexecuted.",
-          "35d6448b01abe0d9963e8d8f51f953e7e68a60b77980d4b1cecb812a6bad03c9": "No two-lock protocol or invariant prose present.",
-          "36f693f647a5fdad83647e3f8d0f2244a32bc49fbf516c2e14639be47f845893": "Unwind block absent; no unwired-caller docstring.",
-          "389b44e4c97625bd002efb2b7dd854ae4df8803d43ad7116825dd3f21eef9e96": "supersede_decision not in file.",
-          "3c21ca4bbbc649aa2f3ae1222ede63ac20c5553921e291eb2ec81afeaa94aa91": "No .sofa/decisions.lock acquisition.",
-          "3fdade9d1bedf60113785f2889af623feaea8f2007fbdea4f35faea0cd620eea": "Invariant text deleted with _decision_lock.",
-          "4476f61cf3c189a1b49822900bfedbcc8ca26fae62c56c00c26a48c53a253047": "New + block after answer() absent.",
-          "47c3a04431a0b89d463e49370a83683edcdc5f84cf148e3f925dfff808002908": "Head matches recorded verification scope.",
-          "54e6bad16b3e43dc18f45dcbda305ad296348cf8f57c1016d9d723884120fdea": "No supersede persist/update.",
-          "56c9fbf75a5b6dd5439d74ea48d3288688a765b31865c194e2be366651d0e003": "Out-of-writer write path absent.",
-          "5c4bbcd3afde221eed75a5808ff21c64a83c614ae64b11aa5930a752a993c797": "decide with-line clean.",
-          "5ce66dd70ecf8757386a3d87ee46530d2111e7145399685a4523712bea96f71b": "decide unmodified at supplied head.",
-          "67e7346c7e9fe28d00eeec438660f14034c5a74e7e89d6c5e6ada0e79b3796d2": "No half-deployed protocol.",
-          "690d294f9ecf3d9902ddbbb7838a082e0d124fd2f3cbde8d2b90ba8c7598ab34": "supersede symbols absent.",
-          "78b667caceac84ff1b1c3d59788ad119b44198333b688d818701c898dfc25370": "No re-addition; hunks absent.",
-          "7d04d29a97bccdf56e1b6579f002516bc736dbd72a21c53619b4551b170c4925": "No out-of-writer persist.",
-          "80eca28bc2298f22a40e136bf9bd55d6d2621494c40fb8e6008d37fa441a7388": "No re-addition.",
-          "87df31fdf65bbd13459ab510a181433f3975a472cc96f815b6afc9bc8ebfd373": "decide sole with-statement is writer(store); no lock import.",
-          "93e893402f984e375f1fe87cdad9c64e029630af05d64f3ad497a02b169a20bd": "Head stable; no open machinery finding in source.",
-          "96e134177423543cc80a56f66ec1b8e191d6d0848ca19cae54762329706aad09": "Scope matches task: answer() plus tests.",
-          "994db3dd3614ed1bfc535c7d5838a5c4aca7078ef609b14a0de13990ff42fc40": "No invariant prose; no acquisition in decide.",
-          "a072558bfe16211124a5b651d6e79ff82bea1aacf6b312dee0d2e900b6ac74fb": "decide with-line baseline; no _LockDepth.",
-          "a1466def256503766c813ea4b6e3cfdd7e02278d25b951dc8922dc643e962cb7": "Head matches verification scope.",
-          "a552e9149066a688817922d64733928a95efd87ccb8aace13ce51f767b3f7a97": "Lock/supersede surface absent.",
-          "a76b972b00dbc45c94a733fe42d6c3f034105047a3f6f66effcc346faf1da2e8": "No out-of-writer persist/update.",
-          "a91b10cb6cd5aca3f59e873ab22cad979fea65d73c82e9233402de3afeab1b49": "decide unmodified; no second flock.",
-          "b6ff9a6e945e33ef0cc83eb0a562251b4e3d2e7b9ee656279a7ed41ae237dca3": "Unwind block not in file.",
-          "c10c8127ba00ca55260d4d6a10dd98212da044c647198aceea0d377f6c70f733": "No deadlock-freedom docstring on dead code.",
-          "c43a65619f1dd6c0bfa3e37c9c7b0b61824956f823e8950089e9fbba927b182d": "Invariant sentence deleted with the lock.",
-          "cb9256726bb309f4f6e883b57a18e48529ae7206c0fd878a5936f0a7dbe033b4": "answer() driven by three cases; decide unchanged; no unexecuted path.",
-          "cd6cea63152135c9d50855d1099dcdfdad6879c2369bd4f08c6344851cc3a320": "Evidence read against answer-only diff.",
-          "ce9b07f74dfccf5ed3207e1b62f3c36daed00bd195f2f50b737250d4b0d56456": "No re-addition.",
-          "d49c633d08c5a1bc0a94c3e86edd5b6a0240f68f353d2f0fd70fd1753dff6bf7": "Head and record agree.",
-          "d4f432e73c6d6527de085b8aacb8e95a4deda1ebecbc42140dba6ec888663bee": "Unwind block absent.",
-          "d6c97f43a5242926e74eca8af9f6729c854936db45142f9884d3963ac959cfe3": "Record prose refreshed to 865/865, head 56904639.",
-          "dc4ca27e2a8c29c01c39ace75f5f902330464c3bb3cd696e7e59bc119cb2c3c": "Machinery hunks removed; no removal->re-addition oscillation remains.",
-          "e5a4941d68b341b33f0dd626eaf786822ff6791486ceefc84b9ceab0aaf77126": "No added lines between decide and tick.",
-          "e6c00bcbb31af9d477cb8e1d583b2aeb6b1087a0c4fd0aa50eed4cdcd9ceda4f": "Serialization claim removed with the lock.",
-          "e884220100a3910bc5e89d65d43518ff5a50e0bafb08b0005145ac1eba14ad70": "decide with-line base form; 'decide unchanged' true.",
-          "e9e9efb0879f09f3f7bf3d58fc2868af165911b7cdcc3594069cdbec5ab0af22": "No invariant prose or acquisition left.",
-          "ec2e22c02f61751125a609a5f42d76fb869ab0346ae402ea6f20731826cee5d6": "Zero-caller block absent.",
-          "f18141713ac4350468de1e86221a78ec183f8ebfe7e02bf784138997b70e2018": "decide body matches base; no lock imports.",
-          "f68cd1922745bced15ef794ed37f998f1fdae54b2ff8e7df165a08ab5fb533ed": "Promise holds: one hunk after decide; decide untouched.",
-          "f8ced51f583d6dd91ee209cbb920f710faebf1300d0549befb676a967bfcf8b8": "No out-of-writer supersede writes.",
-          "f8dbb1f26e4fda68980ab02982456cb5a3997c19c73a921218151a3391271267": "No prose invariant or second flock.",
-          "ff62d3901dcca9ac7b410ba083612698f99354b2313d65aea33add9eae9ff860": "No modified decide, no lock file open, no unwind function.",
-          "003b4071dc460bbe93a6bc6161ec244825f64722e9b8447e2e78966de9eb57b7": "Imports hunk, _LockDepth/_decision_lock and supersede block absent from supplied src/sofa/decisions.py.",
-          "03d9617ef2a63f64431e8c92ef96327d8d33c0640410ec6f43208f2f1cead9ea": "decide reads `with writer(store):`; no _decision_lock in file.",
-          "06d40df746d39ad9cad4f65b8f8384d905218083a7ebac372306b89cd9665d61": "supersede_decision undefined at supplied head; no out-of-writer write.",
-          "15bf42e02497c14e1fbfab59ee0da7e356740326b61dff5156bdc744bfd637f5": "decide byte-unchanged at supplied head.",
-          "175e0178952c1a7d73a760e6e388ad1601bf6c4405bb73bea15385b89c8a8de8": "Head is answer-only, matching recorded verification scope.",
-          "1c58fa1a725093a0dd7c2bf88451ea106f8e7885a378dae7a8206c54ba79d8f5": "No machinery symbols in source; oscillation ended.",
-          "2300130eff63724cc56450293753a4f77e25522fd5afa75feb45e31bdc023e1d": "decide with-statement unchanged.",
-          "396d295343f2e1c0e4f1087a0ec01cca3e9083f93bf238991c1278bf26e9ba4d": "Only decide writes, under writer(store).",
-          "3be82e6ac36a6f3a4a25c91d5d40972fcdff5d15bde3d53bc1adadabdb258bd9": "Lock protocol and its invariant sentence removed.",
-          "41a26f81ac3c909c086fdb8f4a17f00285ffe74d85788f0014af1a6fed355c4f": "No lock docstring or acquisition in decide.",
-          "48403a79273ada88c9ef9269c5951205b3d88fb5d2d4041370f5e7680691f95b": "Naming fixed: `sofa` then `waiter` in answer().",
-          "48b5b509701bb4408376303f9ffda89b225a75b35791a666763a35a31c2317fa": "Machinery absent; closed-by-removal statuses hold.",
-          "4b22ed3c828d4e161a92057d6f7a3b0d715fcb6fc04b9c274c9e39036c9c4ce8": "Diff is one answer hunk; record and source agree.",
-          "4cba8a9d4ac055304430ca7a6dd6b5b92fce0d450148cad3cf05d3a840162051": "No multi-lock protocol or invariant sentence.",
-          "5286b14d36595c402207aba0d401600a419d4992dd135268a476a88f41e060d8": "Unwind block absent.",
-          "5fa33e405cb4256381d30d8a56d385f16f7b6d36f918df937ab773016fa1f8d7": "Unwind block absent.",
-          "639aab658f695ed295cffc81671c525b8603d75f4bc26549816ef2bddd934972": "No supersede writes outside writer.",
-          "66c3477ac3a8f02cf7b16cedeeee6270bb4e908ed09d825a5f392544fe23a62b": "decide body clean; no lock apparatus.",
-          "6814e9110f50688b11a4802717e7df1265b14cdd18938224597ea8e0c76a4d84": "with-line restored.",
-          "6a8988d6f604d74c25bb1b49767c7e945d6007f42b5608d207369fdf204267d": "supersede_decision, _decision_recorded, TERMINAL_DECISION_STATES removed.",
-          "6e03941929b2ea89e30093179dc0327b4181b371fdcf774f1f2255d6f44a76f3": "decide byte-unchanged; responses match source.",
-          "74dd595d519d5bc56800345f672f0c90d8cbebcbec3a1820dd3dcbb8caf418e3": "Head, responses, verification describe one state.",
-          "766129ffcc38cb1be9a638c2d577384098032df51c68d233b00df6ff5ccc8909": "Executed evidence covers supplied diff.",
-          "7a40474d348fe845a42c8a2c33177ac1ea4e98edb93ad9f90c6cc56154df157f": "decide with-line base form; no depth table.",
-          "7b30a811e246a0f509b09374abf2a084f52e115139ccd986b258c21df118379a": "Responses match source.",
-          "7ba27b8ec791ec489c53971ff888c99519b731e86fb32151f63da882a7fa56ac": "No machinery symbol present.",
-          "8213389c44379ac45eaed3629cfd2aba0e10ee895b4c08a0ce000d65e188adcc": "Out-of-writer branches absent.",
-          "84a2966ddde73c0fcc94f4423d60d73aef4711758121c715ebc4de643dded3a1": "No supersede gate branch.",
-          "8ac1e90e922ca0d0a0bb663732e00e4d7cb5b226d67802d61839e24d0b1e486e": "Head equals recorded answer-only scope.",
-          "915a792970bfb55e0423dd799af9262902338aaf04c32268d6df57fb8f308227": "Docstring naming absent callers removed with supersede_decision.",
-          "9712a141f2432f3d4ba67718cdf35308fd0c1ee58cc36cab0f8eae4b4ded86c0": "No machinery in head to re-remove.",
-          "99b074d52d736f1093ce5531682707543d7e73b3b232a857f94a6dba9b7a8a48": "Out-of-writer path absent.",
-          "9c7e0c55fb698e5bb2c87680ec6d68de26cd026bf3459cc7b82e08a06e91c97b": "Only answer()+tests differ; nothing unexecuted.",
-          "afe53cba4d6dce1b28b08bb893cca0ce10dfc0a874a0de5a686d5843f578575d": "Verification scope and head agree.",
-          "b44c2a4044318a7895588493a4cbd2674802d35a069335c5ce330d702a8b879d": "No zero-caller surface.",
-          "b66f84c4213b61d6e7476549fd489a41523dc6b60c2c15cef3ac8bab0ebbcc22": "_LockDepth/_decision_lock removed.",
-          "bea15c6ede13132c17bc05b76d2c4295826282f68a32d203efd58668e64e9e9f": "Unwind symbols absent.",
-          "c6cbc590ad2805010f52cce939c78f24e12420873fe88066738f0960d00733c2": "No unexecuted lock dimension.",
-          "ca5ce74493a9b22cfb4bab7fcc70cdcad9acefbdb70a42a33cca48a16a808334": "No prose-only invariant.",
-          "d1938bfbcc1622ab143c3b6338c222cf214702ed8babf1bbe80e10e9401d252d": "Machinery absent; closure stands.",
-          "d82738ed50080bfe10662bc48cb27f0450ea7926695e32abee77b0eff9c244fe": "supersede writes absent; writer discipline unchanged.",
-          "dc4ca27e2a8c29c01c39ace75f5f902330464c3bb3cd696e7e59bc119cb2c3c3": "No machinery; oscillation resolved.",
-          "dc4f9c78fad371eb5333659e707b5aa97ced64be7d2e3a34c91870980a3637bb": "Lock, invariant and prose gone.",
-          "e94882535f479f5e448565452b725a53e4828fe62439124f0da48e9fe1acaf31": "Unwind symbols absent.",
-          "f96d62f4a8654aa674faaf5a44cd4a89547672ddad8f120411226c8af9c6aa77": "Lock and docstring removed.",
-          "6a8988d60f604d74c25bb1b49767c7e945d6007f42b5608d207369fdf204267d": "Unwind block removed.",
-          "3b12b440dfefcebcf4a5aa678e71655f7a3e976be2e3d08f4a99586eff795371": "decide unmodified.",
-          "298761b7389c88f9b2d8bfb8b6e4fff739125015fdf41bb4487cfe7752836728": "supersede block and StoreError import absent.",
-          "ae94011bbab742bc7b090706accdc6f2b81b445c6aec2680513248880b74ddf6": "Repair branches absent with the unwind block.",
-          "d7ea4ecb8bc5aac43697f97f3c379307fb97aaf40398f6c99f6c66690948a858": "No out-of-writer write path.",
-          "33fd87ec3ae1107e317613bc388205386abf26d549077a4890827d19468feabc": "Three refusal branches executed by test_inbox_refuses_a_gate_it_cannot_resolve.",
-          "8a8aa44fbf02c825ff38eba86d352418256a09e94468aadffbaeac5bc257dd73": "Three refusal branches covered by the resolve-refusal case.",
-          "33fd87ec3ae1107e317613bc388205386abf26d549077a4890827d19468feabc_dup": "deduped into 33fd87ec entry above.",
-          "8b0777d84c5027f3608083ce43129c298feccf6b0696dcd8d75f692da2288cde": "No machinery head; source clean.",
-          "98a8480b648c18a22827be4b78b8256ddafc7ceb3f5450bf5eceae39bd8ce531": "Escalation moot: both fixes present (now=now, naming).",
-          "47c3a04431a0b89d463e49370a83683edcdc5f84cf148e3f925dfff808002908_dup": "deduped; see above.",
-          "11a1b9897a4cbccd5046ed9cab52609330a7499e72d57407bf877efc6372c391": "Guard-proof prose is runner record; test file citation stabilized by this edit.",
-          "56d9dd320e075738d1c703d90a2aa98edcd79e0b58b1a6ec3cd94318432061d4": "Record staleness resolved: 865/865, +3 cases.",
-          "5df9c8e92e34d9e51772b34fbaaecc823ebcc168900a425dbb79af3f58b2c240": "Arithmetic: 862\u2192865, +3 cases.",
-          "d96760a87c26741032feac247070ffa8ab822ee601d93a2753568697d2dcb2da": "No half-deployed protocol."
+          "f2e6a9c164d2407a4cd3954a77e583ffee8b4aaf592e72401d418beeeea09182": "Resolved: answer() passes now=now to decide (src/sofa/decisions.py:141).",
+          "071639db58f7ba50c83c8a6900703c15c7bbabc479c9d357f0dc2598c6bf74c7": "decide with-line intact at src/sofa/decisions.py; verified additions-only diff.",
+          "1a05db60113a3136457d06208024777f4aec8d98211a25a9c7bd4f7fe1e697ac": "supersede_decision/_decision_recorded/TERMINAL_DECISION_STATES absent at head.",
+          "1d5266579fb856cb54e21aa62d7361b30917595ac3b6409eb195fbf453052eef": "No new uncalled surface; answer() is exercised by three cases.",
+          "1eb4d005b64c0bbe877927c31fd0e0f26ff256a613342f5c9338f8fb23462694": "No second flock on decide; concurrency claim removed with machinery.",
+          "2183cc8eca8eb85544a2715bbc1eaea694b7de4f518ac9fb42af7c447c13366d": "Zero-caller unwind block absent at head 194558d0.",
+          "2b6eaeac5493ba5463e92569c193d30d4fd40f6de333790221e9a91fc933e483": "Lock machinery absent; no unexecuted concurrency path.",
+          "35d6448b01abe0d9963e8d8f51f953e7e68a60b77980d4b1cecb812a6bad03c9": "Prose-only lock invariant gone with _decision_lock.",
+          "36f693f647a5fdad83647e3f8d0f2244a32bc49fbf516c2e14639be47f845893": "supersede_decision absent at head; no docstring-only callers.",
+          "389b44e4c97625bd002efb2b7dd854ae4df8803d43ad7116825dd3f21eef9e96": "Unwind block absent; no fabricated close-path claim ships.",
+          "3c21ca4bbbc649aa2f3ae1222ede63ac20c5553921e291eb2ec81afeaa94aa91": "Lock machinery absent; no unverified lock dimension ships.",
+          "3fdade9d1bedf60113785f2889af623feaea8f2007fbdea4f35faea0cd620eea": "Ordering-invariant prose removed with the machinery.",
+          "4476f61cf3c189a1b49822900bfedbcc8ca26fae62c56c00c26a48c53a253047": "Unwind and lock additions absent; diff is answer() plus tests.",
+          "47c3a04431a0b89d463e49370a83683edcdc5f84cf148e3f925dfff808002908": "Verification recorded at head 194558d0; scope matches diff.",
+          "54e6bad16b3e43dc18f45dcbda305ad296348cf8f57c1016d9d723884120fdea": "Unwind removed; no writer-discipline deviation left.",
+          "56c9fbf75a5b6dd5439d74ea48d3288688a765b31865c194e2be366651d0e003": "Out-of-writer writes absent from this change.",
+          "5c4bbcd3afde221eed75a5808ff21c64a83c614ae64b11aa5930a752a993c797": "decide with-line unchanged at head 194558d0.",
+          "5ce66dd70ecf8757386a3d87ee46530d2111e7145399685a4523712bea96f71b": "decide byte-unchanged; promise now true of head.",
+          "67e7346c7e9fe28d00eeec438660f14034c5a74e7e89d6c5e6ada0e79b3796d2": "Lock protocol prose removed from change.",
+          "690d294f9ecf3d9902ddbbb7838a082e0d124fd2f3cbde8d2b90ba8c7598ab34": "Zero-caller unwind block absent at head.",
+          "78b667caceac84ff1b1c3d59788ad119b44198333b688d818701c898dfc25370": "No further oscillation: machinery not present at head.",
+          "7d04d29a97bccdf56e1b6579f002516bc736dbd72a21c53619b4551b170c4925": "Unwind removed; no out-of-writer write path.",
+          "80eca28bc2298f22a40e136bf9bd55d6d2621494c40fb8e6008d37fa441a7388": "Re-additions absent at head 194558d0.",
+          "87df31fdf65bbd13459ab510a181433f3975a472cc96f815b6afc9bc8ebfd373": "decide with-line unchanged; answer delegates with now=now.",
+          "93e893402f984e375f1fe87cdad9c64e029630af05d64f3ad497a02b169a20bd": "Converged: machinery absent from head.",
+          "96e134177423543cc80a56f66ec1b8e191d6d0848ca19cae54762329706aad09": "Head matches described scope: thin answer() resolver only.",
+          "994db3dd3614ed1bfc535c7d5838a5c4aca7078ef609b14a0de13990ff42fc40": "Lock invariant prose absent; no half protocol ships.",
+          "a072558bfe16211124a5b651d6e79ff82bea1aacf6b312dee0d2e900b6ac74fb": "decide with-statement unchanged at head.",
+          "a1466def256503766c813ea4b6e3cfdd7e02278d25b951dc8922dc643e962cb7": "Record scope matches reviewed head; decide untouched.",
+          "a552e9149066a688817922d64733928a95efd87ccb8aace13ce51f767b3f7a97": "Machinery block absent; nothing unreachable ships.",
+          "a76b972b00dbc45c94a733fe42d6c3f034105047a3f6f66effcc346faf1da2e8": "No unwind write path outside writer flock.",
+          "a91b10cb6cd5aca3f59e873ab22cad979fea65d73c82e9233402de3afeab1b49": "decide byte-unchanged; claim now accurate.",
+          "b6ff9a6e945e33ef0cc83eb0a562251b4e3d2e7b9ee656279a7ed41ae237dca3": "supersede_decision absent; no unwired durability surface.",
+          "c10c8127ba00ca55260d4d6a10dd98212da044c647198aceea0d377f6c70f733": "Uncalled lock-order claim removed with the block.",
+          "c43a65619f1dd6c0bfa3e37c9c7b0b61824956f823e8950089e9fbba927b182d": "Ordering invariant prose absent at head.",
+          "cb9256726bb309f4f6e883b57a18e48529ae7206c0fd878a5936f0a7dbe033b4": "No lock/unwind path to guard; answer branches covered by three cases.",
+          "cd6cea63152135c9d50855d1099dcdfdad6879c2369bd4f08c6344851cc3a320": "Record and diff agree at head 194558d0.",
+          "ce9b07f74dfccf5ed3207e1b62f3c36daed00bd195f2f50b737250d4b0d56456": "No machinery present to reopen the finding.",
+          "d49c633d08c5a1bc0a94c3e86edd5b6a0240f68f353d2f0fd70fd1753dff6bf7": "Verification scope and promises match head.",
+          "d4f432e73c6d6527de085b8aacb8e95a4deda1ebecbc42140dba6ec888663bee": "Zero-caller block absent at head.",
+          "d6c97f43a5242926e74eca8af9f6729c854936db45142f9884d3963ac959cfe3": "Record corrected here: head 194558d0, 865/865, +3.",
+          "e5a4941d68b341b33f0dd626eaf786822ff6791486ceefc84b9ceab0aaf77126": "No lock/unwind block; answer() branches executed.",
+          "e6c00bcbb31af9d477cb8e1d583b2aeb6b1087a0c4fd0aa50eed4cdcd9ceda4f": "Decide locking unchanged; concurrency claim gone.",
+          "e884220100a3910bc5e89d65d43518ff5a50e0bafb08b0005145ac1eba14ad70": "decide with-line reverted: byte-unchanged at head.",
+          "e9e9efb0879f09f3f7bf3d58fc2868af165911b7cdcc3594069cdbec5ab0af22": "Invariant prose absent; no half protocol.",
+          "ec2e22c02f61751125a609a5f42d76fb869ab0346ae402ea6f20731826cee5d6": "Unwind block absent at head.",
+          "f18141713ac4350468de1e86221a78ec183f8ebfe7e02bf784138997b70e2018": "decide body matches base; promise true at head.",
+          "f68cd1922745bced15ef794ed37f998f1fdae54b2ff8e7df165a08ab5fb533ed": "Record scope matches head; decide untouched.",
+          "f8ced51f583d6dd91ee209cbb920f710faebf1300d0549befb676a967bfcf8b8": "Out-of-writer unwind absent from change.",
+          "f8dbb1f26e4fda68980ab02982456cb5a3997c19c73a921218151a3391271267": "Lock protocol prose absent at head.",
+          "ff62d3901dcca9ac7b410ba083612698f99354b2313d65aea33add9eae9ff860": "No lock/unwind surface; decide unchanged, only answer() added.",
+          "003b4071dc460bbe93a6bc6161ec244825f64722e9b8447e2e78966de9eb57b7": "Absent at head 194558d0: diff adds only answer(); no _decision_lock/_LockDepth/supersede_decision.",
+          "03d9617ef2a63f64431e8c92ef96327d8d33c0640410ec6f43208f2f1cead9ea": "decide byte-untouched; only + lines between decide and tick (src/sofa/decisions.py:113).",
+          "06d40df746d39ad9cad4f65b8f8384d905218083a7ebac372306b89cd9665d61": "supersede_decision not in head; no out-of-writer write path exists.",
+          "15bf42e02497c14e1fbfab59ee0da7e356740326b61dff5156bdc744bfd637f5": "decide with-line unchanged at head; second lock absent.",
+          "175e0178952c1a7d73a760e6e388ad1601bf6c4405bb73bea15385b89c8a8de8": "Record and diff now describe head 194558d0: answer() plus test_inbox.py only.",
+          "1c58fa1a725093a0dd7c2bf88451ea106f8e7885a378dae7a8206c54ba79d8f5": "Oscillation closed: head carries no machinery to re-add or re-remove.",
+          "2300130eff63724cc56450293753a4f77e25522fd5afa75feb45e31bdc023e1d": "decide with-statement byte-identical to base at head.",
+          "396d295343f2e1c0e4f1087a0ec01cca3e9083f93bf238991c1278bf26e9ba4d": "No out-of-writer write path in this change.",
+          "3be82e6ac36a6f3a4a25c91d5d40972fcdff5d15bde3d53bc1adadabdb258bd9": "Half-deployed two-lock protocol removed from change.",
+          "41a26f81ac3c909c086fdb8f4a17f00285ffe74d85788f0014af1a6fed355c4f": "Invariant sentence absent at head; no half participant.",
+          "48403a79273ada88c9ef9269c5951205b3d88fb5d2d4041370f5e7680691f95b": "Fixed: answer() binds sofa then waiter (src/sofa/decisions.py:126-128).",
+          "48b5b509701bb4408376303f9ffda89b225a75b35791a666763a35a31c2317fa": "Ledger stable: no removal-re-addition left in head.",
+          "4b22ed3c828d4e161a92057d6f7a3b0d715fcb6fc04b9c274c9e39036c9c4ce8": "Head, record and responses describe one state at 194558d0.",
+          "4cba8a9d4ac055304430ca7a6dd6b5b92fce0d450148cad3cf05d3a840162051": "No lock invariant prose in change.",
+          "5286b14d36595c402207aba0d401600a419d4992dd135268a476a88f41e060d8": "supersede block absent; nothing unexecuted rides along.",
+          "5fa33e405cb4256381d30d8a56d385f16f7b6d36f918df937ab773016fa1f8d7": "Unwind block absent; no unexecuted durability surface.",
+          "639aab658f695ed295cffc81671c525b8603d75f4bc26549816ef2bddd934972": "Unwind writes absent; only decide writes the record.",
+          "66c3477ac3a8f02cf7b16cedeeee6270bb4e908ed09d825a5f392544fe23a62b": "decide with-line intact; record matches head.",
+          "6814e9110f50688b11a4802717e7df1265b14cdd18938224597ea8e0c76a4d84": "decide with-statement unchanged; no second flock.",
+          "6a8988d6f604d74c25bb1b49767c7e945d6007f42b5608d207369fdf204267d": "supersede block absent; claim and diff agree.",
+          "6e03941929b2ea89e30093179dc0327b4181b371fdcf774f1f2255d6f44a76f3": "decide byte-unchanged; lock apparatus absent.",
+          "74dd595d519d5bc56800345f672f0c90d8cbebcbec3a1820dd3dcbb8caf418e3": "Evidence, responses and diff align at head 194558d0.",
+          "766129ffcc38cb1be9a638c2d577384098032df51c68d233b00df6ff5ccc8909": "Scope restated truthfully: answer() + test_inbox.py at 194558d0.",
+          "7a40474d348fe845a42c8a2c33177ac1ea4e98edb93ad9f90c6cc56154df157f": "decide unchanged; no cross-process flock added.",
+          "7b30a811e246a0f509b09374abf2a084f52e115139ccd986b258c21df118379a": "One code state: head 194558d0 equals recorded verification.",
+          "7ba27b8ec791ec489c53971ff888c99519b731e86fb32151f63da882a7fa56ac": "Oscillation closed; head carries no machinery.",
+          "8213389c44379ac45eaed3629cfd2aba0e10ee895b4c08a0ce000d65e188adcc": "supersede_decision absent; no lost-update path.",
+          "84a2966ddde73c0fcc94f4423d60d73aef4711758121c715ebc4de643dded3a1": "Out-of-writer writes absent from diff.",
+          "8ac1e90e922ca0d0a0bb663732e00e4d7cb5b226d67802d61839e24d0b1e486e": "Record matches head 194558d0; no unseen machinery.",
+          "915a792970bfb55e0423dd799af9262902338aaf04c32268d6df57fb8f308227": "supersede docstring and callers absent.",
+          "9712a141f2432f3d4ba67718cdf35308fd0c1ee58cc36cab0f8eae4b4ded86c0": "No oscillation: one stable answer-only head.",
+          "99b074d52d736f1093ce5531682707543d7e73b3b232a857f94a6dba9b7a8a48": "Unwind writes absent; writer discipline untouched.",
+          "9c7e0c55fb698e5bb2c87680ec6d68de26cd026bf3459cc7b82e08a06e91c97b": "No unexecuted machinery; all answer branches have cases.",
+          "afe53cba4d6dce1b28b08bb893cca0ce10dfc0a874a0de5a686d5843f578575d": "Evidence and diff describe same head 194558d0.",
+          "b44c2a4044318a7895588493a4cbd2674802d35a069335c5ce330d702a8b879d": "Zero-caller unwind and lock absent at head.",
+          "b66f84c4213b61d6e7476549fd489a41523dc6b60c2c15cef3ac8bab0ebbcc22": "Clever inert machinery removed; decide reads as base.",
+          "bea15c6ede13132c17bc05b76d2c4295826282f68a32d203efd58668e64e9e9f": "Unwind symbols absent from head.",
+          "c6cbc590ad2805010f52cce939c78f24e12420873fe88066738f0960d00733c2": "Lock machinery absent; no unexecuted concurrency.",
+          "ca5ce74493a9b22cfb4bab7fcc70cdcad9acefbdb70a42a33cca48a16a808334": "No lock invariant or acquisition in change.",
+          "d1938bfbcc1622ab143c3b6338c222cf214702ed8babf1bbe80e10e9401d252d": "Ledger readable as converged: head is answer-only.",
+          "d82738ed50080bfe10662bc48cb27f0450ea7926695e32abee77b0eff9c244fe": "Unwind removed; no writer-held interleaving.",
+          "dc4ca27e2a8c29c01c39ace75f5f902330464c3bb3cd696e7e59bc119cb2c3c3": "No re-addition; head stable at answer()+tests.",
+          "dc4f9c78fad371eb5333659e707b5aa97ced64be7d2e3a34c91870980a3637bb": "Ordering prose and second lock absent.",
+          "e94882535f479f5e448565452b725a53e4828fe62439124f0da48e9fe1acaf31": "Zero-caller supersede block absent.",
+          "f96d62f4a8654aa674faaf5a44cd4a89547672ddad8f120411226c8af9c6aa77": "No invariant docstring, no second flock.",
+          "3b12b440dfefcebcf4a5aa678e71655f7a3e976be2e3d08f4a99586eff795371": "decide byte-unchanged; only answer() added after decide.",
+          "298761b7389c88f9b2d8bfb8b6e4fff739125015fdf41bb4487cfe7752836728": "supersede block absent; nothing unexecuted ships.",
+          "ae94011bbab742bc7b090706accdc6f2b81b445c6aec2680513248880b74ddf6": "Repair branches absent from change.",
+          "d7ea4ecb8bc5aac43697f97f3c379307fb97aaf40398f6c99f6c66690948a858": "Out-of-writer path absent; writer discipline intact.",
+          "33fd87ec3ae1107e317613bc388205386abf26d549077a4890827d19468feabc": "Third case test_inbox_refuses_a_gate_it_cannot_resolve executes all three needs.",
+          "8a8aa44fbf02c825ff38eba86d352418256a09e94468aadffbaeac5bc257dd73": "Third refusal case covers all three need() lookups.",
+          "8b0777d84c5027f3608083ce43129c298feccf6b0696dcd8d75f692da2288cde": "Ledger stable: no re-addition at head.",
+          "98a8480b648c18a22827be4b78b8256ddafc7ceb3f5450bf5eceae39bd8ce531": "Escalation moot: head is the verified answer()+tests scope.",
+          "11a1b9897a4cbccd5046ed9cab52609330a7499e72d57407bf877efc6372c391": "Guard-proof prose stale; record-only text, no repo file to edit; noted in handover.",
+          "56d9dd320e075738d1c703d90a2aa98edcd79e0b58b1a6ec3cd94318432061d4": "Record corrected here: 862\u2192865, +3 cases, inventory 194558d0.",
+          "5df9c8e92e34d9e51772b34fbaaecc823ebcc168900a425dbb79af3f58b2c240": "Record corrected here: +3 cases at inventory 194558d0.",
+          "d96760a87c26741032feac247070ffa8ab822ee601d93a2753568697d2dcb2da": "Half-deployed protocol absent from change."
         },
         "merge_conflict": {
           "paths": [
             "src/sofa/decisions.py"
           ],
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
-          "ours": "2063fe38ee012acfa31c5ea40f2e3aa64ce2fc27",
-          "theirs": "280eb54cf02a6400c8d83a4730f22c280a584021",
-          "round": 2
+          "ours": "194558d0fa66eb0edb8ca3cb6a2820fc1227fb9a",
+          "theirs": "e0fd01dd45fa52e758966a8089bc38df9637a71e",
+          "round": 1
         },
         "merge_check": {
           "checks": [
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "F821 Undefined name `_decision_lock`",
+                "--> src/sofa/decisions.py:164:10",
+                "|",
+                "162 |     now = now or utcnow()",
+                "163 |     need(now.utcoffset() is not None, \"decision clock must be timezone-aware\")",
+                "164 |     with _decision_lock(store):",
+                "|          ^^^^^^^^^^^^^^",
+                "165 |         item = store.issue(waiter)",
+                "166 |         sofa = (item.get(\"metadata\") or {}).get(\"sofa\") or {}",
+                "|                    ^^^^^^^^^^",
+                "197 |                 # A concurrent close of the same gate won the race; read the status back instead of raising an",
+                "198 |                 # error the caller cannot act on, because the decision pair is whole either way.",
+                "Found 2 errors."
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "types",
-              "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 864,
-                "passed": 864
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
-        "test_inventory_revision": "569046396131a7417f1e9233cb4a38ad7348878e",
+        "test_inventory_revision": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
         "guard_proof_carry": {
-          "head": "569046396131a7417f1e9233cb4a38ad7348878e",
+          "head": "2fc0e9167125d21d4c5fc07b71b4ae6cbd7a8409",
           "digest": "dba27ca62d106d3d705a7295ee07da7eaa3eaba2df74395d15f2d77ff709b7e4",
           "proofs": [
             {
@@ -19354,8 +19314,7 @@
             }
           ]
         },
-        "referee_rounds": 1,
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef18a0fb01660909b7d97c903fa1aa70",
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -19366,90 +19325,24 @@
             "allowed_paths": [],
             "request": "Correction limit 4 reached while addressing minor findings",
             "at": "2026-12-16T01:11:29Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "- Recorded failure stale versus current head. F821 `_decision_lock` (src/sofa/decisions.py:164:10) = transient conflict-resolution state: main PR #142 machinery use kept, definition dropped. - Current head 194558d0 resolves it: decisions.py diff blob 45c19d4c, single additions-only hunk @@ -110,6 +110,33 \u2014 answer() at :113-137 delegating decide(..., now=now); decide byte-untouched; no _decision_lock/_LockDepth/supersede_decision. - Evidence at head 194558d0: lint exit 0 (no F821 possible), mypy exit 0, unittest 865/865; verification record same head: C2 pass, C3 pass, both guard mutation proofs pass, integrity sensors-intact, additions-only diff. - Scope = exactly round-1 referee instruction + operator merge-as-is adjudication. Machinery findings (071639db, 1a05db60 et al.) = main PR #142 code via stale base 0777bf7f, not branch changes. - Budget consumed by conflict detour, not criteria failures. Root cause resolved; only budget counter blocks. No exception needed \u2014 changed files are declared touchpoints. Park wrong: operator already adjudicated; state determinable from evidence.",
+            "instruction": "Make no code edits at head 194558d0 \u2014 it already matches the verified additions-only answer()+tests scope with decide byte-untouched \u2014 re-run the three pinned checks (ruff, mypy, full unittest discover) once to confirm green and hand off to review under the operator's merge-as-is adjudication, never re-adding or partially stripping main's PR #142 machinery (_decision_lock/_LockDepth/supersede_decision).",
+            "allowed_paths": [],
+            "request": "Correction limit 4: checks failed after resolving the conflict: lint: F821 Undefined name `_decision_lock` | --> src/sofa/decisions.py:164:10 | |",
+            "at": "2026-12-16T04:38:28Z"
           }
         ],
-        "polish": {
-          "d6c97f43a5242926e74eca8af9f6729c854936db45142f9884d3963ac959cfe3": {
-            "attribution": "introduced",
-            "location": "verification record prose fields (diagnostics, integrity_basis, reproduction) vs head 56904639",
-            "scenario": "A later reviewer or the ledger reader cross-checks the verification record's summary fields against the head under review.",
-            "expected": "Every field of the verification record states the executed counts and revision of the reviewed head.",
-            "observed": "The authoritative fields (handover done/verified, criteria citations, scope) name head 56904639 and 865/865, matching the runner-recorded checks and the inventory revision \u2014 but three prose fields still carry the prior verify run's text: diagnostics says 'After (head 2063fe38) ... 864/864', integrity_basis says 'Suite 862\u2192864 (+2 ... inventory at head 829c7cfe', and reproduction says 'both green in 864/864', all from before the third refusal case and head move. The executed evidence itself is consistent; only the summary text lags.",
-            "evidence": "Stale strings in the record versus input checks (865/865), inventory revision 56904639, and handover 'Head 56904639... Suite 865/865'.",
-            "impact": "Residual comprehension friction only: a reader trusting the stale summary line instead of the handover briefly miscounts the suite; no code or guarantee is misrepresented, and no unexecuted surface rides on it.",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "record owner for verify-done on sofa-ef18a0fb01660909b7d97c903fa1aa70",
-            "fix": "Regenerate the verification record's diagnostics/integrity_basis/reproduction fields to state head 56904639 and 865/865 (+3); summary edits only, no code change",
-            "cause": "d6c97f43a5242926e74eca8af9f6729c854936db45142f9884d3963ac959cfe3",
-            "signature": "d6c97f43a5242926e74eca8af9f6729c854936db45142f9884d3963ac959cfe3"
-          },
-          "11a1b9897a4cbccd5046ed9cab52609330a7499e72d57407bf877efc6372c391": {
-            "attribution": "introduced",
-            "location": "guard_proofs evidence prose vs head 56904639 three-case inventory",
-            "scenario": "A later round reads the guard proofs to confirm which mutations pin the sensors.",
-            "expected": "Proof prose names the test file and cases as they exist at the reviewed head.",
-            "observed": "The proofs still describe the two-case file and say the deadline-prong mutation 'could not be written until the answer body exists' \u2014 text fixed when the body did not exist. The underlying proof facts still hold (both cases failed under still-applicable decide mutations at this head), so the sensors remain live; only the narrative predates the third case.",
-            "evidence": "guard_proofs entries 'pass' for C2/C3 against mutations in src/sofa/decisions.py, which is unchanged from base except answer().",
-            "impact": "None for behavior; minor staleness in evidence bookkeeping only.",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "record owner for verify-done on sofa-ef18a0fb01660909b7d97c903fa1aa70",
-            "fix": "Refresh the guard-proof prose to reference the three-case file at head 56904639",
-            "cause": "guard-proofs-stale-prose",
-            "signature": "11a1b9897a4cbccd5046ed9cab52609330a7499e72d57407bf877efc6372c391"
-          },
-          "5df9c8e92e34d9e51772b34fbaaecc823ebcc168900a425dbb79af3f58b2c240": {
-            "attribution": "introduced",
-            "location": "verification record for this change, integrity_basis field: 'Suite 862\u2192864 (+2 = the two new cases), inventory at head 829c7cfe lists both new cases'",
-            "scenario": "A reader reconciling the verification record's arithmetic against the head finds integrity_basis stating two new cases at an inventory revision (829c7cfe) that is not the recorded head, while the record's own criteria, handover and the runner checks state 865/865 with three new cases at head 56904639 \u2014 the same record-vs-revision artifact class this task's earlier rounds were rejected for.",
-            "expected": "Every field of the verification record describes the same head and the same executed counts: 862 baseline, +3 new cases, inventory at head 56904639.",
-            "observed": "The record is substantively correct (head 56904639, 865/865, three cases, all matching the diff and inventory), but the integrity_basis sentence was not updated when the third refusal case was added, leaving a stale +2 count and a stale inventory revision inside an otherwise-aligned record.",
-            "evidence": "verification.integrity_basis text versus verification.head/test_inventory_revision 56904639, checks counts 865/865, criteria evidence '+3 new cases', and the three InboxAnswerTests entries in the head inventory.",
-            "impact": "Trivial: momentary reader confusion inside an internally inconsistent record; the executed evidence and the merge head themselves agree, so no certification is actually wrong.",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of record for sofa-ef18a0fb01660909b7d97c903fa1aa70",
-            "fix": "Correct the integrity_basis sentence to 'Suite 862\u2192865 (+3 = the three new cases), inventory at head 56904639' in the next touch of the record; no code change and no further review round required (bounded polish, merge proceeds).",
-            "cause": "dd-r8-9-verification-record-stale-integrity-basis-line",
-            "signature": "5df9c8e92e34d9e51772b34fbaaecc823ebcc168900a425dbb79af3f58b2c240"
-          },
-          "56d9dd320e075738d1c703d90a2aa98edcd79e0b58b1a6ec3cd94318432061d4": {
-            "attribution": "introduced",
-            "location": "verification record integrity_basis sentence in this round's input (Suite 862\u2192864, inventory at head 829c7cfe)",
-            "scenario": "A reader skims the record's integrity_basis line, reads the change as two-case/864, and grounds a later audit on the wrong case count and inventory revision",
-            "expected": "Every line of the verification record describes the head proposed for merge",
-            "observed": "The record's done/criteria/verified correctly state head 56904639, 865/865 and +3 cases, and the runner's checks and head inventory confirm them; only the integrity_basis sentence retains the pre-third-case numbers (862\u2192864, inventory 829c7cfe). The integrity substance itself (additions-only, no existing test weakened) remains true at head per the diff",
-            "evidence": "verification.integrity_basis vs verification.criteria/verified/done in the same record; runner unit-tests 865/865; test_inventory_revision 56904639 listing three inbox cases",
-            "impact": "Trivial record-hygiene friction only; the executed evidence and the diff agree, so the chain of custody holds",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Correct the integrity_basis sentence to 'Suite 862\u2192865 (+3 = the three inbox cases), inventory at head 56904639' so the whole record matches the merge head; polish-pass edit, no code change",
-            "cause": "integrity-basis-counts-stale",
-            "signature": "56d9dd320e075738d1c703d90a2aa98edcd79e0b58b1a6ec3cd94318432061d4"
-          }
-        }
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef18a0fb01660909b7d97c903fa1aa70"
       },
       "remediation": {
         "actions": [
           "merge",
+          "referee",
           "referee"
         ],
         "last": "referee"
@@ -19458,5 +19351,5 @@
   },
   "acceptance_criteria": "In same test, call inbox answer path with owner actor; then read waiter metadata. -> waiter.metadata.sofa.decision.state/actor/answer/at updated; metadata.sofa.decisions history length 1; gate closed; identical to direct decide at src/sofa/decisions.py:65-73.\nInbox answer with actor != owner before deadline, and with now past deadline. -> Both raise Refused; no state change; matches existing rule src/sofa/decisions.py:67-69.",
   "master_sha256": "ff620ae87dc4a744d5525eef2eee34d5adb15dee32af059e5369b04ae023fdd6",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nSofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nSofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 5; no retry charged"
 }
