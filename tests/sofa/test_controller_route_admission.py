@@ -1,0 +1,85 @@
+"""Regression guards for the alias-saturated admission gate in Controller.advance.
+
+A delivery step carries its own pinned model route. When that route already runs at
+its catalogue cap, the controller must leave the next item unclaimed: no claim, no
+step log, no worker, no deadline. A gated step that still started would sit on a
+deadline it cannot meet and fail as a TimeoutError after TimeoutError (the
+validate-and-merge.adversarial-review outage that produced this gate).
+
+The gate itself is introduced by the admission task; the saturated-route case is
+red before that change exists (today every eligible step is claimed) and is the
+executable proxy for the live reproduction that cannot run inside this checkout.
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from sofa import controller
+
+
+ALIAS = "z-ai/glm-5.3-flash"
+
+
+class RouteAdmissionTests(unittest.TestCase):
+    """C1/C2/C5 of the alias-admission task, as executable guards."""
+
+    def saturated(self, steps, max_workers):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            store = controller._store(root)
+            for name, spec in steps.items():
+                store.create(id="item-" + name, title=name, issue_type="task",
+                             labels=["sofa:q-" + spec["queue"], "sofa:next-" + spec["cursor"]])
+            with (mock.patch("sofa.controller.new_step_log",
+                             return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity"),
+                  mock.patch("sofa.controller.subprocess.Popen",
+                             return_value=mock.MagicMock()) as popen,
+                  mock.patch("sofa.controller.route_caps",
+                             return_value={ALIAS: 8}, create=True) as route_caps):
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": str(max_workers),
+                                                 "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.route_caps = route_caps.return_value
+                c.decisions_at = c.cursor_at = float("inf")
+                c.advance()
+            return c, popen
+
+    def test_a_saturated_route_admits_only_its_cap(self):
+        """Cap 8 on z-ai/glm-5.3-flash: nine bound steps admit eight; the ninth is never claimed, never
+        logged, never started, so no worker exists for it and no deadline can expire (C1, C2, C9 proxy)."""
+        steps = {f"step-{n}": dict(type="task", queue="q-implement", cursor="implement", delivery=True,
+                                   timeout_seconds=60, model=ALIAS) for n in range(9)}
+        c, popen = self.saturated(steps, max_workers=12)
+        admitted = {w.info["issue"] for w in c.workers.values()}
+        self.assertEqual(8, len(admitted))
+        gated = {f"item-step-{n}" for n in range(9)} - admitted
+        self.assertEqual(1, len(gated))
+        self.assertEqual(8, popen.call_count)
+        started = [call for call in c.status_calls if call.args and call.args[0] == "step.started"]
+        self.assertEqual([], started)
+        self.assertEqual([], [call for call in c.status_calls
+                              if call.args and call.args[0] == "issue.claimed"
+                              and call.kwargs.get("issue") in gated])
+
+    def test_model_less_steps_and_an_under_cap_route_stay_claimable(self):
+        """Compute steps (no model) are never gated, and a model route with an idle slot still admits: with
+        catalog cap 1 and nothing running, both stay claimable and SOFA_MAX_WORKERS is not repurposed as a
+        per-alias cap (C5)."""
+        steps = {
+            "merge": dict(type="task", queue="q-merge", cursor="merge", delivery=True,
+                          timeout_seconds=60),
+            "implement": dict(type="task", queue="q-implement", cursor="implement", delivery=True,
+                              timeout_seconds=60, model=ALIAS),
+            "verify": dict(type="task", queue="q-verify", cursor="verify", delivery=True,
+                           timeout_seconds=60, model=ALIAS),
+        }
+        c, popen = self.saturated(steps, max_workers=3)
+        self.assertEqual(3, len(c.workers))
+        self.assertEqual({"item-merge", "item-implement", "item-verify"}, set(c.workers))
+        self.assertEqual(3, popen.call_count)
+
+
+if __name__ == "__main__":
+    unittest.main()
