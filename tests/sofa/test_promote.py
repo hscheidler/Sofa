@@ -2351,6 +2351,118 @@ class ReworkReanchorTests(unittest.TestCase):
         self.assertEqual(captured["findings"]["a"]["head_location"], "src/a.py:2")
 
 
+class StaleGuardReportTests(unittest.TestCase):
+    """C8: a guard whose mutation preimage is absent at head is marked stale with the head
+    excerpt, a guard whose preimage is present is not, and the review report names each
+    stale guard as 'stale against <head sha>' so a reader sees which head it was declared at."""
+
+    def test_stale_guards_marked_against_head_in_the_review_report(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: tmp.name
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.git = lambda tree, *args: "HEAD9" if args[:1] == ("rev-parse",) else "SHA0"
+        p.log = lambda event, **kw: None
+        bodies = []
+        p.comment = lambda number, body: bodies.append(body)
+
+        def model_turn(task, step, context, **kw):
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "pull_request": {"number": 9}, "guards": [
+            {"criterion": "C8", "case": "GoneCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/sofa/gone.py", "old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "HereCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/a.py", "old": "KEEPME", "new": "x"}}]}
+        self.assertEqual(p.review(t, m), "merge")
+        guards = m["impl"]["guards"]
+        gone = next(g for g in guards if g["case"] == "GoneCase")
+        here = next(g for g in guards if g["case"] == "HereCase")
+        self.assertIs(gone.get("stale"), True)            # absent preimage: stale=true
+        self.assertTrue(gone.get("head_excerpt"))        # ...and the head lines to copy
+        self.assertNotIn("stale", here)                   # present preimage: no stale mark
+        body = "\n".join(bodies)
+        self.assertIn("stale against", body)
+        self.assertIn("HEAD9", body)                      # the head the guard is stale against
+        self.assertIn("GoneCase", body)
+        self.assertNotIn("HereCase", body)                # a fresh guard is never marked stale
+
+    def test_unexecutable_or_unsafe_mutations_pass_through_unannotated(self):
+        # The skip branch the docstring promises: a guard with no executable {path,old,new} mutation, or one
+        # whose path is absolute/traversal-shaped, carries nothing to check here and is returned unmarked (and
+        # without touching the filesystem), never wrongly annotated stale.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src").mkdir()
+        (root / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        p = promoter(FakeStore())
+        guards = [
+            "not a record",
+            {"criterion": "C8", "case": "NoMutation"},
+            {"criterion": "C8", "case": "ProseMutation", "mutation": "replace the call"},
+            {"criterion": "C8", "case": "NoPath", "mutation": {"old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "NoOld", "mutation": {"path": "src/a.py", "old": "", "new": "x"}},
+            {"criterion": "C8", "case": "Absolute",
+             "mutation": {"path": str(root / "src" / "a.py"), "old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "Traversal",
+             "mutation": {"path": "../src/a.py", "old": "ABSENT", "new": "x"}},
+        ]
+        out = p.stale_guards_at_head(guards, tmp.name, "HEAD9")
+        self.assertEqual(out[0], "not a record")
+        self.assertEqual([g["case"] for g in out[1:]],
+                         ["NoMutation", "ProseMutation", "NoPath", "NoOld", "Absolute", "Traversal"])
+        for guard in out[1:]:
+            self.assertNotIn("stale", guard)
+            self.assertNotIn("head_excerpt", guard)
+            self.assertNotIn("stale_against", guard)
+
+    def test_missing_unreadable_and_empty_targets_carry_the_right_note(self):
+        # Each new error/skip branch is pinned by its own note: a missing target and an unreadable one are
+        # stale with 'no readable', a readable-but-empty one says 'no content in' (not a false unreadable
+        # claim), and none of them raises out of Promoter.review.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src").mkdir()
+        (root / "src" / "empty.py").write_text("", encoding="utf-8")
+        (root / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        p = promoter(FakeStore())
+        missing = {"criterion": "C8", "case": "Missing",
+                   "mutation": {"path": "src/missing.py", "old": "ABSENT", "new": "x"}}
+        empty = {"criterion": "C8", "case": "Empty",
+                 "mutation": {"path": "src/empty.py", "old": "ABSENT", "new": "x"}}
+        out = p.stale_guards_at_head([missing, empty], tmp.name, "HEAD9")
+        self.assertIs(out[0].get("stale"), True)
+        self.assertIn("no readable `src/missing.py` at head HEAD9", out[0]["head_excerpt"])
+        self.assertEqual(out[0]["stale_against"], "HEAD9")
+        self.assertIs(out[1].get("stale"), True)
+        self.assertIn("no content in `src/empty.py` at head HEAD9", out[1]["head_excerpt"])
+        target = root / "src" / "a.py"
+        real_read = Path.read_text
+
+        def deny(self, *args, **kwargs):
+            if self == target:
+                raise PermissionError("denied")
+            return real_read(self, *args, **kwargs)
+
+        with patch.object(Path, "read_text", deny):
+            out = p.stale_guards_at_head([{"criterion": "C8", "case": "Denied",
+                                           "mutation": {"path": "src/a.py", "old": "ABSENT", "new": "x"}}],
+                                         tmp.name, "HEAD9")
+        self.assertIs(out[0].get("stale"), True)
+        self.assertIn("no readable `src/a.py` at head HEAD9", out[0]["head_excerpt"])
+
+
 class ReworkDispatchExecutedTests(unittest.TestCase):
     """The executed dispatch wrapper: a head read from the worktree, and a refused head read tolerated."""
 
