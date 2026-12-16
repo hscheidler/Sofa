@@ -316,6 +316,20 @@ class ReviewRoundSignatureContract(unittest.TestCase):
         self.assertEqual(len(again), 1)
         self.assertNotIn(signature, again)
 
+    def test_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause(self):
+        for first_status, second_status in (("addressed", "open"), ("open", "addressed")):
+            with self.subTest(first_status=first_status, second_status=second_status):
+                reports = {
+                    "review-behavior": {"change_risk": "medium", "verdict": "reject", "evidence": "read",
+                                        "findings": [self._finding(status=first_status)]},
+                    "review-test-evidence": {"change_risk": "medium", "verdict": "reject", "evidence": "read",
+                                             "findings": [self._finding(status=second_status)]},
+                }
+                verdict, findings = review_result(reports, ["review-behavior", "review-test-evidence"])
+                self.assertEqual(verdict, "reject")
+                self.assertEqual(len(findings), 1)
+                self.assertEqual(next(iter(findings.values()))["status"], "open")
+
     def test_contracts_and_docs_agree_on_cause_key(self):
         contract = DELIVERY_CONTRACTS["adversarial-review"]
         self.assertIn("records with cause,attribution,location,scenario,expected,observed,", contract)
