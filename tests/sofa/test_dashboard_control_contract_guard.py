@@ -52,6 +52,7 @@ DELEGATION_NEEDLES = (
 # The delegated entry points must keep existing in the code the doc names.
 DELEGATE_SYMBOLS = (
     (CONTROLLER_MODULE, "def stop_controller("),
+    (CONTROLLER_MODULE, "def launch("),
     (LEDGER_MODULE, "def pause("),
     (LEDGER_MODULE, "def resume("),
     (LEDGER_MODULE, "def paused_reason("),
