@@ -309,6 +309,45 @@ def dedupe_guards(guards):
     return out
 
 
+def guard_gaps(m, proofs, rejections=(), include_rejections=True):
+    """Name every done criterion without an executed guard proof, plus every stale guard rejection.
+
+    The gate must never read a partial proof set as complete: a criterion whose proof is missing is named, a
+    persisted done_criteria entry the gate cannot read is named rather than dropped, and a mutation the
+    protection step must re-declare is named with its case. The set comparison mirrors the delivery acceptance
+    check (src/sofa/delivery.py:388) without importing it. ``include_rejections=False`` lets the check-build
+    caller leave readable rejections to its richer stale section instead of spending the store bound twice.
+    """
+    proven = set()
+    for proof in proofs or []:
+        ident = (proof or {}).get("criterion") if isinstance(proof, dict) else None
+        if isinstance(ident, str) and ident.strip():
+            proven.add(ident.strip())
+    gaps = []
+    for index, criterion in enumerate(m.get("done_criteria") or [], 1):
+        # A non-dict entry, or one with no id, cannot be matched to a proof. Dropping it silently would let the
+        # gate read an unreadable criterion as satisfied - the failure class this gate exists to close.
+        ident = criterion.get("id") if isinstance(criterion, dict) else None
+        if not isinstance(ident, str) or not ident.strip():
+            gaps.append("done criterion %d is malformed and cannot be proof-checked" % index)
+            continue
+        if ident.strip() not in proven:
+            gaps.append("criterion %s has no executed guard proof" % ident.strip())
+    for index, record in enumerate(rejections or [], 1):
+        # A rejection the gate cannot read is named for the same reason a malformed criterion is: skipped, the
+        # guard stays invisible and the gate reads the refused proof set as complete.
+        if not isinstance(record, dict):
+            gaps.append("guard rejection %d is malformed and cannot be read" % index)
+            continue
+        if not include_rejections:
+            # The correction already names this rejection in the richer stale section; repeating it here spent
+            # the store bound on a duplicate line and pushed the criterion gaps out of the message.
+            continue
+        gaps.append("guard %s (%s) is stale: %s" % (record.get("case"), record.get("criterion"),
+                                                    record.get("reason") or "rejected"))
+    return gaps
+
+
 # Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
 # the remaining cases in a tail instead of letting the join be cut mid-entry.
 STALE_SHOWN = 2
@@ -317,6 +356,31 @@ STALE_NAMES = 400
 # The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
 # next turn re-declares from is never the part the store cuts off.
 STALE_TOTAL = 1400
+# The whole correction the check-build gate stores: correct() keeps reason[:1500]. One budget governs the proof,
+# gap and stale sections, every part is added whole and trailing parts are counted in a tail note, so the stored
+# message never ends in the middle of a case id or a gap line.
+CORRECTION_TOTAL = 1500
+CORRECTION_FLOOR = 200
+PROOF_TOTAL = 400
+GAP_TOTAL = 450
+
+
+def bounded_lines(lines, limit, tail="and %d more line(s)"):
+    """Join whole lines inside ``limit``, counting the dropped trailing ones in one tail note.
+
+    A character cut ends the message in the middle of a case id or a gap line, and the next turn can neither
+    match nor re-declare that entry; stopping at a line boundary costs only the count.
+    """
+    kept, used = [], 0
+    for index, line in enumerate(lines or []):
+        if not line:
+            continue
+        if kept and used + len(line) + 3 > limit:
+            kept.append(tail % len([rest for rest in (lines or [])[index:] if rest]))
+            break
+        kept.append(line)
+        used += len(line) + 3
+    return " | ".join(kept)
 
 
 def stale_guard_message(stale):
@@ -1128,6 +1192,29 @@ class Worker:
             parts.append("%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), detail))
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
+    def stale_guard_failures(self, tree, rejections, limit=1400):
+        """Name each stale guard rejection with its criterion, case, path, the HEAD sha the preimage must match
+        and the head lines to copy, inside the ``limit`` the caller budgets from correct()'s stored reason bound;
+        entries stay whole and a tail note counts the rest."""
+        records = [r for r in rejections or [] if isinstance(r, dict)]
+        if not records:
+            return ""
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            head = "unknown"
+        parts, used = [], 0
+        for record in records:
+            entry = "%s (%s, %s) at head %s: mutation %s rejected; copy the head lines exactly:\n%s" % (
+                record.get("criterion"), record.get("case"), record.get("path"), head,
+                record.get("reason") or "rejected", str(record.get("head_excerpt") or "")[:300])
+            if parts and used + len(entry) + 3 > limit:
+                parts.append("and %d more stale guard(s)" % (len(records) - len(parts)))
+                break
+            parts.append(entry)
+            used += len(entry) + 3
+        return "stale guard proof: " + " | ".join(parts)
+
     def test_inventory(self, tree):
         """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
         green instead of being called unverifiable. Best effort: enumeration failure yields []."""
@@ -1525,13 +1612,36 @@ class Worker:
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
                 impl["test_inventory_revision"] = self.test_inventory_revision(tree)
-                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
-                proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
-                if any(self.proof_needs_protection(p) for p in proofs):
+                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason. A rejected
+                # mutation goes to its own list, so guard_proofs keeps only proofs and the gate still sees it.
+                rejections = []
+                proofs = impl["guard_proofs"] = self.prove_guards(tree, m, rejections)
+                impl["guard_rejections"] = rejections
+                gaps = guard_gaps(m, proofs, rejections, include_rejections=False)
+                bad = [p for p in proofs if self.proof_needs_protection(p)]
+                # A stale rejection with every criterion already proved is still a guard the protection step
+                # must re-declare; include_rejections=False leaves it out of gaps, so the readable check below
+                # is the only signal left. Read it before the branch so that case cannot fall through.
+                readable = any(isinstance(r, dict) for r in rejections or [])
+                if bad or gaps or readable:
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
-                    # guess at a test it is not allowed to touch.
-                    nxt = self.correct(task, m, self.proof_failures(proofs), nxt="protect-tests")
+                    # guess at a test it is not allowed to touch. A stale rejection names the criterion, case,
+                    # path, HEAD sha and head excerpt, so the next turn can re-declare the exact preimage.
+                    # One budget governs the whole message: each part is measured before the next is built and
+                    # the parts are joined whole, so correct()'s reason[:1500] store never cuts an entry and no
+                    # empty segment is joined when the rejections hold no readable record.
+                    proof_part = (bounded_lines(self.proof_failures(bad).split(" | "), PROOF_TOTAL)
+                                  if bad else "")
+                    gaps_part = bounded_lines(gaps, GAP_TOTAL) if gaps else ""
+                    # The final join spends three characters per part; reserve them so a full budget cannot
+                    # make bounded_lines drop the last part for a separator it has not counted.
+                    remaining = CORRECTION_TOTAL - 60 - len(proof_part) - len(gaps_part)
+                    stale_part = (self.stale_guard_failures(tree, rejections, max(CORRECTION_FLOOR, remaining))
+                                  if readable else "")
+                    message = bounded_lines([proof_part, gaps_part, stale_part], CORRECTION_TOTAL,
+                                            tail="and %d more correction part(s)")
+                    nxt = self.correct(task, m, message, nxt="protect-tests")
                     parked = nxt is None
                 else:
                     nxt = "verify-done"
