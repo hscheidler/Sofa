@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6926a0f18c9b160895e3a4ba59fb1194",
-  "rev": 49,
+  "rev": 51,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9ade5145c127bff53faa4d97",
+    "expires": 1797465275.9664536
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6926a0f18c9b160895e3a4ba59fb1194",
     "sofa:deferred:implement.protect-tests:7",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T15:17:06Z",
+  "updated": "2026-12-16T22:57:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -78,7 +82,7 @@
         "tests/sofa/test_derived_step_order.py",
         "tests/sofa/test_profile.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "bccd01678fd64f28ba83be0cf44d92d2",
       "approval_required": false,
       "impl": {
@@ -290,7 +294,7 @@
           "passed": true
         },
         "guard_failure": "lint: F401 [*] `textwrap` imported but unused | --> tests/sofa/test_derived_step_order.py:15:8 | |",
-        "protection_head": "420aedf1f586f1caeeb1b5b3b3474c50b96182e0",
+        "protection_head": "8773e6fea2b884d521a6599df67325eeafc55b80",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1235,26 +1239,26 @@
           {
             "criterion": "C1",
             "path": "tests/sofa/test_derived_step_order.py",
-            "case": "tests.sofa.test_derived_step_order.DerivedStepOrderTest.test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order",
-            "wrong_change": "emission stops reading proc graph and hardcodes the known step list (or a planner-order constant), so a synthetic profile appending one validate-and-merge step is not emitted and default next no longer follows the graph",
+            "case": "tests.sofa.test_derived_step_order.SyntheticGraphStepOrderTests.test_synthetic_profile_steps_emits_appended_validate_and_merge_step_with_graph_default_next",
+            "wrong_change": "validate-and-merge emission stops reading the profile graph and hardcodes the shipped three-step list (a planner-order constant returns), so a synthetic profile appending a step is silently dropped from the served schedule and its default next no longer follows the graph",
             "mutation": {
               "path": "src/sofa/project_planner.py",
-              "old": "        proc, = [q for q in p[\"processes\"] if q[\"name\"] == \"validate-and-merge\"]\n        for step in (s.strip() for s in proc[\"graph\"].split(\"->\")):\n            spec = p[\"steps\"][step]",
-              "new": "        proc, = [q for q in p[\"processes\"] if q[\"name\"] == \"validate-and-merge\"]\n        for step in [\"merge-conflict\", \"adversarial-review\", \"merge\"]:\n            spec = p[\"steps\"][step]"
+              "old": "        for step in process_steps(p, \"validate-and-merge\")[0]:",
+              "new": "        for step in [\"merge-conflict\", \"adversarial-review\", \"merge\"]:"
             },
-            "evidence": "mutation replaces graph split with a fixed three-step list inside declared touchpoint src/sofa/project_planner.py:126-128; synthetic profile declares steps default-approve and model emission, appends default-approve after merge; mutated steps() drops it and reorders nothing else, so graph-derived emission and graph-derived default next both fail while the real profile set is unchanged"
+            "evidence": "src/sofa/project_planner.py:141 is the only graph read for validate-and-merge emission (diff hunk +138 places it at 141; helper and other loops untouched). Guard case appends default-approve to a synthetic graph; mutated loop emits only the hardcoded three, so the case's emitted-list assertEqual fails and the successor assertions on the direct process_steps calls still pass \u2014 failure lands on the named case. Real-profile graph is the same three steps in the same order, so real-profile emission is unchanged and no unrelated case should fail."
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_derived_step_order.py",
-            "case": "tests.sofa.test_derived_step_order.PlanningOrderGuardTest.test_no_planning_order_key_anywhere_in_src_config_tests",
-            "wrong_change": "a wrong fix re-adds a `planning_order` list under scheduling in config/process/process.sofa.yaml (or names planning_order in src or tests) instead of deriving served order from the graph",
+            "case": "tests.sofa.test_derived_step_order.SchedulingSourceTextTests.test_scheduling_block_carries_no_planning_order_key",
+            "wrong_change": "a hand-maintained planning_order list is re-added under scheduling in config/process/process.sofa.yaml beside the graphs the helper now derives, reintroducing the drift the change removes",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "  selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }",
               "new": "  selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }\n  planning_order:\n    - validate-and-merge.merge-conflict"
             },
-            "evidence": "mutation re-introduces a planning_order key in the scheduling block, the exact named wrong change for C2; guard walks src, config and tests for the token and asserts zero hits with a location-aware message, so the mutated tree fails the case; yaml path is declared touchpoint config/process/process.sofa.yaml:415-421"
+            "evidence": "config/process/process.sofa.yaml:421 selection line is the last line of the scheduling block (criterion C2 cites 415-421); old matches exactly once. Named case counts the planning_order token in the profile text and asserts zero and asserts the key absent from the parsed scheduling mapping \u2014 mutated tree fails it. Case name is the fixed alias the module registers via setattr and is registered in the supplied test inventory at revision 8773e6fe."
           }
         ],
         "implement_head": "8773e6fea2b884d521a6599df67325eeafc55b80",

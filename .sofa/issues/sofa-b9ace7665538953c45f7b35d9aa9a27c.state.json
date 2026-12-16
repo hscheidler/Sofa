@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-b9ace7665538953c45f7b35d9aa9a27c",
-  "rev": 24,
+  "rev": 32,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6c7804545f3aff3dfe5f900f",
+    "expires": 1797465449.486466
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b9ace7665538953c45f7b35d9aa9a27c",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-16T14:30:15Z",
+  "updated": "2026-12-16T22:58:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -82,7 +86,7 @@
         "src/sofa/checks.py:152-191",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-quality",
       "released_by": "2cf1cfaf23a64164ab65d39c6c4e1e6a",
       "approval_required": true,
       "decision": {
@@ -118,7 +122,7 @@
         "base": "219edcc26e214d2bb00bcb1b03e46ab4ed85901c",
         "branch": "sofa/task-sofa-b9ace7665538953c45f7b35d9aa9a27c",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-b9ace7665538953c45f7b35d9aa9a27c",
-        "head": "b8896ea0cd49dd05b0d2f7bedec9a0bea2f07a57",
+        "head": "f281b7ce8771cf831f2184af157aee904abcb9c3",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -283,8 +287,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 915,
-                "passed": 915
+                "total": 917,
+                "passed": 917
               },
               "failures": [],
               "passed": true
@@ -331,7 +335,7 @@
         "pending_guard_cases": [
           "test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality"
         ],
-        "protection_head": "3d09a071c855bea34af7d524b8f78a26a9f2831e",
+        "protection_head": "3665c8ac4ba3882b3289b3ffc695ef6ea75a2aa9",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -558,6 +562,8 @@
           "tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run",
           "tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional",
           "tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass",
+          "tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head",
+          "tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_a_path_absent_from_the_revision_has_no_body",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
@@ -1249,56 +1255,106 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_fired_map_stays_bounded",
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
-        "test_inventory_revision": "b8896ea0cd49dd05b0d2f7bedec9a0bea2f07a57",
+        "test_inventory_revision": "f281b7ce8771cf831f2184af157aee904abcb9c3",
         "guards": [
           {
             "criterion": "c6",
-            "path": "tests/sofa/test_delivery_records.py",
-            "case": "tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion",
-            "wrong_change": "check-build at implement.py:987-1018 never calls checks.run_criteria, so no impl['criterion_records'] is stored (or it is stored with a head other than the verified head, or one kind=executable criterion has no record)",
+            "path": "tests/sofa/test_delivery_records_guards.py",
+            "case": "tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head",
+            "wrong_change": "check-build never runs the kind=executable done criteria through checks.run_criteria, so d['criterion_records'] is never stored or not bound to the verified head; verify-done then gates with no records and accepts a contradicted pass.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        elif step == \"check-build\":\n            result = check(step)\n            d[\"precheck\"] = result",
-              "new": "        elif step == \"check-build\":\n            result = check(step)\n            d[\"precheck\"] = result\n            if False:\n                pass"
+              "old": "            from .checks import run_criteria\n            executable = [c for c in m[\"done_criteria\"] if isinstance(c, dict)]\n            rows = run_criteria(tree, executable, timeout=self.bundles[\"implement\"][\"timeout\"])\n            d[\"criterion_records\"] = {\"head\": head, \"records\": {r[\"id\"]: r for r in rows}}",
+              "new": "            nxt = \"verify-done\""
             },
-            "evidence": "Proof method: mutation run in a scratch worktree at the protection head, then the project unit command. The added class asserts, after a patched Delivery._advance reaches verify-done on a task whose run_criteria records include an executed nonzero-exit criterion, that self.impl_metadata['criterion_records']['head'] equals d['verification']['head'] and that every kind=executable done criterion id has exactly one executed record. With the mutant (no run_criteria call at check-build) impl carries no criterion_records key and the assert fails; on the unmutated tree the guard is green. Registered case name (class + method) is carried in the guard so verify-done can report c6."
+            "evidence": "Proof method: literal mutant applied in scratch worktree at head b8896ea0, project unit command run, this case required among failures, mutant reverted. Mutant deletes the check-build run_criteria block in Delivery._advance; case then fails (no run_criteria call, no criterion_records store). Round-1 case CheckBuildRecords stayed green under this mutant (always-true assert) \u2014 dead sensor left unedited, needs filing."
           },
           {
             "criterion": "c7",
-            "path": "tests/sofa/test_delivery_records.py",
-            "case": "tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality",
-            "wrong_change": "verify-done at delivery.py:617 keeps calling check_verification(out, defined) with two arguments, so a stored executed record with a nonzero exit never contradicts a pass verdict and the loop advances to verify-quality instead of correct/park",
+            "path": "tests/sofa/test_delivery_records_guards.py",
+            "case": "tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
+            "wrong_change": "verify-done calls check_verification(out, defined) without the stored records, so an executed record with a nonzero exit never contradicts a pass verdict and the loop advances to verify-quality instead of correct/park.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "            if not check_verification(out, defined):",
-              "new": "            if not check_verification(out, defined, records=None):",
-              "_old_exact": "            if not check_verification(out, defined):"
+              "old": "            if not check_verification(out, defined, records=records):",
+              "new": "            if not check_verification(out, defined):"
             },
-            "evidence": "Proof method: mutation run in a scratch worktree, then the project unit command. The added case drives Delivery._advance to the verify-done step with d['criterion_records'] holding an executed nonzero-exit record for a criterion the verify-done reply passes, and asserts the returned next_step is implement (self.correct) or parked, never verify-quality. With the two-argument mutant the contradicted pass is accepted and the next step is verify-quality, so the case fails; on the unmutated tree it is green. Registered case name (class + method) is carried in the guard so verify-done can report c7."
+            "evidence": "Proof method: same scratch-mutant run at head b8896ea0; case must fail, others pass; reverted clean. Case requires a records=-carrying check_verification call inside the verify-done branch plus verification_unverifiable park and self.correct routing. Round-1 case VerifyDoneWiring passed every mutant ('records=' also inside 'criterion_records=records') and its round-1 preimage was rejected stale-old at b8896ea0 \u2014 dead sensor left unedited, needs filing."
           }
         ],
-        "implement_head": "b8896ea0cd49dd05b0d2f7bedec9a0bea2f07a57",
+        "implement_head": "f281b7ce8771cf831f2184af157aee904abcb9c3",
         "guard_proofs": [
           {
             "criterion": "c6",
-            "case": "tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion",
+            "case": "tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head",
             "path": "src/sofa/delivery.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
-          }
-        ],
-        "guard_rejections": [
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
           {
             "criterion": "c7",
-            "case": "tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality",
+            "case": "tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
             "path": "src/sofa/delivery.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Path, PurePosixPath\n13: \n14: from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace\n15: from .decisions import offers, open_decision, validate_task\n16: from .gateway import bridge\n17: from diwan import CorrectionLimit, Refused, encode\n18: from .planning import criteria, cursor_labels, edges, need, persist, seq, text\n19: from .sandbox import CAPACITY_PROBE\n20: "
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
+        "guard_rejections": [],
         "corrections": 1,
-        "last_correction": "guard proof failed: c6 (tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion, src/sofa/delivery.py): the guard stayed green under the mutation | criterion c7 has no executed guard proof | stale guard proof: c7 (tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality, src/sofa/delivery.py) at head b8896ea0cd49dd05b0d2f7bedec9a0bea2f07a57: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Pa"
+        "last_correction": "guard proof failed: c6 (tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion, src/sofa/delivery.py): the guard stayed green under the mutation | criterion c7 has no executed guard proof | stale guard proof: c7 (tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality, src/sofa/delivery.py) at head b8896ea0cd49dd05b0d2f7bedec9a0bea2f07a57: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Pa",
+        "guard_proof_carry": {
+          "head": "f281b7ce8771cf831f2184af157aee904abcb9c3",
+          "digest": "75b54af02d614de58ed1c0b4d122bfeae64fe660cc2de11d6ab215b0cfdb797b",
+          "proofs": [
+            {
+              "criterion": "c6",
+              "case": "tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c7",
+              "case": "tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Named case collected at head f281b7ce: tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion (in test_inventory).\nFull unfiltered suite green at head: unit-tests exit 0, 917/917. Baseline 219edcc green 913/913. Lint and mypy exit 0, no diagnostics. No new diagnostic vs baseline; build commands unchanged.\nWiring in diff: check-build branch runs run_criteria(tree, executable, timeout=...) only after result[\"passed\"] and stores d[\"criterion_records\"]={\"head\": head, \"records\": ...} \u2014 src/sofa/delivery.py:665-668. Ordering pinned by guard assertion (no criteria run when checks fail).\nGuard mutation proof pass: deleting that block fails tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head (guard_proofs c6: guard case failed under the mutation).\nCaveats for the record: criterion artifact cites src/sofa/implement.py:987-1018 and prose says impl[\"criterion_records\"]; diff leaves implement.py unchanged \u2014 wiring landed on the delivery path per task description, d is the delivery metadata surface. Citation src/sofa/delivery.py:600-618 absent at base revision (citation_gaps); judged from diff plus head sources. Guard evidence reports the round-1 cases in tests/sofa/test_delivery_records.py stayed green under mutants (weak assertions); the mutation-proven sensors are the new guards cases. Stored criterion_records not supplied to this step; scored per collected-inventory + green-suite rule."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Named case collected at head f281b7ce: tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (in test_inventory).\nFull suite green at head: unit-tests exit 0, 917/917.\nWiring in diff: verify-done branch reads records=(d.get(\"criterion_records\") or {}).get(\"records\") and gates check_verification(out, defined, records=records) \u2014 src/sofa/delivery.py:673-687. Gate fail routes to verification_unverifiable park (next_step=parked, sofa:q-failed-work) or self.correct; nxt=\"verify-quality\" only after the gate passes. No bypass of a contradicted verdict.\nGuard mutation proof pass: two-argument check_verification call mutant fails tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification (guard_proofs c7).\nDesign promise kept in diff: d[\"verification\"] stays model-fields-only (dict(out, head=head), src/sofa/delivery.py:676); receipt-equality code at delivery.py:439-445 untouched by any hunk."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Two executable criteria. Evidence supplied, no shell needed.",
+            "missing": "Stored criterion_records not in packet. Base body of cited delivery.py lines absent (citation_gaps.delivery.py).",
+            "wanted": "Attach per-criterion run_criteria records to the verify-done packet. Resolve criterion artifact line cites at head revision.",
+            "cost": "Reading diff and guard proofs. Re-deriving round-1 sensor history cost extra reading. No re-runs attempted.",
+            "friction": "Criteria cite src/sofa/implement.py:987-1018, outside this change. Artifact line range unresolvable at base.",
+            "cheaper": "yes",
+            "notes": "Guard evidence flags dead round-1 sensors: tests/sofa/test_delivery_records.py CheckBuildRecords/VerifyDoneWiring green under mutants, left unedited. Filing belongs to review, not integrity: no existing acceptance test edited or deleted."
+          },
+          "handover": {
+            "done": "c6 pass, c7 pass. Integrity sensors-intact. Checks compared: ruff exit 0, mypy exit 0, unittest 917/917 head f281b7ce vs 913/913 base 219edcc, no new diagnostics.",
+            "remains": "verify-quality step next. Review owns scope verdict: tests/sofa/test_delivery_records_guards.py outside declared touchpoints (protection new-guard allowance). Review should file the dead round-1 sensors in tests/sofa/test_delivery_records.py (green under mutants). src/sofa/checks.py:152-191 touchpoint unreached, run_criteria pre-existing.",
+            "next": "Runner advances cursor to verify-quality; adversarial-review packet already carries guard_proofs and checks.",
+            "decided": "Scored c6/c7 from collected inventory + green full suite + mutation proofs; rejected 'unverifiable' \u2014 executed evidence exists. Integrity sensors-intact: supplied diff only adds tests, no edit or deletion of existing acceptance tests.",
+            "invariants": "Protected sensors tests/sofa/test_delivery_records_guards.py untouched by implement commits. Configured checks unchanged: ruff, mypy on src/sofa src/ottoman src/diwan, full unittest discover suite.",
+            "verified": "Case membership in test_inventory at f281b7ce. Full suite 917/917 exit 0. Both guard_proofs proof=pass: each guard case failed under its declared src/sofa/delivery.py mutation. Promise checks read from diff hunks.",
+            "assumed": "b8896ea0 is the protection-step head, taken from guard evidence text. Round-1 weak-case history taken from guard evidence, not re-derived. Criterion records behind check_verification not directly inspected."
+          }
+        }
       },
       "remediation": {
         "actions": [
