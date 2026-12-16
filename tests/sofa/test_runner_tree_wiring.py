@@ -7,9 +7,6 @@ so the corrective loop re-asks it. The tree is the read-only snapshot source ope
 in runner.dispatch, and it must reach the citation resolution checked_output runs, so
 an answer citing a path absent at the base revision is refused instead of passing
 silently (criterion C10).
-
-The forwarding case is red at base by design: validate_step does not accept tree
-yet, exactly like the pre-implementation acceptance tests in tests.sofa.test_planning.
 """
 
 import json
@@ -18,14 +15,20 @@ from unittest.mock import patch
 
 from diwan import Refused
 
-from sofa.runner import validate_step
+from sofa.runner import FIELDS, validate_step
 
 
 PIN = {"step": "define-done", "policy": {"ranks": {}}}
 ITEM = {"id": "sofa-fixture", "metadata": {"sofa": {}}}
 BUNDLE = {"step": "define-done"}
 CONTEXT = {}
-TEXT = json.dumps({"design": "Serve the existing read paths", "criteria": []})
+# A define-done answer that already passes result()'s own shape check: validate_report
+# demands complete retrospective and hand-over blocks before the tree wiring runs.
+RETRO = {**dict.fromkeys(FIELDS["retrospective"], "none"), "cheaper": "unsure"}
+HANDOVER = {**dict.fromkeys(FIELDS["handover"], "none")}
+ANSWER = {"design": "Serve the existing read paths", "criteria": [],
+          "retrospective": RETRO, "handover": HANDOVER}
+TEXT = json.dumps(ANSWER)
 
 
 class TreeWiringGuard(unittest.TestCase):
@@ -44,18 +47,18 @@ class TreeWiringGuard(unittest.TestCase):
                    side_effect=Refused("missing text: design")) as checked:
             with self.assertRaisesRegex(ValueError, "missing text: design"):
                 validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT)
-        self.assertEqual(checked.call_args.args, (PIN, ITEM, {"design": "ok"}, CONTEXT))
+        self.assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))
 
     def test_validate_step_forwards_the_tree_to_checked_output(self):
         # C10 sensor: the snapshot tree reaches checked_output, so the citations in a
         # planning answer are resolved against the base revision instead of being
-        # silently skipped. Fails while validate_step drops the tree (4-arg call),
-        # which is exactly today's wiring at src/sofa/runner.py:374.
+        # silently skipped. Fails while validate_step drops the tree (4-arg call)
+        # back at src/sofa/runner.py:374, the wiring before the tree was threaded.
         tree = "/source"
         with patch("sofa.planning.checked_output", return_value={"design": "ok"}) as checked:
             out = validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT, tree=tree)
         self.assertEqual(out, {"design": "ok"})
-        self.assertEqual(checked.call_args.args, (PIN, ITEM, {"design": "ok"}, CONTEXT))
+        self.assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))
         self.assertEqual(checked.call_args.kwargs.get("tree"), tree)
 
 
