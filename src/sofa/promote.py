@@ -85,6 +85,11 @@ FINDING_STATUS = ("open", "addressed", "follow-up")
 _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge blocking", "applied", "closed",
                       "already", "resolved", "addressed", "filed as", "follow-up", "follow up",
                       "separate work item")
+# A resolution statement in `observed` opens with one of these. A marker buried in prose that describes the
+# defect ("the except clause swallows the error and takes no further action") does not, so a problem
+# description is never mistaken for the resolution that closes the finding.
+_RESOLVED_FORMS = ("already", "no further action", "not merge-blocking", "not merge blocking", "resolved",
+                   "addressed", "fixed", "closed", "filed as", "follow-up", "follow up")
 
 
 def finding_status(finding):
@@ -99,8 +104,12 @@ def finding_status(finding):
     if any(m in owner for m in _ADDRESSED_MARKERS):
         return "addressed"
     if not status or status == "none":
-        text = " ".join(str(finding.get(k) or "") for k in ("observed", "fix")).lower()
-        if any(m in text for m in _ADDRESSED_MARKERS):
+        # Read the resolution statement, not the problem description: an observed text that merely mentions a
+        # marker describes a defect, so a marker only closes the finding from `fix` or from an observed text
+        # that opens with a resolution form.
+        fix = " ".join(str(finding.get("fix") or "").lower().split())
+        observed = " ".join(str(finding.get("observed") or "").lower().split())
+        if any(m in fix for m in _ADDRESSED_MARKERS) or any(observed.startswith(p) for p in _RESOLVED_FORMS):
             return "addressed"
     return "open"
 
@@ -164,7 +173,12 @@ class Promoter(Worker):
                        # Only the previous round's still-open findings are worth restating. Passing every
                        # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
                        # reviewers re-emit resolved history under fresh signatures.
-                       previous_findings=previous.get("open", {}))
+                       # Both stored shapes are read the way review_convergence reads them - membership, not
+                       # truthiness - so a record carrying both keys with an empty open set hands over {} and
+                       # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
+                       # handing the reviewers nothing would make a restated finding read as growth.
+                       previous_findings=(previous["open"] if "open" in previous
+                                          else previous.get("findings") or {}))
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -209,9 +223,10 @@ class Promoter(Worker):
     @staticmethod
     def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
-        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
-        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: growth of
+        the open set (a signature the previous round did not have, whatever its severity), or a newcomer — new or
+        worsened — whose severity is major, critical or unknown. Also escalate when a finding has survived `limit`
+        consecutive rework rounds. Returns (reason, survived)."""
         if prior.get("decision") != "rework":
             return None, {}
         previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
@@ -226,10 +241,12 @@ class Promoter(Worker):
             if severity in ("major", "critical", "unknown") and (
                     not worst or SEVERITY.index(severity) > SEVERITY.index(worst)):
                 worst = severity
+        if len(open_findings) > len(previous_open):
+            # Growth of the open set is a genuinely new problem whatever severity it carries: the previous
+            # round's reviewers did not raise it, so escalate before any severity filter can hide it.
+            # tests.sofa.test_promote.DecisionTests pins this ("grew from 1 to 2").
+            return "the open findings grew from %d to %d" % (len(previous_open), len(open_findings)), {}
         if worst:
-            if len(open_findings) > len(previous_open):
-                return ("the open findings grew from %d to %d and include a new %s finding"
-                        % (len(previous_open), len(open_findings), worst)), {}
             # A worsened restatement keeps the count equal; "grew from 1 to 1" would be a false claim in the
             # gate text a person reads, so name the worsening instead of growth.
             return ("the open findings did not grow (%d now, %d before) but include a finding that worsened "
@@ -355,20 +372,12 @@ class Promoter(Worker):
                        "attribution": finding.get("attribution"),
                        "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
-        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
-        # problem at the same place, or the same problem in the same words (a review across several pull requests
-        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
-        # second copy that intake would only close as a duplicate later.
+        # Same finding signature -> the exact item a re-review filed, so it is returned instead of filed
+        # again: intake would only close the duplicate later. Cross-signature reuse needs a planning seam that
+        # does not exist yet (`sofa.planning` has no already_filed/add_occurrence), so it is not imported here.
         existing = self.find_followup(ref)
         if existing:
             return existing
-        from .planning import add_occurrence, already_filed
-        problem = already_filed(self.store, title, body, location=finding.get("location"))
-        if problem:
-            add_occurrence(self.store, problem["id"], body)
-            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
-                     severity=finding.get("severity"))
-            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
@@ -550,24 +559,13 @@ class Promoter(Worker):
 
         A conflict is a state, not a dead end: record it machine-readably and hand the conflicted paths to
         the resolver turn, whose resolution re-enters review. Parking here threw away a whole implement/review
-        cycle for a conflict the next integration would reproduce. This is the single writer of
-        impl["merge_conflict"]: merge()'s integration path and the forge-refusal probe both route through it,
-        so the record keys, the round cap and the park behaviour have one definition."""
+        cycle for a conflict the next integration would reproduce. conflict_cursor is the writer of the
+        conflict record for both entry points: merge()'s integration path and the forge-refusal probe route
+        through it, so the record keys, the round cap and the park behaviour have one definition. The only
+        other assignment is resolve_conflict's unresolvable outcome, which amends the stored record with
+        outcome "rejected" and rejected_head before the reset."""
         impl = m.setdefault("impl", {})
         prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
-        if prior_round >= CONFLICT_ROUNDS:
-            # A conflict that outlived the resolver rounds on an unchanged main needs a person. If main moved
-            # since that conflict was recorded, give the resolver one fresh round against the new base instead
-            # of parking a conflict whose inputs no longer exist.
-            try:
-                latest_theirs = self.git(tree, "rev-parse", "origin/main")
-            except Refused:
-                latest_theirs = None
-            previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
-            if latest_theirs and latest_theirs != previous_theirs:
-                self.log("implement.merge_conflict_fresh_base", issue=task["id"],
-                         old_theirs=previous_theirs, new_theirs=latest_theirs)
-                prior_round = 0
         # Provenance is read fresh on every attempt, so a parked record never pairs this attempt's paths with
         # an earlier round's base/ours/theirs.
         record = {"paths": list(conflicts),

@@ -196,6 +196,18 @@ class DecisionTests(unittest.TestCase):
         reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
         self.assertIn("grew from 1 to 2", reason)
 
+    def test_a_worsened_restatement_escalates_without_growing(self):
+        # A same-signature finding whose severity worsened keeps the open count equal, so the growth check
+        # cannot fire: the escalation must come from the worsened-severity branch, and the gate text a person
+        # reads must name the worsening instead of a false "grew from 1 to 1".
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("major")})
+        self.assertIn("worsened to major", reason)
+        self.assertNotIn("grew from", reason)
+        # An out-of-vocabulary severity ranks as unknown and escalates identically instead of raising.
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("banana")})
+        self.assertIn("worsened to unknown", reason)
+
     def test_an_unaddressed_finding_gets_another_rework_first(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
         reason, survived = Promoter.review_convergence(previous, {"a": finding("minor")})
@@ -321,6 +333,28 @@ class FindingStatusTests(unittest.TestCase):
                          "addressed")
         self.assertEqual(finding_status({"owner": "implementer of task X (implement step)"}), "open")
         self.assertEqual(finding_status({}), "open")
+
+    def test_a_none_status_reads_the_observed_or_fix_text(self):
+        # A reviewer that restates a resolved finding can emit `status: none` and carry the resolution in its
+        # observed/fix text instead of the owner field. That text must mark the finding addressed, and a
+        # marker-free variant must stay open so no unmarked finding is silently dropped.
+        resolved = {"status": "none", "owner": "implementer",
+                    "observed": "already fixed in head, no further action", "fix": "none"}
+        self.assertEqual(finding_status(resolved), "addressed")
+        self.assertEqual(finding_status({**resolved, "observed": "still wrong", "fix": "none"}), "open")
+        # An absent status reads the same way; an explicit `status: open` wins over any marker text.
+        self.assertEqual(finding_status({"observed": "no further action"}), "addressed")
+        self.assertEqual(finding_status({"status": "open", "observed": "no further action"}), "open")
+
+    def test_marker_prose_in_the_observed_text_keeps_a_finding_open(self):
+        # 73ad5890: only a resolution statement closes an unstatused finding. Prose that describes the defect
+        # and happens to contain a marker ("...takes no further action") must not be read as a resolution.
+        prose = {"status": "none", "owner": "implementer",
+                 "observed": "the except clause swallows the error and takes no further action",
+                 "fix": "re-raise the error"}
+        self.assertEqual(finding_status(prose), "open")
+        self.assertEqual(finding_status({"observed": "no further action needed in this file"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "fix": "applied in the resolver path"}), "addressed")
 
 
 class AddressedFindingTests(unittest.TestCase):
@@ -720,9 +754,10 @@ class MergeConflictTests(unittest.TestCase):
         self.assertTrue(pushes)                    # real pushes recorded: not a vacuous pass
         for a in pushes:
             specs = [x for x in a if "refs/" in x]
-            self.assertTrue(specs, a)              # every push names a refspec...
-            for s in specs:
-                self.assertTrue(s.startswith("HEAD:refs/heads/sofa/task-"), a)  # ...task branch only
+            self.assertEqual(len(specs), 1, a)     # exactly one refspec: never a second destination element
+            # The refspec's shape is pinned by equality, not startswith: 'HEAD:refs/heads/sofa/task-x:refs/heads/main'
+            # keeps startswith() true, so a main-targeting destination is rejected only by the exact form.
+            self.assertEqual(specs[0], "HEAD:refs/heads/sofa/task-sofa-1", a)
             self.assertNotIn("refs/heads/main", a)  # never main
         self.assertFalse(any("refs/heads/main" in x for a in argvs for x in a))
 
@@ -825,6 +860,143 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(mc["paths"], ["src/sofa/z.py"])
         self.assertEqual((mc["base"], mc["ours"], mc["theirs"]), ("BASE0", "OURS0", "THEIRS0"))
         self.assertEqual(mc["round"], 2)
+
+    def test_an_unresolvable_resolution_rejects_and_resets_without_pushing(self):
+        # The resolver's 'unresolvable' outcome is the change's own destructive route: the rejected record
+        # (outcome + rejected_head + paths + round) is written before the rework transition, the task returns
+        # to implement with the named reason, the tree is reset --hard onto the main tip that was tried, and
+        # nothing is pushed - no other task branch and no main ref moves.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append((step, context))
+            return {"outcome": "unresolvable", "note": "hunks disagree on the API shape"}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        self.assertEqual(p.validate(t), "implement")
+        self.assertEqual(len(turns), 1)                                  # exactly one resolver turn
+        self.assertEqual(turns[0][1]["outcomes"], ["resolved", "rework", "unresolvable"])
+        self.assertIn("unresolvable", turns[0][1]["contract"])
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc["outcome"], "rejected")
+        self.assertEqual(mc["rejected_head"], "OURS0")                 # the head the record named
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])
+        self.assertEqual(mc["round"], 1)                                # preserved, not incremented
+        self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
+        self.assertIn("hunks disagree", m["impl"]["last_correction"])
+        self.assertIn("implement.merge_conflict_rejected", log["logs"])
+        self.assertEqual([a for a in log["git"] if a[:2] == ["reset", "--hard"]],
+                         [["reset", "--hard", "THEIRS0"]])              # the main tip tried, never a stray ref
+        self.assertFalse([a for a in log["git"] if "push" in a])        # nothing pushed: main never moves
+
+    def test_an_unresolvable_resolution_that_parks_skips_the_reset(self):
+        # When the rework transition parks the task its worktree is already gone, so the reset must be skipped;
+        # the durable rejected record is still written, which is what a resumed run reads.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        p.model_turn = lambda *a, **kw: ({"outcome": "unresolvable", "note": "cannot reconcile"}, "run-1")
+        p.finalize = lambda run, out: None
+        p.send_to_rework = lambda *a, **kw: "parked"
+        self.assertEqual(p.validate(t), "parked")
+        self.assertEqual(m["impl"]["merge_conflict"]["outcome"], "rejected")
+        self.assertEqual(m["impl"]["merge_conflict"]["rejected_head"], "OURS0")
+        self.assertFalse([a for a in log["git"] if a and a[0] == "reset"])
+
+    def test_an_unresolvable_resolution_with_a_refused_reset_still_returns_to_implement(self):
+        # The last failure path of the destructive route: the reset --hard onto the main tip is itself refused
+        # (locked worktree, dirty checkout). The refusal is logged, the turn still returns 'implement', and the
+        # durable rejected record with rejected_head is what a resumed run reads.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        p.model_turn = lambda *a, **kw: ({"outcome": "unresolvable", "note": "cannot reconcile"}, "run-1")
+        p.finalize = lambda run, out: None
+        fake = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[:2] == ["reset", "--hard"]:
+                log.setdefault("git", []).append(a)
+                raise Refused("reset --hard refused: worktree locked")
+            return fake(tree, *a)
+
+        p.git = git
+        self.assertEqual(p.validate(t), "implement")           # re-entry is driven by the durable record
+        self.assertIn("implement.merge_conflict_reset_failed", log["logs"])
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc["outcome"], "rejected")
+        self.assertEqual(mc["rejected_head"], "OURS0")
+        self.assertFalse([a for a in log["git"] if "push" in a])   # still nothing pushed
+
+    def test_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route(self):
+        # The probe's tri-state on the refusal route: [] means the scratch merge of origin/main ran and was
+        # clean, so the refused merge is a red required check or forge state, not a conflict. merge() must keep
+        # the generic rework reason, record no conflict and never ask for a resolver turn.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: False
+        turns = []
+
+        def fake(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if a[0] == "rev-parse":
+                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+            return ""                  # worktree add, fetch and the trial merge all succeed: a clean trial
+
+        def model_turn(*a, **kw):
+            turns.append(a)
+            return {}, "run-1"
+
+        p.git = fake
+        p.model_turn = model_turn
+        self.assertEqual(p.merge(t, m), "implement")
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(turns, [])                       # no resolver turn for a clean trial
+        self.assertNotIn("merge_conflict", m["impl"])     # nothing conflicted, so nothing is recorded
+        self.assertIn("could not be merged", m["impl"]["last_correction"])
+
+
+class ReviewContextTests(unittest.TestCase):
+    """bd22f0c6 / b8515f6b: the review prompt reads the previous round's open set the way
+    review_convergence reads it - membership, not truthiness - so a legacy record still hands its findings
+    over and a record with both keys and an empty open set hands over {}, never the addressed echoes."""
+
+    def previous_findings(self, previous):
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base
+        p.git = lambda tree, *a: "SHA0"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        seen = []
+
+        def model_turn(task, step, context, **kw):
+            seen.append(context["previous_findings"])
+            return report("LGTM", []), "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        t["title"], t["description"] = "T", "d"
+        t["metadata"]["sofa"]["impl"] = {"base": "BASE0", "pull_request": {"number": 9},
+                                         "adversarial_review": previous}
+        self.assertEqual(p.validate(t), "merge")
+        return sorted(seen[0])
+
+    def test_a_legacy_findings_record_still_reaches_the_reviewers(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        self.assertEqual(self.previous_findings(previous), ["a"])
+
+    def test_an_empty_open_set_beside_legacy_findings_hands_over_nothing(self):
+        previous = {"decision": "rework", "open": {}, "findings": {"a": finding("minor")}}
+        self.assertEqual(self.previous_findings(previous), [])
 
 
 class PullRequestLookupTests(unittest.TestCase):
