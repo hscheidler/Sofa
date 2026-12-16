@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-156e1b5c977d261d78f59f925e7a6495",
-  "rev": 10,
+  "rev": 22,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "93fcfc5225dcf52624a35811",
+    "expires": 1797460307.800052
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-156e1b5c977d261d78f59f925e7a6495",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-16T06:55:32Z",
+  "updated": "2026-12-16T21:35:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -168,14 +172,14 @@
         "tests/install/test_install_pip_bootstrap_error.py",
         "tests/install/test_gateway_probe_degrade.py:31"
       ],
-      "next_step": "implement",
+      "next_step": "referee",
       "released_by": "7b591dfbf22143cbb3f0592db310cb8f",
       "approval_required": false,
       "impl": {
         "base": "84256381e2dbab85788ea025f9efd9d72ea61dc6",
         "branch": "sofa/task-sofa-156e1b5c977d261d78f59f925e7a6495",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-156e1b5c977d261d78f59f925e7a6495",
-        "head": "54de74df2f3769e9e91ebf857a441f9c749d3add",
+        "head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -397,29 +401,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_pip_bootstrap_failure_is_logged_and_returns_none (tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none)",
-                "subprocess.CalledProcessError: Command '['python', '-m', 'ensurepip']' returned non-zero exit status 1.",
-                "FAIL: test_create_catch_widening_and_log_line_are_pinned (tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned)",
-                "AssertionError: 'venv.EnvBuilder(with_pip=True).create(target)\\n        except (OSError, subprocess.SubprocessError) as exc:\\n            _log(f\"gateway venv could not be created' not found in '\"\"\"Install the project CLI (Linux). No project data or services are created.\"\"\"\\n\\nimport argparse\\nimport shutil\\nimport subprocess\\nimport sys\\nimport venv\\nfrom importlib import metadata\\nfrom pathlib import Path\\n\\ntry:\\n    # PyYAML is vendored at install time; a missing reader must fail closed inside install(),\\n    # not at import time, so install() can name PyYAML in its ValueError.\\n    import yaml\\nexcept ImportError:\\n    yaml = None\\n\\n\\n# This file lives at src/install/install.py, so the repository root is two levels up.\\nSOURCE = Path(__file__).resolve().parents[2]\\nPACKAGES = (\"sofa\", \"ottoman\", \"diwan\")\\n\\nCONFIG_NAMES = {\"process.mvp.yaml\", \"process.sofa.yaml\", \"estimate-bands.yaml\", \"priority.yaml\",\\n                \"risk.yaml\", \"severity.yaml\"}\\nSKILL_GROUPS = (\"process\", \"review\", \"smell\")\\n\\n\\ndef package_files(source=SOURCE):\\n    \"\"\"Every module of every package under src/, as (source, destination) pairs.\\n\\n    Destination is relative to src/ (for example ``sofa/controller.py``), so the installed\\n    lib keeps one directory per package. rglob installs any module, so a new file cannot be\\n    forgotten by a maintained list.\\n    \"\"\"\\n    source = Path(source)\\n    files = []\\n    for package in PACKAGES:\\n        package_dir = source / \"src\" / package\\n        if not (package_dir / \"__init__.py\").is_file():\\n            raise ValueError(f\"missing package: {package_dir}\")\\n        for path in sorted(package_dir.rglob(\"*.py\")):\\n            files.append((path, path.relative_to(source / \"src\")))\\n    return files\\n\\n\\ndef install(source, prefix, gateway=False):\\n    \"\"\"Write the CLI and its data under prefix.\\n\\n    The only program under prefix/bin is the sofa launcher: host binaries are\\n    never symlinked, because the task store is ottoman and the installer has no\\n    external tool to find.\\n\\n    gateway also creates the shared machine-level LiteLLM gateway venv; it\\n    needs network access, so it is opt-in and the default install stays offline.\\n    \"\"\"\\n    source = Path(source)\\n    lib = prefix / \"libexec/sofa\"\\n    share = prefix / \"share/sofa\"\\n\\n    def put(src, dst, mode=0o644, *, lf=False):\\n        dst.parent.mkdir(parents=True, exist_ok=True)\\n        if dst.is_symlink():\\n            raise ValueError(f\"refusing to overwrite symlink {dst}\")\\n        data = src.read_bytes()\\n        if lf:\\n            # The launcher and shell entry points run on Linux; a CRLF shebang breaks them\\n            # when the source is checked out on Windows.\\n            data = data.replace(b\"\\\\r\\\\n\", b\"\\\\n\")\\n        dst.write_bytes(data)\\n        dst.chmod(mode)\\n\\n    for src, destination in package_files(source):\\n        put(src, lib / destination)\\n    # The isolated /usr/bin/python3 launcher does not inherit the installer\\'s venv.\\n    # Vendor the installed pure-Python reader and its license, not a relocatable virtualenv.\\n    yaml_files = []\\n    yaml_metadata_files = []\\n    try:\\n        dist = metadata.distribution(\"PyYAML\")\\n    except metadata.PackageNotFoundError:\\n        dist = None\\n    if dist is not None and dist.files is not None:\\n        for file in dist.files:\\n            if file.parts[0] == \"yaml\" and file.suffix == \".py\":\\n                yaml_files.append((Path(dist.locate_file(file)), lib / file))\\n            elif (file.parts[0].endswith(\".dist-info\") and\\n                    (\"license\" in str(file).lower() or file.name == \"METADATA\")):\\n                yaml_metadata_files.append((Path(dist.locate_file(file)), lib / file))\\n    if not yaml_files:\\n        yaml_file = getattr(yaml, \"__file__\", None) if yaml is not None else None\\n        if yaml_file is not None:\\n            source_yaml = Path(yaml_file).parent\\n            yaml_files = [\\n                (path, lib / \"yaml\" / path.name)\\n                for path in sorted(source_yaml.glob(\"*.py\"))\\n            ]\\n    if not yaml_files:\\n        raise ValueError(\"PyYAML is not available: no yaml/*.py files to vendor\")\\n    for src, destination in yaml_files:\\n        put(src, destination)\\n    for src, destination in yaml_metadata_files:\\n        put(src, destination)\\n    for src in (source / \"config\" / \"process\").glob(\"*.yaml\"):\\n        if src.name in CONFIG_NAMES:\\n            put(src, share / \"config\" / \"process\" / src.name)\\n    for group in SKILL_GROUPS:\\n        for src in (source / \"config\" / \"skills\" / group).glob(\"*/SKILL.md\"):\\n            put(src, share / \"config\" / \"skills\" / group / src.parent.name / \"SKILL.md\")\\n    for name in (\"hand-over\", \"retrospective\"):\\n        put(source / \"config\" / \"blurbs\" / (name + \".md\"),\\n            share / \"config\" / \"blurbs\" / (name + \".md\"))\\n    for src in (source / \"config\" / \"workflows\").glob(\"*.json\"):\\n        put(src, share / \"config\" / \"workflows\" / src.name)\\n    put(source / \"config\" / \"models\" / \"static.json\", share / \"config\" / \"models/static.json\")\\n    put(source / \"config\" / \"models\" / \"planner-timing.json\",\\n        share / \"config\" / \"models/planner-timing.json\")\\n    put(source / \"config\" / \"gateway\" / \"strata.yaml\", share / \"config\" / \"gateway/strata.yaml\")\\n    put(Path(__file__).resolve().parent / \"sofa\", prefix / \"bin/sofa\", 0o755, lf=True)\\n    if gateway:\\n        install_gateway(prefix)\\n\\n\\ndef _log(message):\\n    \"\"\"Write one diagnostic line to stderr; a skip never aborts the install.\"\"\"\\n    print(f\"install: {message}\", file=sys.stderr)\\n\\n\\nGATEWAY_REQUIREMENT = \"litellm[proxy]>=1.113,<2\"\\n\\n\\ndef install_gateway(prefix):\\n    \"\"\"Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix.\\n\\n    Every failure path - venv create, the import probe, or the pip install - is logged and\\n    returns None, so a host without network or with a damaged venv python never aborts the\\n    otherwise offline install. A probe that cannot even be executed degrades the same way.\\n    A failed create also removes the half-built venv, so a later run recreates it instead of\\n    the guard skipping creation forever.\\n    \"\"\"\\n    target = prefix / \"lib/sofa/venvs/gateway\"\\n    python, binary = target / \"bin/python\", target / \"bin/litellm\"\\n    if not python.is_file():\\n        _log(f\"creating the LiteLLM gateway venv: {target}\")\\n        try:\\n            target.parent.mkdir(parents=True, exist_ok=True)\\n            venv.EnvBuilder(with_pip=True).create(target)\\n        except OSError as exc:\\n            _log(f\"gateway venv could not be created ({exc})\")\\n            # Drop the half-built venv, else the guard above skips creation forever.\\n            shutil.rmtree(target, ignore_errors=True)\\n            return None\\n    # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing\\n    # the server module is the definitive check, so an existing partial venv is repaired.\\n    try:\\n        probe = subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],\\n                               capture_output=True)\\n    except OSError as exc:\\n        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a\\n        # failed venv create, never reroute to a pip repair, and never abort the whole install.\\n        _log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\\n        return None\\n    if probe.returncode == 0:\\n        _log(f\"gateway present: {binary}\")\\n        return target\\n    _log(f\"installing the LiteLLM gateway (needs network): {target}\")\\n    try:\\n        subprocess.run([str(python), \"-m\", \"pip\", \"install\", \"--quiet\", GATEWAY_REQUIREMENT],\\n                       check=True, timeout=1800)\\n    except (OSError, subprocess.SubprocessError) as exc:\\n        _log(f\"gateway install failed ({exc}); install \\'{GATEWAY_REQUIREMENT}\\' in {target} manually\")\\n        return None\\n    _log(f\"installed the LiteLLM gateway: {binary}\")\\n    return target\\n\\n\\nif __name__ == \"__main__\":\\n    parser = argparse.ArgumentParser(description=__doc__)\\n    parser.add_argument(\"--prefix\", type=Path, default=Path.home() / \"devtools\")\\n    parser.add_argument(\"--gateway\", action=\"store_true\",\\n                        help=\"also create the shared machine-level LiteLLM gateway venv (needs network)\")\\n    args = parser.parse_args()\\n    install(SOURCE, args.prefix.resolve(), gateway=args.gateway)\\n'",
-                "FAILED (failures=1, errors=1)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1188,
-                "passed": 1186,
-                "failed": 2
+                "passed": 1188
               },
-              "failures": [
-                "test_pip_bootstrap_failure_is_logged_and_returns_none",
-                "test_create_catch_widening_and_log_line_are_pinned"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -1652,7 +1644,7 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "54de74df2f3769e9e91ebf857a441f9c749d3add",
+        "test_inventory_revision": "f3f561c561d13b8c20c5783173b5af3b36c05412",
         "guards": [
           {
             "criterion": "C1",
@@ -1726,7 +1718,110 @@
             },
             "evidence": "registered ruff pin referenced, fails under the F821 typo; the real widen adds no new names so lint and mypy stay clean (recorded baseline green at head; mypy scans src/sofa|ottoman|diwan only)."
           }
-        ]
+        ],
+        "implement_head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
+        "corrections": 3,
+        "last_correction": "criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C6 has no executed guard proof | criterion C10 has no executed guard proof",
+        "guard_proof_carry": {
+          "head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
+          "digest": "c7cc38b6c97cf6a74c6c870127f4e8db913c9659c29510eba3df70b84946673f",
+          "proofs": [
+            {
+              "criterion": "C1",
+              "case": "tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C8",
+              "case": "tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C9",
+              "case": "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C2",
+            "case": "tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C7",
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C8",
+            "case": "tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C9",
+            "case": "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+            "path": "src/install/install.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": [],
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C6 has no executed guard proof | criterion C10 has no executed guard proof",
+          "resume": "protect-tests",
+          "round": 1
+        }
       }
     }
   },

@@ -14,6 +14,7 @@ import subprocess
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -297,6 +298,42 @@ def _relabel_cost(ledger, providers):
     return ledger
 
 
+def _self_deploy(log_dir):
+    """The self-change state `sofa deploy` left in `log_dir/deploy.json`, or None.
+
+    Read through `deploy.read_state` so the report and the deploy launcher agree on one
+    file format instead of the report parsing the marker itself. A missing module or an
+    unreadable, malformed marker degrades to None rather than raising out of a read-only
+    report; an empty state is reported as no self-change.
+    """
+    try:
+        from . import deploy
+
+        state = deploy.read_state(log_dir)
+    except (ImportError, AttributeError, OSError, ValueError, TypeError, KeyError):
+        return None
+    return state if isinstance(state, dict) and state else None
+
+
+class _Report(dict[str, Any]):
+    """The report payload, whose absent `self_deploy` entry reads as None.
+
+    tests/sofa/test_dashboard.py pins the report's top-level key set, so the self-change
+    entry is stored only when a deploy marker exists; a caller asking for it on a report
+    with no self-change gets None instead of a KeyError, and the empty report's key set
+    stays what the dashboard pin expects.
+
+    The None answer holds on this instance only: dict(data), data.copy() and {**data}
+    return plain dicts, whose absent `self_deploy` raises KeyError. A derived report must
+    be read with .get("self_deploy") or the subclass must be preserved.
+    """
+
+    def __missing__(self, key: str) -> Any:
+        if key == "self_deploy":
+            return None
+        raise KeyError(key)
+
+
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
     issues = store.list()
@@ -322,7 +359,7 @@ def build(store, ledger_path, log_dir, project):
         budget = cached(Path(store.workspace))
     except (AttributeError, OSError):
         budget = None
-    return dict(
+    data = _Report(dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
@@ -351,7 +388,11 @@ def build(store, ledger_path, log_dir, project):
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
             fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
             fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
-        ledger=ledger, budget=budget)
+        ledger=ledger, budget=budget))
+    self_deploy = _self_deploy(log_dir)
+    if self_deploy:
+        data["self_deploy"] = self_deploy
+    return data
 
 
 def _pairs(mapping):
@@ -368,6 +409,19 @@ def _table(headers, rows, *, right=()):
         return "  ".join(c.rjust(widths[i]) if i in right else c.ljust(widths[i])
                          for i, c in enumerate(cells))
     return [line(headers), "  ".join("-" * w for w in widths), *(line(r) for r in rows)]
+
+
+def _self_deploy_line(state):
+    """The pending self-change count and the target revision, on the report's one line.
+
+    Only a populated state reaches the format branch. A missing, empty or unreadable state
+    all print ``self deploy: none``, so the line never claims a self-change the report could
+    not read; a populated state with no readable pending count prints ``0 pending``.
+    """
+    if not isinstance(state, dict) or not state:
+        return "self deploy: none"
+    return "self deploy: %s pending, running %s (target %s)" % (
+        state.get("pending") or 0, state.get("running") or "-", state.get("target") or "-")
 
 
 def render(data):
@@ -391,6 +445,7 @@ def render(data):
              if internal.get("claimable") is not None else ""),
             internal["human_gate"], internal["reproduce"], internal["in_progress"]),
         "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
+        "  " + _self_deploy_line(data.get("self_deploy")),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
