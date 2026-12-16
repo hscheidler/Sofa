@@ -425,13 +425,20 @@ class Promoter(Worker):
                        "attribution": finding.get("attribution"),
                        "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
-        # Same finding signature -> the exact item a re-review filed, so a re-review returns the earlier item
-        # instead of filing a second copy that intake would only close as a duplicate later. Signature is the
-        # only key available here: sofa.planning exposes no content-level dedupe, and importing a name it does not
-        # define broke the whole suite at import time.
+        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
+        # problem at the same place, or the same problem in the same words (a review across several pull requests
+        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
+        # second copy that intake would only close as a duplicate later.
         existing = self.find_followup(ref)
         if existing:
             return existing
+        from .planning import add_occurrence, already_filed
+        problem = already_filed(self.store, title, body, location=finding.get("location"))
+        if problem:
+            add_occurrence(self.store, problem["id"], body)
+            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
+                     severity=finding.get("severity"))
+            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
@@ -455,7 +462,18 @@ class Promoter(Worker):
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
-            report["findings"] = [self.finding(f) for f in raw if isinstance(f, dict)]
+            normalized = []
+            for f in raw:
+                if not isinstance(f, dict):
+                    continue
+                item = self.finding(f)
+                # A finding with no location, scenario, expectation, observation or fix is an empty placeholder
+                # (some reviewers emit {attribution, severity, evidence:'...'} or an all-"none" object). It cannot
+                # be acted on and must not force rework or exhaust the correction budget.
+                if any(item.get(k) not in ("", "none") for k in
+                       ("location", "scenario", "expected", "observed", "fix")):
+                    normalized.append(item)
+            report["findings"] = normalized
             if report.get("change_risk") not in ("low", "medium", "high", "extreme"):
                 report["change_risk"] = "medium"
             if report.get("verdict") not in ("LGTM", "reject", "blocked"):
@@ -764,6 +782,15 @@ class Promoter(Worker):
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
                          "Resolve the conflict with main in " + ", ".join(edited))
+                # Actually merge main now so the checks and review run on the complete merged tree. Committing
+                # the resolution on top of the branch without main's non-conflicting changes made checks fail
+                # on modules/files main introduced (and re-conflicted later). Restore the resolved paths over
+                # any remaining conflict hunks, then commit the merge.
+                try:
+                    self.merge_main_after_resolution(tree, paths)
+                except Refused as exc:
+                    self.log("implement.merge_after_resolution_failed", issue=task["id"], error=str(exc)[:200])
+                    return self.send_to_rework(task, m, "merge with main failed after resolution: " + str(exc)[:400])
             else:
                 # No edit landed on a recorded conflicted path: an empty commit would hide that, so the round
                 # cap in merge() is what stops a resolver that keeps changing nothing.
@@ -795,6 +822,32 @@ class Promoter(Worker):
             return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, REVIEW)
 
+    def merge_main_after_resolution(self, tree, paths):
+        """Complete the real merge with origin/main after the resolver committed its resolution.
+
+        The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
+        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
+        a merge commit whose second parent is origin/main.
+        """
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
+            if not unmerged or not unmerged <= set(paths):
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
+            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
+            self.git(tree, "add", "--", *sorted(unmerged))
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+        return self.git(tree, "rev-parse", "HEAD")
+
     def apply_resolution(self, tree, paths, edits):
         """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
 
@@ -821,16 +874,16 @@ class Promoter(Worker):
         return written
 
     def send_to_polish(self, task, m):
-        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
+        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
+
+        Polish is the closing pass of a review that already passed, not another submission loop, so it does
+        not consume or check the correction budget. If the polish edit then fails the checks, the ordinary
+        correction path charges that failure against the budget (and a task already at its cap parks there) —
+        but a review that said LGTM with minor findings must not be parked before the implementer gets to
+        make that final edit.
+        """
         impl = m.setdefault("impl", {})
         m["operator_merge_approved"] = None
-        n = impl.get("corrections", 0) + 1
-        limit = self.correction_limit(m)
-        impl["corrections"] = n
-        if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
-            self.cleanup(m)
-            return self.project_validate(task, m, None, parked=True)
         review = impl.get("adversarial_review") or {}
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
@@ -838,7 +891,7 @@ class Promoter(Worker):
         impl["review_findings_to_address"] = impl["polish"]
         # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
         impl["last_correction"] = None
-        self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
+        self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):

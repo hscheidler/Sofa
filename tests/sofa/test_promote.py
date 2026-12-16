@@ -220,6 +220,8 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
 
     def test_a_reject_with_minor_findings_reworks_not_polishes(self):
+        # Reviewer verdicts are trusted; the delivery contract makes the reviewer return LGTM for minor-only
+        # findings and reject only when an open major/critical/unknown finding blocks the change.
         self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
     def test_a_first_review_never_escalates(self):
@@ -279,6 +281,33 @@ class DecisionTests(unittest.TestCase):
     def test_a_non_rework_previous_does_not_escalate(self):
         self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
                                                      {"a": finding("minor")}), (None, {}))
+
+    def test_polish_is_a_final_pass_not_blocked_by_the_correction_cap(self):
+        # Review said LGTM with minor findings; polish fixes them and merges without another review. A task
+        # that reached that decision at or over its correction cap still gets the closing edit, never parked.
+        p = promoter()
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            captured["parked"] = bool(kw.get("parked"))
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = {"corrections": 2, "last_correction": "previous rework",
+                     "adversarial_review": {"decision": "polish",
+                                            "open": {"a": finding("minor"), "b": finding("trivial")}}}
+        self.assertEqual(p.send_to_polish(t, m), "implement")
+        self.assertEqual(captured, {"next": "implement", "parked": False})
+        self.assertEqual(set(m["impl"]["polish"]), {"a", "b"})
+        self.assertEqual(set(m["impl"]["review_findings_to_address"]), {"a", "b"})
+        self.assertEqual(m["impl"]["corrections"], 2)       # the final pass is not a correction
+        self.assertIsNone(m["impl"]["last_correction"])
+        self.assertNotIn("park_reason", m)
 
     def test_rework_clears_a_prior_polish_with_an_rfc_null(self):
         p = promoter()
@@ -549,6 +578,8 @@ class MergeConflictTests(unittest.TestCase):
             if "--abort" in a:
                 return ""
             if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                if log.get("committed_resolution"):
+                    return ""                                # main merges cleanly after the resolution commit
                 raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
             if a[0].startswith("diff"):
                 if "--diff-filter=U" in a:
@@ -564,6 +595,7 @@ class MergeConflictTests(unittest.TestCase):
             if a[0] == "merge-base":
                 return "BASE0"
             if "commit" in a:
+                log["committed_resolution"] = True
                 return "RESOLVED1"
             return "SHA0"
         return git
@@ -623,6 +655,10 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(len(writes[0]), 2)
         self.assertEqual([e["path"] for e in writes[0][1]], ["src/sofa/x.py"])
         self.assertTrue(any("commit" in a for a in log["git"]))      # ...and committed
+        # The real merge with main is completed after the resolution commit so checks/review see main's
+        # non-conflicting files instead of failing on modules main introduced.
+        merges = [a for a in log["git"] if "merge" in a]
+        self.assertGreaterEqual(len(merges), 2)
         self.assertEqual(len(checks), 1)                             # the project checks re-ran
         self.assertEqual(pushed, ["sofa/task-sofa-1"])               # HEAD:refs/heads/sofa/task-sofa-1
         self.assertEqual(closed, [])                                 # never closed, never forge-merged:
