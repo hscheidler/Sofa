@@ -147,12 +147,18 @@ class Promoter(Worker):
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
         # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
+        # The probe needs the head to tell a renamed path from a newly added one; keep it on the worker so
+        # scope_by_base keeps its two-argument contract.
+        self._review_head = head
         in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
         if any(result == "absent" for result in base_probes.values()):
             # Only a finding the base actually moved in scope may change the route. Re-routing on every review
             # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
-            # was silently re-routed behind that decision.
-            decision = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
+            # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
+            # stricter of the two makes that explicit and never drops an adjustment decide() applied.
+            rerouted = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            decision = self.stricter(decision, rerouted)
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
@@ -349,6 +355,12 @@ class Promoter(Worker):
                  severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
+    @staticmethod
+    def stricter(first, second):
+        """The stricter of two review outcomes, so a recomputation never weakens a decided one. The ordering is
+        DECISIONS: accept < polish < rework < gate."""
+        return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
+
     def route(self, in_scope, verdicts):
         """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
         or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
@@ -432,11 +444,13 @@ class Promoter(Worker):
 
     def probe_base(self, finding, base):
         """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
-        An absent path or symbol means the change introduced the problem; an unusable base proves neither,
-        so it stays out of scope rather than being blamed on this change."""
+        An absent path or symbol means the change introduced the problem. An unusable base, a location that
+        names no repo path, or a base blob that yields no text proves neither, so the finding stays out of
+        scope rather than being blamed on this change: a false 'absent' moved a pre-existing finding into
+        scope and reworked a pull request on evidence that does not exist."""
         path = self.finding_path(finding)
         symbol = self.finding_symbol(finding)
-        if not path or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
             return "unprobed"
         try:
             self.git(self.repo, "cat-file", "-e", base)
@@ -445,10 +459,63 @@ class Promoter(Worker):
         try:
             text = self.git(self.repo, "show", "%s:%s" % (base, path))
         except Refused:
-            return "absent"
+            # The cited path is absent at the base, but that alone does not prove the change introduced it:
+            # a rename moves a pre-existing defect to a new path. Ask the base..head diff what happened to
+            # the path; a rename is re-probed at the path it came from, and an unreadable answer proves
+            # neither presence nor absence.
+            head = getattr(self, "_review_head", None)
+            return self.probe_renamed(path, symbol, base, head)
         if symbol == "none":
             return "present"
+        if not text.strip():
+            # A base blob with no text shows no symbol present and none absent either; reporting 'absent' here
+            # read an unreadable lookup as proof the change introduced the symbol.
+            return "unprobed"
         return "present" if symbol in text else "absent"
+
+    def probe_renamed(self, path, symbol, base, head):
+        """Whether a refused base lookup is a rename of a pre-existing path: present, absent, or unprobed.
+
+        A finding cites the head path where the problem is observed, so a change that renamed the file makes
+        `git show base:<head path>` refuse; mapping that refusal to 'absent' blamed the rename for a defect that
+        already existed and reworked the pull request. With the head known, the base..head diff says whether the
+        path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
+        """
+        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+            # Older two-argument callers have no head; keep the established answer for a missing path.
+            return "absent"
+        try:
+            # No pathspec here: git limits the diff by pathspec *before* rename detection, so asking for
+            # `-- <head path>` turns the rename into a plain add of the new path and the base path it came
+            # from never appears. That read a renamed defect as absent at the base and reworked the pull
+            # request for a pre-existing problem. Read the whole name-status list and pick this path out.
+            status = self.git(self.repo, "diff", "--name-status", "-M", base, head)
+        except Refused:
+            return "unprobed"
+        for line in status.splitlines():
+            fields = line.split()
+            if len(fields) < 2:
+                continue
+            kind = fields[0][:1]
+            if kind == "A" and len(fields) == 2 and fields[1] == path:
+                return "absent"
+            if kind in ("R", "C") and len(fields) >= 3 and fields[2] == path:
+                try:
+                    old_text = self.git(self.repo, "show", "%s:%s" % (base, fields[1]))
+                except Refused:
+                    return "unprobed"
+                if symbol == "none":
+                    return "present"
+                if not old_text.strip():
+                    return "unprobed"
+                return "present" if symbol in old_text else "absent"
+        return "unprobed"
+
+    @staticmethod
+    def is_repo_path(path):
+        """Whether a finding's location names a repo-relative file: a path with a directory and no whitespace.
+        A free-text location ("line 12 of promote") would otherwise be looked up, fail, and read as absent."""
+        return bool(path) and "/" in path and not path.startswith("/") and not any(c.isspace() for c in path)
 
     @staticmethod
     def finding(raw):

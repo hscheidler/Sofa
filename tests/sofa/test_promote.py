@@ -1082,5 +1082,135 @@ class RouteSplitTests(unittest.TestCase):
         self.assertEqual(w.decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
 
+class RerouteGuardTests(unittest.TestCase):
+    def test_a_review_with_no_absent_probe_keeps_the_decide_outcome(self):
+        p = promoter(FakeStore())
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base
+
+        def git(tree, *args):
+            return "HEAD1" if [str(x) for x in args][0] == "rev-parse" else ""
+
+        p.git = git
+        p.probe_base = lambda finding, base: "present"
+        p.file_followup = lambda task, m, key, f: {"id": "sofa-x"}
+        p.comment = lambda number, body: None
+        p.finalize = lambda run, out: None
+        p.log = lambda event, **kw: None
+        p.project_validate = lambda task, m, nxt, **kw: nxt or "parked"
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/only_base.py:3", "symbol": "target"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
+        calls = []
+        original = p.route
+        p.route = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = {"impl": {"base": "a" * 40}}
+        self.assertEqual(p.review(t, m), "merge")
+        self.assertEqual(len(calls), 1)                      # decide's route only, no re-route
+        review = m["impl"]["adversarial_review"]
+        self.assertEqual(review["decision"], "accept")
+        self.assertEqual(list(review["base_probes"].values()), ["present"])
+
+
+class RenamedPathProbeTests(unittest.TestCase):
+    def test_a_renamed_path_is_probed_at_the_base_path_it_came_from(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        (repo / "src" / "sofa").mkdir(parents=True)
+        (repo / "src" / "sofa" / "old.py").write_text("def target():\n    pass\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        git("mv", "src/sofa/old.py", "src/sofa/new.py")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "rename")
+        head = git("rev-parse", "HEAD")
+        w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/new.py:1", "symbol": "target"}
+        self.assertEqual(w.probe_base(raw, base), "absent")   # no head: existing contract
+        w._review_head = head
+        self.assertEqual(w.probe_base(raw, base), "present")
+        self.assertEqual(w.probe_base({**raw, "symbol": "missing"}, base), "absent")
+
+
+class UnprobedScopeTests(unittest.TestCase):
+    def test_an_unprobed_finding_stays_out_of_scope_and_files_once(self):
+        store = FakeStore()
+        w = promoter(store)
+        w.probe_base = lambda finding, base: "unprobed"
+        w.log = lambda event, **kw: None
+        raw = {**finding("major", "pre-existing-unrelated"),
+               "location": "src/sofa/x.py:1", "symbol": "target"}
+        in_scope, out, probes = w.scope_by_base({"sig": raw}, "c" * 40)
+        self.assertEqual(in_scope, {})
+        self.assertEqual(set(out), {"sig"})
+        self.assertEqual(probes, {"sig": "unprobed"})
+        m = {"impl": {"base": "c" * 40, "pull_request": {"number": 7}}}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile",
+                       return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup({"id": "sofa-1", "title": "T"}, m, "sig", out["sig"])
+        created = [c for c in store.calls if c["op"] == "create"]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["external_ref"], "sofa:review-finding:sig")
+
+
+class EmptyBlobProbeTests(unittest.TestCase):
+    def test_an_empty_base_blob_and_a_free_text_location_are_unprobed(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        (repo / "src" / "sofa").mkdir(parents=True)
+        (repo / "src" / "sofa" / "empty.py").write_text("", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/empty.py:1", "symbol": "target"}
+        self.assertEqual(w.probe_base(raw, base), "unprobed")
+        self.assertEqual(w.probe_base({**raw, "location": "line 12 of promote"}, base), "unprobed")
+
+
+class RouteMappingTests(unittest.TestCase):
+    def test_route_reads_a_verdict_mappings_values(self):
+        w = promoter()
+        minor = {**finding("minor"), "status": "open"}
+        self.assertEqual(w.route({"k": minor}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route({"k": minor}, {"p": "reject"}), "rework")
+        self.assertEqual(w.route({"k": minor}, {"p": "LGTM"}), "polish")
+        self.assertEqual(w.route({}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route({}, {"p": "LGTM"}), "accept")
+
+
+class StricterOutcomeTests(unittest.TestCase):
+    def test_a_recomputed_route_never_weakens_the_decided_outcome(self):
+        # decide() adds nothing beyond route(), and the probe-triggered re-route runs the same computation over a
+        # superset of the findings. Keeping the stricter outcome states that invariant directly, so a blocked
+        # verdict or a critical finding survives the recomputation instead of being downgraded by it.
+        w = promoter()
+        self.assertEqual(w.stricter("gate", "rework"), "gate")
+        self.assertEqual(w.stricter("rework", "gate"), "gate")
+        self.assertEqual(w.stricter("accept", "rework"), "rework")
+        self.assertEqual(w.stricter("polish", "accept"), "polish")
+        self.assertEqual(w.stricter("polish", "polish"), "polish")
+
+
 if __name__ == "__main__":
     unittest.main()
