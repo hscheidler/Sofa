@@ -40,6 +40,13 @@ and report a configuration error instead of choosing.
       all four are `ktlo`
     - **operations**: work whose product is the factory's own diagnostics
     - **other**: question, support request, spam — state the reason
+   Changes to model-executed artifacts (skills, prompts, workflow and process
+   definitions, templates, done criteria and other instructions) are changes
+   to behavior, not `other`: the model or sensor executes them like code.
+   Classify a wrong instruction by its effect as `defect`, a requested behavior
+   change as `enhancement`, and a behavior-preserving clarity or wording change
+   as `refactoring`. Use `other` only for questions, support requests, spam, or
+   items with no actionable change to any repository or workflow artifact.
    The block's definitions win where they differ from this list. Any filer — an
    operator, an agent, an adapter or a scheduled producer — may file any of
    these. An ambiguous item gets its best class with

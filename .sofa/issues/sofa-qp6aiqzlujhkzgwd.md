@@ -11,7 +11,7 @@ links:
 - type: discovered-from
   target: sofa-7e160c0f4121ad2eb3b1d7549c3c75f7
 - type: duplicates
-  target: sofa-uv3jszbbnzwnccie
+  target: sofa-5r2ergzivpubhjc6
 attachments: []
 ---
 
