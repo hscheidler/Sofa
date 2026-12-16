@@ -467,7 +467,8 @@ def bound_tree(pin, ctx, tree):
 
     The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
     binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
-    the same call that caller already makes - no second argument to thread, so a forgetful call site cannot
+    the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
+    site cannot
     silently skip validation once the pin carries the snapshot. An explicit argument wins. None everywhere
     means no snapshot exists here (a lite caller, a unit test); a gated step then fails closed.
     """
