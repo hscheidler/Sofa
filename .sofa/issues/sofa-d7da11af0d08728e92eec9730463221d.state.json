@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d7da11af0d08728e92eec9730463221d",
-  "rev": 15,
-  "status": "open",
-  "assignee": null,
+  "rev": 22,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b5e2defdb0e3ee1c71121594",
-    "expires": 1797421251.2958903
+    "token": "452468f1b489d4973175128c",
+    "expires": 1797425945.890997
   },
   "priority": 1,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-16T10:45:06Z",
+  "updated": "2026-12-16T11:59:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -132,7 +132,7 @@
         "base": "6369ae209759ada1d1ff9e4644def8609c113617",
         "branch": "sofa/task-sofa-d7da11af0d08728e92eec9730463221d",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d7da11af0d08728e92eec9730463221d",
-        "head": "6f9bc933d6156a8630ddc427c9359d990548c5ab",
+        "head": "857110205339c0feeefd7a2fd7b1d92d93d7d888",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -343,8 +343,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1298,
-                "passed": 1298
+                "total": 1299,
+                "passed": 1299
               },
               "failures": [],
               "passed": true
@@ -388,8 +388,9 @@
           "passed": true
         },
         "guard_failure": "lint: F401 [*] `sqlite3` imported but unused | --> tests/diwan/test_ledger_max_input_units.py:4:8 | |",
-        "protection_head": "6f9bc933d6156a8630ddc427c9359d990548c5ab",
+        "protection_head": "857110205339c0feeefd7a2fd7b1d92d93d7d888",
         "test_inventory": [
+          "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_settle_refuses_real_input_above_the_booked_maximum",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
@@ -1689,9 +1690,9 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "6f9bc933d6156a8630ddc427c9359d990548c5ab",
-        "corrections": 1,
-        "last_correction": "MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve (src/diwan/__init__.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Chufu's metered step ledger. An uncertain request keeps its reservation.\"\"\"\n2: \n3: import argparse\n4: import json\n5: import sqlite3\n6: import threading\n7: import time\n8: import uuid\n9: from contextlib import closing, contextmanager\n10: from decimal import Decimal\n11: from pathlib import Path\n1",
+        "test_inventory_revision": "857110205339c0feeefd7a2fd7b1d92d93d7d888",
+        "corrections": 2,
+        "last_correction": "criterion c6-reserve-admits-fitting has no executed guard proof",
         "guards": [
           {
             "criterion": "c0-reproduction-sensor",
@@ -1716,8 +1717,58 @@
               "new": "output_tokens > q[\"max_output\"]"
             },
             "evidence": "mutation applied at head; settle(input 1001 vs booked 1000) returned normally, no Refused, no pause, case failed; reverted, tree clean"
+          },
+          {
+            "criterion": "c6-reserve-admits-fitting",
+            "path": "src/diwan/__init__.py:489",
+            "case": "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
+            "wrong_change": "reserve arithmetic drops max_input: fitting ~1100-token prompt + 256 output no longer provably distinguished from an oversize estimate, oversize 2500-token input admitted",
+            "mutation": {
+              "path": "src/diwan/__init__.py",
+              "old": "max_input + max_output + tokens > r[\"tokens\"]",
+              "new": "max_output + tokens > r[\"tokens\"]"
+            },
+            "evidence": "mutation applied in scratch worktree at head 8571102 (previous_attempt_failed gap closed); PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v: test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run FAILED at assertRaises \u2014 begin_request(run,ROUTE,2500,256) inserted a pending request with no refusal after the earlier 1100-token booking; reverted, git status clean, unittest re-run green (3 tests). Preimage 'max_input + max_output + tokens > r[\"tokens\"]' matches src/diwan/__init__.py exactly once (begin_request bound check, line 489); mutation is executable, not prose"
           }
-        ]
+        ],
+        "implement_head": "857110205339c0feeefd7a2fd7b1d92d93d7d888",
+        "guard_proof_carry": {
+          "head": "857110205339c0feeefd7a2fd7b1d92d93d7d888",
+          "digest": "4ec81c5ac3445467b25d9750b70c303548a3f929e4bf4fdcb4443b38466422b7",
+          "proofs": [
+            {
+              "criterion": "c0-reproduction-sensor",
+              "case": "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
+              "path": "src/diwan/__init__.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c5-settle-bound-live",
+              "case": "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_settle_refuses_real_input_above_the_booked_maximum",
+              "path": "src/diwan/__init__.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c0-reproduction-sensor",
+            "case": "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
+            "path": "src/diwan/__init__.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c5-settle-bound-live",
+            "case": "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_settle_refuses_real_input_above_the_booked_maximum",
+            "path": "src/diwan/__init__.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": []
       }
     }
   },
