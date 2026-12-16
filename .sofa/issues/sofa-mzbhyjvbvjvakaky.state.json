@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "id": "sofa-mzbhyjvbvjvakaky",
+  "rev": 25,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:3",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-15T12:06:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+        "entry_sha256": "c86fc8593f45858acca72019745e28e3e2681f8014f3f00f0e9c9d63599d7bf1"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-7fb467e13e1475e5fb7e8984e4f37039",
+        "pull_request": 146,
+        "signature": "7a5d3d442d6526e254c3e50e0d2bb6182b401632d285d4d80ce0a4e2a5b59aaf",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/promote.py integrate_main conflict branch (not in the supplied diff; existence inferred from MergeConflictTests fixtures at base and the design promise that integrate_main writes the same record keys)"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Reporter asks for a contract test pinning impl.merge_conflict key set (or one writer). Verified at checkout revision f8a4a0a: src/sofa/promote.py has exactly two write sites of impl[\"merge_conflict\"] \u2014 line 414 park branch (spread of prior record + paths) and line 423 full record {paths, base, ours, theirs, round}. grep 'impl\\[\"merge_conflict\"\\] =' over src/ returns only those two lines; no symbol named conflict_cursor exists anywhere in src or tests at this revision, so the reporter's 'two writers' premise is not literal here \u2014 both writes sit inside the integrate-main conflict branch of merge(). Reporter's own facts kept separate: their claim rests on PR #146 hunks and a docstring 'shared by the integration path' not present at this revision (grep for that phrase in src/sofa/*.py returns nothing). Coverage: tests/sofa/test_promote.py asserts individual keys only (paths at :414, base/ours/theirs/round at :423, round cap at :495/:508), no assertion pins the exact key set. tests/sofa/test_merge_conflict_contract_guard.py pins DELIVERY_CONTRACTS/STEP_KEYS registration and validate cursor sets, not the record shape. Missing check: no PR-#146 branch in this sandbox (git rev-parse --verify origin/sofa/task-sofa-7fb467e13e1475e5fb7e8984e4f37039 empty), so the head-side conflict_cursor writer was not inspected. Tests were read, not run.",
+      "step_runs": [
+        "bcb480f1ff6f46778053f718a1cfd55b",
+        "d61ed50d56764c6ba668bd511116a4ea",
+        "04bde4898fc7470c9588d5943309690b",
+        "bd6b0c0ffeae4163ba43528c9c7e1649",
+        "e6ba570596d84a21a8704df38b6d33a2",
+        "23f697870d1a4fe5b440287b9947c251",
+        "ca139163bbed4216b38bf335d52ede17",
+        "f3bc027b108647689fc68249f2eb4b60"
+      ],
+      "last_step_run": "8fae5124ba034f0c820a35858251a3cd",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks for a key-set contract test on impl.merge_conflict. Source has two write sites, both in promote.merge conflict branch: src/sofa/promote.py:414 (park branch, spread of prior record + paths) and :423 (full record paths/base/ours/theirs/round); grep 'merge_conflict' across src/tests shows no second writer, no conflict_cursor symbol. No test pins the exact key set: tests/sofa/test_promote.py:414,423,495,504,508 assert single keys only. tests/sofa/test_merge_conflict_contract_guard.py pins DELIVERY_CONTRACTS/STEP_KEYS registration and VALIDATE_STEPS only. None of the ten candidates asks for that key-set pin or a single-writer extraction.",
+        "compared": [
+          "sofa-45is7ccd2zauqihk",
+          "sofa-5whtd6a2zavnihaa",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-iv3hglajp7mxylfj",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-tezg377ihoffdkrf",
+          "sofa-v6synokymga3jxen",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-y7vann6swcbyphg5",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zbnzckz7lkqg6d4r"
+        ]
+      },
+      "problem": "Customer wants: resolver turn can always trust impl.merge_conflict shape. Target does today: keys asserted one at a time in tests, no exact-set pin; drifts silently. Gap, testable: merge()'s written record key set equals {paths,base,ours,theirs,round} at first conflict and survives the park-branch rewrite (:414).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Item targets impl.merge_conflict record. promote.py writes record in merge conflict branch (:414, :423). Resolver turn reads it (:462). Project owns merge path. Record-shape test gap is in scope."
+      },
+      "design": "CHOSEN: exact-set contract tests in tests/sofa/test_promote.py class MergeConflictTests (:348).\n- Reuse worker()/conflicted()/fake_git (:369-400): FakeStore, no network, no path writes.\n- Write over claim: item says two writers incl conflict_cursor. At f8a4a0a grep merge_conflict over src/tests: no conflict_cursor symbol (prior step verified). Actual two writes both in promote.merge() conflict branch: fresh full record src/sofa/promote.py:423-427, park spread src/sofa/promote.py:414.\n- Pin both writers + resolver hand-off (c1,c2,c3). CONFLICT_RECORD_KEYS constant once in test file.\n- Reader indifferent to extras: .get at src/sofa/promote.py:462,464-470. Contract is the written set.\nREJECTED: extract single writer / add conflict_cursor helper. No conflict_cursor exists; the two writes differ semantically (fresh full record vs preserve prior base/ours/theirs/round, refresh paths). Shared helper changes src for a test gap, raises risk to medium, no behavior gain.\nREJECTED: assert only reader-needed keys. Fixtures already read keys singly (tests/sofa/test_promote.py:423); adds nothing, extras slip.\nREJECTED: fold into test_a_first_conflict_round_reaches_the_resolver (:488). Mixes cap assertion with shape; failure names nothing.\nREJECTED: no change. No exact-set assertion exists (:414,423,495,504,508 single keys); park key set inherited from seeded fixture.\nBOUNDARIES: no src change; no public API change; no caller-visible change; 10 existing MergeConflictTests stay green; test_merge_conflict_contract_guard.py:21 registration guard untouched.\nDEFERRED, unresolved-but-not-blocking: reporter docstring 'shared by the integration path' absent from src/sofa/*.py at f8a4a0a; PR #146 ref absent in sandbox (prior step: git rev-parse --verify origin/sofa/task-sofa-7fb467e13e1475e5fb7e8984e4f37039 -> NO_BRANCH). Nothing here to align; if PR head adds a third writer, that writer needs c1's assertion in its own item.\nLIMIT: pin detects drift only where a test merge runs; a park record seeded partial stays partial (production cannot seed one; only :423 writes).",
+      "assessment": {
+        "basis": "- Two write sites, both in merge(): src/sofa/promote.py:414 park spread, src/sofa/promote.py:423 full record {paths,base,ours,theirs,round}.\n- Reader uses .get, indifferent to extra keys: src/sofa/promote.py:462,464-470.\n- No exact-set pin. tests/sofa/test_promote.py:414,423,495,504,508 assert single keys only.\n- Reporter's conflict_cursor absent at f8a4a0a: grep conflict_cursor over src+tests empty.\n- PR branch outside sandbox: git rev-parse --verify origin/sofa/task-sofa-7fb467e13e1475e5fb7e8984e4f37039 -> NO_BRANCH.\n- Severity: test gap, no customer path broken -> minor indirect criterion (dead coverage), rare drift.\n- Risk low: one test file, no API, no caller-visible change, delete cases to revert.\n- Cost m: new cases extend coverage in tests/sofa/test_promote.py beyond local single-key asserts. Prior step's s reading rejected by s boundary rule.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should the pin also assert the resolver hand-off key set, or is a writer-side exact-set assert enough?",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete added cases in tests/sofa/test_promote.py. No src change, no data, no consumers. Revert verified by nothing persisted at runtime.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Resolver turn keeps trusting impl.merge_conflict shape. Test-only pin. No behavior change."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, e.g. test_first_conflict_writes_the_exact_record_key_set)",
+          "check": "Add test: worker() + p.integrate_main=lambda tree:(False,[\"src/sofa/x.py\"]); p.merge(t,m); assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS); assert paths list, round==1",
+          "expected": "Exact set {\"paths\",\"base\",\"ours\",\"theirs\",\"round\"}; red if fresh writer drops/adds/renames a key",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, e.g. test_park_rewrite_keeps_the_exact_record_key_set)",
+          "check": "Seed m[\"impl\"][\"merge_conflict\"]={paths,base,ours,theirs,round:2} as tests/sofa/test_promote.py:504; p.integrate_main returns conflict; assertEqual(set(mc), CONFLICT_RECORD_KEYS), round==2, result \"parked\"",
+          "expected": "Park spread preserves the same 5 keys; red if park branch stops preserving a key or adds one",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, resolver hand-off)",
+          "check": "After first conflict, call p.validate(t) with stubs from tests/sofa/test_promote.py:452-459; capture context; assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS) and context carries base/ours/theirs/round/paths",
+          "expected": "Resolver turn receives the same 5-key record; red if reader-side shape drifts",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v",
+          "expected": "All existing 10 tests stay green (observed green at f8a4a0a now: 10 tests OK in 0.067s)",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:339-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "change diff (tests/sofa/test_promote.py only)",
+          "check": "git diff --stat vs base",
+          "expected": "Only additions inside tests/sofa/test_promote.py; no src/ change; tests/sofa/test_merge_conflict_contract_guard.py untouched",
+          "id": "c6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py:348 class MergeConflictTests",
+          "check": "Read each new case: it pins a written record, not a read requirement; comment names the failing drift",
+          "expected": "Each case names one writer and the drift it catches; no assertion weaker than exact set",
+          "id": "c7",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c4",
+            "c5",
+            "c6",
+            "c7"
+          ],
+          "depends_on": [],
+          "description": "In tests/sofa/test_promote.py, inside class MergeConflictTests (:348), add module-level constant CONFLICT_RECORD_KEYS = {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"} and one new case test_first_conflict_writes_the_exact_record_key_set. Reuse worker() (:369) and fake_git(); stub p.integrate_main = lambda tree: (False, [\"src/sofa/x.py\"]); call p.merge(t, m); assert set(m[\"impl\"][\"merge_conflict\"]) == CONFLICT_RECORD_KEYS, paths == [\"src/sofa/x.py\"], round == 1. Comment names the drift (fresh writer at src/sofa/promote.py:423 drops/adds/renames a key). Invariant: no src change; the other nine cases unchanged and green.",
+          "key": "T1",
+          "title": "Pin the fresh-conflict record key set",
+          "touchpoints": [
+            "tests/sofa/test_promote.py:348 MergeConflictTests (new case, new constant)",
+            "tests/sofa/test_promote.py:369 worker()/fake_git (reused)",
+            "src/sofa/promote.py:423 fresh record writer (read-only reference)"
+          ]
+        },
+        {
+          "criteria": [
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c6",
+            "c7"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Same test file, after T1. Case test_park_rewrite_keeps_the_exact_record_key_set: seed m[\"impl\"][\"merge_conflict\"] = {paths, base, ours, theirs, round: 2} as tests/sofa/test_promote.py:504, stub integrate_main to conflict, call p.merge; assert set(mc) == CONFLICT_RECORD_KEYS, round == 2, result == \"parked\". Case test_resolver_turn_receives_the_exact_record_key_set: after first conflict run p.validate(t) with the model_turn/write/run_checks/push_branch stubs from tests/sofa/test_promote.py:452-459; capture context; assert set(m[\"impl\"][\"merge_conflict\"]) == CONFLICT_RECORD_KEYS and context carries base/ours/theirs/round/paths. Comments name the drift each catches (park spread at src/sofa/promote.py:414 losing a key; reader-side hand-off drift at :466-473). Invariant: no src change; T1 case untouched and green.",
+          "key": "T2",
+          "title": "Pin park-branch and resolver hand-off key sets",
+          "touchpoints": [
+            "tests/sofa/test_promote.py:348 MergeConflictTests (two new cases)",
+            "tests/sofa/test_promote.py:504 park-seed fixture and :452-459 validate stubs (reused)",
+            "src/sofa/promote.py:414 park spread",
+            "src/sofa/promote.py:466-473 resolver context"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-874518557c510f025ca89975ca9259cb",
+        "sofa-a5049b6ec202196f07e5f0598684d0a1"
+      ]
+    }
+  },
+  "master_sha256": "f1a8953b851b4293e0a9b4c96f60892d777786fd8f006f95e46636fe6c1a190e",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged"
+}

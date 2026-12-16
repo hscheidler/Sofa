@@ -1041,7 +1041,7 @@ class AccountingTests(unittest.TestCase):
 
     def test_controller_keeps_spent_models_out_of_rotation(self):
         from sofa.controller import Controller
-        from sofa.gateway import daily_budget_reason
+        from sofa.gateway import daily_budget_reason, reset_in_reason
         folder = self.path.parent
         ledger = Ledger.create(folder/"ledger.db", .11, .22)
         extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
@@ -1057,7 +1057,10 @@ class AccountingTests(unittest.TestCase):
             controller = Controller(Path("/project"), {}, steps)
             controller.enforce_daily_budgets()
             self.assertEqual(set(controller.unavailable), {"fixture:free"})
-            self.assertIn("2 of 2 requests today", controller.unavailable["fixture:free"][1])
+            reason = controller.unavailable["fixture:free"][1]
+            self.assertIn("2 of 2 requests today", reason)  # C7: substring survives the model prefix
+            self.assertTrue(reason.startswith("fixture:free: "))   # C3: labelled once, with this model
+            self.assertEqual(reason.count("fixture:free: "), 1)
             self.assertEqual(log.call_args.args[0], "model.budget_exhausted")
             # A provider 429 outranks the local count and survives a controller restart.
             controller = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
@@ -1066,15 +1069,11 @@ class AccountingTests(unittest.TestCase):
             restarted = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
             restarted.enforce_daily_budgets()
             self.assertEqual(set(restarted.unavailable), {"other:free"})
+            stored = restarted.unavailable["other:free"][1]
+            self.assertTrue(stored.startswith("other:free: "))    # C3: ledger record is labelled
+            self.assertEqual(stored.count("other:free: "), 1)     # C3: restart re-read not double-prefixed
+            self.assertEqual(reset_in_reason(stored), reset)      # C4: prefixed text still parses
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
-
-    def test_planning_serves_the_step_nearest_ready_for_implementation_first(self):
-        from sofa.controller import Controller
-        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"), "p.plan-tasks": dict(queue="q")}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
-                         ["p.plan-tasks", "p.dedupe", "p.intake"])
-        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()], ["first", "second"])
 
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
         from sofa.research import RESEARCH_STEPS
@@ -1383,6 +1382,55 @@ class AccountingTests(unittest.TestCase):
         context["_shown"] = set()
         with self.assertRaisesRegex(Refused, "compared original"):
             checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}}, dict(out), context)
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_named_search_refusal_reaches_the_model_and_the_step_continues(self):
+        # C4: a bad search_issues argument must reach the model as the appended tool message
+        # body {"error": "invalid search_issues arguments: <field> <rule>"}, and the step must
+        # continue to the next round instead of failing. The refused call must never reach the
+        # tracker, and the named field and rule must survive into the tool message it reads.
+        # Mutation that must fail this case: src/sofa/gateway.py
+        # {"error": str(exc)} -> {"error": "tool call refused"}.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+
+        served = []
+
+        def tracker(query, **kwargs):
+            served.append(query)
+            return ["m1"]
+
+        bad = {"id": "call-1", "type": "function", "function": {"name": "search_issues",
+               "arguments": json.dumps({"path": "  ", "then_answer": True})}}
+        good = {"id": "call-2", "type": "function", "function": {"name": "search_issues",
+                "arguments": json.dumps({"query": "durable", "then_answer": True})}}
+        replies = [("tool_calls", {"tool_calls": [bad]}), ("tool_calls", {"tool_calls": [good]}),
+                   ("stop", {"content": "{}"})]
+        rounds = []
+        route = {**FREE, "max_output_tokens": 10000}
+
+        def infer(request, route, messages, cap, **kwargs):
+            rounds.append([m for m in messages if m.get("role") == "tool"])
+            reason, msg = replies.pop(0)
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        run = self.ledger.admit([{**pin("dedupe", routes=[route], iterations=4), "tokens": 100000}])
+        bodies = []
+        _, _, _, reply = _completion(self.ledger, run, route, Mock(infer=infer),
+                                     [{"role": "user", "content": "Dedupe."}], None, Path("fixture"),
+                                     lambda event, **kw: bodies.append(kw["body"]), {},
+                                     time.monotonic() + 30, 0, tracker)
+        self.assertEqual(bodies[0],
+                         {"error": "invalid search_issues arguments: path empty after stripping"})
+        self.assertEqual(bodies[1], {"matches": ["m1"], "total": 1,
+                                     "truncated": False, "window_seconds": 0})
+        self.assertEqual(len(rounds[1]), 1)   # the refusal was handed back as the tool message
+        self.assertEqual(rounds[1][0]["tool_call_id"], "call-1")  # its own call
+        self.assertIn("invalid search_issues arguments: path empty after stripping",
+                      rounds[1][0]["content"])
+        self.assertEqual(served, ["durable"])  # the refused call never reached the tracker
+        self.assertEqual(reply["content"], "{}")   # the step continued to the final round, not failed
         self.ledger.cancel(run, "end fixture")
 
     def test_stream_sends_keepalive_comments_while_the_provider_works(self):
@@ -1740,13 +1788,19 @@ class ScopeCheckBundleGuard(unittest.TestCase):
 
 class ScopeCheckVocabularyGuard(unittest.TestCase):
     """protect-tests guards for the scope-check vocabulary narrowing (sofa-477f8de0d1ecf89b0882dc858a56b24e).
-    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1:
-    the scope-check prompt carries the scope-check skill text and no classification
-    vocabulary. test_dedupe_and_classify_keep_their_vocabulary pins the promise that dedupe
-    keeps its empty vocabulary and classify keeps the full one. Both cases fail while
-    src/sofa/runner.py:156 still treats scope-check like the classify steps.
-    test_scope_check_answer_schema_requires_only_in_scope_and_reason guards C4: the
-    scope-check output schema keeps exactly in_scope (boolean) and reason (string)."""
+    Every failure condition claimed here names the assertion that catches it:
+    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1: the
+    scope-check prompt carries the scope-check skill text and none of the classification
+    vocabulary headings. test_dedupe_and_classify_keep_their_vocabulary guards C2 and C6: its
+    dedupe assertion requires no Project vocabulary block, its classify assertion requires the
+    full one, and its classify-indirect assertions require that same full vocabulary, so a
+    sweep adding only classify-indirect to the empty branch fails it (src/sofa/runner.py:163-168).
+    test_classify_indirect_keeps_the_full_project_vocabulary guards C1/C2/C6 with the
+    reproduction's own process and step pair. test_the_guard_docstring_claims_stay_backed_by_an_assertion
+    guards C3: this docstring names classify-indirect only while the cases above bundle that
+    step and assert its vocabulary. test_scope_check_answer_schema_requires_only_in_scope_and_reason
+    guards C4: the scope-check output schema keeps exactly in_scope (boolean) and reason
+    (string)."""
 
     def test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary(self):
         # C1 sensor: bundle_for_step(process="enhancement", step="scope-check") must carry
@@ -1783,6 +1837,15 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
                                    lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                                    process="internal-defect", step="classify", gate_owner="owner")
         self.assertIn("Project vocabulary:", classify["prompt"])
+        # C2/C6 sensor: classify-indirect keeps classify's full vocabulary. A sweep that adds
+        # only classify-indirect to the empty-vocabulary branch of src/sofa/runner.py drops
+        # this heading while the dedupe and classify assertions above stay green.
+        indirect = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                   process="imported-refactoring", step="classify-indirect", gate_owner="owner")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
 
     def test_scope_check_answer_schema_requires_only_in_scope_and_reason(self):
         # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
@@ -1800,6 +1863,52 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
         self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
         self.assertEqual(schema["properties"]["reason"], {"type": "string"})
+
+    def test_classify_indirect_keeps_the_full_project_vocabulary(self):
+        # C1/C2/C6 guard: classify-indirect must keep the full classification
+        # vocabulary exactly like classify, so sweeping it into the empty-vocabulary
+        # branch shared by dedupe and scope-check fails loudly. The dedupe and
+        # classify assertions re-pin the unrated routing boundary in
+        # src/sofa/runner.py that this change promises to leave unchanged; the
+        # classify-indirect assertions are the sensor the reproduction asked for
+        # (tests/sofa/test_classify_indirect_vocabulary_repro.py) and no registered
+        # case provided.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile()
+
+        def pinned(name):
+            return resource(ROOT, name).read_bytes().decode("utf-8-sig")
+
+        def bundle(step, process):
+            return bundle_for_step(_planning_settings(131072), p, versions, "fixture", pinned,
+                                   process=process, step=step, gate_owner="owner")
+
+        indirect = bundle("classify-indirect", "imported-refactoring")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
+        dedupe = bundle("dedupe", "internal-intake")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle("classify", "internal-defect")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+        self.assertIn("report_ranks", classify["prompt"])
+
+    def test_the_guard_docstring_claims_stay_backed_by_an_assertion(self):
+        # C3 guard, ScopeCheckBundleGuard docstring pattern: the class docstring may name the
+        # classify-indirect vocabulary condition only while a case in this class bundles that
+        # step and asserts the Project vocabulary heading. Both directions are asserted so a
+        # docstring claim and its sensor cannot drift apart: a docstring naming the condition
+        # with no backing assertion fails, and an assertion the docstring stopped naming fails.
+        import inspect
+
+        doc = inspect.getdoc(type(self)) or ""
+        case = inspect.getsource(ScopeCheckVocabularyGuard.test_dedupe_and_classify_keep_their_vocabulary)
+        self.assertIn("classify-indirect", doc)
+        self.assertIn('step="classify-indirect"', case)
+        self.assertIn('"Project vocabulary:"', case)
+        self.assertTrue(doc.strip(), "the class docstring states why each guard case exists")
 
 
 class LedgerRemainingTests(unittest.TestCase):
@@ -2149,5 +2258,210 @@ def _planning_settings(context_tokens):
                 host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                  min_free_disk_bytes=0),
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+
+
+class TestPlanning(unittest.TestCase):
+    """protect-tests guards for planning_order-driven served order
+    (sofa-109855f97936e074ecc0e1e80b10e0e6). test_planning_steps_follow_the_declared_order
+    guards C2: with scheduling.planning_order declared, project_planner.steps returns
+    the emitted keys in the declared order, drops declared-but-unemitted keys, refuses
+    an emitted key missing from the list, and keeps emission order without the key.
+    test_controller_keeps_the_declared_step_order guards C3: ordered_steps() serves the
+    configured dict order for planning queue maps, with no inferred reversal.
+    test_controller_serves_commands_in_map_order guards C6: command workflows keep their
+    configured order. C2 and C3 are red at base by design (pre-implementation
+    acceptance tests); they go green on the candidate."""
+
+    def _steps(self, planning_order):
+        from sofa import project_planner
+        profile = {
+            "project": "fixture",
+            "processes": [{"name": "internal-intake", "in": "internal-issues",
+                           "graph": "separate-defects -> dedupe"}],
+            "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"},
+                      "dedupe": {"mechanism": "model", "skill": "identify-duplicates"}},
+        }
+        if planning_order is not None:
+            profile["scheduling"] = {"planning_order": planning_order}
+        op = {"timeout": 60, "model": "fixture-model"}
+        versions = {"skills/route-work-item/SKILL.md": "v1",
+                    "skills/identify-duplicates/SKILL.md": "v2"}
+        bindings = (op, profile, dict.fromkeys(versions, "unused"), versions, "stamp",
+                    "fixture", "fixture")
+        template = {"processes": ["internal-intake"]}
+        with (patch.object(project_planner, "bindings", return_value=bindings),
+              patch.object(project_planner, "project_models", return_value={})):
+            return project_planner.steps(Path("/fixture"), {"models": {}}, template)
+
+    def test_planning_steps_follow_the_declared_order(self):
+        # C2: the declared list, not graph emission, decides the served dict order.
+        declared = ["internal-intake.dedupe", "internal-intake.separate-defects",
+                    "implement.worktree"]
+        steps = self._steps(declared)
+        self.assertEqual(list(steps),
+                         ["internal-intake.dedupe", "internal-intake.separate-defects"])
+        raw = self._steps(None)
+        self.assertEqual(list(raw),
+                         ["internal-intake.separate-defects", "internal-intake.dedupe"])
+        with self.assertRaisesRegex(ValueError, "internal-intake.dedupe"):
+            self._steps(["internal-intake.separate-defects"])
+        # Every undeclared emitted key is named in one message, so one config edit suffices.
+        with self.assertRaisesRegex(ValueError,
+                                    r"separate-defects.*dedupe|dedupe.*separate-defects"):
+            self._steps([])
+        # A present but empty list is not "no declared order": it declares nothing and must be refused.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps([])
+        # A bare string is not a declared order either; refuse it by name, not with a bare KeyError.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps("internal-intake.dedupe")
+        # A repeated key leaves the served position ambiguous: the position map would keep the
+        # last index silently, so refuse it and name the repeated key.
+        with self.assertRaisesRegex(ValueError, "repeats step key.*internal-intake.dedupe"):
+            self._steps(["internal-intake.dedupe", "internal-intake.separate-defects",
+                         "internal-intake.dedupe"])
+
+    def test_controller_keeps_the_declared_step_order(self):
+        # C3: queue maps are served in configured order; the served reversal lives in
+        # planning_order, never inferred here. Red at base: controller.py:578 reverses.
+        from sofa.controller import Controller
+        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"),
+                    "p.plan-tasks": dict(queue="q")}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
+                         ["p.intake", "p.dedupe", "p.plan-tasks"])
+
+    def test_controller_serves_commands_in_map_order(self):
+        # C6: command workflows (no `queue`) keep their configured order, unchanged from
+        # the assertion this case carries out of
+        # test_planning_serves_the_step_nearest_ready_for_implementation_first.
+        from sofa.controller import Controller
+        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
+                         ["first", "second"])
+
+
+class ProjectBriefInResearchPrompt(unittest.TestCase):
+    """protect-tests guard for C7: the rewritten inspect_source description must state
+    that the command runs as /bin/sh -c, that multiline and heredoc strings are valid
+    shell input, and that tool-call markup is refused before execution. Red at base
+    by design: the sentences describe the description the implement step must write,
+    never today's output. The kept-token boundary stays with the existing
+    InspectDescriptionContractGuard in tests/sofa/test_research.py."""
+
+    def test_inspect_documents_shell_form(self):
+        from sofa.research import INSPECT
+        description = INSPECT["function"]["description"]
+        self.assertIn("/bin/sh -c", description)
+        self.assertIn("multiline", description)
+        self.assertIn("heredoc", description)
+        self.assertIn("tool-call markup is refused before execution", description)
+
+    def test_inspect_hands_a_multiline_command_to_sh_unsplit(self):
+        # C8 sensor: a multiline heredoc command reaches /bin/sh -c as one argv element, unsplit and accepted.
+        # Fails if inspect_source starts tokenizing the command, refuses a newline, or stops selecting -c.
+        from unittest.mock import Mock
+        from sofa.research import inspect
+        command = "cat <<'EOF'\nhello\nEOF\nprintf '%s\\n' 'a=1'\n"
+        seen = []
+
+        def run(argv, stdout, **kwargs):
+            seen.append(list(argv))
+            return Mock(returncode=0)
+
+        function = {"name": "inspect_source",
+                    "arguments": json.dumps(dict(command=command, then_answer=False))}
+        with patch("sofa.research.sandbox_command", return_value=[]), \
+                patch("sofa.research.subprocess.run", run):
+            value, _ = inspect(Path("fixture"), function, time.monotonic() + 10)
+        self.assertEqual(seen[0][-3:], ["/bin/sh", "-c", command])
+        self.assertEqual(value, {"exit_code": 0, "output": "", "lines": 0, "truncated": False})
+
+
+class ProjectBriefTests(unittest.TestCase):
+    """Executing guard for project_brief (src/sofa/research.py): the helper's promises must
+    be run by a check, not merely imported. project_brief is absent at base, so no
+    pre-existing case can call it; these fixture trees are its only executing evidence.
+    Covered: sorted package roots first then the three fixed skill directories, a git
+    failure returning '' without raising, an empty listing returning '', and a small cap
+    keeping lines within cap bytes with the '... (truncated)' marker."""
+
+    def _repo(self, root, files, allow_empty=False):
+        repo = root / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "Fixture")
+        git("config", "commit.gpgsign", "false")
+        for name, body in files.items():
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+        if allow_empty:
+            git("commit", "--allow-empty", "-m", "fixture")
+        else:
+            git("add", "-A")
+            git("commit", "-m", "fixture")
+        return repo, git("rev-parse", "HEAD")
+
+    def test_brief_lists_sorted_package_roots_before_the_skill_directories(self):
+        # A src/<name> without __init__.py is not a package root: it must not appear, or the
+        # brief would name directories the research prompt cannot treat as packages.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/sofa/__init__.py": "",
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/no-package/module.py": "",
+                "README.md": "fixture\n",
+            })
+            brief = project_brief(repo, revision)
+        self.assertEqual(brief, "src/diwan\nsrc/ottoman\nsrc/sofa\n"
+                                "config/skills/process\nconfig/skills/review\nconfig/skills/smell\n")
+        self.assertNotIn("src/no-package", brief)
+        self.assertLessEqual(len(brief.encode("utf-8")), 4096)
+
+    def test_a_failing_git_call_returns_empty_text_without_raising(self):
+        # Covers both branches of the refusal: ls-tree on an unknown revision, and a tree where
+        # git itself fails. A raise here would crash the research prompt instead of omitting it.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo, _revision = self._repo(root, {"README.md": "fixture\n"})
+            self.assertEqual(project_brief(repo, "0123456789abcdef0123456789abcdef01234567"), "")
+            self.assertEqual(project_brief(root / "absent", "HEAD"), "")
+
+    def test_an_empty_listing_returns_empty_text(self):
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {}, allow_empty=True)
+            self.assertEqual(project_brief(repo, revision), "")
+
+    def test_a_small_cap_keeps_lines_within_cap_bytes_and_marks_the_cut(self):
+        # cap=40 fits the marker (15 bytes) and two roots; roots stay first, the later skill
+        # directories are dropped rather than the package map, and the marker is the last line.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/sofa/__init__.py": "",
+            })
+            brief = project_brief(repo, revision, cap=40)
+        self.assertLessEqual(len(brief.encode("utf-8")), 40)
+        self.assertTrue(brief.endswith("... (truncated)\n"))
+        self.assertTrue(brief.startswith("src/diwan\n"))
+        self.assertIn("src/ottoman\n", brief)
+        self.assertNotIn("config/skills/smell\n", brief)
+
 
 

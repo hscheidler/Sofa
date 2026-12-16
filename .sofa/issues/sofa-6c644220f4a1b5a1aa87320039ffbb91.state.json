@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "sofa-6c644220f4a1b5a1aa87320039ffbb91",
-  "rev": 25,
-  "status": "open",
+  "rev": 32,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
@@ -10,11 +10,13 @@
     "sofa:task-sofa-6c644220f4a1b5a1aa87320039ffbb91",
     "sofa:deferred:implement.verify-done:1",
     "sofa:retry:implement.verify-done:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-15T02:32:51Z",
-  "closed": null,
+  "updated": "2026-12-15T08:07:16Z",
+  "closed": {
+    "at": "2026-12-15T08:07:16Z",
+    "reason": "Merged pull request #171: Capture partial child output in timed-out check records"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -91,14 +93,13 @@
         "src/sofa/checks.py:63-66",
         "tests/sofa/test_timeout_partial_output.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "3345e753e83f4c08a761e62a394d093d",
       "approval_required": false,
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-6c644220f4a1b5a1aa87320039ffbb91",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6c644220f4a1b5a1aa87320039ffbb91",
-        "head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+        "head": "3dc454cfa2d51b7bbfee1b8af3ce6773044a517a",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -773,11 +774,81 @@
           "opened": true,
           "number": 171,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/171"
+        },
+        "adversarial_review": {
+          "head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "5d31c46a7dbc89e02aefb14a77a328051db7a8ec01e50c243ac4d48ad96e2de6": {
+              "attribution": "introduced",
+              "location": "src/sofa/checks.py run() timeout handler (diff hunk @@ -73,10 +89,14 @@), output = _partial(exc) + \"timed out\"",
+              "scenario": "A hung check wrote partial output whose last line has no trailing newline (e.g. progress text printed without a final \\n, then blocked); the run() timeout record's output/diagnostic text renders as '<lastline>timed out' with the reason glued to the partial line instead of on its own line.",
+              "expected": "The reason 'timed out' remains visually separate from the captured partial output in the diagnostics text a reader sees.",
+              "observed": "When the partial text does not end with a newline, the concatenation merges the reason into the last partial line. Rendering is clean in the common case (line-buffered output ends with \\n, as in the pinned probe case) and payload-less output is exactly 'timed out' per c3; the concatenation-with-reason-last order is the design the task itself specifies, and no parsed field (counts, failures, exit, passed) is affected.",
+              "evidence": "Diff of the run() handler; guard cases test_payloadless_timeout_keeps_the_timed_out_record (output == 'timed out') and test_only_timeout_records_gain_output (PROBE + '\\\\n' renders clean), both green in the 794/794 suite with passing mutation proofs; run_criteria() handler unaffected (reason stored in the separate reason field).",
+              "impact": "Cosmetic only: a diagnosing reader may momentarily misread the merged line in the rare no-trailing-newline case; no parsed or routed field changes.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer (optional polish, not required for merge)",
+              "fix": "None required. If ever polished, join with a newline when the partial text is non-empty and does not already end with one (e.g. _partial(exc) + ('\\\\ntimed out' if _partial(exc) and not _partial(exc).endswith('\\\\n')) else 'timed out'); the current behavior matches the specified design so this must not hold the change.",
+              "signature": "5d31c46a7dbc89e02aefb14a77a328051db7a8ec01e50c243ac4d48ad96e2de6"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 917,
+                "passed": 917
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v (reproduction test, already written by reproduce step; do not modify) -> test_not_run_record_keeps_output_written_before_timeout goes green: record is not-run/exit 124 and contains 'probe-wrote-before-hang'; currently red (ERROR, suite 781/782)\nreview diff: handler uses getattr/_partial tolerating TimeoutExpired with output=None and stderr=None; output then equals the old 'timed out' string -> payload-less timeout produces the previous record (exit 124, reason present, passed False), no AttributeError/TypeError\ndiff src/sofa/checks.py:87-88 and grep consumers of report['checks']/diagnostics -> non-timeout records keep existing keys (name, command, exit, diagnostics, counts, failures, passed); only timeout records gain 'output'; src/sofa/implement.py:682,714 callers unaffected",
   "master_sha256": "9947b202980ceb9932019072a2849ce0c96b87a377d16826461e6c812b38ccb8",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

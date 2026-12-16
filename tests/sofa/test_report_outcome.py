@@ -47,6 +47,21 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(outcome(issue(close_reason="planned tasks completed")), "done")
         self.assertEqual(outcome(issue(close_reason="already present in main")), "superseded")
 
+    def test_not_a_defect_and_colon_codes_are_clean_categories(self):
+        # A close reason with a machine-readable code such as "not-a-defect: ..." must not leak a
+        # sentence fragment (for example cut at the dot in a filename) into the OUTPUTS line.
+        self.assertEqual(outcome(issue(close_reason=(
+            "not-a-defect: reconcile() already sweeps *.state.json at src/ottoman/store.py:504-511"))),
+            "not-a-defect")
+        self.assertEqual(outcome(issue(close_reason="already-fixed: covered by commit abc123")),
+                         "superseded")
+        self.assertEqual(outcome(issue(close_reason="needs-decision: operator must choose scope")),
+                         "needs-decision")
+
+    def test_unknown_reason_keeps_dots_inside_filenames(self):
+        self.assertEqual(outcome(issue(close_reason="checked foo.py and left it")),
+                         "checked foo.py and left it")
+
 
 if __name__ == "__main__":
     unittest.main()
