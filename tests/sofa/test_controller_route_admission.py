@@ -94,6 +94,36 @@ class RouteAdmissionTests(unittest.TestCase):
         self.assertEqual([], [worker for worker in c.workers.values() if worker.info.get("model") is None
                               and worker.info["issue"] != "item-merge"])
 
+    def test_a_gated_step_is_never_started_or_logged(self):
+        """C2: the step the saturated gate leaves unclaimed has no claim, no step log, no Popen and no
+        Worker, so no deadline exists for it to miss (the TimeoutError loop in the reporter's step log)."""
+        steps = {f"step-{n}": dict(type="task", queue=f"implement-{n}", cursor="implement",
+                                   delivery=True, timeout_seconds=60, model=ALIAS) for n in range(9)}
+        c, popen, calls, rows, logs = self.saturated(steps, max_workers=12)
+        admitted = {worker.info["issue"] for worker in c.workers.values()}
+        gated = [f"item-step-{n}" for n in range(9) if f"item-step-{n}" not in admitted]
+        self.assertEqual(1, len(gated))
+        item = gated[0]
+        self.assertEqual(8, popen.call_count)
+        self.assertEqual(8, logs.call_count)
+        self.assertNotIn(item, c.workers)
+        self.assertEqual("open", rows[item]["status"])
+        self.assertIsNone(rows[item].get("assignee"))
+        self.assertEqual([], [call for call in calls if call.args and call.args[0] == "step.started"
+                              and call.kwargs.get("issue") == item])
+
+    def test_a_saturated_route_pauses_only_itself(self):
+        """C9 proxy, continue mirror: a saturated route skips only its own step this poll, so a later step on
+        another route is still admitted while the saturated route's next item waits open in the queue."""
+        steps = {**{f"step-{n}": dict(type="task", queue=f"implement-{n}", cursor="implement",
+                                      delivery=True, timeout_seconds=60, model=ALIAS) for n in range(9)},
+                 "verify": dict(type="task", queue="q-verify", cursor="verify", delivery=True,
+                                timeout_seconds=60, model=VERIFIER)}
+        c, _popen, _calls, rows, _logs = self.saturated(steps, max_workers=12)
+        self.assertEqual({"item-verify"} | {f"item-step-{n}" for n in range(8)},
+                         {worker.info["issue"] for worker in c.workers.values()})
+        self.assertEqual("open", rows["item-step-8"]["status"])
+
 
 if __name__ == "__main__":
     unittest.main()
