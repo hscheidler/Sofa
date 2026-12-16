@@ -106,6 +106,23 @@ class Flaky(Capture):
         return {}, 200
 
 
+class StatusRefusal(Capture):
+    """A transport that answers a non-2xx status instead of raising.
+
+    The gateway's contract is to raise, but that contract is not this leaf's to
+    enforce: a transport that returns the refusal must still make close and
+    reopen report failure, or the merge step records a park the forge rejected.
+    """
+
+    def __init__(self, fail_when):
+        super().__init__()
+        self.fail_when = fail_when
+
+    def __call__(self, url, headers=None, body=None, *args, **kwargs):
+        self.calls.append({"url": url, "body": body})
+        return {}, 403 if self.fail_when(url) else 200
+
+
 class FailurePropagationGuard(unittest.TestCase):
     """c16: a forge refusal or failure must surface to the caller, never silently
     succeed (finding 513bc9f70a84). The gateway raises on refusal, so close and
@@ -144,6 +161,29 @@ class FailurePropagationGuard(unittest.TestCase):
                          [{"url": API + "/issues/7/comments", "body": {"body": expected_comment}}],
                          "the failed reason post must have been attempted once")
 
+    def test_c16_refusal_answered_as_status_is_not_reported_as_success(self):
+        """c16, second seam shape: the refusal arrives as a status, not a raise.
+
+        src/sofa/gateway.py was not readable here, so the raise cannot be the
+        only thing that surfaces a refusal. This pins the returned-status check
+        in _send: deleting it turns the park into a silent success.
+        """
+        forge = module()
+        answered = StatusRefusal(lambda url: "/pulls/" in url)
+        with install(forge, answered):
+            with self.assertRaises(RuntimeError):
+                forge.close(API, TOKEN, 7, "park it")
+        self.assertEqual([c["url"] for c in answered.calls], [API + "/pulls/7"],
+                         "a refused state change must be attempted once, then stop")
+        self.assertEqual(answered.comments(), [],
+                         "no reason comment may follow a refused state change")
+        reopen_answered = StatusRefusal(lambda url: "/pulls/" in url)
+        with install(forge, reopen_answered):
+            with self.assertRaises(RuntimeError):
+                forge.reopen(API, TOKEN, 7)
+        self.assertEqual([c["url"] for c in reopen_answered.calls], [API + "/pulls/7"],
+                         "a refused reopen must not look replayed")
+
 
 class CloseWireContractGuard(unittest.TestCase):
     """c16: close and reopen send the decided state to /pulls/{n} on the
@@ -169,3 +209,41 @@ class CloseWireContractGuard(unittest.TestCase):
         self.assertEqual(len(sent), 1, "reopen must PATCH /pulls/7 with state open")
         self.assertTrue(all(c["url"].startswith(API) for c in again.calls))
         self.assertFalse(any("/merge" in c["url"] for c in again.calls))
+
+
+class EmptyReasonGuard(unittest.TestCase):
+    """c14: an empty or whitespace-only reason must not post a dangling
+    "Reason: " suffix; the park comment stays a complete sentence (finding
+    24938f45af02)."""
+
+    def test_c14_empty_reason_posts_a_complete_sentence(self):
+        forge = module()
+        capture = Capture()
+        with install(forge, capture):
+            forge.close(API, TOKEN, 7)
+            forge.close(API, TOKEN, 8, "  \n\t ")
+        self.assertEqual(capture.comments(),
+                         ["Sofa closed this pull request without merging."] * 2,
+                         "an empty reason must omit the Reason clause")
+        for comment in capture.comments():
+            self.assertFalse(comment.rstrip().endswith(":"),
+                             "a park comment must not end with a dangling colon")
+
+
+class ReasonRenderingGuard(unittest.TestCase):
+    """c14: the reason's own markdown link and HTML syntax must reach the forge
+    escaped, so the rendered comment cannot carry a forged link (findings
+    7d3c0e5f2a9b and f3d9e9ecc5cc)."""
+
+    def test_c14_reason_markup_is_escaped_not_rendered(self):
+        forge = module()
+        capture = Capture()
+        with install(forge, capture):
+            forge.close(API, TOKEN, 7, "see [x](https://evil.example) <b>now</b>")
+        comment = capture.comments()[0]
+        self.assertIn("\\[x\\](https://evil.example)", comment,
+                      "link brackets must be escaped, the visible text kept")
+        self.assertIn("\\<b\\>", comment, "HTML tags must be escaped")
+        self.assertNotIn("[x](", comment,
+                         "unescaped link syntax must never reach the forge")
+        self.assertNotIn("<b>", comment, "unescaped HTML must never reach the forge")

@@ -3,13 +3,19 @@
 A leaf module on purpose: the merge step must be able to park or revive a pull
 request without importing the validate-and-merge worker, and this module holds
 no caller-visible policy. The ``reason`` is untrusted work-item text, so it is
-whitespace-collapsed, clamped and placed inside one fixed sentence: a reason
-can never inject a host, a URL or a markdown link the forge would render.
+whitespace-collapsed, markdown-escaped, clamped and placed inside one fixed
+sentence: the fixed sentence adds no host, no URL and no link of its own, and
+the reason's own link, image and HTML syntax is escaped to plain characters, so
+a reason cannot forge a markdown link in the comment the forge renders. A bare
+URL the reason itself carries stays visible text and the forge may autolink it;
+this module never claims to delete text the caller wrote.
 
 A refused request is never swallowed: ``gateway.local_json`` raises on a non-2xx
-answer, and ``_state`` also checks a returned status, so ``close`` and
+answer, and ``_send`` also checks a returned status, so ``close`` and
 ``reopen`` surface a forge refusal to the caller instead of reporting success.
 """
+
+import re
 
 from .gateway import local_json
 
@@ -17,6 +23,12 @@ from .gateway import local_json
 # the text is cut here rather than at the forge's own limit.
 REASON_LIMIT = 500
 CLOSE_TEMPLATE = "Sofa closed this pull request without merging. Reason: %s"
+# Posted when the caller supplies no reason: the clause is dropped rather than
+# substituted empty, so a park comment never ends with a dangling "Reason: ".
+CLOSE_BARE = "Sofa closed this pull request without merging."
+# The forge renders a comment body as markdown, so the reason's own link, image
+# and HTML syntax is escaped to plain characters before it enters the sentence.
+_MARKDOWN = re.compile(r"([\\`\[\]<>])")
 
 
 def _number(number: int) -> int:
@@ -27,39 +39,54 @@ def _number(number: int) -> int:
 
 
 def _reason(reason: str) -> str:
-    """Untrusted reason as one clamped line: whitespace collapsed, then cut."""
-    return " ".join(str(reason or "").split())[:REASON_LIMIT].rstrip()
+    """Untrusted reason as one clamped line: collapsed, escaped, then cut.
+
+    The clamp runs after the escape so the posted sentence stays inside
+    ``REASON_LIMIT`` characters however much markup the reason carried.
+    """
+    text = " ".join(str(reason or "").split())
+    return _MARKDOWN.sub(r"\\\1", text)[:REASON_LIMIT].rstrip()
 
 
 def _headers(token: str) -> dict:
     return {"Authorization": "token " + token, "Accept": "application/json"}
 
 
-def _state(api: str, token: str, number: int, state: str) -> None:
-    """Send one state change to the pull request itself; never to /merge.
+def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
+    """One forge request whose refusal is never swallowed.
 
-    ``local_json`` raises on a non-2xx answer; the returned status is checked
-    too, so a transport that returns a refusal instead of raising cannot make a
-    park look applied.
+    ``local_json`` raises on a non-2xx answer; a returned non-2xx status raises
+    ``RuntimeError`` here too, so a transport that answers a refusal instead of
+    raising cannot make a park, a reopen or a reason comment look applied. Both
+    calls go through here so neither result is discarded unread.
     """
-    result = local_json("%s/pulls/%d" % (api, number), _headers(token), {"state": state}, 30)
+    result = local_json(api + path, _headers(token), body, timeout)
     status = result[1] if isinstance(result, tuple) and len(result) > 1 else None
     if isinstance(status, int) and not 200 <= status < 300:
-        raise RuntimeError("forge refused pull request state change: HTTP %s" % status)
+        raise RuntimeError("forge refused %s: HTTP %s" % (path, status))
+
+
+def _state(api: str, token: str, number: int, state: str) -> None:
+    """Send one state change to the pull request itself; never to /merge."""
+    _send(api, token, "/pulls/%d" % number, {"state": state}, 30)
 
 
 def close(api: str, token: str, number: int, reason: str = "") -> None:
     """Close pull request ``number`` and record ``reason`` as a comment on it.
 
     The state change is sent first by design. If the comment post then fails,
-    the pull request is already closed without a reason; rerunning ``close``
-    repairs that, accepting a possible duplicate comment when the first post
+    the failure is raised to the caller, not swallowed, and the pull request is
+    already closed without a reason; rerunning ``close`` repairs that by
+    re-sending both, accepting a possible duplicate comment when the first post
     landed but its response was lost.
     """
     number = _number(number)
     _state(api, token, number, "closed")
-    local_json("%s/issues/%d/comments" % (api, number), _headers(token),
-               {"body": CLOSE_TEMPLATE % _reason(reason)}, 30)
+    text = _reason(reason)
+    # An empty reason drops the clause: substituting it into the template left
+    # "Reason: " dangling at the end of the audit comment this module produces.
+    body = CLOSE_TEMPLATE % text if text else CLOSE_BARE
+    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 30)
 
 
 def reopen(api: str, token: str, number: int) -> None:
