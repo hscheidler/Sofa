@@ -1157,6 +1157,23 @@ class Worker:
             return base
         return upstream or base
 
+    def integrity_boundary(self, task, tree, impl, head):
+        """The commit the implement diff is judged against. A recorded protection head is used only while
+        it is still an ancestor of the implement commit: after a worktree/branch recovery the record can be
+        a commit from a discarded attempt, and diffing that stale tip against head sweeps unrelated main
+        history into the test-integrity check as if the implementer edited those sensors."""
+        boundary = impl.get("protection_head")
+        if boundary and head:
+            try:
+                self.git(tree, "merge-base", "--is-ancestor", boundary, head)
+            except Refused:
+                self.log("implement.protection_boundary_stale", issue=task["id"],
+                         protection_head=boundary, head=head)
+                boundary = None
+        if not boundary and head:
+            boundary = head + "^"
+        return boundary
+
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
         are unknown so the model's label is left alone.
@@ -1575,7 +1592,7 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
-            boundary = impl.get("protection_head") or (head + "^" if head else None)
+            boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
             if computed and computed != out.get("integrity"):
