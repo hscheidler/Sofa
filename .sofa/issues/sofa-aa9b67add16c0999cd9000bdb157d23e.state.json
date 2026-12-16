@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-aa9b67add16c0999cd9000bdb157d23e",
-  "rev": 33,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 53,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4322d4e0da4ee769b3c2f132",
+    "expires": 1797445727.3708308
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-aa9b67add16c0999cd9000bdb157d23e",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:4"
   ],
-  "updated": "2026-12-16T04:02:31Z",
+  "updated": "2026-12-16T17:28:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,7 +72,7 @@
         "src/install/install.py:53 put()",
         "tests/install/test_install.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -103,7 +108,7 @@
         "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
         "branch": "sofa/task-sofa-aa9b67add16c0999cd9000bdb157d23e",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-aa9b67add16c0999cd9000bdb157d23e",
-        "head": "063aa66613a096bc400eba3429d5210d72b7f2cc",
+        "head": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1433,14 +1438,14 @@
             "evidence": "Referee retry: prior mutation preimage was stale (inserted constant write before the landed real write; the landed line overwrote it, case stayed green). Correction per directive option 1: mutation now makes _revision return 'unknown' unconditionally. Preimage verified against merged head 063aa666 text: old matches src/install/install.py exactly once (tail of _revision, the only 'return revision' in the file). Proof method (unchanged, comparable): scratch copy mutated, PYTHONPATH=src python -m unittest tests.install.test_install -v run. RevisionMarkerTest.test_c3_revision_marker_is_the_git_head FAILED on its own git-half assert: marker read 'unknown', expected temp-repo HEAD sha; plain-source half still passed. No other case in the module reads the marker; rest of module green. Reverted; git diff empty. Guard case referenced from the inventory (already at head, green post-implementation); not re-added, not edited, not weakened. Guard asserts criterion C3, not current output."
           }
         ],
-        "implement_head": "063aa66613a096bc400eba3429d5210d72b7f2cc",
+        "implement_head": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
         "guard_proofs": [
           {
             "criterion": "C3",
             "case": "tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head",
             "path": "src/install/install.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
         "referee_rounds": 1,
@@ -1456,7 +1461,188 @@
             "at": "2026-12-16T00:02:37Z"
           }
         ],
-        "test_inventory_revision": "063aa66613a096bc400eba3429d5210d72b7f2cc"
+        "test_inventory_revision": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
+        "guard_proof_carry": {
+          "head": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
+          "digest": "c63e6ac6faa81b56911411f9dc322ca72173062dc5ee80ea73fe4d676a4191a1",
+          "proofs": [
+            {
+              "criterion": "C3",
+              "case": "tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head",
+              "path": "src/install/install.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "- diff adds _revision() at src/install/install.py:46: returns `git rev-parse HEAD` when source is the checkout toplevel, else \"unknown\"; missing git or failed git also \"unknown\".\n- install() writes marker src/install/install.py:102-107: lib/.revision, symlink refusal, chmod 0o644; put() untouched in diff, layout/modes/symlink contract unchanged.\n- check executed by runner: PYTHONPATH=src python -m unittest discover, 1109/1109 pass at head 4addedb6 (baseline 1108/1108 at 1650c1d, +1 = the new case).\n- case in runner inventory: tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head, green in full suite.\n- guard proof pass: mutation in src/install/install.py changed _revision `return revision` -> `return \"unknown\"`; guard's own case failed (marker read 'unknown' vs temp-repo HEAD sha); guard is a real sensor, not a tautology.\n- test matches criterion check: installs into temp prefix from temp git repo, asserts marker == HEAD; plain dir asserts 'unknown'; reads marker path directly, independent of deploy.py.\n- ExistingArtifactsTest untouched: test diff only appends RevisionMarkerTest before __main__; C8 cases green in suite, so existing layout/modes unchanged as expected.\n- lint and mypy clean at head, no new diagnostic vs baseline."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One criterion, small additive diff, records complete.",
+            "missing": "Guard proof detail omitted failing assert text. Cross-read guards[0].evidence to confirm case-criterion match.",
+            "wanted": "Guard proof detail should carry the failing assert line. Removes the cross-field read.",
+            "cost": "Effort went to diff read and guard field cross-check. Baseline compare trivial.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "Verify done ran for task sofa-aa9b67add16c0999cd9000bdb157d23e. Criterion C3 scored pass. Integrity sensors-intact. No unverifiable criteria.",
+            "remains": "Runner next steps per high-risk profile: review perspectives, then human gate. No criterion action pending.",
+            "next": "Runner advances task sofa-aa9b67add16c0999cd9000bdb157d23e to review; hand reviewers the head 4addedb666 diff and the guard proof record for RevisionMarkerTest.",
+            "decided": "C3 pass on executed evidence only: runner suite 1109/1109, inventory membership, guard mutation proof failing its own case. Rejected self-run checks: no shell. Rejected unverifiable: the bound check was executed.",
+            "invariants": "ExistingArtifactsTest and NoToolLinkTest protected, never edit/skip/delete. Marker path prefix/libexec/sofa/.revision. put() layout and modes unchanged. install(source, prefix, gateway) signature stays.",
+            "verified": "Runner-executed: lint clean, mypy clean, full unfiltered suite 1109/1109 at head 4addedb666; baseline 1108/1108 at 1650c1d0. Guard proof: _revision mutation failed guard case, then reverted clean.",
+            "assumed": "Accepted recorded baseline as pre-change state. Test class addition attributed to protect step per its docstring; not independently checked against the protection commit."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "install() adds only .revision marker write, head src/install/install.py:103-108. put() layout, modes, symlink refusal untouched; no hunk touches base install.py:53-70. _revision compares git toplevel to resolved source, head install.py:68, so parent-repo HEAD never recorded. All detection failures return 'unknown', never abort install, head install.py:54-70. New test runs install() from git checkout and plain dir, tests head :352,:359. C3 expected behavior met statically: existing layout and modes unchanged.",
+            "review-test-evidence": "RevisionMarkerTest added at tests/install/test_install.py:314-362; ExistingArtifactsTest untouched as C3 requires. Git branch asserts marker == HEAD, tests :353-355; plain branch asserts 'unknown', tests :360-362; marker path read directly, independent of deploy.py. Gaps: parent-repo guard branch, missing-git branch, marker chmod 0o644 untested. No checks run in this review; no runner output supplied \u2014 limitation stated, not assumed.",
+            "review-readability": "_revision docstring gives rationale and fallback contract, head install.py:47-52. Marker comment explains placement beside modules and put() layout contract, head install.py:100-102. Clear names _revision, marker; style matches module. No dead code or duplication.",
+            "review-error-handling": "Every _revision failure path returns 'unknown': git absent :54-56, OSError :62-63, nonzero returncode :64-65, toplevel mismatch :68-69. check=False with explicit returncode handling, head install.py:60-61. Marker symlink refusal mirrors put() ValueError, head install.py:105-106. write_text and chmod failures propagate like put() failures, consistent install() abort semantics. List-form argv, no shell interpolation."
+          },
+          "handover": {
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "retrospective": {
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "none"
+          }
+        },
+        "review": {
+          "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
+          "head": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
+          "stat": "src/install/install.py        | 37 ++++++++++++++++++++++++++++++++\n tests/install/test_install.py | 49 +++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 86 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1109,
+                  "passed": 1109
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "- diff adds _revision() at src/install/install.py:46: returns `git rev-parse HEAD` when source is the checkout toplevel, else \"unknown\"; missing git or failed git also \"unknown\".\n- install() writes marker src/install/install.py:102-107: lib/.revision, symlink refusal, chmod 0o644; put() untouched in diff, layout/modes/symlink contract unchanged.\n- check executed by runner: PYTHONPATH=src python -m unittest discover, 1109/1109 pass at head 4addedb6 (baseline 1108/1108 at 1650c1d, +1 = the new case).\n- case in runner inventory: tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head, green in full suite.\n- guard proof pass: mutation in src/install/install.py changed _revision `return revision` -> `return \"unknown\"`; guard's own case failed (marker read 'unknown' vs temp-repo HEAD sha); guard is a real sensor, not a tautology.\n- test matches criterion check: installs into temp prefix from temp git repo, asserts marker == HEAD; plain dir asserts 'unknown'; reads marker path directly, independent of deploy.py.\n- ExistingArtifactsTest untouched: test diff only appends RevisionMarkerTest before __main__; C8 cases green in suite, so existing layout/modes unchanged as expected.\n- lint and mypy clean at head, no new diagnostic vs baseline."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One criterion, small additive diff, records complete.",
+              "missing": "Guard proof detail omitted failing assert text. Cross-read guards[0].evidence to confirm case-criterion match.",
+              "wanted": "Guard proof detail should carry the failing assert line. Removes the cross-field read.",
+              "cost": "Effort went to diff read and guard field cross-check. Baseline compare trivial.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "Verify done ran for task sofa-aa9b67add16c0999cd9000bdb157d23e. Criterion C3 scored pass. Integrity sensors-intact. No unverifiable criteria.",
+              "remains": "Runner next steps per high-risk profile: review perspectives, then human gate. No criterion action pending.",
+              "next": "Runner advances task sofa-aa9b67add16c0999cd9000bdb157d23e to review; hand reviewers the head 4addedb666 diff and the guard proof record for RevisionMarkerTest.",
+              "decided": "C3 pass on executed evidence only: runner suite 1109/1109, inventory membership, guard mutation proof failing its own case. Rejected self-run checks: no shell. Rejected unverifiable: the bound check was executed.",
+              "invariants": "ExistingArtifactsTest and NoToolLinkTest protected, never edit/skip/delete. Marker path prefix/libexec/sofa/.revision. put() layout and modes unchanged. install(source, prefix, gateway) signature stays.",
+              "verified": "Runner-executed: lint clean, mypy clean, full unfiltered suite 1109/1109 at head 4addedb666; baseline 1108/1108 at 1650c1d0. Guard proof: _revision mutation failed guard case, then reverted clean.",
+              "assumed": "Accepted recorded baseline as pre-change state. Test class addition attributed to protect step per its docstring; not independently checked against the protection commit."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "install() adds only .revision marker write, head src/install/install.py:103-108. put() layout, modes, symlink refusal untouched; no hunk touches base install.py:53-70. _revision compares git toplevel to resolved source, head install.py:68, so parent-repo HEAD never recorded. All detection failures return 'unknown', never abort install, head install.py:54-70. New test runs install() from git checkout and plain dir, tests head :352,:359. C3 expected behavior met statically: existing layout and modes unchanged.",
+              "review-test-evidence": "RevisionMarkerTest added at tests/install/test_install.py:314-362; ExistingArtifactsTest untouched as C3 requires. Git branch asserts marker == HEAD, tests :353-355; plain branch asserts 'unknown', tests :360-362; marker path read directly, independent of deploy.py. Gaps: parent-repo guard branch, missing-git branch, marker chmod 0o644 untested. No checks run in this review; no runner output supplied \u2014 limitation stated, not assumed.",
+              "review-readability": "_revision docstring gives rationale and fallback contract, head install.py:47-52. Marker comment explains placement beside modules and put() layout contract, head install.py:100-102. Clear names _revision, marker; style matches module. No dead code or duplication.",
+              "review-error-handling": "Every _revision failure path returns 'unknown': git absent :54-56, OSError :62-63, nonzero returncode :64-65, toplevel mismatch :68-69. check=False with explicit returncode handling, head install.py:60-61. Marker symlink refusal mirrors put() ValueError, head install.py:105-106. write_text and chmod failures propagate like put() failures, consistent install() abort semantics. List-form argv, no shell interpolation."
+            },
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "retrospective": {
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/install/install.py:45 install()",
+              "check": "new case added to tests/install/test_install.py (ExistingArtifactsTest untouched); install() into temp prefix from temp git repo",
+              "expected": "prefix/libexec/sofa/.revision == git HEAD; existing layout/modes unchanged",
+              "id": "C3",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-aa9b67add16c0999cd9000bdb157d23e",
+          "head": "4addedb666b0609c0849adcfbc9d670d6fd921f1",
+          "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
+          "opened": true,
+          "number": 283,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/283"
+        }
       },
       "remediation": {
         "actions": [
@@ -1468,5 +1654,5 @@
   },
   "acceptance_criteria": "new case added to tests/install/test_install.py (ExistingArtifactsTest untouched); install() into temp prefix from temp git repo -> prefix/libexec/sofa/.revision == git HEAD; existing layout/modes unchanged",
   "master_sha256": "08eec10801f19282b56802161350df7e890c970d29f88e1c3b501f3c30358a1b",
-  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 4; no retry charged"
 }

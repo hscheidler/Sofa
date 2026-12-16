@@ -24,14 +24,30 @@ from urllib.error import HTTPError
 
 from .delivery import check_verification
 from .gateway import NotDispatched, answer_problem, local_json
+import diwan
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
-from .profile import ROOT, load_yaml, resource
+from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
+
+def token_estimate(byte_count):
+    """Tokens for an assembled prompt of ``byte_count`` UTF-8 bytes: about four bytes per token.
+
+    The ledger meters a request in tokens while this module assembles its prompt in bytes, so the estimate
+    must sit beside the prompt it measures. Booking the raw byte sum over-reserved the pool about four-fold
+    and made the metered ceiling meaningless, so the booking and its reader resolve this one function.
+    """
+    need(type(byte_count) is int and byte_count >= 0, "token estimate needs a non-negative byte count")
+    return max(1, (byte_count + 3) // 4)
+
+
+# diwan owns the ledger, this module owns the prompt it measures: publish the estimate on the package the
+# booking call site and the reader (`from diwan import token_estimate`) both resolve, so no second ratio.
+setattr(diwan, "token_estimate", token_estimate)
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -766,7 +782,10 @@ class Worker:
         request = None
         try:
             while True:
-                request = self.ledger.begin_request(run, route, bound, cap)
+                # The ledger meters tokens while the log keeps the assembled byte count, so the request is
+                # booked with the estimate of the same bytes the log names: both callers read one measure,
+                # `bound`, and only the ledger converts it (token_estimate), never the log.
+                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
                 self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
                 self.ledger.settle(request, receipt, actual, tin, tout)
@@ -1389,17 +1408,26 @@ class Worker:
         return line_excerpt(content, (guard or {}).get("path") or path)
 
     def merged_upstream(self, tree, base, head):
-        """The tip of the upstream a mid-flight merge brought in, or None.
+        """The tip of the upstream the branch sits on, or None when that is still the recorded base.
 
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
-        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed.
+        edits out of the integrity verdict and review diff. The second parent is read from the graph, so no
+        branch name is assumed for that case.
 
-        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
-        the branch made, so following the first-parent chain names the branch's newest merge with main."""
-        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
-        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        The upstream is found from origin/main rather than from the branch's first merge: once a branch is
+        recreated or restacked on a newer main, main's own PR merge commits are on its first-parent chain too,
+        and reading their second parent names another task's branch tip instead of the main tip. The merge-base
+        with origin/main is the newest main commit the branch contains in both the merged and restacked cases.
+
+        With no origin/main ref (a detached fixture), first-parent merges still name the upstream tip. Missing
+        origin/main on a branch without merges falls back to the recorded base."""
+        try:
+            upstream = self.git(tree, "merge-base", head, "origin/main")
+        except Refused:
+            merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
+            return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        return upstream if upstream and upstream != base else None
 
     def diff_base(self, tree, base, head):
         """The base a branch's own change is diffed against.
@@ -1517,6 +1545,9 @@ class Worker:
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
             ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
+            # A refused guard record carries the head excerpt the re-declared mutation must copy; dropping it
+            # left protection re-declaring a stale preimage blind.
+            ctx["guard_rejections"] = impl.get("guard_rejections", [])
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -2021,9 +2052,20 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease (never a
-        # blind force: it refuses if someone else moved the branch).
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
+        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease bound to the
+        # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
+        # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
+        # not have yet carries no lease, and the push then creates it.
+        remote_refs = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null",
+                               "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
+        sha = remote_refs[0] if remote_refs else ""
+        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
+        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
+        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
+        # non-fast-forward re-push is refused by git rather than forced.
+        head_sha = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
+        lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, head_sha)] if head_sha else []
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", *lease,
                  "-u", "origin", branch)
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
@@ -2303,7 +2345,7 @@ class Worker:
 
 def plan(repo, private, log, path, process, step):
     """Entry point for one controller-claimed implementation step (see project_planner.plan)."""
-    from .project_planner import bindings
+    from .project_planner import bindings, declared_profile
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
         need(step in CURSORS, "unknown implementation step: " + step)
@@ -2313,6 +2355,9 @@ def plan(repo, private, log, path, process, step):
         need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Checked before the stamp, and before any store or model work: a stale descriptor must be diagnosable by
+    # name, not by the KeyError a later lookup would raise (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]
