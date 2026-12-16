@@ -519,6 +519,38 @@ class TrackerTests(unittest.TestCase):
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
 
+    def test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked(self):
+        # Refusal surface demanded by findings 263fe533/7d286fd6/629943dd: a copied-in pair whose
+        # state carries a rev that is not a positive int or a status the store does not know is
+        # refused adoption, parked with a note naming the original value, and never given an
+        # 'imported' history line; both files stay and the report stays a list of strings.
+        for field, value, was in (("rev", "x", "'x'"), ("rev", True, "True"),
+                                  ("status", "bogus", "'bogus'")):
+            with self.subTest(field=field, value=value):
+                root = Path(self.tmp.name) / f"refused-{field}-{value}"
+                tracker = Tracker(root, prefix="sofa")
+                issue = tracker.create(title="t", type="chore")
+                (tracker.history_dir / f"{issue['id']}.jsonl").unlink()
+                state_path = tracker.issues / f"{issue['id']}.state.json"
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                state[field] = value
+                state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+                duplicate = tracker.issues / "aaa-dupe.md"
+                duplicate.write_bytes((tracker.issues / f"{issue['id']}.md").read_bytes())
+                problems = tracker.reconcile()
+                self.assertIsInstance(problems, list)
+                self.assertTrue(all(isinstance(problem, str) for problem in problems))
+                self.assertIn(
+                    f"cannot adopt {issue['id']}: {state_path.name} has an invalid {field}",
+                    problems)
+                parked = tracker.get(issue["id"])
+                self.assertIn("sofa:needs-inspection", parked["labels"])
+                self.assertIn(f"invalid {field} (was {was})", parked["notes"])
+                self.assertFalse(
+                    any(row["event"] == "imported" for row in tracker.history(issue["id"])))
+                self.assertTrue(duplicate.is_file())
+                self.assertTrue((tracker.issues / f"{issue['id']}.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
