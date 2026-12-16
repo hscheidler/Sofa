@@ -51,6 +51,11 @@ def flat_pin(item, actor=PROJECT_ACTOR, family="fixture-family"):
 
 class WedgeSweepTests(unittest.TestCase):
     def setUp(self):
+        self.fresh_ledger()
+
+    def fresh_ledger(self):
+        # One pool and one item space per case: the pause and the item's active run live in the ledger, so a
+        # case that must LEAVE the pause standing cannot hand its pool to the next case.
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "ledger.sqlite"
@@ -112,6 +117,9 @@ class WedgeSweepTests(unittest.TestCase):
         # base: base catches Refused and continues without logging per run.
         for actor in (None, "some-other-actor"):
             with self.subTest(actor=actor):
+                # A refused retirement keeps the pause and keeps the item's run reserved, so a shared pool would
+                # refuse the second admit() with exactly the pause this case must leave standing.
+                self.fresh_ledger()
                 run, _request = self.reserve_with_pending("foreign-item", actor=actor)
                 c = self.controller()
                 allowed, events = self.gate(c)

@@ -1029,17 +1029,35 @@ class Controller:
         worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
         pause."""
         retired = False
-        for run in ledger.unsettled_reservations():
-            if run["item"] in self.workers:
+        reservations = (ledger.reserved_with_pending() if hasattr(ledger, "reserved_with_pending")
+                        else ledger.unsettled_reservations())
+        for run in reservations:
+            # `advance` keys the worker map by issue id; a caller may key it by run id. The pin's item and
+            # family name the same worker, and a live run must never be retired out from under it.
+            try:
+                pin = json.loads(run.get("pin") or "{}")
+            except (TypeError, ValueError):
+                pin = {}
+            if not isinstance(pin, dict):
+                pin = {}
+            if (run["id"] in self.workers or run.get("item") in self.workers
+                    or pin.get("item") in self.workers or pin.get("family") in self.workers):
                 continue
             try:
-                ledger.retire_local_attempt(run["id"], "worker gone; reconciling an unsettled request")
-            except Refused:
+                ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
+            except Refused as exc:
+                # A foreign or priced reservation is not this controller's to retire: name the run and leave
+                # the pause for the operator instead of swallowing the refusal.
+                activity("ledger.blocked", reason=str(exc), run=run["id"], issue=run.get("item"))
                 continue
             retired = True
-            activity("step.reservation_reconciled", issue=run["item"], run=run["id"])
-        if retired and ledger.clear_reconciled_pause():
-            activity("ledger.recovered", reason="retired a worker-less reservation")
+            activity("step.reservation_reconciled", issue=run.get("item"), run=run["id"])
+        if retired:
+            # Retiring the run's own request usually lifts the pause inside the ledger itself, so report the
+            # recovery here: a sweep that cleared the pause must still log exactly one `ledger.recovered`.
+            # A pause held by another live run's pending request is left alone.
+            if ledger.paused_reason() is None or ledger.clear_reconciled_pause():
+                activity("ledger.recovered", reason="retired a worker-less reservation")
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only
