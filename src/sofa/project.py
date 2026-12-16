@@ -77,6 +77,14 @@ def file_issue(repo, env, title, description):
     metadata = {"sofa": {"schema_version": 1, "source": {
         "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
     with serving(repo, env) as store:
+        # The same problem may already be in the system: add this filing's detail to that item instead of
+        # creating a second one, so intake is not spent on a duplicate the dedupe step would close later.
+        from .planning import add_occurrence, already_filed
+        existing = already_filed(store, title, description)
+        if existing:
+            add_occurrence(store, existing["id"], "Filed again: " + description)
+            return {"id": existing["id"], "title": existing.get("title") or title,
+                    "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
         # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
@@ -177,7 +185,7 @@ def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
-                                            "launch,shutdown,status,gateway}")
+                                            "launch,shutdown,status,gateway,list}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     init.add_argument("project", type=Path, nargs="?", default=Path("."),
                       help="the project root (default: the current directory)")
@@ -236,6 +244,12 @@ def main():
         if name == "_controller":
             cmd.add_argument("notify_fd", type=int)
             cmd.add_argument("listener_fd", type=int)
+    listing = actions.add_parser("list", help="list project issues")
+    # Every project-scoped subcommand takes the optional project root, defaulting to the current directory. The
+    # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
+    # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
+    listing.add_argument("project", type=Path, nargs="?", default=Path("."),
+                         help="the project root (default: the current directory)")
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
@@ -289,6 +303,13 @@ def main():
             with serving(repo, env) as store:
                 snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
             dashboard_module.serve(snapshot, state, port=args.port)
+            return 0
+        if args.action == "list":
+            # Read-only listing: initialize=False refuses a missing store instead of creating one,
+            # so `sofa list` cannot mutate a project it only reports on.
+            project_store(repo, env, initialize=False)
+            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                print(path.stem)
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle

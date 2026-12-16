@@ -1,4 +1,5 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
+import hashlib
 import io
 import json
 import subprocess
@@ -51,6 +52,40 @@ def promoter(store=None):
 
 def item(next_step, labels):
     return {"id": "sofa-1", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
+
+
+class MetadataPatchTests(unittest.TestCase):
+    def test_removed_review_map_keys_are_nulled_for_the_rfc_merge(self):
+        old_impl = {
+            "adversarial_review": {"findings": {"old": {}, "keep": {}}, "open": {"old": {}},
+                                   "verdicts": {"gone": "reject"}},
+            "review_findings_to_address": {"old": {}},
+            "review_responses": {"old": "done"},
+            "keep": 1,
+        }
+        store = FakeStore({"sofa-1": {"id": "sofa-1", "metadata": {"sofa": {"impl": old_impl}}}})
+        p = promoter(store)
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {
+            "adversarial_review": {"findings": {"keep": {}}, "open": {}, "verdicts": {}},
+            "review_findings_to_address": {"new": {}},
+            "review_responses": {"new": "done"},
+            "keep": 1,
+        }
+        patch = p.store_metadata(t, m)["sofa"]["impl"]
+        self.assertIsNone(patch["adversarial_review"]["findings"]["old"])
+        self.assertIn("keep", patch["adversarial_review"]["findings"])
+        self.assertIsNone(patch["adversarial_review"]["open"]["old"])
+        self.assertIsNone(patch["adversarial_review"]["verdicts"]["gone"])
+        self.assertIsNone(patch["review_findings_to_address"]["old"])
+        self.assertIn("new", patch["review_findings_to_address"])
+        self.assertIsNone(patch["review_responses"]["old"])
+        self.assertEqual(patch["keep"], 1)
+        # The in-memory clean maps used for report rendering keep no null placeholders.
+        self.assertNotIn("old", m["impl"]["adversarial_review"]["findings"])
+        self.assertNotIn("old", m["impl"]["review_findings_to_address"])
 
 
 class RefusalBodyTests(unittest.TestCase):
@@ -186,15 +221,52 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
 
     def test_a_reject_with_minor_findings_reworks_not_polishes(self):
+        # Reviewer verdicts are trusted; the delivery contract makes the reviewer return LGTM for minor-only
+        # findings and reject only when an open major/critical/unknown finding blocks the change.
         self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
     def test_a_first_review_never_escalates(self):
         self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
 
     def test_a_growing_open_set_escalates(self):
+        # Growth escalates only when a newcomer is major, critical or unknown; minor-only growth stays silent.
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("major")})
+        self.assertIn("grew from 1 to 2", reason)
+        self.assertIn("new major finding", reason)
+
+    def test_a_minor_only_growth_does_not_escalate(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
         reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
-        self.assertIn("grew from 1 to 2", reason)
+        self.assertIsNone(reason)
+
+    def test_a_same_count_worsening_escalates_and_names_the_severity(self):
+        # A restated finding that worsened to major escalates even though the open count is unchanged; the
+        # gate text reports the worsening rather than a "grew from 1 to 1" growth that never happened.
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("major")})
+        self.assertIn("worsened", reason)
+        self.assertIn("major", reason)
+
+    def test_a_same_count_improvement_does_not_escalate(self):
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("trivial")})
+        self.assertIsNone(reason)
+
+    def test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising(self):
+        # The newcomer side ranks through severity_rank, so a truthy severity outside SEVERITY (a reviewer
+        # emitting "high") is ranked worse than unknown and escalates instead of raising ValueError.
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("high")})
+        self.assertTrue(reason)
+        self.assertIn("unknown", reason)
+
+    def test_the_prior_keyword_is_accepted(self):
+        # Call site src/sofa/promote.py:148 stays positional; prior= must also be accepted.
+        reason, _survived = Promoter.review_convergence(
+            prior={"decision": "rework", "findings": {"a": finding("minor")}},
+            open_findings={"a": finding("minor")})
+        self.assertIsNone(reason)
 
     def test_an_unaddressed_finding_gets_another_rework_first(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
@@ -210,6 +282,50 @@ class DecisionTests(unittest.TestCase):
     def test_a_non_rework_previous_does_not_escalate(self):
         self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
                                                      {"a": finding("minor")}), (None, {}))
+
+    def test_polish_is_a_final_pass_not_blocked_by_the_correction_cap(self):
+        # Review said LGTM with minor findings; polish fixes them and merges without another review. A task
+        # that reached that decision at or over its correction cap still gets the closing edit, never parked.
+        p = promoter()
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            captured["parked"] = bool(kw.get("parked"))
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = {"corrections": 2, "last_correction": "previous rework",
+                     "adversarial_review": {"decision": "polish",
+                                            "open": {"a": finding("minor"), "b": finding("trivial")}}}
+        self.assertEqual(p.send_to_polish(t, m), "implement")
+        self.assertEqual(captured, {"next": "implement", "parked": False})
+        self.assertEqual(set(m["impl"]["polish"]), {"a", "b"})
+        self.assertEqual(set(m["impl"]["review_findings_to_address"]), {"a", "b"})
+        self.assertEqual(m["impl"]["corrections"], 2)       # the final pass is not a correction
+        self.assertIsNone(m["impl"]["last_correction"])
+        self.assertNotIn("park_reason", m)
+
+    def test_rework_clears_a_prior_polish_with_an_rfc_null(self):
+        p = promoter()
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"polish": {"a": finding("minor")}, "corrections": 0}
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "implement")
+        self.assertEqual(captured["next"], "implement")
+        self.assertIsNone(m["impl"].get("polish"))
 
     def test_review_report_lists_the_findings_and_decision(self):
         m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],
@@ -322,6 +438,17 @@ class FindingStatusTests(unittest.TestCase):
         self.assertEqual(finding_status({"owner": "implementer of task X (implement step)"}), "open")
         self.assertEqual(finding_status({}), "open")
 
+    def test_a_none_status_uses_the_observed_or_fix_result(self):
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "Addressed at this head by the guard file.",
+                                          "fix": "none"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No further action: the pin exists at head.",
+                                          "fix": "No further action"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No file exists at head.", "fix": "Add the test"}),
+                         "open")
+
 
 class AddressedFindingTests(unittest.TestCase):
     def test_an_all_addressed_round_accepts_even_with_major_severities(self):
@@ -337,12 +464,63 @@ class AddressedFindingTests(unittest.TestCase):
         f = {**finding("major"), "status": "open"}
         self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "rework")
 
+    def test_an_empty_placeholder_finding_does_not_block_accept(self):
+        f = {**{k: "none" for k in FINDING_KEYS}, "attribution": "newly-exposed",
+             "severity": "major", "evidence": "some prose without an actionable location or scenario"}
+        self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "accept")
+
     def test_review_convergence_compares_the_open_set_not_all_findings(self):
-        # The previous round reported three findings but only one was open; the new open set of two has grown.
+        # The previous round reported three findings but only one was open; the new open set of two has grown
+        # with a major newcomer, so it escalates and the operand stays the previous `open` set.
         previous = {"decision": "rework", "open": {"a": finding("major")},
                     "findings": {"a": finding("major"), "b": finding("minor"), "c": finding("minor")}}
-        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("minor")})
+        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("major")})
         self.assertIn("grew from 1 to 2", reason)
+
+    def test_review_convergence_ignores_minor_only_growth(self):
+        previous = {"decision": "rework", "open": {"a": finding("major")}}
+        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("minor")})
+        self.assertIsNone(reason)
+
+
+# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, merge()'s first-conflict
+# branch) must write exactly these keys; a key it drops, renames or adds breaks every consumer of the
+# record - the resolver turn, the round cap and a resumed run all read named keys.
+CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
+
+
+class FindingCausePreservationTests(unittest.TestCase):
+    def test_cause_and_signature_survive_normalization_and_stabilize_the_key(self):
+        signature = "a" * 64
+        raw = {**finding("major"), "location": "a reworded location",
+               "cause": signature, "signature": signature}
+        normalized = promoter().finding(raw)
+        self.assertEqual(normalized.get("cause"), signature)
+        self.assertEqual(normalized.get("signature"), signature)
+        decision, in_scope, _ = promoter().decide({"p": report("LGTM", [normalized])}, ["p"])
+        self.assertEqual(decision, "rework")
+        self.assertEqual(list(in_scope), [signature])
+
+
+class OperatorMergeApprovalTests(unittest.TestCase):
+    def test_review_honors_a_prior_operator_merge_approval(self):
+        p = promoter()
+        p.perspectives = lambda m: (["p"], 1)
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "reject", "change_risk": "low", "evidence": "x",
+             "findings": [finding("major")]}, "run")
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0"}
+        m["operator_merge_approved"] = True
+        self.assertEqual(p.validate(t), "merge")
 
 
 class MergeConflictTests(unittest.TestCase):
@@ -375,6 +553,8 @@ class MergeConflictTests(unittest.TestCase):
             if "--abort" in a:
                 return ""
             if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                if log.get("committed_resolution"):
+                    return ""                                # main merges cleanly after the resolution commit
                 raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
             if a[0].startswith("diff"):
                 if "--diff-filter=U" in a:
@@ -390,6 +570,7 @@ class MergeConflictTests(unittest.TestCase):
             if a[0] == "merge-base":
                 return "BASE0"
             if "commit" in a:
+                log["committed_resolution"] = True
                 return "RESOLVED1"
             return "SHA0"
         return git
@@ -435,6 +616,8 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.write = lambda *a, **kw: writes.append(a)
         p.run_checks = lambda tree: checks.append(tree) or {"passed": True}
+        p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
+        p.test_inventory_revision = lambda tree: "RESOLVED1"
         p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
         p.close_item = lambda *a, **kw: closed.append(a)
         p.merge_pull_request = lambda *a, **kw: forged.append(a)
@@ -447,10 +630,18 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(len(writes[0]), 2)
         self.assertEqual([e["path"] for e in writes[0][1]], ["src/sofa/x.py"])
         self.assertTrue(any("commit" in a for a in log["git"]))      # ...and committed
+        # The real merge with main is completed after the resolution commit so checks/review see main's
+        # non-conflicting files instead of failing on modules main introduced.
+        merges = [a for a in log["git"] if "merge" in a]
+        self.assertGreaterEqual(len(merges), 2)
         self.assertEqual(len(checks), 1)                             # the project checks re-ran
         self.assertEqual(pushed, ["sofa/task-sofa-1"])               # HEAD:refs/heads/sofa/task-sofa-1
         self.assertEqual(closed, [])                                 # never closed, never forge-merged:
         self.assertEqual(forged, [])                                 # the resolution is re-reviewed first
+        # The resolved head's inventory is refreshed so review does not compare an old count to new
+        # discovery and reject the same stale measurement again.
+        self.assertEqual(m["impl"]["test_inventory"], ["tests.sofa.test_x.FreshCase"])
+        self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         labels = store.calls[-1]["add"]
         self.assertIn("sofa:next-adversarial-review", labels)
         self.assertIn("sofa:q-pull-request", labels)
@@ -485,6 +676,20 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("resolved", text)                          # the outcome contract is named
         self.assertIn("rework", text)
 
+    def test_a_conflict_after_an_operator_approved_gate_returns_to_merge(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["adversarial_review"] = {"decision": "gate"}
+        m["decision"] = {"id": "g1", "state": "approved", "resume": "merge", "queue": "pull-request"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"outcome": "resolved", "edits": [], "note": "ok"}, "run-1")
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "merge")
+        self.assertEqual(m["next_step"], "merge")
+        self.assertIn("implement.merge_conflict_approved_gate", log["logs"])
+
     def test_a_first_conflict_round_reaches_the_resolver(self):
         # Under the cap the conflict is not a park: round increments and the resolver turn is the next step.
         store, log = FakeStore(), {}
@@ -494,6 +699,21 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.merge(t, m), "merge-conflict")
         self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
         self.assertNotIn("park_reason", m)
+
+    def test_first_conflict_writes_the_exact_record_key_set(self):
+        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
+        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
+        # key fails here; every pre-existing case only reads individual keys, so an extra key
+        # kept the whole class green before this guard existed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        record = m["impl"]["merge_conflict"]
+        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
+        self.assertEqual(record["paths"], ["src/sofa/x.py"])
+        self.assertEqual(record["round"], 1)
 
     def test_a_repeated_conflict_parks_at_the_round_cap(self):
         # The cap is the mechanical stop the removed park-on-conflict provided: a conflict that survived the
@@ -509,6 +729,163 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
+    def test_main_moving_without_conflicted_path_change_keeps_the_round_cap(self):
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        base_git = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and a[-1] == "origin/main":
+                return "THEIRS1"                         # main moved (a store commit)
+            if a[0] == "diff" and "THEIRS0" in a and "THEIRS1" in a:
+                return ""                                # but the conflicted path did not change
+            return base_git(tree, *args)
+
+        p.git = git
+        self.assertEqual(p.merge(t, m), "parked")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)
+
+    def test_main_moving_a_conflicted_path_grants_one_fresh_resolution_round(self):
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        base_git = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and a[-1] == "origin/main":
+                return "THEIRS1"
+            if a[0] == "diff" and "THEIRS0" in a and "THEIRS1" in a:
+                return "src/sofa/x.py\n"
+            return base_git(tree, *args)
+
+        p.git = git
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
+        self.assertEqual(m["impl"]["merge_conflict"]["theirs"], "THEIRS1")
+
+    def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
+        # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
+        # reset to origin/main (reset --hard covers both while the tree exists; a missing tree re-creates
+        # it), the conflict record carries outcome 'rejected' with the rejected head and the hunk names,
+        # and send_to_rework projects implement with priority 0 and corrections+1. Other tasks and main
+        # refs are never touched: nothing is pushed anywhere.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append((step, context))
+            return {"outcome": "unresolvable",
+                    "note": "conflicting hunks in src/sofa/x.py cannot be reconciled here"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        pushed = []
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "implement")
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(len(turns), 1)                              # exactly one resolver turn
+        self.assertEqual(turns[0][0], "merge-conflict")
+        # The resolver is actually offered the new outcome: without it the reject branch is unreachable
+        # dead code and every unresolvable conflict falls back into paid rework cycling.
+        self.assertEqual(turns[0][1]["outcomes"], ["resolved", "rework", "unresolvable"])
+        self.assertIn("unresolvable", turns[0][1]["contract"])
+        # The two give-up outcomes must be distinguishable from the contract text alone: 'rework' keeps the
+        # change and retries it after corrections, 'unresolvable' abandons it and reschedules from origin/main.
+        self.assertIn("kept and retried after corrections", turns[0][1]["contract"])
+        self.assertIn("abandoned", turns[0][1]["contract"])
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc.get("outcome"), "rejected")
+        self.assertEqual(mc["rejected_head"], "OURS0")                # a dropped key fails here
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])             # the hunk names stay recorded
+        resets = [a for a in log["git"] if "--hard" in a]
+        self.assertTrue(any("THEIRS0" in a or "origin/main" in a for a in resets),
+                        "worktree and branch must be reset to origin/main")
+        self.assertEqual(m["impl"]["corrections"], 1)                # send_to_rework counted the round
+        self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
+        self.assertEqual(pushed, [])                                 # the rejected head is not pushed
+        self.assertFalse(any("push" in a for a in log["git"]))       # never touches main refs
+        # The isolation promise covers the whole flow, not the last call: no other item is ever written.
+        self.assertTrue(store.calls)
+        self.assertTrue(all(c.get("item") == "sofa-1" for c in store.calls), store.calls)
+        args = store.calls[-1]
+        self.assertEqual(args["priority"], 0)                        # urgent rework
+        self.assertIn("sofa:q-ready-for-implementation", args["add"])
+        self.assertIn("sofa:next-implement", args["add"])
+
+    def test_the_reject_record_is_persisted_before_the_worktree_reset(self):
+        # c3 ordering: the durable reject record and the rework transition are written BEFORE the destructive
+        # reset. A crash between them must leave a rescheduled task that still names the rejected head, never a
+        # branch already discarded with no durable record of what was discarded.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        trace = []
+        update = store.update
+
+        def recording_update(*a, **kw):
+            trace.append("store")
+            return update(*a, **kw)
+
+        store.update = recording_update
+        fake = p.git
+
+        def recording_git(tree, *a):
+            if "--hard" in [str(x) for x in a]:
+                trace.append("reset")
+            return fake(tree, *a)
+
+        p.git = recording_git
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "unresolvable", "note": "cannot reconcile the hunks"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda *a, **kw: True
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.validate(t), "implement")
+        self.assertIn("store", trace)                                # the transition was persisted
+        self.assertIn("reset", trace)                                # and the branch was reset
+        self.assertLess(trace.index("store"), trace.index("reset"))  # write-ahead, not reset-first
+        self.assertEqual(m["impl"]["merge_conflict"]["rejected_head"], "OURS0")
+
+    def test_a_plain_rework_outcome_keeps_the_ordinary_rework_route(self):
+        # Boundary of the reject path: only outcome 'unresolvable' resets the worktree to origin/main and
+        # records 'rejected'. A resolver that asks for plain rework keeps the ordinary route - rework with
+        # corrections+1, no reset, no 'rejected' outcome, no push.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "rework", "note": "fix the finding first"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        pushed = []
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "implement")
+        self.assertNotIn("outcome", m["impl"]["merge_conflict"])
+        self.assertEqual(m["impl"]["corrections"], 1)
+        self.assertIn("merge conflict not resolved", m["impl"]["last_correction"])
+        self.assertFalse(any("--hard" in a for a in log["git"]))
+        self.assertFalse(any("push" in a for a in log["git"]))
 
     def test_an_out_of_scope_edit_is_refused_not_written(self):
         # The resolver may only touch the recorded conflicted paths, and the commit stages exactly those files.
@@ -590,6 +967,54 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("sofa:q-pull-request", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["remove"])
         self.assertEqual(args["remove"], ["sofa:next-merge"])
+
+    def test_a_missing_pull_request_number_is_reopened_not_refused(self):
+        # A record with opened=True and number=None made merge refuse "no pull request to merge" on every attempt
+        # until the item was held (sofa-e796460b). merge must adopt a forge pull request for the branch if one
+        # exists, else re-open it, and only refuse what it still cannot open.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["pull_request"] = {"branch": "sofa/task-sofa-1", "opened": True, "number": None}
+        p.find_pull_request = lambda branch: None
+        reopened = []
+
+        def push_and_open(task, mm, tree, head):
+            reopened.append(head)
+            return {"branch": "sofa/task-sofa-1", "opened": True, "number": 143, "url": "u"}
+
+        p.push_and_open = push_and_open
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda mm: None
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.merge(t, m), "closed-successful")
+        self.assertEqual(reopened, ["OURS0"])                      # HEAD from the git fake
+        self.assertEqual(m["impl"]["pull_request"]["number"], 143)
+
+
+class PullRequestLookupTests(unittest.TestCase):
+    def test_find_pull_request_walks_the_forge_pages(self):
+        # The forge caps a page at 50 regardless of the asked limit, so an old pull request for a long-lived
+        # branch is not on page 1. A single-page lookup returned None, and push_and_open's 409 fallback then
+        # recorded opened=True with no number, so merge held (sofa-e796460b's PR #80 was on page 2).
+        import sofa.implement as impl_mod
+        p = promoter()
+        p.remote = lambda: {"host": "codeberg.org", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        pages = {1: [{"number": i, "head": {"ref": "someone-else"}} for i in range(50)],
+                 2: [{"number": 80, "head": {"ref": "sofa/task-x"}}]}
+        original = impl_mod.local_json
+        impl_mod.local_json = lambda url, *a: (pages[1 if "page=1" in url else 2], None)
+        try:
+            self.assertEqual(p.find_pull_request("sofa/task-x")["number"], 80)
+            self.assertIsNone(p.find_pull_request("absent"))
+        finally:
+            impl_mod.local_json = original
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -787,6 +1212,340 @@ class FollowupIdempotencyTests(unittest.TestCase):
         self.assertEqual(first["id"], "sofa-new-1")
         self.assertEqual(second["id"], "sofa-ex-0")
         self.assertEqual(len(created), 1)
+
+
+class FollowupProbeTests(unittest.TestCase):
+    """C5: the follow-up probe matches both ref shapes a filed item can carry, and creates once.
+
+    The idempotency key changed from `sofa:review-finding:<triple digest>` to `sofa:review-finding:<cause
+    key>`. An item filed before that change keeps the old ref, so a probe that reads only the new shape
+    files a second copy for a finding already filed.
+    """
+
+    class ProbeStore:
+        def __init__(self, *rows):
+            self.rows = [dict(r) for r in rows]
+            self.created = []
+
+        def list(self, *args, **kwargs):
+            return [dict(r) for r in self.rows]
+
+        def create(self, **kw):
+            self.created.append(kw)
+            return {"id": "sofa-created-%d" % len(self.created), "title": kw["title"]}
+
+        def link(self, *args, **kwargs):
+            pass
+
+    def follow(self):
+        return {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                "scenario": "the probe reads one ref shape only", "fix": "Repair the cited file"}
+
+    def filed(self, store, key, follow):
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "b" * 40, "pull_request": {"number": 7}}}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                return promoter(store).file_followup(task, m, key, follow)
+
+    def test_followup_probe_matches_legacy_triple_ref(self):
+        # An item stored under the older triple-digest ref is the same finding: find_followup returns it and
+        # file_followup never creates a second item.
+        follow = self.follow()
+        legacy = Promoter.legacy_followup_ref(follow)
+        store = self.ProbeStore({"id": "sofa-old", "title": "old item", "external_ref": legacy})
+        self.assertEqual(self.filed(store, "cause-key", follow)["id"], "sofa-old")
+        self.assertEqual(store.created, [])
+
+    def test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref(self):
+        follow = self.follow()
+        cause, legacy = "sofa:review-finding:cause", Promoter.legacy_followup_ref(follow)
+        w = promoter(self.ProbeStore({"id": "sofa-cause", "external_ref": cause},
+                                     {"id": "sofa-legacy", "external_ref": legacy}))
+        self.assertEqual(w.find_followup(cause)["id"], "sofa-cause")            # single-arg call still works
+        self.assertEqual(w.find_followup(cause, legacy)["id"], "sofa-cause")
+        self.assertEqual(w.find_followup("sofa:review-finding:other", legacy)["id"], "sofa-legacy")
+        self.assertIsNone(w.find_followup("sofa:review-finding:other"))
+
+    def test_followup_probe_still_dedups_the_cause_ref(self):
+        cause = "sofa:review-finding:cause"
+        store = self.ProbeStore({"id": "sofa-cause", "external_ref": cause})
+        self.assertEqual(self.filed(store, "cause", self.follow())["id"], "sofa-cause")
+        self.assertEqual(store.created, [])
+
+    def test_the_legacy_ref_is_the_documented_triple_digest(self):
+        # The recipe is spelled out here by hand instead of taken from the helper: a case that stored the
+        # helper's own output verified self-consistency only, so a changed separator, field order or None
+        # rendering would have silently stopped every pre-cause-key follow-up from deduping.
+        follow = {"attribution": "introduced", "location": "src/sofa/x.py", "scenario": "boom"}
+        triple = "introduced" + "|" + "src/sofa/x.py" + "|" + "boom"
+        self.assertEqual(Promoter.legacy_followup_ref(follow),
+                         "sofa:review-finding:" + hashlib.sha256(triple.encode()).hexdigest())
+        # A missing field renders as the empty string, in the same fixed field order.
+        absent = "introduced" + "|" + "|boom"
+        self.assertEqual(Promoter.legacy_followup_ref({"attribution": "introduced", "scenario": "boom"}),
+                         "sofa:review-finding:" + hashlib.sha256(absent.encode()).hexdigest())
+
+    def test_a_blank_finding_has_no_legacy_ref_and_never_matches(self):
+        # The legacy key is a digest of attribution|location|scenario. A finding with none of the three must
+        # not hash to the all-empty digest: that key could coincide with an item filed from a blank finding
+        # and suppress a real follow-up, so the probe falls back to the cause ref instead.
+        self.assertIsNone(Promoter.legacy_followup_ref({"attribution": "", "location": "", "scenario": ""}))
+        self.assertIsNone(Promoter.legacy_followup_ref(None))    # file_followup can hand over a non-record
+        cause = "sofa:review-finding:cause"
+        w = promoter(self.ProbeStore({"id": "sofa-blank", "external_ref": None}))
+        self.assertIsNone(w.find_followup(cause, None))          # a row carrying no ref is never a match
+
+    def test_a_broken_store_list_degrades_to_no_match_and_logs(self):
+        # find_followup's declared guarantee: a probe that raised would abort the whole review step, so a broken
+        # store.list() returns None and leaves review.followup_probe_failed in the run log instead.
+        class BrokenStore:
+            def list(self, *a, **kw):
+                raise RuntimeError("store unreadable")
+
+        events = []
+        w = promoter(BrokenStore())
+        w.log = lambda event, **kw: events.append(event)
+        self.assertIsNone(w.find_followup("sofa:review-finding:cause"))
+        self.assertIn("review.followup_probe_failed", events)
+
+    def test_malformed_rows_are_skipped_without_raising(self):
+        # A row that is not a record, or carries no id, cannot be the filed item: the probe skips it and still
+        # returns the real match instead of raising AttributeError/KeyError into the review step.
+        cause = "sofa:review-finding:cause"
+
+        class RowStore:
+            def list(self, *a, **kw):
+                return ["not a record", {"external_ref": cause},
+                        {"id": "sofa-real", "title": "real", "external_ref": cause}]
+
+        class OnlyBadRows:
+            def list(self, *a, **kw):
+                return [None, 7, {"external_ref": cause}]
+
+        self.assertEqual(promoter(RowStore()).find_followup(cause)["id"], "sofa-real")
+        self.assertIsNone(promoter(OnlyBadRows()).find_followup(cause))
+
+
+class ReviewConvergencePriorShapeTests(unittest.TestCase):
+    """The prior open-set shapes a persisted rework record can carry: None, a non-dict, or an explicit empty dict.
+
+    `open: {}` means the previous round left nothing open, so a major finding open now is a newcomer and
+    escalates; only a missing or `None` `open` falls back to the wider `findings` map.
+    """
+
+    def test_an_empty_open_set_does_not_mask_a_newcomer_with_the_findings_map(self):
+        prior = {"decision": "rework", "open": {}, "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("grew from 0 to 1", reason)
+        self.assertIn("new major finding", reason)
+
+    def test_a_none_open_falls_back_to_the_findings_map_instead_of_raising(self):
+        prior = {"decision": "rework", "open": None, "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("worsened", reason)      # a restatement, not a newcomer: the open count stayed at 1
+
+    def test_a_non_dict_open_degrades_to_an_empty_set_instead_of_raising(self):
+        prior = {"decision": "rework", "open": ["a"], "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("grew from 0 to 1", reason)
+
+
+class FinishRejectedResetTests(unittest.TestCase):
+    """The reject record's reset is completed on merge re-entry, and a committed rework is never discarded.
+
+    resolve_conflict persists the reject record, projects the rework and only then resets the worktree. A crash
+    in that window left a rescheduled task whose branch still sat on the rejected head, so the rework re-met the
+    same conflict every merge until the round cap parked it.
+    """
+
+    def run_reset(self, head, conflict, reset_refuses=False, rev_parse_refuses=False):
+        events, calls = [], []
+
+        def fake_git(tree, *args):
+            a = [str(x) for x in args]
+            calls.append(a)
+            if a[0] == "rev-parse":
+                if rev_parse_refuses:
+                    raise Refused("rev-parse refused")
+                return head
+            if a[0] == "reset" and reset_refuses:
+                raise Refused("reset refused")
+            return "SHA0"
+
+        p = promoter()
+        p.log = lambda event, **kw: events.append(event)
+        p.git = fake_git
+        p.finish_rejected_reset("/wt", {"merge_conflict": conflict})
+        return events, calls
+
+    def test_a_worktree_still_on_the_rejected_head_is_reset_on_reentry(self):
+        events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                 "theirs": "THEIRS0"})
+        self.assertIn(["reset", "--hard", "THEIRS0"], calls)
+        self.assertIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_missing_theirs_resets_to_origin_main(self):
+        _events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0"})
+        self.assertIn(["reset", "--hard", "origin/main"], calls)
+
+    def test_a_rework_that_already_committed_is_never_discarded(self):
+        events, calls = self.run_reset("REWORK1", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                   "theirs": "THEIRS0"})
+        self.assertFalse([a for a in calls if a[0] == "reset"])
+        self.assertNotIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_record_without_the_rejected_outcome_is_a_no_op(self):
+        events, calls = self.run_reset("OURS0", {"rejected_head": "OURS0", "theirs": "THEIRS0"})
+        self.assertEqual(calls, [])
+        self.assertEqual(events, [])
+
+    def test_a_refused_reset_is_logged_not_raised(self):
+        events, _calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                  "theirs": "THEIRS0"}, reset_refuses=True)
+        self.assertIn("implement.merge_conflict_reset_failed", events)
+        self.assertNotIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_refused_rev_parse_is_logged_not_raised(self):
+        # The head probe can refuse too (a missing worktree): the reset is skipped and the failure logged, so a
+        # merge re-entry reports the reason instead of raising out of the step.
+        events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                 "theirs": "THEIRS0"}, rev_parse_refuses=True)
+        self.assertIn("implement.merge_conflict_reset_failed", events)
+        self.assertFalse([a for a in calls if a[0] == "reset"])
+
+    def test_the_merge_reentry_resets_before_integrating_main(self):
+        store = FakeStore()
+        p = promoter(store)
+        t = item("merge", ["sofa:q-pull-request", "sofa:next-merge"])
+        t["title"], t["description"] = "T", "d"
+        t["metadata"]["sofa"]["impl"] = {
+            "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}, "base": "BASE0",
+            "merge_conflict": {"outcome": "rejected", "rejected_head": "OURS0", "theirs": "THEIRS0",
+                               "paths": ["src/sofa/x.py"]}}
+        order = []
+        p.pull_request_state = lambda number: {"merged": False, "state": "open"}
+        p.tree_exists = lambda m: True
+        p.tree_of = lambda m: "/wt"
+        p.comment = lambda number, body: None
+        p.log = lambda event, **kw: None
+        p.git = lambda tree, *a: "OURS0" if [str(x) for x in a] == ["rev-parse", "HEAD"] else "SHA0"
+        p.finish_rejected_reset = lambda tree, impl: order.append("reset")
+        p.integrate_main = lambda tree: order.append("integrate") or (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda m: None
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.merge(t, t["metadata"]["sofa"]), "closed-successful")
+        self.assertEqual(order, ["reset", "integrate"])
+
+
+class SequentialFanoutGuardTests(unittest.TestCase):
+    """C6: one review step keeps at most one verifier turn in flight.
+
+    promote.py:139-143 loops the perspectives sequentially. The guard stubs model_turn, counts
+    calls in flight across 8 perspectives and fails if a wrong change fans the turns out
+    concurrently (a thread pool over the same loop) so several verifier turns overlap."""
+
+    def test_8_perspectives_run_at_most_one_verifier_turn_in_flight(self):
+        import time
+        p = promoter()
+        names = ["perspective-%d" % i for i in range(8)]
+        p.perspectives = lambda m: (names, 3)              # the risk tables select 8 reviewers
+        inflight, started, max_inflight = [], [], 0
+
+        def model_turn(task, step, context, **kwargs):
+            nonlocal max_inflight
+            inflight.append(context["assigned_perspective"])
+            max_inflight = max(max_inflight, len(inflight))
+            started.append(context["assigned_perspective"])
+            time.sleep(0.03)      # widen the window so a concurrent caller must land in it
+            inflight.pop()
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        self.assertEqual(p.validate(t), "merge")    # an all-LGTM round still routes to merge
+        self.assertEqual(started, names)     # every perspective got its turn, in declared order
+        self.assertEqual(max_inflight, 1,
+                         "promote.py:139-143 must run the perspective turns one at a time")
+
+
+class ReviewInventoryRevisionTests(unittest.TestCase):
+    """C2: the review context carries the revision its test inventory was collected from, beside the
+    inventory list, so a reviewer can tell a stale snapshot from a fresh collection."""
+
+    def review_context(self, impl):
+        p = promoter()
+        seen = []
+
+        def model_turn(task, step, context, **kw):
+            seen.append(context)
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = dict(impl, base="BASE0")
+        self.assertEqual(p.review(t, m), "merge")          # an all-LGTM round still routes to merge
+        self.assertTrue(seen)
+        return seen[0]
+
+    def test_review_context_carries_the_collecting_revision_beside_the_inventory(self):
+        # Promoter.review must pass test_inventory_revision beside test_inventory; a bare list hides that the
+        # 221-entry inventory came from an earlier collection.
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
+                                   "test_inventory_revision": "REV42"})
+        self.assertEqual(ctx["test_inventory"], ["tests/sofa/test_promote.py"])
+        # .get, not [..]: with the production line reverted the context lacks the key, and the guard must
+        # fail as an assertion about the missing revision, not as an incidental KeyError.
+        self.assertEqual(ctx.get("test_inventory_revision"), "REV42")
+
+    def test_a_missing_inventory_revision_defaults_to_empty(self):
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"]})
+        self.assertEqual(ctx.get("test_inventory_revision"), "")
+
+    def test_an_explicit_null_inventory_revision_is_an_empty_string_not_none(self):
+        # A record written with "test_inventory_revision": null must still hand the reviewer text to compare;
+        # None would read as a revision that exists and merely disagrees with the inventory list.
+        ctx = self.review_context({"test_inventory": ["tests/sofa/test_promote.py"],
+                                   "test_inventory_revision": None})
+        self.assertEqual(ctx.get("test_inventory_revision"), "")
+
+    def test_an_accepted_review_clears_stale_rework_findings(self):
+        p = promoter()
+        p.perspectives = lambda m: (["p"], 1)
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run")
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "review_findings_to_address": {"old": finding("major")}, "polish": {}}
+        self.assertEqual(p.review(t, m), "merge")
+        # Explicit nulls are the RFC 7386 delete signal persisted to the store.
+        self.assertIsNone(m["impl"].get("review_findings_to_address"))
+        self.assertIsNone(m["impl"].get("polish"))
 
 
 if __name__ == "__main__":

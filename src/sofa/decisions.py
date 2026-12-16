@@ -1,10 +1,14 @@
 """Native manual gates, planner-validated task offers and the operator control surface."""
 
 import argparse
+import fcntl
 import json
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from .storage import Store
+from .storage import Store, StoreError
 from diwan import Refused, encode
 from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
 
@@ -12,6 +16,51 @@ from .planning import criteria, derived, edges, need, persist, plannable, rows, 
 # re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first
 # step). Keep in step with the profiles' `first` flags (implement.worktree, internal-intake.separate-defects).
 FIRST_STEPS = frozenset({"worktree", "separate-defects"})
+
+
+class _LockDepth(threading.local):
+    """Per-thread count of held decision locks, so a nested take re-enters instead of blocking on its own flock."""
+
+    def __init__(self):
+        self.depths: dict[str, int] = {}
+
+
+_LOCK_DEPTH = _LockDepth()
+
+
+@contextmanager
+def _decision_lock(store):
+    """Serialize every decision-record write made by ``decide``, ``tick`` or a close-time unwind.
+
+    ``Store.close`` is reached both under ``writer(store)`` (planning closes a task there) and from callers
+    holding nothing (promote, delivery, alarm, recovery), so the unwind cannot use the writer flock: ``flock`` is
+    not re-entrant and the in-writer caller would block for ever. This is a second flock, on
+    ``.sofa/decisions.lock``, which ``decide`` takes *after* the writer and the unwind takes alone -- no path holds
+    it while waiting for the writer, so the two cannot deadlock -- and a read-modify-write of the waiter or gate
+    record done by either is therefore never interleaved with the other, whatever lock state the caller holds.
+    """
+    key = str(Path(store.workspace) / ".sofa" / "decisions.lock")
+    depths = _LOCK_DEPTH.depths
+    if depths.get(key):
+        depths[key] += 1
+        try:
+            yield
+        finally:
+            depths[key] -= 1
+        return
+    path = Path(key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        depths[key] = 1
+        try:
+            yield
+        finally:
+            depths.pop(key, None)
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        handle.close()
 
 
 def open_decision(store, item, run, question, policy, queue, resume):
@@ -56,7 +105,7 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
     """Operator entry point, not an agent tool. Serialize expiry and manual decisions."""
     now = now or utcnow()
     need(now.utcoffset() is not None, "decision clock must be timezone-aware")
-    with writer(store):
+    with writer(store), _decision_lock(store):
         item = store.issue(waiter)
         m = item["metadata"]["sofa"]
         d = m["decision"]
@@ -79,6 +128,10 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
+                if d["resume"] == "merge" and d["queue"] == "pull-request":
+                    # An operator-approved review gate authorizes merging this pull request; later conflict
+                    # resolution or re-review must not re-ask the same decision.
+                    m["operator_merge_approved"] = True
                 labels += ["sofa:q-" + d["queue"]]
                 # A first step (worktree, separate-defects) is claimed by its queue alone and must carry no
                 # cursor: adding one would make it unclaimable.
@@ -98,10 +151,144 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         gate.setdefault("metadata", {})["sofa"] = dict(d, waiter=waiter)
         if gate["status"] != "closed":
             persist(store, gate)
-            store.resolve_gate(gate_id, d["state"] + ": " + d["answer"])
+            # A gate is closed by its decision, not by re-printing the decision inside the operator's answer: a
+            # reason that already leads with the state keeps just that ("approved: <answer>", never
+            # "approved: Approved: ...").
+            reason = d["answer"].strip()
+            if not reason.lower().startswith(d["state"]):
+                reason = d["state"] + ": " + reason
+            store.resolve_gate(gate_id, reason)
         if "sofa:waiting" in store.issue(waiter).get("labels", []):
             store.update(waiter, remove=["sofa:waiting"])
         return d
+
+
+TERMINAL_DECISION_STATES = ("approved", "denied", "expired", "superseded")
+
+
+def _decision_recorded(history, decision):
+    """True when the decision's terminal outcome already has its history entry, so a repair appends it once."""
+    snapshot = {k: decision.get(k) for k in ("state", "actor", "answer", "at")}
+    return any(isinstance(h, dict) and {k: h.get(k) for k in snapshot} == snapshot for h in history)
+
+
+def supersede_decision(store, waiter, state="superseded", reason="", now=None):
+    """Unwind a waiting decision when its waiter is closed, and repair a half-finished unwind.
+
+    ``Store.close`` has no status parameter, so the close reason carries the terminal word. The body runs under
+    ``_decision_lock`` -- the lock ``decide``/``tick`` take after the writer flock -- and never under the writer
+    flock itself: flock is not re-entrant, and this function is reached from inside ``writer(store)`` (planning
+    closes a task there) as well as from callers holding nothing (promote, delivery, alarm, recovery), so a writer
+    flock taken here would block for ever on the first kind. Holding the decision lock means no concurrent
+    ``decide`` can record an approval between this read and its write, so a close can never overwrite a decision
+    made at the same moment. Every step is also idempotent, so a crash between the decision write, its history
+    entry and the gate close is completed by the next call rather than left as a decision pair that cannot
+    replay.
+    """
+    now = now or utcnow()
+    need(now.utcoffset() is not None, "decision clock must be timezone-aware")
+    with _decision_lock(store):
+        item = store.issue(waiter)
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision")
+        if not isinstance(d, dict):
+            return None
+        history = [h for h in (sofa.get("decisions") or []) if isinstance(h, dict)]
+        if d.get("state") == "waiting":
+            d.update(state=state, actor="sofa-close", at=now.isoformat(),
+                     answer=text(reason, "close reason") if reason else "closed")
+            sofa["decisions"] = [*history, dict(d)]
+            item.setdefault("metadata", {})["sofa"] = sofa
+            persist(store, item, remove=["sofa:waiting"])
+        elif d.get("state") not in TERMINAL_DECISION_STATES:
+            return None
+        elif not _decision_recorded(history, d):
+            # A crash between the decision write and its history append leaves a terminal outcome with no record
+            # of how it got there, so the pair cannot be read back; commit the outcome it already carries.
+            sofa["decisions"] = [*history, dict(d)]
+            item.setdefault("metadata", {})["sofa"] = sofa
+            persist(store, item, remove=["sofa:waiting"])
+        elif "sofa:waiting" in item.get("labels", []):
+            # The crash stranded the label: a waiter carrying `sofa:waiting` is offered to the decision tick
+            # again, so the repair clears it here, as one tracker update on one record like every other write in
+            # this path.
+            store.update(waiter, remove=["sofa:waiting"])
+        gate = store.issue(d["id"])
+        if gate.get("status") == "open":
+            gate.setdefault("metadata", {})["sofa"] = dict(d, waiter=waiter)
+            persist(store, gate)
+            try:
+                store.resolve_gate(d["id"], d["state"] + ": " + str(d.get("answer") or ""))
+            except StoreError:
+                # A concurrent close of the same gate won the race; read the status back instead of raising an
+                # error the caller cannot act on, because the decision pair is whole either way.
+                need(store.issue(d["id"]).get("status") == "closed", "gate close lost the race unresolved")
+        return d
+
+
+def answer(store, gate_id, action, actor, reply):
+    """One-action inbox answer: resolve the waiter behind a gate id, then let `decide` write it.
+
+    Only the lookup lives here, so the operator can act from a gate id alone; `decide` stays the
+    single owner check and the single decision record, and this path adds no second rule about
+    who may answer. An answer offered after the deadline is refused here instead of becoming
+    `decide`'s expiry transition: expiry belongs to `tick`, and an offer must not silently turn
+    into a different action than the one the caller asked for.
+    The sensors are the cases in tests/sofa/test_inbox.py. This path only resolves the gate id,
+    pre-checks the record and deadline, and delegates; `supersede_decision` and `_decision_lock` are
+    not on it.
+    """
+    # One lookup from the gate id alone: the gate carries metadata.sofa.waiter, so the operator never has to
+    # name the waiting item, and decide keeps the only owner check.
+    gate = store.issue(gate_id)
+    need(gate.get("type") == "gate", "not a native manual gate")
+    # `or {}` catches absence only, so every hop is named before use: a truthy non-mapping written through
+    # the store's own scalar-overwrite merge, or by an external edit, must reach the operator as a named
+    # refusal rather than a bare AttributeError out of the next `.get`.
+    gate_meta = gate.get("metadata") or {}
+    need(isinstance(gate_meta, dict), "gate metadata is not a mapping")
+    gate_sofa = gate_meta.get("sofa") or {}
+    need(isinstance(gate_sofa, dict), "gate metadata.sofa is not a mapping")
+    waiter = gate_sofa.get("waiter")
+    need(waiter, "gate has no waiting item")
+    waiter_meta = store.issue(waiter).get("metadata") or {}
+    need(isinstance(waiter_meta, dict), "waiter metadata is not a mapping")
+    waiter_sofa = waiter_meta.get("sofa") or {}
+    need(isinstance(waiter_sofa, dict), "waiter metadata.sofa is not a mapping")
+    d = waiter_sofa.get("decision") or {}
+    # The `or {}` fallbacks catch absence only: a truthy non-mapping under `decision` survives them and
+    # would raise a bare AttributeError out of d.get("id"), so name the type before the id comparison.
+    need(isinstance(d, dict), "decision record is not a mapping")
+    need(d.get("id") == gate_id, "gate does not match the waiting decision")
+    now = utcnow()
+    need(now.utcoffset() is not None, "answer clock must be timezone-aware")
+    # A record edited outside this module must not turn the operator's answer into a bare KeyError.
+    # `state` absent is malformed, not terminal: `decide` indexes that key directly, so the named
+    # refusal has to happen here, before the delegation, or the operator sees a bare KeyError.
+    need("state" in d, "decision record has no state")
+    waiting = d["state"] == "waiting"
+    deadline = d.get("deadline")
+    # A waiting record with no deadline is malformed, not elapsed: name it, so the refusal is
+    # actionable instead of a bare TypeError raised out of the datetime parse below. Each refusal
+    # sits on its own line, one check to one named failure, so a reader can tell which input
+    # produces which Refused without following a wrapped condition.
+    need(not waiting or deadline, "waiting decision has no deadline")
+    if waiting:
+        # A present but unparseable deadline is malformed the same way: refuse by name instead of
+        # letting ValueError or TypeError escape from the elapsed comparison below.
+        try:
+            expires = datetime.fromisoformat(deadline)
+        except (TypeError, ValueError):
+            raise Refused("decision deadline is not a timestamp") from None
+        # A parseable but offset-less stamp is naive; comparing it with the aware clock below raises a
+        # bare TypeError, so refuse it by name like the unparseable case, one named failure per input.
+        need(expires.utcoffset() is not None, "decision deadline is not a timezone-aware timestamp")
+        need(now < expires, "decision deadline elapsed")
+    # One clock read serves both the pre-check above and decide's expiry coercion. Sampling twice let a
+    # wall-clock crossing between the two reads turn an accepted offer into an `expired` record behind the
+    # operator's back, which is the silent action substitution the docstring forbids. decide's `*, now=None`
+    # keyword takes the caller's instant, so decide stays unchanged and adds no second authorization rule.
+    return decide(store, waiter, gate_id, action, actor, reply, now=now)
 
 
 def tick(store, now=None):

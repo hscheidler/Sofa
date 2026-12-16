@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "id": "sofa-eb4lsa4hcst535vl",
+  "rev": 25,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:deferred:enhancement.define-done:1"
+  ],
+  "updated": "2026-12-15T03:02:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+        "entry_sha256": "9bbe14a1e4ba8a8d26c790e6b383e497ead9d1fec81c3cd8119be76fc51609a5"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-fc225d065e1aeae275dc5a6dc10111a4",
+        "pull_request": 126,
+        "signature": "626ac7eac85d8889d8f2126ad879d16476a500c79eb6e8208cf69911e085a951",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Verified at revision b0ad433f (checkout /source, HEAD b0ad433f87247d434b7e4504c301ad21f92669f5):\n- Production format: src/sofa/delivery.py:397 `m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")` \u2014 reason suffix is produced.\n- Assertion style on main: tests/sofa/test_delivery.py:143, :169, :186 all `self.assertIn(\"Correction limit 2\", m[\"park_reason\"])` \u2014 suffix unpinned. `grep -rn \"startswith('Correction limit\" tests src` returned nothing; no assertion anywhere pins the reason suffix.\n- Reporter's cited `CorrectionBranches.test_park` and its `startswith('Correction limit 0: ')` are NOT present at this revision: `grep -rn CorrectionBranches|test_park tests/sofa/test_delivery.py` empty. PR #126 branch is outside sandbox: `git rev-parse --verify --quiet origin/sofa-fc225d065e1aeae275dc5a6dc10111a4` -> rc=1. So reporter's observation of the new test is unverified here; the weaker containment state on main is verified.\n- Related formatters that also carry the reason: src/sofa/implement.py:1176, src/sofa/promote.py:422.\nUnknown: class name owning tests/sofa/test_delivery.py:128-186 (not read), and whether PR #126's appended test adds a startswith assertion. No test run was performed.",
+      "step_runs": [
+        "b486e96068f44f07ab6385f5a1cd3b51",
+        "a7f5a745cf884bc5b6bd408bf4482553",
+        "ff226952bf6c45199a310e68178d9531",
+        "bb220be2f0254d259f96b007acbc99ab",
+        "829f1051616c4a65a2bde6fc28797c7f",
+        "4763de771f974ef2b988df2b8ced243a",
+        "b90bb72007644bcebf15d509ecfeaae3",
+        "f55c48131ac84eb4b97ecb7460e86d03"
+      ],
+      "last_step_run": "ea13398a7c1d45e5b2849812bf85b2fe",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "next_step": "planned",
+      "research_carry": "- `cd /source && git rev-parse --short HEAD && sed -n '100,200p' tests/sofa/test_delivery.py && echo ==== && sed -n '380,405p' src/sofa/delivery.py` -> b0ad433 \"\"\"A ledger whose own round accounting accepts a round delivery counts as past the cap (its counters are behind after a recovery), so the consult returns normally and delivery's local comparison decides; the durable entry must then name delivery as the decider, not the ledger that allowed.\"\"\" def __init__(self): self.calls = [] def correction(self, item, round_, cap): self.calls.append((it\n- `cd /source && grep -rn \"Correction limit\" src tests && echo ==== && ls tests/sofa | head -40 && echo ==== && cat pyproject.toml 2>/dev/null | head -60` -> src/sofa/promote.py:403: m[\"park_reason\"] = f\"Correction limit {limit} reached while addressing minor findings\" src/sofa/promote.py:422: m[\"park_reason\"] = f\"Correction limit {limit}: {reason}\" src/sofa/implement.py:1176: m[\"park_reason\"] = f\"Correction limit {limit} reached: {reason}\" src/sofa/delivery.py:397: m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\") test\n- `cd /source && sed -n '330,400p' src/sofa/delivery.py && echo ==== && sed -n '1,40p' tests/sofa/test_delivery.py` -> key = digest(pin) with self.ledger.transaction() as db: old = db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? \" \"AND state IN ('publishing','done')\", (key,)).fetchone() from .recovery import current_operation op = current_operation.get() run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)]) if not old: try: if op:\n- `cd /source && grep -rn \"1176\\|implement.py\" tests/sofa/test_implement*.py 2>/dev/null | head; ls tests/sofa | grep -i implement; echo ====; grep -rn \"promote\" tests/sofa/*.py | grep -i \"Correction limit\" | head; echo ====; ls | head; cat Makefile 2>/dev/null | head -40` -> tests/sofa/test_implement.py:41: self.assertEqual(safe_path(\"sofa/implement.py\"), \"sofa/implement.py\") tests/sofa/test_implement_sources.py:5:on this tree and must pass once src/sofa/implement.py attaches cited bodies test_implement.py test_implement_sources.py ==== ==== README.md config docs pyproject.toml requirements.txt src tests\n- `read_memory` -> \n- `cd /source && grep -rn \"unittest\\|ruff\\|mypy\\|build\" config/*.yaml 2>/dev/null | head -30; echo ====; ls config; echo ====; grep -rn \"python -m unittest\\|ruff check\\|mypy\" README.md docs/*.md 2>/dev/null | head -20` -> ==== blurbs gateway models operator.example.yaml process skills workflows ====",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Sought: search_issues twice (\"park_reason assertEqual Correction limit assertion\"; \"strengthen assertion full expected string park reason cap-2 case\"; \"test_delivery park_reason assertion suffix\"), 8 matches each, 30-day window. Plus runner-supplied 11 candidates.\nClosest: sofa-uh3vxtyyq5xnbsax. Same file tests/sofa/test_delivery.py, adjacent concern, rejected. Reason: candidate asks for executed coverage of two Delivery.correct branches (CorrectionLimit\u2192park; successful continue). This item asks that the park branch's park_reason carry the full 'Correction limit <cap>: <reason>' string. Different gap: branch execution vs assertion strength. One fix does not settle both, so related, not duplicate.\nHead facts: src/sofa/delivery.py:397 writes full reason. Existing pins tests/sofa/test_delivery.py:143,169,186 use assertIn('Correction limit 2', ...) \u2014 suffix unpinned. Class is DeliveryCorrectionPolicy (tests/sofa/test_delivery.py:111). No other item found targeting park_reason assertion strength.\nSearch coverage: issue titles + descriptions via search_issues keyword, source grep 'Correction limit' and 'park_reason' over src tests. Unknown: full bodies of non-matching candidates unread (8 total); PR #126 appended test absent at b0ad433, so its startswith assertion unverified.\nSearch method: keyword issue search on distinctive strings + repo grep for the asserted literals. Comparable later.",
+        "compared": [
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-ot22qwcs5cnlbj2y",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wzcslhimgsahdwlh",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "problem": "Observed: parked item's rationale may silently vanish. tests/sofa/test_delivery.py:143, :169, :186 assertIn('Correction limit 2', ...) pin only cap. src/sofa/delivery.py:397 writes full 'Correction limit <cap>: <reason>'. Expected: park_reason records why work failed. Gap: an edit dropping {reason} but keeping prefix passes every test.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Work changes this project's own test coverage. tests/sofa/test_delivery.py:143,169,186 pin only cap text. src/sofa/delivery.py:397 writes full reason. Defect is in tree this project owns. Removing the gap is in scope. No other product involved. No scope widening needed."
+      },
+      "design": "Change three assertions only.\nTests: tests/sofa/test_delivery.py:143, :169, :186.\nNow assertIn('Correction limit 2', park_reason).\nReplace with assertEqual('Correction limit 2: unit failure', m['park_reason']).\nReason literal from Delivery.correct(task, 'check-build', 'unit failure') at :132, :141, :147 etc.\nProduction format: f\"Correction limit {d['cap']}: {reason}\" at src/sofa/delivery.py:397.\nNo src edit. No API change.\nRejected: keep assertIn plus separate assertIn('unit failure').\nWhy: two weak checks drift apart; the glued format is the contract.\nRejected: also pin src/sofa/implement.py:1176 and src/sofa/promote.py:422.\nWhy: those sites have zero assertions today; new coverage is separate item.\nRejected: add startswith assertion.\nWhy: text-only check stays green when suffix drops.\nBoundaries: cap, round counter, ledger-call, next_step, cap_source assertions stay unchanged.\nPR #126 CorrectionBranches.test_park absent at b0ad433; not edited here.",
+      "assessment": {
+        "basis": "- src/sofa/delivery.py:397 writes full `Correction limit {cap}: {reason}`. - tests/sofa/test_delivery.py:143,:169,:186 only `assertIn('Correction limit 2', ...)`. Suffix unpinned. Class DeliveryCorrectionPolicy at tests/sofa/test_delivery.py:111. - Reason literal 'unit failure' passed at tests/sofa/test_delivery.py:132 etc. via Delivery.correct. - No assertion anywhere pins suffix: grep 'Correction limit' over src tests returns only delivery.py:397, implement.py:1176, promote.py:403,:422, test_report.py:60,:80,:88, test_delivery.py:143,:169,:186. - test_report.py:88 containment only too, same style. - Reporter's CorrectionBranches.test_park absent at b0ad433: grep for CorrectionBranches/test_park in tests empty. origin/sofa-fc225d065e1aeae275dc5a6dc10111a4 not in sandbox (git rev-parse rc=1). So only main-state gap confirmed. - Class: latent test-coverage defect, minor criteria 'dead test coverage' + localized blast radius. Metadata work_class=enhancement. Rejected as enhancement: no new capability requested, gap in existing pins. - Risk low: one file, three assertions, no production code, no API. Rejected medium: not multi-file behavior correction. - Priority low: no blocked workflow, small safe change. Rejected normal: no documented workflow benefit beyond diagnostics quality. - Missing check: PR #126 diff unread, branch absent; no test run executed.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Scope: pin only delivery cap-2 case, or also implement.py:1176 and promote.py:422 reason suffixes which have no test pin at all?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert test assertions. No data, no consumers affected. Evidence: change is test-only, production untouched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Pins rationale text. Parked item keeps failure reason. Diagnostics stay honest."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery.py:143",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+          "expected": "test_correction_cap_parks_at_risk_rounds_and_counter_never_resets passes with assertEqual against 'Correction limit 2: unit failure'",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py:169",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+          "expected": "suffix pinned in current test: :169 assertEqual full string; :186 assertEqual full string",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py:146-155",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+          "expected": "7 tests, OK",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:397",
+          "check": "git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py",
+          "expected": "no change under src/",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-333",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit zero",
+          "id": "c5",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5"
+          ],
+          "depends_on": [],
+          "description": "Edit three assertions in tests/sofa/test_delivery.py. Replace at :143 assertIn('Correction limit 2', m['park_reason']) with assertEqual('Correction limit 2: unit failure', m['park_reason']). Same at :169 within test_typeerror_ledger_decides_locally_and_records_the_bypass, and at :186 within test_ledger_that_allows_a_past_cap_round_does_not_get_the_park. Reason literal = 'unit failure', passed into Delivery.correct at :132,:141,:147 etc; production format src/sofa/delivery.py:397 f'Correction limit {cap}: {reason}'. No src edit, no assertion outside park_reason touched. cap/round/ledger/cap_source asserts unchanged. Run unittest class, file, then ruff/mypy/full suite.",
+          "key": "T1",
+          "title": "Pin park_reason full text in three delivery cap-2 assertions",
+          "touchpoints": [
+            "tests/sofa/test_delivery.py:143",
+            "tests/sofa/test_delivery.py:169",
+            "tests/sofa/test_delivery.py:186"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-412d8350252e5ce276bbbd94fc139b0b"
+      ]
+    }
+  },
+  "master_sha256": "b9a1c07e7108d5883070351f97f8a4fec2f9b173d56a25110e77bb2062d5c4fa",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+}

@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-e77xtq2m2rigtk7i",
-  "rev": 2,
-  "status": "open",
+  "rev": 22,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T01:05:43Z",
-  "closed": null,
+  "updated": "2026-12-16T05:28:25Z",
+  "closed": {
+    "at": "2026-12-16T05:28:25Z",
+    "reason": "All 1 planned tasks completed (last sofa-cede739212007b0dc07c3f90c99ef362)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +30,158 @@
         "signature": "831c9f02d901422cf7338db4451b12b2f6640d3f5f56a56ff4d793128d1fb64d",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Checked at checkout revision 80b54ba (matches item metadata revision).\n- config/process/process.mvp.yaml:184-186 merge step signals are [pass, fail] only; config/process/process.mvp.yaml:274 route `merge: { fail: rework }`. No conflict outcome exists in mvp merge contract at this revision.\n- config/process/process.sofa.yaml:224-226 merge step also signals [pass, fail]; :304 `merge: { fail: rework }`. `grep conflict config/process/process.sofa.yaml` returns nothing at this revision, so the sofa-side route the item describes is not present here.\n- src/sofa/profile.py:253-264 required-route tuple list has no merge.conflict row; `grep conflict src/sofa/profile.py` returns nothing. The scoping comment cited at profile.py:265-272 does not exist at this revision.\n- src/sofa/promote.py:367-372 conflict path parks with reason and re-validates; :386-388 forge non-mergeable goes to rework. Conflict disposition is promoter-side and profile-independent.\n- src/sofa/delivery.py:37 and src/sofa/implement.py:51 register a global `merge-conflict` contract/step key; tests/sofa/test_merge_conflict_contract_guard.py guards registration only, not profile symmetry.\nReporter's observations (sofa gained route + pin) are not visible at this checkout; no origin/<branch> refs exist (`git branch -a` shows only detached HEAD), so the PR #115 branch diff could not be inspected. Not run: any test.",
+      "step_runs": [
+        "860ff44112124b03a5a74b6488b4a4d4",
+        "49acc11abda5470fba5f7c96dd745be6",
+        "026574a617ce4690a2fa79921219af19",
+        "dd2ba68d1d97410fad766958d69777b1",
+        "04211fa4df784a03b6573480cfaa0b24",
+        "880d67254a3d4772b5cdcbc5cfbc3a35",
+        "5d0636e2b214452db8e376ff32be8845",
+        "df9f2097291246cbaead5bd6926b300f"
+      ],
+      "last_step_run": "a3e696945cae466cbc98eba795eb9a97",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Checked at revision 80b54ba, matches item metadata revision.\n- config/process/process.mvp.yaml:184-186 merge step signals [pass, fail]; no conflict outcome.\n- config/process/process.mvp.yaml:274 route merge: {fail: rework}; nothing routes conflict.\n- config/process/process.sofa.yaml:224-226 and :304 same shape; no merge.conflict route at this revision.\n- grep conflict config/process/ returns nothing; reporter's sofa route+pin absent here.\n- src/sofa/profile.py:265-272 required-route rows carry no merge.conflict; cited scoping comment absent.\n- src/sofa/promote.py:367-372 parks conflicts promoter-side; :386-388 sends non-mergeable to rework. Profile-independent.\n- Closest candidates by wording, none same work:\n  - sofa-gxfo5slum7wswacq: resolver step merge-conflict undeclared anywhere; different defect (missing step, not mvp symmetry).\n  - sofa-n5nedv3sm6ddlu6l: add conflict as first-class graph outcome; different component and fix.\n  - sofa-4wtrq7katbadttn2: parked PR cleanup; different problem.\nSearch: 3 search_issues queries, 8-match window 30 days; greps cited above.\nUnknown: PR #115 branch diff; git branch -a shows detached HEAD only.",
+        "compared": [
+          "sofa-4wtrq7katbadttn2",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gxfo5slum7wswacq",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-m756uv7rulmwqsm5",
+          "sofa-mlzbts3ak35nyz2v",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-nculezjllgjtsh2l",
+          "sofa-nfpbw7yji5aue5bt",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-z6pbolyd2alqscfp"
+        ]
+      },
+      "problem": "Observed: `validate-and-merge` merge step in both profiles declares `signals: [pass, fail]` only (config/process/process.mvp.yaml:184-186, config/process/process.sofa.yaml:224-226); neither has a `merge.conflict` outcome. Conflict disposition is promoter-side and profile-independent: promote.py:369-372 parks branch-vs-main conflicts with a reason, promote.py:386-388 sends forge non-mergeable to rework. Expected per request: same conflict guarantee in every profile, either a declared+pinned route or evidence the merge step cannot emit conflict.\nReal problem: profile-declared step outcomes are not checked against routes, so a conflict outcome can be added to one profile's merge step (and pinned there via the shared required-route table, profile.py:253-267) while another profile's merge step silently has no route. The reported instance is that asymmetry.\nGap test: \"every profile's validate-and-merge merge step either declares `conflict` with a route to a disposition, or does not declare `conflict` at all.\"\nScenario class: all profiles loaded by `src/sofa/profile.py` validate_profile, and every step whose `signals` list exceeds its `routes` keys. Path: `signals` -> `routes` -> required-route table (profile.py:235-267).\nRequested edit is partial: reading process.mvp.yaml alone cannot fix the missing invariants check; and at this revision the reported situation does not exist, so the edit is a no-op here.\nEvidence against the report's premise at revision 80b54ba: `grep conflict config/process/` returns nothing; the cited scoping comment at profile.py:265-272 and sofa `merge.conflict` route/pin are absent. PR #115 branch diff uninspectable (`git branch -a` = detached HEAD only).\nAmbiguities for Ask a Human: (a) is `conflict` intended as a first-class graph outcome (routed to rework) or deliberately promoter-parked? (b) must the required-route pin be per-profile or global? Deciding: read PR #115 diff or an owner statement of the conflict policy. Without it, rate evidence-needed, not a defect.\nCoverage read: config/process/process.mvp.yaml:184-186,274; config/process/process.sofa.yaml:224-226,304; src/sofa/profile.py:235-267; src/sofa/promote.py:367-388,432-447; src/sofa/delivery.py:37; src/sofa/implement.py:51; tests/sofa/test_merge_conflict_contract_guard.py:1-37. Not run: any test; PR #115 diff.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "- Chufu process profiles are project-owned: config/process/process.mvp.yaml, config/process/process.sofa.yaml.\n- Route-coverage rules live here too: src/sofa/profile.py required-route tuples.\n- Item asks route or documented exemption for mvp merge conflict path.\n- Same config, same validator; no other product owns it.\n- No scope change needed from product owner.\n- Caveat: at revision 80b54ba mvp merge step declares only signals [pass, fail] (config/process/process.mvp.yaml:184-186).\n- So requested edit is conditional: add route only if conflict outcome is ever declared.\n- Whether defect is real is evidence-needed, not a scope question."
+      },
+      "design": "**Verdict.** Reported asymmetry absent at 80b54ba. Literal requested edit is a no-op. Durable fix: missing validator invariant that a routed outcome must be a declared signal of that step.\n\n**Files/lines.**\n1. `src/sofa/profile.py:229-241` \u2014 inside `validate_profile`, per-process loop, after the route-target loop (`profile.py:235-239`), add one require: for each `step, outcomes` in `process[\"routes\"]`, when `steps[step]` declares `signals`, every routed outcome must be in that step's declared signal set. New helper `signal_outcomes(signals)`: list \u2192 set; dict \u2192 union of values (verify-done shape, `config/process/process.sofa.yaml:191-192`); absent \u2192 skip step (`separate-defects`/`dedupe`/`classify` declare none, `config/process/process.mvp.yaml:105-118`). Message style matches `profile.py:267`: `invalid {step}.{outcome} route: {step} declares no {outcome} signal`.\n2. `src/sofa/profile.py:253-267` required-route table \u2014 unchanged. If a future change pins `merge.conflict`, the new require forces every profile either to declare the signal or fail at load. That is the symmetry guarantee.\n3. `tests/sofa/test_profile.py` \u2014 guard tests alongside implementation.\n\n**Mechanism meets problem.** Gap: `signals` never compared to `routes` (confirmed `grep -c signals src/sofa/profile.py` = 0 in metadata check; my read of `profile.py:233-252` shows only target resolution). Closing declared-outcome half suffices: a pin for an outcome the step cannot emit becomes unconstructible.\n\n**Current state.** Both profiles: merge `signals: [pass, fail]` (`process.mvp.yaml:186`, `process.sofa.yaml:226`), route `merge: {fail: rework}` (`process.mvp.yaml:272-275`, `process.sofa.yaml:301-305`). No `conflict` anywhere. Conflicts are promoter-parked, profile-independent: `src/sofa/promote.py:365-373` comments and sets `park_reason` = \"merge conflict with main: \u2026\", returns parked. So mvp's conflict disposition rests on `promote.py`, not the profile. Requested `merge.conflict: rework` would be unreachable dead config and contradicts `promote.py:366-367` (blind rework keeps the conflict forever).\n\n**Rejected alternatives.**\n- A1 per-profile pin exemption \u2014 reintroduces the asymmetry. Rejected.\n- A2 add `merge.conflict: rework` to mvp (and sofa) now \u2014 dead config, contradicts promoter parking. Rejected.\n- A3 also require every declared signal to be routed \u2014 fails shipped profiles (`protect-tests`, `check-build`: `process.sofa.yaml:182,188` declare signals with no routes). Rejected; half deferred, file as separate item.\n- A4 evidence-only, no code \u2014 leaves pins for undeclared outcomes constructible. Rejected.\n- B1 assert in `load_profile` instead of `validate_profile` \u2014 skips caller-supplied profiles; `require_check_block` docstring (`profile.py:59-74`) says this channel must cover both paths. Rejected.\n\n**Boundaries.** No public API change; `validate_profile` gains one rejection class. Existing pins and messages unchanged (`profile.py:253-267`). `config/process/*.yaml` untouched. `promote.py` untouched. Symbolic/CLI surface unchanged. New failure is load-time `ValueError` only.\n\n**Trade-off.** One-directional rule: declared-but-unrouted signal still passes. Documented in guard test docstring; covered by deferred item.\n\n**Risk.** medium: new require + helper in one module plus new guard test; no existing test pins signals-vs-routes, so low's \"existing test pins the behavior\" fails. Cost band m (one component, tests extended). Severity minor (no observed defect, localized, latent). Reversibility readily-reversible: `git revert`. acceptance_tests_pre_implementation = false at medium, so no tests written in this step; criteria below are the executable checks implementation must add.\n\n**Reproduction sensor.** None exists: enhancement item, no reproduce step, no failing test to inherit. Gap test from the item (\"every profile's merge step either declares `conflict` with a route or does not declare `conflict`\") holds trivially at this revision; C3 is the sensor that makes it stay true.",
+      "assessment": {
+        "basis": "- No conflict outcome exists at this revision. Checked at 80b54ba.\n- config/process/process.mvp.yaml:184-186 merge signals [pass, fail]. :274 route `merge: {fail: rework}`.\n- config/process/process.sofa.yaml:224-226 same signals. :304 same route.\n- src/sofa/profile.py:253-264 required-route tuples: no merge.conflict row.\n- `grep -c signals src/sofa/profile.py` = 0. Validator never compares signals to routes.\n- src/sofa/promote.py:497-499 docstring: conflict reported to a person, rework cannot remove it. :369-372 parks.\n- Reporter premise (sofa route+pin, profile.py:265-272 comment) absent here. `git branch -a` = `(no branch)`.\n- Shipped profiles pass the proposed require: adversarial-review signals [pass,fail,blocked] cover its routes; merge [pass,fail] covers `fail: rework`.\n- Class: enhancement, per item metadata work_class. New validator invariant, not a behavior correction.\n- Requested literal edit (add merge.conflict to mvp) rejected: no-op at this revision, dead config per promote.py:497-499.\n- Runner evidence block empty; no measurement supplied.\n- Boundary: severity minor, indirect criterion. No observed defect, localized blast radius, latent-only gap. critical/major criteria unmet.\n- Risk medium: new require inside validate_profile (src/sofa/profile.py:235-239) plus helper, new guard test in tests/sofa/test_profile.py. No existing test pins signals-vs-routes, so low boundary not met.\n- Reversibility: revert restores prior validator. No data, no format, no consumer state.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does PR #115's branch actually add a sofa merge.conflict route and required-route pin? Not checkable here: git branch -a lists only detached HEAD, no origin refs. If it does, the invariant becomes a live defect fix and priority rises.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert the commit. Only src/sofa/profile.py and tests/sofa/test_profile.py change. No data or format. Load-time ValueError only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Guard: no route outcome on undeclared signal. Config-author safety only. No customer workflow touched today."
+      },
+      "done_criteria": [
+        {
+          "artifact": "diff listing (cheapest: proves no config edit and promoter untouched)",
+          "check": "`git diff --name-only <base>...HEAD` \u2014 changed-path set",
+          "expected": "subset of {src/sofa/profile.py, tests/sofa/test_profile.py}; no config/process/*.yaml, no src/sofa/promote.py",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:18-26; source src/sofa/profile.py:374-391",
+          "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills`",
+          "expected": "pass before and after; both mvp and sofa load unchanged",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py (new case); source config/process/process.mvp.yaml:181-186,272-275; original gap test for sofa-e77xtq2m2rigtk7i",
+          "check": "deepcopy load_profile(\"mvp\"); set validate-and-merge routes merge = {conflict: rework}; call validate_profile with loaded vocabulary",
+          "expected": "red before (accepted today \u2014 no signals check at profile.py:233-252); green after: ValueError matching `invalid merge.conflict route` naming the missing signal",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py (new case); source config/process/process.sofa.yaml:191-192",
+          "check": "dict-signal step: route verify-done outcome `sensors-intact` (declared in integrity values) \u2192 accepted; route `unknown-signal` \u2192 rejected",
+          "expected": "accepted / ValueError; helper unions dict values",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.mvp.yaml:105-118,228-233",
+          "check": "signal-less step route (mvp classify: {clarification-needed: human-gate}) still validates",
+          "expected": "no new ValueError; steps without `signals` stay exempt",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/profile.py:253-267; regression guard",
+          "check": "mutate validate-and-merge routes merge.fail \u2192 human-gate; call validate_profile",
+          "expected": "ValueError `invalid merge.fail route: expected rework` \u2014 existing pin precedence and message unchanged",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:327-337 (verification_diagnostics: ruff and mypy diagnostics fail check-build). mvp's chufu C++ commands (process.mvp.yaml:283-293) out of scope: change is python src/sofa",
+          "check": "`python -m ruff check .` ; `python -m mypy src/sofa src/ottoman src/diwan` ; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`",
+          "expected": "all exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic on same candidate revision",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py:365-373",
+          "check": "grep `park_reason = \"merge conflict with main` in src/sofa/promote.py; confirm promoter parking unchanged",
+          "expected": "match at promote.py:370-371; mvp and sofa conflict disposition documented as promoter-side",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7",
+            "C8"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/profile.py only, inside validate_profile's per-process loop (/source/src/sofa/profile.py:233-241), after the route-target loop that ends at profile.py:239.\n- Add helper `signal_outcomes(signals)`: list -> set; dict -> union of its values (verify-done shape, /source/config/process/process.sofa.yaml:191-192); return None when the step declares no `signals`.\n- In the loop over `process.get(\"routes\", {})` items: after `require(step in graph, ...)`, look up `steps[step]`; when it declares `signals`, require every routed outcome key is in that set. Message style matching profile.py:275: `invalid {step}.{outcome} route: {step} declares no {outcome} signal`.\n- Do not touch the required-route tuples (profile.py:253-267), config/process/*.yaml, or src/sofa/promote.py.\n- Extend tests/sofa/test_profile.py (ProfileTests) with the guard cases: mutated mvp merge route `merge = {conflict: rework}` rejected; dict-signal step accepts `sensors-intact`, rejects `unknown-signal`; signal-less step route (mvp classify: {clarification-needed: human-gate}) still validates; mutated merge.fail -> human-gate still raises the existing pin message. Reuse existing pattern `p, _ = load_profile(name=\"mvp\")` plus copy of routes; call `validate_profile(p, voc)` with vocabulary loaded the same way load_profile builds it (see profile.py:377-386: estimate-bands/risk/severity/priority yaml from `<root>/Project Configuration`).\n- State in the new test docstring that the rule is one-directional: declared-but-unrouted signal still passes (deferred separate item).\nInvariants after: both shipped profiles load unchanged; no new rejection for profiles without `signals`; symbolic/CLI surface unchanged.",
+          "key": "T1",
+          "title": "Require routed outcomes to be declared step signals in validate_profile",
+          "touchpoints": [
+            "src/sofa/profile.py:233-241",
+            "src/sofa/profile.py (new helper signal_outcomes)",
+            "tests/sofa/test_profile.py (ProfileTests)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-cede739212007b0dc07c3f90c99ef362"
+      ]
     }
   },
-  "master_sha256": "5aedb984b632ea8d73d35fb45ef693076e5cf13619314b7d83f14a072a001b1a"
+  "master_sha256": "5aedb984b632ea8d73d35fb45ef693076e5cf13619314b7d83f14a072a001b1a",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

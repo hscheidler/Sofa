@@ -7,6 +7,7 @@ that ``blocks``-depend on it — and removes the task's worktree. A failing revi
 to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -51,13 +52,29 @@ CONFLICT_CONTRACT = (
     "You resolve a merge conflict with main. For each conflicted path you are given the three-way diff "
     "(base..ours, base..theirs, ours..theirs). Answer with outcome 'resolved' and an edits list of "
     "{path, old, new} substring replacements that leave the file free of conflict markers, or with outcome "
-    "'rework' and a note naming why the conflict cannot be resolved here.")
+    "'rework' and a note naming why the conflict cannot be resolved here in this turn: the change is kept "
+    "and retried after corrections - choose this when a retry could still succeed; or with outcome "
+    "'unresolvable' when the hunks cannot be reconciled here at all and the change should be abandoned: it "
+    "is then rejected, reset and rescheduled from origin/main.")
 # A conflict the resolver cannot clear after this many rounds is not text to reconcile: park it for a person
-# with the reason, so an unresolvable conflict stops mechanically instead of cycling paid merge/review rounds.
+# with the reason, so a conflict that survived every resolution round stops mechanically instead of cycling paid
+# merge/review rounds. Parking is for rounds exhausted only: a resolver that itself answers outcome
+# 'unresolvable' (CONFLICT_CONTRACT) instead rejects and reschedules the task from the main tip.
 CONFLICT_ROUNDS = 2
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+
+
+def severity_rank(finding):
+    """Where a finding's severity sits on SEVERITY, for the newcomer comparison.
+
+    A review record persisted before `finding()` normalized it can carry a severity outside SEVERITY; ranking
+    that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
+    severity = finding.get("severity") if isinstance(finding, dict) else None
+    return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
+
+
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
 # closed is reported for the record but must not force another rework.
@@ -71,12 +88,20 @@ _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge bloc
 
 def finding_status(finding):
     """Whether a finding still needs work. Prefer the reviewer's explicit `status`; else read the owner's action
-    statement. Default `open`, so an unmarked finding is never silently dropped."""
-    status = " ".join(str((finding or {}).get("status") or "").lower().split())
+    statement, and for a model that emitted `status: none` for a restated resolved finding, also its observed
+    result and fix text. Default `open`, so an unmarked finding is never silently dropped."""
+    finding = finding or {}
+    status = " ".join(str(finding.get("status") or "").lower().split())
     if status in FINDING_STATUS:
         return status
-    owner = " ".join(str((finding or {}).get("owner") or "").lower().split())
-    return "addressed" if any(m in owner for m in _ADDRESSED_MARKERS) else "open"
+    owner = " ".join(str(finding.get("owner") or "").lower().split())
+    if any(m in owner for m in _ADDRESSED_MARKERS):
+        return "addressed"
+    if not status or status == "none":
+        text = " ".join(str(finding.get(k) or "") for k in ("observed", "fix")).lower()
+        if any(m in text for m in _ADDRESSED_MARKERS):
+            return "addressed"
+    return "open"
 
 
 # The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
@@ -124,14 +149,31 @@ class Promoter(Worker):
         previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        previous_open = {}
+        for signature, entry in (previous.get("open") or {}).items():
+            if isinstance(entry, dict):
+                # Carry the old signature as the stable cause when an older record has no cause yet, so an
+                # echoed restatement lands on the same signature instead of looking like a new finding.
+                prior = dict(entry)
+                prior.setdefault("signature", signature)
+                if not prior.get("cause"):
+                    prior["cause"] = signature
+                previous_open[signature] = prior
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", base, head),
+                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       # The revision the inventory was collected from travels beside the list: a bare list
+                       # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
+                       # str(... or "") hands text for an explicit null, never None posing as a revision.
+                       test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
-                       previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
+                       # Only the previous round's still-open findings are worth restating. Passing every
+                       # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
+                       # reviewers re-emit resolved history under fresh signatures.
+                       previous_findings=previous_open)
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -139,6 +181,12 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        if m.get("operator_merge_approved") and decision != "accept":
+            # The operator already approved merging this task as-is through a review gate. Subsequent
+            # reviews (for example after a merge-conflict resolution) must honor that decision instead of
+            # re-gating or reworking the same findings forever.
+            self.log("implement.review_operator_merge_approved", issue=task["id"], prior=decision)
+            decision = "accept"
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
@@ -152,6 +200,11 @@ class Promoter(Worker):
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
+            # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates
+            # are RFC 7386 merge patches, so dropping the key in Python would leave the stored stale value behind
+            # and make a later implement correction (verify-done, merge conflict) chase findings already accepted.
+            impl["review_findings_to_address"] = None
+            impl["polish"] = None
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)
@@ -174,16 +227,44 @@ class Promoter(Worker):
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
-    def review_convergence(previous, open_findings, limit=2):
+    def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only when the *open* set grows (a genuinely
-        new problem), or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
-        if previous.get("decision") != "rework":
+        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
+        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
+        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        if prior.get("decision") != "rework":
             return None, {}
-        prior = previous["open"] if "open" in previous else (previous.get("findings") or {})
-        if len(open_findings) > len(prior):
-            return "the open findings grew from %d to %d" % (len(prior), len(open_findings)), {}
-        survived = dict(previous.get("survived") or {})
+        # The previous round's open set. Only a missing or `None` `open` falls back to `findings` (a record
+        # persisted before `open` existed); a resolved merge can hand back `open: None`, and `k not in None` raised
+        # TypeError inside review_convergence, so the escalation never ran and a major newcomer was silently
+        # dropped. An explicit `{}` is NOT absent: it means the previous round left nothing open, so every finding
+        # open now is a newcomer and must not be masked by the wider `findings` map. A record of any other shape
+        # (a non-dict) likewise degrades to an empty set here rather than raising in the comparison below.
+        previous_open = prior.get("open")
+        if previous_open is None:
+            previous_open = prior.get("findings")
+        if not isinstance(previous_open, dict):
+            previous_open = {}
+        newcomers = [f for k, f in open_findings.items()
+                     if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])]
+        worst = ""
+        for newcomer in newcomers:
+            # Both sides of the comparison rank through severity_rank, so an out-of-vocabulary severity
+            # (a reviewer emitting "high") escalates as unknown instead of raising ValueError here.
+            rank = severity_rank(newcomer)
+            severity = SEVERITY[rank] if rank < len(SEVERITY) else "unknown"
+            if severity in ("major", "critical", "unknown") and (
+                    not worst or SEVERITY.index(severity) > SEVERITY.index(worst)):
+                worst = severity
+        if worst:
+            if len(open_findings) > len(previous_open):
+                return ("the open findings grew from %d to %d and include a new %s finding"
+                        % (len(previous_open), len(open_findings), worst)), {}
+            # A worsened restatement keeps the count equal; "grew from 1 to 1" would be a false claim in the
+            # gate text a person reads, so name the worsening instead of growth.
+            return ("the open findings did not grow (%d now, %d before) but include a finding that worsened "
+                    "to %s" % (len(open_findings), len(previous_open), worst)), {}
+        survived = dict(prior.get("survived") or {})
         stale = 0
         for sig in open_findings:
             survived[sig] = survived.get(sig, 0) + 1
@@ -256,14 +337,50 @@ class Promoter(Worker):
         return "Review follow-up in " + (" ".join(str(finding.get("location") or "").split())[:80]
                                          or task["title"][:80])
 
-    def find_followup(self, ref):
-        """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
+    @staticmethod
+    def legacy_followup_ref(finding):
+        """The older `sofa:review-finding:<triple digest>` key a follow-up filed before the cause key carries:
+        exactly `sha256("<attribution>|<location>|<scenario>")`, in that field order, a falsy field rendered as the
+        empty string. Read-only; nothing stored is re-keyed, and the recipe is pinned literally in the tests so a
+        changed separator or field order cannot silently stop every pre-cause-key follow-up from deduping.
+
+        A malformed finding (not a record) is treated as empty fields by the triple recipe and then rejected by
+        the all-empty guard, returning None instead of raising AttributeError: this runs inside file_followup,
+        and a raise there aborts the whole review step instead of filing the finding."""
+        record = finding if isinstance(finding, dict) else {}
+        triple = "|".join(str(record.get(k) or "") for k in ("attribution", "location", "scenario"))
+        # No attribution, location or scenario means no older key to match: an all-empty digest could coincide
+        # with an item filed from a blank finding (a wrong de-dup), so defer to the cause ref instead.
+        if not triple.strip("|"):
+            return None
+        return "sofa:review-finding:" + hashlib.sha256(triple.encode()).hexdigest()
+
+    def find_followup(self, ref, *legacy_refs):
+        """The already-filed follow-up for a finding, so a re-review does not file a duplicate.
+
+        The idempotency key changed shape once, so a stored item can carry either `sofa:review-finding:<cause
+        key>` or the older `sofa:review-finding:<triple digest>`. Both are probed: reading only the new shape
+        filed a second item for a finding already filed. The stored ref is never rewritten."""
+        refs = {r for r in (ref, *legacy_refs) if r}
         try:
             rows = self.store.list()
-        except Exception:
+        except Exception as exc:
+            # Fail-open on purpose: a probe that raised would abort the whole review step, not just this filing.
+            # It is logged because the caller then files the finding again, so a duplicate caused by a broken
+            # list() must read as such in the run log instead of looking like a first filing.
+            self.log("review.followup_probe_failed", ref=ref, error=str(exc))
             return None
-        for r in rows:
-            if r.get("external_ref") == ref:
+        for r in rows or []:
+            # A row that is not a record, or carries no id, cannot be the filed item. Skip it instead of raising
+            # AttributeError/KeyError here: a probe that raises aborts the whole review step instead of filing
+            # this finding's follow-up, and the caller only expects a match or None.
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            if r.get("external_ref") in refs:
+                # A match on the older triple-digest key is the runtime proof that the legacy probe is live, so
+                # it is logged: a real re-review of an already-filed item then demonstrates the path.
+                if r["external_ref"] != ref:
+                    self.log("review.followup_legacy_ref_matched", ref=r["external_ref"], item=r["id"])
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
 
@@ -271,7 +388,6 @@ class Promoter(Worker):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
-        import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -280,9 +396,6 @@ class Promoter(Worker):
         # filed and silently creates a duplicate work item instead of returning the first one.
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
-        existing = self.find_followup(ref)
-        if existing:
-            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -304,8 +417,31 @@ class Promoter(Worker):
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
-                       "attribution": finding.get("attribution")}}}
+                       "attribution": finding.get("attribution"),
+                       "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
+        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
+        # problem at the same place, or the same problem in the same words (a review across several pull requests
+        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
+        # second copy that intake would only close as a duplicate later.
+        legacy = self.legacy_followup_ref(finding)
+        # Both ref shapes are probed on every filing attempt and the probe is logged: that record is the
+        # executed evidence a real re-review leaves, so the legacy key's coverage never rests on a mutation run
+        # alone. A call site that dropped the legacy ref would log legacy=None before filing a duplicate.
+        self.log("review.followup_probe", issue=task["id"], ref=ref, legacy=legacy)
+        existing = self.find_followup(ref, legacy)
+        if existing:
+            # Which probe matched, recorded: a re-review of an already-filed item leaves an executed trace that
+            # the stored ref shape was actually read, instead of that coverage resting on a docstring claim.
+            self.log("review.followup_reused_ref", issue=task["id"], item=existing["id"], ref=ref, legacy=legacy)
+            return existing
+        from .planning import add_occurrence, already_filed
+        problem = already_filed(self.store, title, body, location=finding.get("location"))
+        if problem:
+            add_occurrence(self.store, problem["id"], body)
+            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
+                     severity=finding.get("severity"))
+            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
@@ -329,7 +465,18 @@ class Promoter(Worker):
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
-            report["findings"] = [self.finding(f) for f in raw if isinstance(f, dict)]
+            normalized = []
+            for f in raw:
+                if not isinstance(f, dict):
+                    continue
+                item = self.finding(f)
+                # A finding with no location, scenario, expectation, observation or fix is an empty placeholder
+                # (some reviewers emit {attribution, severity, evidence:'...'} or an all-"none" object). It cannot
+                # be acted on and must not force rework or exhaust the correction budget.
+                if any(item.get(k) not in ("", "none") for k in
+                       ("location", "scenario", "expected", "observed", "fix")):
+                    normalized.append(item)
+            report["findings"] = normalized
             if report.get("change_risk") not in ("low", "medium", "high", "extreme"):
                 report["change_risk"] = "medium"
             if report.get("verdict") not in ("LGTM", "reject", "blocked"):
@@ -363,21 +510,36 @@ class Promoter(Worker):
             out["attribution"] = "introduced" if "introduc" in out["attribution"] else "pre-existing-unrelated"
         if out["severity"] not in SEVERITY:
             out["severity"] = "unknown"
+        # The reviewer's stable cause and echoed signature must survive normalization: review_result dedupes by
+        # them, and dropping them turns every restatement into a fresh signature and an endless rework loop.
+        for key in ("cause", "signature"):
+            value = raw.get(key)
+            if isinstance(value, str) and value.strip() and value.strip().lower() != "none":
+                out[key] = value.strip()
         return out
 
     def merge(self, task, m):
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
-        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
-            existing = self.find_pull_request(pull["branch"]) or {}
-            if existing.get("number"):
-                pull = impl["pull_request"] = {**pull, "number": existing["number"],
-                                               "url": existing.get("html_url")}
-        number = pull.get("number")
         # The resolver turn and the post-integration push both read impl["branch"]; a resumed task can carry
-        # the branch only on the pull request record, so normalize it here instead of letting push_branch refuse.
+        # the branch only on the pull request record, so normalize it before re-opening or pushing.
         if pull.get("branch"):
             impl["branch"] = pull["branch"]
+        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
+            # The record claims a pull request but names no number. Adopt a forge pull request for the branch if
+            # one exists; otherwise the open was lost (or the forge closed it), so re-open it rather than refuse
+            # every attempt and hold the item. push_and_open re-pushes under a lease and opens the pull request.
+            existing = (self.find_pull_request(pull["branch"]) or {}) if pull.get("opened") else {}
+            if existing.get("number"):
+                pull = impl["pull_request"] = {**pull, "number": existing["number"],
+                                               "url": existing.get("html_url"), "opened": True}
+            else:
+                if not self.tree_exists(m):
+                    self.ensure_worktree(task, m)
+                tree = self.tree_of(m)
+                pull = impl["pull_request"] = self.push_and_open(task, m, tree,
+                                                                 self.git(tree, "rev-parse", "HEAD"))
+        number = pull.get("number")
         if pull and not pull.get("opened") and pull.get("note"):
             # A missing forge credential is a configuration fault, not a transient one: park with the reason
             # so the operator configures it instead of retrying until the item is held for inspection.
@@ -390,6 +552,10 @@ class Promoter(Worker):
             if not self.tree_exists(m):
                 self.ensure_worktree(task, m)
             tree = self.tree_of(m)
+            # A crash between the reject record and its reset leaves the worktree on the rejected head, and the
+            # rescheduled rework then meets the same conflict again. Complete the pending reset here, on the
+            # re-entry path, so the next integrate_main starts from the tip it was meant to start from.
+            self.finish_rejected_reset(tree, impl)
             # Integrate main before asking the forge to merge: a branch that has fallen behind cannot be
             # merged, and a blind rework on the same base would keep the conflict forever.
             integrated, conflicts = self.integrate_main(tree)
@@ -399,18 +565,44 @@ class Promoter(Worker):
                 # whole implement/review cycle for a conflict the next integration would reproduce.
                 prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
                 if prior_round >= CONFLICT_ROUNDS:
-                    # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
-                    # stop with the conflict named instead of spending another merge/review cycle. The record
-                    # stays so the operator (and a resumed run) can read what actually conflicted.
-                    impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
-                    m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
-                                        % (prior_round, ", ".join(conflicts)))
-                    self.comment(number, "Sofa could not reconcile the conflict with main in "
-                                 + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
-                                 % prior_round)
-                    self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
-                             round=prior_round)
-                    return self.project_validate(task, m, None, parked=True)
+                    # A conflict that outlived the resolver rounds on an unchanged main needs a person. If main
+                    # moved since that conflict was recorded, give the resolver one fresh round against the new
+                    # base instead of parking a conflict whose inputs no longer exist.
+                    try:
+                        latest_theirs = self.git(tree, "rev-parse", "origin/main")
+                    except Refused:
+                        latest_theirs = None
+                    previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
+                    # Main advances constantly (the runner stores its own snapshots on main), so a new main
+                    # tip alone is not a fresh conflict input: only a change to one of the conflicted paths
+                    # can change the hunks the resolver failed on. Without this check every store commit
+                    # reset the round cap and kept PRs in an endless merge-conflict/review loop.
+                    changed_paths = []
+                    if latest_theirs and previous_theirs and latest_theirs != previous_theirs:
+                        try:
+                            changed_paths = [p for p in self.git(tree, "diff", "--name-only",
+                                                                 previous_theirs, latest_theirs, "--",
+                                                                 *conflicts).splitlines() if p]
+                        except Refused:
+                            changed_paths = list(conflicts)
+                    if changed_paths:
+                        self.log("implement.merge_conflict_fresh_base", issue=task["id"],
+                                 old_theirs=previous_theirs, new_theirs=latest_theirs,
+                                 paths=changed_paths)
+                        prior_round = 0
+                    else:
+                        # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
+                        # stop with the conflict named instead of spending another merge/review cycle. The record
+                        # stays so the operator (and a resumed run) can read what actually conflicted.
+                        impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
+                        m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                            % (prior_round, ", ".join(conflicts)))
+                        self.comment(number, "Sofa could not reconcile the conflict with main in "
+                                     + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
+                                     % prior_round)
+                        self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
+                                 round=prior_round)
+                        return self.project_validate(task, m, None, parked=True)
                 impl["merge_conflict"] = {"paths": list(conflicts),
                                           "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
                                           "ours": self.git(tree, "rev-parse", "HEAD"),
@@ -438,10 +630,36 @@ class Promoter(Worker):
                 return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
         self.refresh_main()
         self.cleanup(m)
-        impl.pop("polish", None)
+        impl["polish"] = None
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
+
+    def finish_rejected_reset(self, tree, impl):
+        """Finish a reset the reject path recorded but never ran.
+
+        resolve_conflict persists the reject record, projects the rework, and only then resets the worktree; a
+        crash in that window left the record naming the rejected head while the branch still sat on it, and no
+        re-entry path replayed the reset, so the rescheduled rework reproduced the same conflict until the round
+        cap parked it. Only a worktree still exactly at the recorded rejected head is moved, so a rework that
+        already committed is never discarded here."""
+        conflict = impl.get("merge_conflict") or {}
+        rejected = conflict.get("rejected_head")
+        if conflict.get("outcome") != "rejected" or not rejected:
+            return
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", error=str(exc))
+            return
+        if head != rejected:
+            return
+        try:
+            self.git(tree, "reset", "--hard", conflict.get("theirs") or "origin/main")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", head=head, error=str(exc))
+            return
+        self.log("implement.merge_conflict_reset_resumed", head=head)
 
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
@@ -460,7 +678,7 @@ class Promoter(Worker):
                      "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
-                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework"],
+                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework", "unresolvable"],
                        contract=CONFLICT_CONTRACT)
         head = self.git(tree, "rev-parse", "HEAD")
         if ours and head != ours:
@@ -473,6 +691,30 @@ class Promoter(Worker):
             out, run = self.model_turn(task, CONFLICT, context, process="validate-and-merge")
             self.finalize(run, out)
             self.log("implement.merge_conflict_turn", issue=task["id"], outcome=out.get("outcome"), paths=paths)
+            if out.get("outcome") == "unresolvable":
+                # The resolver cannot reconcile this conflict here: reject the change and reschedule the SAME
+                # task, with the record keeping the hunks and naming the rejected head. Nothing is pushed, so no
+                # other task's branch and no main ref moves. Write-ahead order matters: the reject record and the
+                # rework transition are persisted BEFORE the destructive reset, so a crash in the window leaves a
+                # rescheduled task that still names the rejected head instead of a discarded branch with no
+                # durable record. The reset then moves the worktree and its branch to the main tip we tried to
+                # merge (theirs; the origin/main ref when it is unavailable) so the next rework starts from a
+                # mergeable base; it is best-effort for that same reason - a failed reset is logged, and re-entry
+                # still finds the rejected record with next_step 'implement', which is what resumes the rework.
+                rejected = ours or head
+                impl["merge_conflict"] = {**conflict, "paths": list(paths), "outcome": "rejected",
+                                          "rejected_head": rejected, "round": conflict.get("round")}
+                self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
+                         paths=paths)
+                step = self.send_to_rework(task, m, "unresolvable merge conflict: "
+                                           + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
+                if step == "implement":
+                    # A parked task has had its worktree removed by cleanup; resetting it would refuse.
+                    try:
+                        self.git(tree, "reset", "--hard", theirs or "origin/main")
+                    except Refused as exc:
+                        self.log("implement.merge_conflict_reset_failed", issue=task["id"], error=str(exc))
+                return step
             if out.get("outcome") != "resolved":
                 return self.send_to_rework(task, m, "merge conflict not resolved: "
                                            + str(out.get("note") or "resolver asked for rework")[:400])
@@ -480,6 +722,15 @@ class Promoter(Worker):
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
                          "Resolve the conflict with main in " + ", ".join(edited))
+                # Actually merge main now so the checks and review run on the complete merged tree. Committing
+                # the resolution on top of the branch without main's non-conflicting changes made checks fail
+                # on modules/files main introduced (and re-conflicted later). Restore the resolved paths over
+                # any remaining conflict hunks, then commit the merge.
+                try:
+                    self.merge_main_after_resolution(tree, paths)
+                except Refused as exc:
+                    self.log("implement.merge_after_resolution_failed", issue=task["id"], error=str(exc)[:200])
+                    return self.send_to_rework(task, m, "merge with main failed after resolution: " + str(exc)[:400])
             else:
                 # No edit landed on a recorded conflicted path: an empty commit would hide that, so the round
                 # cap in merge() is what stops a resolver that keeps changing nothing.
@@ -492,9 +743,50 @@ class Promoter(Worker):
                          + self.diagnostics(report) + ". It is returned to implementation.")
             return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
                                        + self.diagnostics(report))
+        # A conflict resolution merges main into the branch and can add cases from main, so refresh the
+        # collected inventory at the resolved head. Otherwise the next reviewer compares an old count
+        # against the head's discovery and keeps rejecting the same stale measurement.
+        impl["test_inventory"] = self.test_inventory(tree)
+        impl["test_inventory_revision"] = self.test_inventory_revision(tree)
         impl["head"] = self.git(tree, "rev-parse", "HEAD")
         self.push_branch(tree, m)
+        # If an operator already approved merging this task as-is through the current review gate, do not
+        # re-enter review where the same gating finding would demand the same approval again. The conflict
+        # resolution passed the full project checks; return directly to merge so the approved change can land.
+        decision = m.get("decision") or {}
+        review = impl.get("adversarial_review") or {}
+        if (m.get("operator_merge_approved")
+                or (review.get("decision") == "gate" and decision.get("state") == "approved"
+                    and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
+            self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
+            return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, REVIEW)
+
+    def merge_main_after_resolution(self, tree, paths):
+        """Complete the real merge with origin/main after the resolver committed its resolution.
+
+        The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
+        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
+        a merge commit whose second parent is origin/main.
+        """
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
+            if not unmerged or not unmerged <= set(paths):
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
+            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
+            self.git(tree, "add", "--", *sorted(unmerged))
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+        return self.git(tree, "rev-parse", "HEAD")
 
     def apply_resolution(self, tree, paths, edits):
         """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
@@ -522,26 +814,32 @@ class Promoter(Worker):
         return written
 
     def send_to_polish(self, task, m):
-        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
+        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
+
+        Polish is the closing pass of a review that already passed, not another submission loop, so it does
+        not consume or check the correction budget. If the polish edit then fails the checks, the ordinary
+        correction path charges that failure against the budget (and a task already at its cap parks there) —
+        but a review that said LGTM with minor findings must not be parked before the implementer gets to
+        make that final edit.
+        """
         impl = m.setdefault("impl", {})
-        n = impl.get("corrections", 0) + 1
-        limit = self.correction_limit(m)
-        impl["corrections"] = n
-        if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
-            self.cleanup(m)
-            return self.project_validate(task, m, None, parked=True)
+        m["operator_merge_approved"] = None
         review = impl.get("adversarial_review") or {}
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
         impl["review_findings_to_address"] = impl["polish"]
-        self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
+        # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
+        impl["last_correction"] = None
+        self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
-        impl.pop("polish", None)  # a full resubmit re-reviews; drop any earlier polish intent
+        m["operator_merge_approved"] = None
+        # A full resubmit re-reviews; clear any earlier polish intent with an explicit null so the RFC merge
+        # patch removes it from storage (a dropped key would leave the old polish routing to merge).
+        impl["polish"] = None
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]
@@ -572,7 +870,7 @@ class Promoter(Worker):
         # payload; this one names it, which is equivalent and states the projection's intent.
         remove = set(cursor_labels(task)) - add
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"},
                           priority=0 if nxt == "implement" else None)
@@ -583,7 +881,7 @@ class Promoter(Worker):
         # Remove only labels the issue actually carries: bd fails on removing an absent one.
         remove = (set(cursor_labels(task)) | {"sofa:waiting"}) & set(task.get("labels", []))
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], remove=sorted(remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), remove=sorted(remove),
                           set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         self.store.close(task["id"], reason)
@@ -649,8 +947,10 @@ class Promoter(Worker):
         """Update the pull request's branch after integrating main; the forge merges that head."""
         branch = (m.get("impl") or {}).get("branch")
         need(branch, "no branch to push")
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "origin", "HEAD:refs/heads/" + branch)
+        # The shared publish helper leases the commit the remote actually holds, so a fresh worktree without a
+        # remote-tracking ref (or one whose local view is stale) can still publish, and a concurrent move of the
+        # branch still refuses the push.
+        self.publish_branch(tree, branch)
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
