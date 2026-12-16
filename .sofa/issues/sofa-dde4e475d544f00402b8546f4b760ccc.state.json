@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-dde4e475d544f00402b8546f4b760ccc",
-  "rev": 37,
+  "rev": 39,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0e08661654baa8526756e542",
+    "expires": 1797453914.175246
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-dde4e475d544f00402b8546f4b760ccc",
     "sofa:deferred:implement.protect-tests:2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T14:21:30Z",
+  "updated": "2026-12-16T19:48:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,7 +96,7 @@
         "tests/sofa/test_delivery.py",
         "tests/sofa/test_worse_gate_ranking.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "67a6616bcac44125ac3ae6050f4eae3e",
       "approval_required": false,
       "impl": {
@@ -288,7 +292,7 @@
           ],
           "passed": true
         },
-        "protection_head": "92d4db15be2269b09630004b6e9c5fcc2312a81c",
+        "protection_head": "e93cbac1dd38802b68c4b346aea581ae8176444d",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1175,37 +1179,37 @@
             "criterion": "C7",
             "path": "tests/sofa/test_worse_gate_ranking.py",
             "case": "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
-            "wrong_change": "Gate keeps raw SEVERITY.index so an unknown finding (rank 4) outranks a prior major (rank 2) and forces the adversarial-review human gate on an informational re-review, breaking the conformance rework flow (one finding, reject, rework, LGTM, merge).",
+            "wrong_change": "Gate keeps raw SEVERITY.index ranking: an unknown finding (rank 4) reads as worse than every known severity, so an informational re-review forces the adversarial-review human gate and the delivery_conformance rework flow (one finding, reject, rework, LGTM, merge) cannot complete.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "            worse = previous and findings and max(sev_rank(f[\"severity\"]) for f in findings.values()) > max(\n                sev_rank(f[\"severity\"]) for f in previous)",
-              "new": "            worse = previous and findings and max(SEVERITY.index(f[\"severity\"]) for f in findings.values()) > max(\n                SEVERITY.index(f[\"severity\"]) for f in previous)"
+              "old": "    return SEVERITY_RANK.get(severity, -1)",
+              "new": "    return SEVERITY_RANK.get(severity, len(SEVERITY) - 1)"
             },
-            "evidence": "Proof: applied the mutation (revert to raw SEVERITY.index ranking) in a scratch worktree at head; the case fails with 'unknown is ranked above major' while the suite otherwise passes; reverted and tree unchanged. Guard case rewritten this step: the previous wording pinned the SEVERITY tuple itself, which is red before and after the change and can never pass; the rewritten case drives the gate contract through review_result's known-only severity merge, is green at baseline, and fails only under the mutation."
+            "evidence": "Proof method: apply the literal mutation in a scratch worktree at head e93cbac1dd38802b68c4b346aea581ae8176444d, run the three project checks, named case must fail, revert, confirm tree unchanged. Under this mutant sev_rank('unknown') is 4, previous_max sev_rank('major') is 2, so the named case fails on assertLessEqual (unknown 4 > major 2); the full suite also fails via tests.sofa.test_delivery.WorseFindingsGate.test_unknown_never_outranks_a_known_previous_finding. Lint and types stay exit-zero. Preimage recopied exactly from the head lines this round; prior round's preimage (pre-implementation gate line) was stale-old and never executed."
           },
           {
             "criterion": "C10",
             "path": "tests/sofa/test_worse_gate_ranking.py",
             "case": "tests.sofa.test_worse_gate_ranking.SeverityRankingTests.test_severity_rank_orders_known_severities_below_unknown",
-            "wrong_change": "SEVERITY tuple content or order changed (for example replaced by a ranking with unknown first), which the C11 no-SEVERITY-edit promise forbids and which would shift every severity comparison.",
+            "wrong_change": "SEVERITY tuple reordered or edited (unknown no longer last), shifting every severity comparison the worse-findings gate makes; C10 requires the full suite green on the pinned tuple.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\")",
               "new": "SEVERITY = (\"unknown\", \"trivial\", \"minor\", \"major\", \"critical\")"
             },
-            "evidence": "Proof: applied the tuple mutation in a scratch worktree; the registered case fails comparing SEVERITY to the pinned tuple; reverted, tree unchanged. Case already registered in the baseline inventory and green at baseline."
+            "evidence": "Proof: prior round executed this exact proof at head e93cbac1dd38802b68c4b346aea581ae8176444d \u2014 preimage matched exactly once, the registered case failed comparing SEVERITY to the pinned tuple, revert left the tree unchanged. Guard unchanged this round, so the executed proof remains valid; no duplicate case added."
           },
           {
             "criterion": "C11",
             "path": "tests/sofa/test_worse_gate_ranking.py",
             "case": "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates",
-            "wrong_change": "Escalation direction flipped at the gate (comparison inverted), so a genuinely worse known severity (critical after major) no longer forces the human gate.",
+            "wrong_change": "Known-severity ranking inverted (SEVERITY_RANK built from reversed(SEVERITY[:-1])): critical no longer outranks major, so a genuinely worse known finding no longer escalates \u2014 breaking the C11 diff property of no changed signature or gate behavior regression.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "            worse = previous and findings and max(sev_rank(f[\"severity\"]) for f in findings.values()) > max(\n                sev_rank(f[\"severity\"]) for f in previous)",
-              "new": "            worse = previous and findings and max(sev_rank(f[\"severity\"]) for f in findings.values()) < max(\n                sev_rank(f[\"severity\"]) for f in previous)"
+              "old": "SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}",
+              "new": "SEVERITY_RANK = {name: rank for rank, name in enumerate(reversed(SEVERITY[:-1]))}"
             },
-            "evidence": "Proof: applied the inverted-comparison mutation in a scratch worktree; the registered case fails asserting critical outranks major; reverted, tree unchanged. Case already registered in the baseline inventory and green at baseline."
+            "evidence": "Proof method as for C7: under this mutant sev_rank('critical') is 0 and sev_rank('major') is 1, so the named case fails on assertGreater (0 > 1 false); lint and types stay exit-zero; revert restores the tree. Preimage copied exactly from the head lines this round; prior round's stale-old preimage (gate comparison at the old _advance lines) was rejected and never executed."
           }
         ],
         "guard_failure": "lint: F821 Undefined name `review_result` | --> tests/sofa/test_worse_gate_ranking.py:37:29 | |",
