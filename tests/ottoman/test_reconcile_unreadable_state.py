@@ -70,3 +70,21 @@ class ReconcileUnreadableStateTest(unittest.TestCase):
             self.assertIn(f"duplicate id {iid}: dup-copy.md claims it; kept {iid}.md", problems)
             self.assertIn(f"unreadable state: {iid}.state.json", problems)
             self.assertEqual(state_path.read_bytes(), b"{")
+
+    def test_reconcile_names_non_object_state(self):
+        """A state file holding valid JSON that is not an object is named too.
+
+        json.loads succeeds on ``7``, so only the isinstance guard raises; the
+        entry must still be appended and the scan must still continue.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            first = tracker.create(title="a")
+            second = tracker.create(title="b")
+            ids = sorted([first["id"], second["id"]])
+            for iid in ids:
+                (Path(root) / "issues" / f"{iid}.state.json").write_bytes(b"7")
+            problems = tracker.reconcile()
+            self.assertEqual(len(problems), 2)
+            for iid in ids:
+                self.assertIn(f"unreadable state: {iid}.state.json", problems)
