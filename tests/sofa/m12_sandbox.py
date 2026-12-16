@@ -12,6 +12,12 @@ from sofa.runner import freeze
 from sofa.sandbox import Sandbox
 from test_preflight import bindings
 
+# Every helper a delivery pattern imports is staged with it. The fixture runs inside
+# the sandbox from the archive alone, so a helper left out of the staging set is a
+# collection error there, not a host import that still resolves.
+DELIVERY_HELPERS = {"delivery_conformance.py", "planning_conformance.py",
+                    "store_conformance.py", "test_runner.py"}
+
 
 def sandbox_case(pattern, *, planning=False, delivery=False):
     box = Sandbox(ROOT.parent / "b-tree")
@@ -39,8 +45,7 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
     with zipfile.ZipFile(archive, "w") as z:
         for file in [*(ROOT / "sofa").glob("*.py"),
                      *(ROOT / "tests" / name for name in {"store_conformance.py", "test_runner.py", pattern}
-                       | ({"planning_conformance.py", "delivery_conformance.py", "store_conformance.py",
-                           "test_runner.py"} if delivery else set()))]:
+                       | (DELIVERY_HELPERS if delivery else set()))]:
             z.write(file, file.relative_to(ROOT).as_posix())
         z.writestr("fixture.json", json.dumps(bundle))
     stage = """
@@ -55,6 +60,12 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
     if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py', 'experiment_conformance.py'):
         with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f:
             print('DRILL_EVIDENCE=' + f.read())
+        # The review-resume drill writes review evidence beside the delivery evidence; forward it so a
+        # killed-and-resumed review leaves a record the host keeps, not one that dies with the sandbox.
+        review = os.path.join(src, 'review-evidence.json')
+        if os.path.exists(review):
+            with open(review) as f:
+                print('REVIEW_EVIDENCE=' + f.read())
     sys.exit(rc)
 """
     command = box.command("unshare", "-Urn", "python3", "-c", stage, pattern)
@@ -71,6 +82,13 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
                                          delete=False, encoding="utf8") as f:
             json.dump(evidence, f, indent=2)
             print("Compiled fixture evidence:", f.name)
+        reviews = [json.loads(line.removeprefix(b"REVIEW_EVIDENCE=")) for line in proc.stdout.splitlines()
+                   if line.startswith(b"REVIEW_EVIDENCE=")]
+        if reviews:
+            with tempfile.NamedTemporaryFile(mode="w", prefix="review-" + prefix, suffix=".json", dir=output,
+                                             delete=False, encoding="utf8") as f:
+                json.dump(reviews[0], f, indent=2)
+                print("Review-resume fixture evidence:", f.name)
 
 
 class M12Sandbox(unittest.TestCase):
