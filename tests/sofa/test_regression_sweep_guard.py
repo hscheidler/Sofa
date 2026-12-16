@@ -3,9 +3,10 @@
 test_the_named_regression_cases_stay_present_and_green guards c8: the ready-work
 polling, gate handling and tick self-heal regression cases stay present and their
 pinned assertions stay intact in tests/sofa/test_runner.py and
-tests/sofa/test_controller_tick.py, and the tick module still collects the named
-cases (16 at this head per the test inventory; 15 collected is a shrink). c9 is carried by the
-existing lint and mypy config guards and is referenced, not duplicated.
+tests/sofa/test_controller_tick.py, and the tick module still collects all 16
+registered cases at this head (2 of them the named self-heal cases); any shrink
+fails. c9 is carried by the existing lint and mypy config guards and is
+referenced, not duplicated.
 """
 
 import unittest
@@ -44,19 +45,26 @@ RUNNER_NEEDLES = (
 )
 
 
+def _collapsed(text):
+    """Collapse every whitespace run to one space, so a spacing or comment-indent edit cannot fail a needle."""
+    return " ".join(text.split())
+
+
 class RegressionSweepGuard(unittest.TestCase):
     def test_the_named_regression_cases_stay_present_and_green(self):
         # c8: a sweep edit may touch these files, but the pinned regression cases and
         # their assertions may not be deleted, renamed or weakened.
-        missing = [f"{module.__name__}.{holder}.{case}"
-                   for module, holder, case in PINS
-                   if not hasattr(getattr(module, holder), case)]
+        missing = []
+        for module, holder, case in PINS:
+            holder_class = getattr(module, holder, None)
+            if holder_class is None or not hasattr(holder_class, case):
+                missing.append(f"{module.__name__}.{holder}.{case}")
         self.assertEqual(missing, [], "regression cases were deleted or renamed")
-        tick_text = Path(tick_module.__file__).read_text(encoding="utf-8")
-        runner_text = Path(runner_module.__file__).read_text(encoding="utf-8")
+        tick_text = _collapsed(Path(tick_module.__file__).read_text(encoding="utf-8"))
+        runner_text = _collapsed(Path(runner_module.__file__).read_text(encoding="utf-8"))
         for needle in TICK_NEEDLES:
-            self.assertIn(needle, tick_text)
+            self.assertIn(_collapsed(needle), tick_text)
         for needle in RUNNER_NEEDLES:
-            self.assertIn(needle, runner_text)
+            self.assertIn(_collapsed(needle), runner_text)
         collected = unittest.TestLoader().loadTestsFromModule(tick_module).countTestCases()
         self.assertGreaterEqual(collected, 16, "regression cases were deleted from the tick module")
