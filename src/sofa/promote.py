@@ -515,9 +515,22 @@ class Promoter(Worker):
                     except Refused:
                         latest_theirs = None
                     previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
-                    if latest_theirs and latest_theirs != previous_theirs:
+                    # Main advances constantly (the runner stores its own snapshots on main), so a new main
+                    # tip alone is not a fresh conflict input: only a change to one of the conflicted paths
+                    # can change the hunks the resolver failed on. Without this check every store commit
+                    # reset the round cap and kept PRs in an endless merge-conflict/review loop.
+                    changed_paths = []
+                    if latest_theirs and previous_theirs and latest_theirs != previous_theirs:
+                        try:
+                            changed_paths = [p for p in self.git(tree, "diff", "--name-only",
+                                                                 previous_theirs, latest_theirs, "--",
+                                                                 *conflicts).splitlines() if p]
+                        except Refused:
+                            changed_paths = list(conflicts)
+                    if changed_paths:
                         self.log("implement.merge_conflict_fresh_base", issue=task["id"],
-                                 old_theirs=previous_theirs, new_theirs=latest_theirs)
+                                 old_theirs=previous_theirs, new_theirs=latest_theirs,
+                                 paths=changed_paths)
                         prior_round = 0
                     else:
                         # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
@@ -637,6 +650,11 @@ class Promoter(Worker):
                          + self.diagnostics(report) + ". It is returned to implementation.")
             return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
                                        + self.diagnostics(report))
+        # A conflict resolution merges main into the branch and can add cases from main, so refresh the
+        # collected inventory at the resolved head. Otherwise the next reviewer compares an old count
+        # against the head's discovery and keeps rejecting the same stale measurement.
+        impl["test_inventory"] = self.test_inventory(tree)
+        impl["test_inventory_revision"] = self.test_inventory_revision(tree)
         impl["head"] = self.git(tree, "rev-parse", "HEAD")
         self.push_branch(tree, m)
         # If an operator already approved merging this task as-is through the current review gate, do not
