@@ -1,7 +1,7 @@
 """Acceptance guards for the one-action inbox answer delegating to decide.
 
 The answer path resolves a gate id to its waiter and delegates to decide
-(src/sofa/decisions.py:51-110) byte-unchanged: owner, actor, answer, at and the
+(`decide` in src/sofa/decisions.py) byte-unchanged: owner, actor, answer, at and the
 metadata.sofa.decisions history are written exactly as a direct decide call,
 and decide keeps the only authorization rule. The answer path samples the clock
 once and passes that instant to decide, so its own pre-check and decide's expiry
@@ -79,6 +79,24 @@ class InboxAnswerTests(unittest.TestCase):
         with self.assertRaises(Refused):
             answer(store, late_gate, "approved", OWNER, "Approved: too late")
         self._unchanged(store, late, late_gate)
+
+    def test_inbox_refuses_a_gate_it_cannot_resolve(self):
+        from sofa.decisions import answer
+        store = self._store()
+        plain = store.create(title="Not a gate", issue_type="task",
+                             metadata={"sofa": {}})
+        with self.assertRaises(Refused):
+            answer(store, plain["id"], "approved", OWNER, "Approved: wrong item")
+        waiter, gate = self._waiting(store)
+        bare = store.manual_gate(waiter, "Bare gate")
+        with self.assertRaises(Refused):
+            answer(store, bare["id"], "approved", OWNER, "Approved: no waiter")
+        other, other_gate = self._waiting(store)
+        held = store.issue(gate)["metadata"]["sofa"]
+        store.update(gate, metadata={"sofa": dict(held, waiter=other)})
+        with self.assertRaises(Refused):
+            answer(store, gate, "approved", OWNER, "Approved: wrong waiter")
+        self._unchanged(store, other, other_gate)
 
     def _unchanged(self, store, waiter, gate):
         held = store.issue(waiter)
