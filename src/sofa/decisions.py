@@ -234,7 +234,7 @@ def answer(store, gate_id, action, actor, reply):
     who may answer. An answer offered after the deadline is refused here instead of becoming
     `decide`'s expiry transition: expiry belongs to `tick`, and an offer must not silently turn
     into a different action than the one the caller asked for.
-    The sensors are the two guards in tests/sofa/test_inbox.py.
+    The sensors are the cases in tests/sofa/test_inbox.py.
     """
     # One lookup from the gate id alone: the gate carries metadata.sofa.waiter, so the operator never has to
     # name the waiting item, and decide keeps the only owner check.
@@ -244,11 +244,34 @@ def answer(store, gate_id, action, actor, reply):
     waiter = sofa.get("waiter")
     need(waiter, "gate has no waiting item")
     d = ((store.issue(waiter).get("metadata") or {}).get("sofa") or {}).get("decision") or {}
+    # The `or {}` fallbacks catch absence only: a truthy non-mapping under `decision` survives them and
+    # would raise a bare AttributeError out of d.get("id"), so name the type before the id comparison.
+    need(isinstance(d, dict), "decision record is not a mapping")
     need(d.get("id") == gate_id, "gate does not match the waiting decision")
     now = utcnow()
-    need(now.utcoffset() is not None, "decision clock must be timezone-aware")
-    need(d["state"] != "waiting" or now < datetime.fromisoformat(d["deadline"]),
-         "decision deadline elapsed; the scheduler records expiry")
+    need(now.utcoffset() is not None, "answer clock must be timezone-aware")
+    # A record edited outside this module must not turn the operator's answer into a bare KeyError.
+    # `state` absent is malformed, not terminal: `decide` indexes that key directly, so the named
+    # refusal has to happen here, before the delegation, or the operator sees a bare KeyError.
+    need("state" in d, "decision record has no state")
+    waiting = d["state"] == "waiting"
+    deadline = d.get("deadline")
+    # A waiting record with no deadline is malformed, not elapsed: name it, so the refusal is
+    # actionable instead of a bare KeyError raised out of the datetime parse below. Each refusal
+    # sits on its own line, one check to one named failure, so a reader can tell which input
+    # produces which Refused without following a wrapped condition.
+    need(not waiting or deadline, "waiting decision has no deadline")
+    if waiting:
+        # A present but unparseable deadline is malformed the same way: refuse by name instead of
+        # letting ValueError or TypeError escape from the elapsed comparison below.
+        try:
+            expires = datetime.fromisoformat(deadline)
+        except (TypeError, ValueError):
+            raise Refused("decision deadline is not a timestamp") from None
+        # A parseable but offset-less stamp is naive; comparing it with the aware clock below raises a
+        # bare TypeError, so refuse it by name like the unparseable case, one named failure per input.
+        need(expires.utcoffset() is not None, "decision deadline is not a timezone-aware timestamp")
+        need(now < expires, "decision deadline elapsed")
     # One clock read serves both the pre-check above and decide's expiry coercion. Sampling twice let a
     # wall-clock crossing between the two reads turn an accepted offer into an `expired` record behind the
     # operator's back, which is the silent action substitution the docstring forbids. decide's `*, now=None`

@@ -98,6 +98,41 @@ class InboxAnswerTests(unittest.TestCase):
             answer(store, gate, "approved", OWNER, "Approved: wrong waiter")
         self._unchanged(store, other, other_gate)
 
+    def test_inbox_refuses_a_malformed_decision_record(self):
+        from sofa.decisions import answer
+        store = self._store()
+        cases = (
+            ({"deadline": "2999-01-01T00:00:00+00:00"},
+             "decision record has no state"),
+            ({"state": "waiting", "deadline": "not-a-timestamp"},
+             "decision deadline is not a timestamp"),
+            ({"state": "waiting"}, "waiting decision has no deadline"),
+            ({"state": "waiting", "deadline": "2999-01-01T00:00:00"},
+             "decision deadline is not a timezone-aware timestamp"),
+        )
+        for record, reason in cases:
+            waiter = store.create(title="Malformed decision", issue_type="task",
+                                  metadata={"sofa": {}})
+            gate = store.manual_gate(waiter["id"], "Malformed gate: " + reason)
+            store.update(gate["id"], metadata={"sofa": {"waiter": waiter["id"]}})
+            store.update(waiter["id"],
+                         metadata={"sofa": {"decision": dict(record, id=gate["id"])}})
+            with self.assertRaisesRegex(Refused, reason):
+                answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
+            self.assertNotIn("decisions", store.issue(waiter["id"])["metadata"]["sofa"])
+            self.assertEqual(store.issue(gate["id"])["status"], "open")
+        # A truthy non-mapping under metadata.sofa.decision survives the `or {}` fallbacks; it must
+        # still be a named refusal, not an AttributeError out of the lookup.
+        waiter = store.create(title="Malformed decision", issue_type="task",
+                              metadata={"sofa": {}})
+        gate = store.manual_gate(waiter["id"], "Malformed gate: wrong decision type")
+        store.update(gate["id"], metadata={"sofa": {"waiter": waiter["id"]}})
+        store.update(waiter["id"], metadata={"sofa": {"decision": "not-a-record"}})
+        with self.assertRaisesRegex(Refused, "decision record is not a mapping"):
+            answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
+        self.assertNotIn("decisions", store.issue(waiter["id"])["metadata"]["sofa"])
+        self.assertEqual(store.issue(gate["id"])["status"], "open")
+
     def _unchanged(self, store, waiter, gate):
         held = store.issue(waiter)
         self.assertEqual(held["metadata"]["sofa"]["decision"]["state"], "waiting")
