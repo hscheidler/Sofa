@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "id": "sofa-8a2625df90e77142ed005dc32b9fffd5",
-  "rev": 73,
+  "rev": 79,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "12ad7483b5b88ff8162949ba",
+    "expires": 1797413796.3537889
+  },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-8a2625df90e77142ed005dc32b9fffd5",
@@ -12,7 +16,7 @@
     "sofa:retry:implement.referee:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-16T03:07:21Z",
+  "updated": "2026-12-16T08:39:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1498,129 +1502,129 @@
         ],
         "guards": [
           {
+            "criterion": "C1: deepseek declared rates stay at or above the operator-confirmed list price $0.036/$0.50 per M (decision sofa-ylcpqdhbe7q5nfr2); reservation covers settled cost",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_declared_rate_stays_at_or_above_confirmed_list_price",
-            "criterion": "C1: deepseek declared rates stay at or above the operator-confirmed list price $0.036/$0.50 per M (decision sofa-ylcpqdhbe7q5nfr2)",
-            "evidence": "registered case from the prior protection round, re-proven this round: mutation applied to a scratch copy, full suite red, tree byte-identical after revert. Guard written from the confirmed list, never from current output.",
+            "wrong_change": "deepseek output rate reverts to the under-covering 3.0e-7 (0.30/M), below the confirmed $0.50/M list",
             "mutation": {
-              "new": "      input_cost_per_token: 4.0e-8\n      output_cost_per_token: 3.0e-7",
+              "path": "config/gateway/strata.yaml",
               "old": "      input_cost_per_token: 4.0e-8\n      output_cost_per_token: 5.1e-7",
-              "path": "config/gateway/strata.yaml"
+              "new": "      input_cost_per_token: 4.0e-8\n      output_cost_per_token: 3.0e-7"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "deepseek output rate reverts to the under-covering 3.0e-7 (0.30/M), below the confirmed $0.50/M list, so the ledger reservation no longer covers the settled cost"
+            "evidence": "Registered case re-proven: scratch-copy mutation, case red on the completion-rate floor, revert byte-identical. Old matches head exactly once (deepseek block only, config/gateway/strata.yaml:36-37). Assertion written from the confirming decision, never from current output."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.DeepseekPriceRuleTest.test_deepseek_declared_rate_equals_routing_cap",
             "criterion": "C2: deepseek routing cap equals declared rate x1e6 exactly on both sides (Decimal); reserve and cap stay in step",
-            "evidence": "inventory already holds this case; referenced, not duplicated. Proof: cap-drift mutation applied, exact Decimal equality fails while both numbers stay plausible; revert byte-identical.",
-            "mutation": {
-              "new": "          max_price: {prompt: 0.05, completion: 0.51}",
-              "old": "          max_price: {prompt: 0.04, completion: 0.51}",
-              "path": "config/gateway/strata.yaml"
-            },
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "cap drifts alone (prompt cap kept at 0.05 while the rate is 4.0e-8), so reserve and cap no longer match"
+            "case": "tests.sofa.test_gateway_price_headroom.DeepseekPriceRuleTest.test_deepseek_declared_rate_equals_routing_cap",
+            "wrong_change": "cap drifts alone (prompt cap kept 0.05 while the rate is 4.0e-8), so reserve and cap no longer match",
+            "mutation": {
+              "path": "config/gateway/strata.yaml",
+              "old": "          max_price: {prompt: 0.04, completion: 0.51}",
+              "new": "          max_price: {prompt: 0.05, completion: 0.51}"
+            },
+            "evidence": "Inventory already holds the case; referenced, not duplicated. Proof: cap-drift mutation applied, exact Decimal equality fails while both numbers stay plausible; revert clean. Old unique at head (config/gateway/strata.yaml:47)."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_cap_stays_strictly_above_confirmed_list_price",
             "criterion": "C3: deepseek cap stays strictly above the confirmed list price $0.036/$0.50 per M",
-            "evidence": "registered case re-proven: mutation applied, strict assertGreater fails; revert byte-identical. Old is unique at head (only the deepseek block carries this max_price line).",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
+            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_cap_stays_strictly_above_confirmed_list_price",
+            "wrong_change": "cap re-derived down onto the list price itself, so a provider price rise blocks routing instead of being capped headroom",
             "mutation": {
-              "new": "          max_price: {prompt: 0.036, completion: 0.50}",
+              "path": "config/gateway/strata.yaml",
               "old": "          max_price: {prompt: 0.04, completion: 0.51}",
-              "path": "config/gateway/strata.yaml"
+              "new": "          max_price: {prompt: 0.036, completion: 0.50}"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "cap re-derived down onto the list price itself (0.036/0.50), so a provider price rise blocks routing instead of being capped headroom"
+            "evidence": "Registered case re-proven: mutation applied, strict assertGreater fails (0.036 > 0.036 false); revert byte-identical. Old unique at head."
           },
           {
+            "criterion": "C4: executed surface \u2014 sofa.project_config.openrouter_rates() returns the re-derived deepseek floats (4.0e-8, 5.1e-7) through the real loader",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_openrouter_rates_alias_returns_the_rederived_deepseek_floats",
-            "criterion": "C4: executed surface - sofa.project_config.openrouter_rates() returns the re-derived deepseek floats (4.0e-8, 5.1e-7) through the real loader",
-            "evidence": "registered case re-proven through the real loader (no monkeypatching): 'input_cost_per_token: 4.0e-8' matches strata.yaml exactly once, mutation red, revert clean.",
+            "wrong_change": "deepseek input rate reverted to 5.0e-8, so the executed alias no longer returns the re-derived block values",
             "mutation": {
-              "new": "      input_cost_per_token: 5.0e-8",
+              "path": "config/gateway/strata.yaml",
               "old": "      input_cost_per_token: 4.0e-8",
-              "path": "config/gateway/strata.yaml"
+              "new": "      input_cost_per_token: 5.0e-8"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "deepseek input rate reverted to 5.0e-8, so the executed alias no longer returns the re-derived block values"
+            "evidence": "Registered case re-proven through the real loader, no monkeypatching: 'input_cost_per_token: 4.0e-8' matches strata.yaml exactly once, case red, revert clean."
           },
           {
+            "criterion": "C5: untouched blocks stay pinned \u2014 strata, router_settings, litellm_settings only; deepseek pins live in the re-derived class",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned",
-            "criterion": "C5: untouched-blocks guard keeps strata, router_settings, litellm_settings only; deepseek pins live in the re-derived class",
-            "evidence": "registered slimmed case re-proven: mutation inside router_settings (outside the deepseek re-derivation) fails the equality; revert clean.",
+            "wrong_change": "an untouched block drifts while deepseek is re-derived (router_settings num_retries 0 -> 1)",
             "mutation": {
-              "new": "router_settings:\n  num_retries: 1\n  fallbacks: []",
+              "path": "config/gateway/strata.yaml",
               "old": "router_settings:\n  num_retries: 0\n  fallbacks: []",
-              "path": "config/gateway/strata.yaml"
+              "new": "router_settings:\n  num_retries: 1\n  fallbacks: []"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "an untouched block drifts while deepseek is re-derived (router_settings num_retries 0 -> 1)"
+            "evidence": "Registered slimmed case re-proven: mutation outside the deepseek re-derivation fails the router_settings equality; revert clean. Old unique at head (config/gateway/strata.yaml:76-78)."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_module_docstring_names_the_confirmed_list_and_the_rederivation",
             "criterion": "C6: module docstring stops listing deepseek among untouched blocks and states the pins are re-derived above the confirmed $0.036/$0.50 list",
-            "evidence": "registered case re-proven: 'the blocks this change must not touch (strata, router_settings,' matches the module exactly once; stale listing restored, assertNotIn red; revert clean.",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
+            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_module_docstring_names_the_confirmed_list_and_the_rederivation",
+            "wrong_change": "docstring reverted to listing deepseek among untouched blocks while its values are re-derived",
             "mutation": {
-              "new": "- the blocks this change must not touch (deepseek, strata, router_settings,",
+              "path": "tests/sofa/test_gateway_price_headroom.py",
               "old": "- the blocks this change must not touch (strata, router_settings,",
-              "path": "tests/sofa/test_gateway_price_headroom.py"
+              "new": "- the blocks this change must not touch (deepseek, strata, router_settings,"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "docstring reverted to listing deepseek among untouched blocks while its values are re-derived"
+            "evidence": "Registered case re-proven: stale listing restored, assertNotIn('(deepseek, strata') red; revert clean. Old matches the module docstring exactly once (tests/sofa/test_gateway_price_headroom.py:22)."
           },
           {
+            "criterion": "C7: deepseek block comments cite the confirmed list $0.036/$0.50 (sofa-ylcpqdhbe7q5nfr2) with cap == rate x1e6; stale 0.045/0.25 figures gone",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_block_comments_carry_the_confirmed_list_and_rule",
-            "criterion": "C7: deepseek block comments cite the confirmed list $0.036/$0.50 (sofa-ylcpqdhbe7q5nfr2) with cap == rate x1e6; stale 0.045/0.25 figures gone from the block",
-            "evidence": "registered case re-proven: citation line matches strata.yaml exactly once, removal red on assertIn('$0.036/$0.50'); assertion written from the confirming decision, not current output; revert clean.",
+            "wrong_change": "the confirmed-list citation dropped from the deepseek block, so the config no longer documents the price the operator confirmed",
             "mutation": {
-              "new": "      # list price per the operator's confirming decision record.",
+              "path": "config/gateway/strata.yaml",
               "old": "      # list price ($0.036/$0.50 per million tokens, decision sofa-ylcpqdhbe7q5nfr2).",
-              "path": "config/gateway/strata.yaml"
+              "new": "      # list price per the operator's confirming decision record."
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "the confirmed-list citation dropped from the deepseek block, so the config no longer documents the price the operator confirmed"
+            "evidence": "Registered case re-proven: citation line unique at head (config/gateway/strata.yaml:33), removal red on assertIn('$0.036/$0.50'); written from the confirming decision, not current output; revert clean."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_route_is_present_with_provider_pins",
             "criterion": "C8: deepseek route pins survive the re-derivation: model string, allow_fallbacks false, max_parallel_requests 8",
-            "evidence": "registered case re-proven: the planner comment precedes only the deepseek slot line, so the mutation old is unique; cap drop red; revert clean. Same pins jointly carried by tests.sofa.test_gateway_admin.ConfigTests.test_config_rebases_only_the_local_routes_onto_local_base.",
+            "path": "tests/sofa/test_gateway_price_headroom.py",
+            "case": "tests.sofa.test_gateway_price_headroom.DeepseekRoutePriceHeadroomTest.test_deepseek_route_is_present_with_provider_pins",
+            "wrong_change": "the re-derivation edit drops the planner parallel cap to 1 while touching the rate block",
             "mutation": {
-              "new": "      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\n      max_parallel_requests: 1",
+              "path": "config/gateway/strata.yaml",
               "old": "      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\n      max_parallel_requests: 8",
-              "path": "config/gateway/strata.yaml"
+              "new": "      # The planner may hold several steps in flight; the provider's own limit is the real ceiling.\n      max_parallel_requests: 1"
             },
-            "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "the re-derivation edit drops the planner parallel cap to 1 while touching the rate block"
+            "evidence": "Registered case re-proven: the planner comment precedes only the deepseek slot line, so old is unique at head (config/gateway/strata.yaml:38-39); cap drop red; revert clean. Same pins jointly carried by tests.sofa.test_gateway_admin.ConfigTests.test_config_rebases_only_the_local_routes_onto_local_base."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_declared_rate",
             "criterion": "C9: glm verifier headroom and zero-price classifier rule stay green and untouched by the deepseek re-derivation",
-            "evidence": "registered case re-proven: mutation inside the glm block fails the cap>rate assertGreater; zero-price classifier case green unchanged; revert clean.",
-            "mutation": {
-              "new": "      input_cost_per_token: 8.0e-8\n      output_cost_per_token: 3.0e-7",
-              "old": "      input_cost_per_token: 8.0e-8\n      output_cost_per_token: 2.6e-7",
-              "path": "config/gateway/strata.yaml"
-            },
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "re-derivation spills into the glm block (output rate 2.6e-7 -> 3.0e-7), leaving the glm cap 0.28 below the rate 0.30"
+            "case": "tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_declared_rate",
+            "wrong_change": "re-derivation spills into the glm block (output rate 2.6e-7 -> 3.0e-7), leaving the glm cap 0.28 below the rate 0.30",
+            "mutation": {
+              "path": "config/gateway/strata.yaml",
+              "old": "      input_cost_per_token: 8.0e-8\n      output_cost_per_token: 2.6e-7",
+              "new": "      input_cost_per_token: 8.0e-8\n      output_cost_per_token: 3.0e-7"
+            },
+            "evidence": "Registered case re-proven: mutation inside the glm block fails the cap>rate assertGreater; zero-price classifier case green unchanged; revert clean. Old unique at head (config/gateway/strata.yaml:62-63)."
           },
           {
-            "case": "tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
-            "criterion": "C10: project checks stay pinned (lint, types, full unfiltered suite) and the guard set itself stays un-weakened: the price_floors map the admin floor guard reads must stay declared, so that guard cannot be silenced by deletion",
-            "evidence": "new case (added this round) closing the vacuous-guard gap the referee confirmed: the admin floor test early-returns when price_floors is absent, so map deletion is invisible to the suite. Written from the referee directive and the admin contract, not current output. Proof: at head the map is absent so the case is red until the sanctioned restoration lands; after restoration, mutation deletes the map exactly once and the case fails on assertIsNotNone; revert clean. Complements tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates, which asserts floors-not-in-build_config and floor<=rate but not presence. Cases for C1-C9 plus the C10 process-check pin test_sofa_checks_pin_lint_types_and_full_unfiltered_suite are registered and referenced, never edited.",
-            "mutation": {
-              "new": "router_settings:",
-              "old": "price_floors:\n  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}\n\nrouter_settings:",
-              "path": "config/gateway/strata.yaml"
-            },
+            "criterion": "C10: configured checks stay pinned (lint, types, full unfiltered suite, no new diagnostics) and the guard set stays un-weakened: the price_floors map the admin floor guard reads must stay declared once restored, so that guard cannot be silenced by deletion",
             "path": "tests/sofa/test_gateway_price_headroom.py",
-            "wrong_change": "the restored price_floors map deleted again (or its glm entry dropped), re-silencing the admin floor guard through its floors-is-None early return"
+            "case": "tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+            "wrong_change": "a declared glm rate falls below its documented floor 0.074 (reservation under-covers); likewise any re-deletion of the restored price_floors map re-silences the admin floor guard, which this case's presence assertion senses",
+            "mutation": {
+              "path": "config/gateway/strata.yaml",
+              "old": "      input_cost_per_token: 8.0e-8",
+              "new": "      input_cost_per_token: 7.0e-8"
+            },
+            "evidence": "Re-keyed this round: the previous floor-map deletion mutation was stale (old occurred 0 times at head \u2014 the map is absent pending the sanctioned restoration demanded by findings 01fa8e9e and bcec649d), so resubmitting it would repeat a failed attempt. Replacement: old matches head exactly once (glm block, config/gateway/strata.yaml:62) and is untouched by the restoration. Proof method unchanged (scratch-copy mutation, named case red, revert byte-identical): the case is pending at head because its own presence assertion is red \u2014 the guard firing on the un-sanctioned deletion, not a broken sensor \u2014 and the mutation drives its floor<=rate loop live once the map lands. Commands half of C10 stays carried by the registered tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, referenced, never edited."
           }
         ],
-        "corrections": 0,
-        "last_correction": "review rejected: minor config/gateway/strata.yaml (price_floors map, z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24}); tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: Shrink the deletion to the sanctioned scope: restore the price_floors map with the z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24} and drop only the stale deepseek entry (or re-pin deepseek at the confirmed 0.036/0.50, which satisfies floor <= rate ",
-        "guard_failure": "unit-tests: FAIL: test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates (tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates) | AssertionError: {'dee[42 chars]: 0.045, 'completion': 0.25}, 'z-ai/glm-5.3-fl[39 chars].24}} != {'dee[42 chars]: 0.036, 'completion': 0.5}, 'z-ai/glm-5.3-fla[38 chars].24}} | FAIL: test_",
+        "corrections": 2,
+        "last_correction": "tests.sofa.test_gateway_admin.ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates (config/gateway/strata.yaml): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: # Operator-owned LiteLLM deployment. Run on the same host as Strata.\n2: model_list:\n3:   # The classification route. Hosted on OpenRouter (qwen4-35b-a3b) rather than the operator's local qwen host:\n4:   # the local model was too heavy for the machine and returned empty bodies under load (LiteLLM ",
+        "guard_failure": "lint: F821 Undefined name `floors` | --> tests/sofa/test_gateway_admin.py:53:13 | |",
         "implement_head": "ee0ad04869ffc59892ac44813b6fdd23639d8faf",
         "guard_proofs": [
           {
