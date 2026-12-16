@@ -107,6 +107,17 @@ def reserve_classes(settings, rates):
             for name, count in (("minimal", 1), ("standard", 2), ("generous", 3))}
 
 
+def stall_seconds(settings):
+    """The stall window in seconds, or None when the operator left `stall_timeout` unset.
+
+    Null or absent disables both the stall and the deadline alarm. It must ship None, never 0: a zero window
+    would read as an immediate stall and fire the alarm on every poll.
+    """
+    from .operator import duration
+    value = settings.get("stall_timeout")
+    return None if value is None else duration(value)
+
+
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
     """Return the reviewed skill, policy and budget for one graph step."""
     from .operator import blockers, resolve
@@ -187,7 +198,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",
             "source_file": src.get("file"),
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
-                "stall_seconds": duration(settings["stall_timeout"]),
+                "stall_seconds": stall_seconds(settings),
                 "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
                                      for k, v in p["steps"].items()},
                 "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
@@ -412,6 +423,24 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
+    if step == "adversarial-review":
+        findings = value.get("findings")
+        if findings is not None and (not isinstance(findings, list)
+                                     or not all(isinstance(f, dict) for f in findings)):
+            raise ValueError(f"{step}: findings must be an array of objects")
+        from .promote import finding_status
+        blocking = [f for f in (findings or [])
+                    if finding_status(f) == "open"
+                    and str(f.get("severity") or "").strip().lower() in ("major", "critical", "unknown")
+                    and str(f.get("attribution") or "").strip().lower() != "pre-existing-unrelated"]
+        verdict = value.get("verdict")
+        if verdict == "reject" and not blocking:
+            raise ValueError(f"{step}: reject requires at least one open in-scope finding of severity major, "
+                             "critical or unknown; return LGTM for minor/trivial-only or no open findings, "
+                             "blocked only when required evidence is unavailable")
+        if verdict == "LGTM" and blocking:
+            raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
+                             "naming them")
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value.get(name), fields)
     allowed = REPORT_ENUM["retrospective.cheaper"]
@@ -457,7 +486,7 @@ def tracker_for(context):
     """
     if "_pool" not in context:
         return None
-    from .planning import shortlist
+    from .planning import POOL_KEYS, pool_row, shortlist
     window = int(context.get("window_seconds") or 0)
 
     def closed_recent(row, seconds):
@@ -497,12 +526,24 @@ def tracker_for(context):
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
-        matching = [r for r in context["_pool"]
-                    if (path is None or r.get("path") == path)
-                    and wanted <= set(r.get("labels") or [])
-                    and (closed != "only" or (r.get("status") == "closed"
+
+        def fields(row):
+            # Read every pool field through POOL_KEYS, the definition
+            # planning.pool_row also uses: a renamed or dropped key must fail
+            # here instead of silently selecting nothing.
+            if "path" not in row:
+                row = pool_row(row)
+            return {key: row.get(key) for key in POOL_KEYS}
+
+        matching = []
+        for row in context["_pool"]:
+            r = fields(row)
+            if ((path is None or r["path"] == path)
+                    and wanted <= set(r["labels"] or [])
+                    and (closed != "only" or (r["status"] == "closed"
                                               and closed_recent(r, effective)))
-                    and (closed != "exclude" or r.get("status") != "closed")]
+                    and (closed != "exclude" or r["status"] != "closed")):
+                matching.append(r)
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
         rows: list[dict[str, object]] = [

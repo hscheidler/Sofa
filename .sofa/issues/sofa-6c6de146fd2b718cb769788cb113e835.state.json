@@ -1,20 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6c6de146fd2b718cb769788cb113e835",
-  "rev": 33,
-  "status": "open",
+  "rev": 38,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6c6de146fd2b718cb769788cb113e835",
     "sofa:deferred:implement.implement:1",
-    "sofa:retry:implement.review-prepare:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:retry:implement.review-prepare:1"
   ],
-  "updated": "2026-12-15T01:39:18Z",
-  "closed": null,
+  "updated": "2026-12-15T07:49:43Z",
+  "closed": {
+    "at": "2026-12-15T07:49:43Z",
+    "reason": "Merged pull request #169: Gate cross-checks verdicts against executed criterion records"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -110,7 +111,7 @@
         "src/sofa/delivery.py:177-186",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "2cf1cfaf23a64164ab65d39c6c4e1e6a",
       "approval_required": true,
       "decision": {
@@ -145,8 +146,7 @@
       "impl": {
         "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
         "branch": "sofa/task-sofa-6c6de146fd2b718cb769788cb113e835",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6c6de146fd2b718cb769788cb113e835",
-        "head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+        "head": "5820b93d27299c94c8fb7dc9e3e10e96218d85e1",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -933,6 +933,88 @@
           "opened": true,
           "number": 169,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/169"
+        },
+        "adversarial_review": {
+          "head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "4056badfa766dc65f9d16d7317d351f64cec5102a7b7dff77cf6a61d42d86405": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:197-201 (contradicted loop fallback) / tests/sofa/test_delivery_records.py::VerifyRecords",
+              "scenario": "A future edit to the contradicted loop drops the 'or {}' fallback (e.g. rec = records[r[\"id\"]]) or otherwise changes how a row id absent from a supplied records dict is handled; no existing guard case supplies a records dict that lacks one of the reply's row ids, so the regression survives the suite.",
+              "expected": "Every reachable branch of the new records cross-check is pinned by a guard that fails under a wrong change, per the guard docstring's stated standard (guards green before, fail a wrong change to either surface).",
+              "observed": "c1/c2/c5 each supply a record for every row id and c3 passes records=None (loop skipped), so the fallback branch never executes; a mutation removing 'or {}' would raise on partial records and no registered case would fail. Behavior for partial records is not in the stated contract, and the gate is veto-only, so nothing pinned is currently violated \u2014 this is a coverage gap on a defensive branch, not a wrong result in head.",
+              "evidence": "Traced all four VerifyRecords cases against head src/sofa/delivery.py:197-203 (static reasoning over the supplied diff and test file; no coverage tool run). Guard proofs supplied cover five mutations, none targeting the fallback path.",
+              "impact": "If the fallback regresses, a caller passing a partial records dict gets an exception instead of a gate decision; today no caller passes partial records (runner records executed/not-run for defined criteria or passes None), so blast radius is latent, not customer-facing.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "runner files as its own small work item against sofa delivery test evidence",
+              "fix": "Add one VerifyRecords guard case: reply with two pass rows, records dict containing only one of the two ids, assert check_verification still returns True (graceful skip, no crash); pair it with a mutation proof removing 'or {}' to show the guard kills that wrong change.",
+              "signature": "4056badfa766dc65f9d16d7317d351f64cec5102a7b7dff77cf6a61d42d86405"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 904,
+                "passed": 904
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
