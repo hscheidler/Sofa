@@ -1,4 +1,8 @@
-"""Project declarations select resources; only the operator binds executable commands and endpoints."""
+"""Project declarations select resources; only the operator binds executable commands and endpoints.
+
+The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one
+of them before it asks anything, so a half-configured pair is repaired rather than answered past.
+"""
 
 import getpass
 import hashlib
@@ -67,6 +71,61 @@ def gateway_rows():
     """The installed LiteLLM catalog (`share/sofa/config/gateway/strata.yaml`) model entries."""
     from .profile import load_yaml
     return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
+
+
+def route_parallel_caps():
+    """{alias: cap} from the installed catalog's `litellm_params.max_parallel_requests`.
+
+    The profile's per-provider key lumps every hosted alias together, so a burst on one
+    alias either blocks unrelated work or misses the verifier fan-out. LiteLLM's own
+    `max_parallel_requests` is the limit it enforces per deployment, so the admission
+    bound is read from the catalog row, never guessed from the route name. A row that
+    lists no cap, or no positive integer cap, sits at the floor 1: an alias the catalog
+    does not bound is never more permissive than the default. A row without a
+    `litellm_params.model_name` alias is skipped, because there is no alias to bound.
+    An unreadable catalog returns {} so the caller records route.cap_unavailable and its
+    `caps.get(alias, 1)` fallback admits one turn instead of failing the tick. Every catalog
+    state that cannot yield the alias->cap map degrades the same way: a read error, a parser
+    error outside the OSError/ValueError family, and a payload that parses but is not a list
+    (`model_list:` left null, or a scalar) all return {} instead of escaping and failing the
+    tick. The degrade promise is total, because the caller relies on the empty map rather than
+    on catching anything itself. Degrading totally and flooring per row are two layers, not
+    one: the total degrade covers a catalog that cannot be read or is not a list of rows, and
+    the per-row floor covers a cap the row cannot represent as a positive integer -- a
+    non-numeric cap raises ValueError or TypeError, `.inf`/`-.inf` raises OverflowError -- so a
+    single misconfigured row never discards the caps of the rest of the catalog.
+    """
+    try:
+        rows = gateway_rows()
+        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a
+        # raised read error; the loop below stays inside this same boundary.
+        if not isinstance(rows, list):
+            raise ValueError("catalog model_list is not a list of rows")
+        caps: dict[str, int] = {}
+        # The iteration stays inside the read boundary: a row shape that raises while being
+        # unwrapped returns {} like every other unusable catalog state, so the caller's
+        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.
+        for row in rows:
+            params = row.get("litellm_params") if isinstance(row, dict) else None
+            alias = params.get("model_name") if isinstance(params, dict) else None
+            if not isinstance(alias, str) or not alias:
+                continue
+            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves
+            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a
+            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for "unlimited")
+            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.
+            try:
+                cap = int(params.get("max_parallel_requests", 1))
+            except (TypeError, ValueError, OverflowError):
+                cap = 1
+            caps[alias] = max(1, cap)
+    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a
+    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an
+    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.
+    # gateway_binding() widens the same way for the same fail-soft reason.
+    except Exception:
+        return {}
+    return caps
 
 
 def model_entry(row: object) -> tuple[str, str]:
@@ -179,7 +238,13 @@ def gateway_bearer(machine):
     return {"Authorization": "Bearer " + key} if key else {}
 
 
-def write_json(path, value):
+def write_json(path, value, *, mode=None):
+    """Write `value` atomically; `mode`, when given, is set on the temp file before the replace.
+
+    Setting the mode before the swap is what keeps a private file private for its whole life:
+    `os.replace` carries the temp file's mode, so a chmod after it leaves a permissive window and a
+    crash between the two leaves the file readable for good. Absent, the umask default is unchanged.
+    """
     if path.is_symlink():
         raise ValueError(f"refusing linked configuration: {path}")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
@@ -188,6 +253,8 @@ def write_json(path, value):
             json.dump(value, f, indent=None if path.suffix == ".jsonl" else 2)
             f.write("\n")
             f.close()
+            if mode is not None:
+                tmp.chmod(mode)
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
@@ -216,11 +283,49 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings()
+# cannot disagree about what project.json accepts.
+STORE_COMMIT_BOUNDS = {"max_files": (1, 1000000), "max_minutes": (1, 1440)}
+STORE_COMMIT_DEFAULTS = {"max_files": 100, "max_minutes": 60}
+
+
+def commit_settings(cfg):
+    """The normalized store.commit mapping from a project.json object.
+
+    Absent `store` keeps every existing project.json valid and yields the 100/60 defaults. Present, the
+    section admits only `commit`, and `commit` only the two bounded positive-integer knobs; `type(...) is int`
+    keeps a bool (a JSON true/false) from passing as a number. store_commit.settings delegates here so the
+    store and selection share one rule instead of two copies that drift.
+    """
+    store = cfg.get("store", {})
+    if not isinstance(store, dict) or set(store) - {"commit"}:
+        raise ValueError("expected only a commit section in project store")
+    commit = store.get("commit", {})
+    if not isinstance(commit, dict):
+        raise ValueError("expected a store commit object")
+    if set(commit) - set(STORE_COMMIT_BOUNDS):
+        raise ValueError("expected only " + ", ".join(STORE_COMMIT_BOUNDS) + " in store.commit")
+    values = dict(STORE_COMMIT_DEFAULTS)
+    for name, (low, high) in STORE_COMMIT_BOUNDS.items():
+        if name not in commit:
+            continue
+        value = commit[name]
+        # Two separate refusals, not one combined condition: a bool/str and an out-of-bounds int are distinct
+        # inputs, and each must be named so a caller reads which rule it broke.
+        if type(value) is not int:
+            raise ValueError(f"expected an integer {name} in store.commit")
+        if not low <= value <= high:
+            raise ValueError(f"expected {name} in {low}..{high} in store.commit")
+        values[name] = value
+    return values
+
+
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
+    commit_settings(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
@@ -522,6 +627,16 @@ def limit(label, default):
     return value
 
 
+def _refuse_ledger_without_binding(db):
+    """Refuse a project whose ledger exists without the operator binding that approved it.
+
+    A pool with no binding still holds the operator's money, so init neither adopts nor re-sizes it, and no
+    binding is written to justify it. One message, one raising site: the hoisted check and the ledger block
+    both call this, so the two places cannot drift apart on the text an operator reads.
+    """
+    raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -539,6 +654,12 @@ def initialize_config(repo, choice=None):
         if "planner" not in read_json(source) or (private/"operator.json").is_file():
             return path
         choice = "chufu"
+    db = ledger_path(repo)
+    if db.exists() and not (private/"operator.json").exists():
+        # Hoisted above the interview: a ledger-without-binding project is not something the operator should be
+        # able to answer prompts past, so the refusal fires before the workflow and the gateway/model/owner/budget
+        # prompts, and nothing is written on the way out.
+        _refuse_ledger_without_binding(db)
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
@@ -648,7 +769,6 @@ def initialize_config(repo, choice=None):
         if missing := extra.keys() - inventory.keys():
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
-    db = ledger_path(repo)
     # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and
     # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402
     # carries the prior pair forward on a rerun).
@@ -663,9 +783,9 @@ def initialize_config(repo, choice=None):
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
     elif not (private/"operator.json").exists():
-        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
-        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
-        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+        # Mirror of the hoisted refusal, kept in the ledger block so the pair reads the same way at both ends of
+        # init; the message lives in one place so the two refusals cannot drift (project_config.py:524 text).
+        _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
