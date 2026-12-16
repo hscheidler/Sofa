@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
-  "rev": 48,
+  "rev": 52,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "dd420c03345c04235ec14294",
-    "expires": 1797432425.0756092
+    "token": "6e67f3fc7c6f62fd2595d7fa",
+    "expires": 1797433644.9854772
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-verify-quality",
-    "sofa:deferred:implement.verify-quality:1"
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T13:48:02Z",
+  "updated": "2026-12-16T14:08:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -85,7 +85,7 @@
         "tests",
         "tests/sofa/test_gate_scope_guard.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "adversarial-review",
       "released_by": "fa7abf082a9c4b269b0bdc80927aaa27",
       "approval_required": true,
       "decision": {
@@ -1296,6 +1296,157 @@
             "verified": "Runner-executed at head: ruff exit 0, zero diagnostics; mypy exit 0, zero diagnostics; full suite 868/868, exit 0. Both guard mutation proofs flipped their own cases red (C6: select narrowed; C7: canary def renamed), probes reverted clean.",
             "assumed": "Merged T1+T2 changed-file set (src/sofa/project.py, tests/sofa/test_dashboard.py) not confirmable from supplied inputs: only this task's diff given, no diff --stat captured; not a bound criterion. Direct rename probe of test_dashboard.py inexpressible; canary rename treated as equivalent silent-shrinkage vector."
           }
+        },
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "PASS predicted. pyproject.toml:17-23 comment-only insert. Gate commands unchanged; select E4,E9,F literal intact (pyproject.toml:16); mypy files list untouched. Behavior delta = 3 new tests in tests/sofa/test_gate_scope_guard.py only; no src/ change in this diff. Caveat: description claims changed files = src/sofa/project.py + tests/sofa/test_dashboard.py, but diff shows pyproject.toml + new guard test; touchpoints field confirms guard files, so description text stale, not code defect.",
+            "review-test-evidence": "PASS predicted. New tests/sofa/test_gate_scope_guard.py:1-97, 3 cases: (1) pins ruff select + mypy files literals (lines 25-36); (2) imports every tests/sofa/test_* module, requires >=1 collected case each + canary stays registered (lines 38-77); (3) checks test_dashboard.py and protected test_project_usage_metavar.py stay on registered paths (lines 88-97). C7 baseline 643 pass + 1 fail (test_usage_metavar_includes_list) -> head predicted 647 pass, 0 fail. Unverified assumptions: tests/sofa/test_suite_integrity.py exists and exposes no DISCOVERY_PATTERN (lines 80-87); every tests/sofa/test_*.py collects >=1 case; mypy files literal single-line exact match.",
+            "review-readability": "PASS. Docstring states purpose + wrong-change caught (tests/sofa/test_gate_scope_guard.py:1-11); pyproject comment explains guard rationale (pyproject.toml:17-23). Assertion messages cite pyproject.toml:18/:21 \u2014 stale after comment insert shifts lines; cosmetic only, assertions are string compares not line-based.",
+            "review-error-handling": "PASS predicted. Fail-loud assertions carry reasons (lines 25-36, 56-61, 88-97); getattr default None tolerates absent DISCOVERY_PATTERN (lines 82-87); no swallowed exceptions. Failure mode: import_module of any tests/sofa/test_* module or test_suite_integrity raising ImportError surfaces as test error, fails C7 loudly, matches intent. No untrusted execution; read-only checks (file reads, isfile, import)."
+          },
+          "handover": {
+            "done": "Reviewed diff 48d52c4..3dae042. pyproject.toml comment-only, lines 17-23. New tests/sofa/test_gate_scope_guard.py, 97 lines, 3 cases. Checklist mapped, probability 0.8. No LGTM issued, prediction step.",
+            "remains": "Run C6 (ruff + mypy) on head. Run C7 full unfiltered suite. Capture git diff --stat. Reconcile stale description file list vs touchpoints.",
+            "next": "Run: python3 -m ruff check . ; python3 -m mypy src/sofa src/ottoman src/diwan, then PYTHONPATH=src python3 -m unittest discover -s tests -t . -p test_*.py.",
+            "decided": "Scope = touchpoints (pyproject.toml, tests, tests/sofa/test_gate_scope_guard.py), not description file list; description stale. Rejected: failing change over scope mismatch \u2014 files match task touchpoints field.",
+            "invariants": "tests/sofa/test_project_usage_metavar.py unmodified (C1 protected). select E4,E9,F intact (pyproject.toml:16). mypy files list intact. Discovery pattern test_*.py unchanged. Guard failure outside src/sofa/project.py + tests/sofa/test_dashboard.py -> stop and report per description.",
+            "verified": "Static diff read only. No command run. Prediction step.",
+            "assumed": "mypy files literal single-line at pyproject.toml:21 old numbering. tests/sofa/test_suite_integrity.py exists, no DISCOVERY_PATTERN attr. Every tests/sofa/test_*.py collects >=1 case. T1 fix passes test_usage_metavar_includes_list at head."
+          },
+          "retrospective": {
+            "fit": "Small diff, one sitting. Right-sized.",
+            "missing": "No execution sandbox this step; C6/C7 must run later. pyproject.toml full text and tests/sofa module listing absent.",
+            "wanted": "Supplied tests/sofa file listing plus pyproject mypy section. Would confirm guard assumptions directly.",
+            "cost": "Effort went to diff reading, unittest semantics re-check, line-number counting. No re-runs.",
+            "friction": "Description file list contradicts diff and touchpoints. Scope re-derived from diff alone.",
+            "cheaper": "unsure",
+            "notes": "Guard message line refs stale (pyproject.toml:18/:21), cosmetic. Scope mismatch is text-only, description stale vs touchpoints."
+          }
+        },
+        "review": {
+          "base": "48d52c4911fb446b9e69fc5b70e9f1510a36a3a7",
+          "head": "3dae0426504522ce0223ac933466f10d3209bf35",
+          "stat": "pyproject.toml                      |  7 +++\n tests/sofa/test_gate_scope_guard.py | 97 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 104 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 868,
+                  "passed": 868
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "Head 3dae0426 runner checks: lint exit 0, zero diagnostics; mypy src/sofa src/ottoman src/diwan exit 0, zero diagnostics. Baseline 48d52c4 identical: exit 0, zero diagnostics. Zero new diagnostics; build config unchanged. Diff adds comment only inside [tool.ruff.lint] (pyproject.toml:16-22); select literal pyproject.toml:18 and mypy files list pyproject.toml:21 byte-identical. Guard case tests.sofa.test_gate_scope_guard.FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap in head inventory, green in 868/868 suite. Mutation proof: select narrowed to ['E4','E9'] -> guard case red, full gate red; proof pass; probe reverted, tree byte-identical. Sensor real."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "Head 3dae0426 full unfiltered suite: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0, 868/868 passed, zero failures. Recorded baseline 48d52c4: 865/865, zero failures; suite delta exactly the 3 new guard cases, no case dropped. Criterion cites stale 643/1-failure baseline; recorded baseline already green, so baseline rule satisfied without rerun. Guard test_registered_sensor_modules_stay_on_registered_paths in inventory, green. Mutation proof: canary def renamed to _disabled_... -> redesigned case red on canary assertions, full suite red; proof pass; probe reverted, git status clean. Redesign referee-sanctioned, lives in this task's own new file, strengthened sensor: pkgutil walk of every tests/sofa/test_*.py, importlib before loading, countTestCases>=1 each, canary stays registered. Protected C1 reproduction tests/sofa/test_project_usage_metavar.py absent from diff, unmodified, its cases still collected in head inventory."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Two criteria, executed evidence supplied. One sitting sufficed.",
+              "missing": "No git diff --stat of merged T1+T2 supplied. Description binds a changed-file confirmation; inputs carry only this task's own diff.",
+              "wanted": "Attach merged-batch diff --stat when description names a file set.",
+              "cost": "Reading diff, guard file, guard proofs. Reconciling baseline counts. No reruns possible; no shell.",
+              "friction": "C7 expected cites 643 passed, 1 failed. Recorded baseline disagrees at 865/865. Needed baseline rule to resolve.",
+              "cheaper": "unsure",
+              "notes": "C7 guard first proof self-reported weak; referee allow_exception route recorded. Direct rename probe of test_dashboard.py not expressible as literal edit; canary rename used as equivalent vector."
+            },
+            "handover": {
+              "done": "Verify step run for task sofa-0d5e36a7a258fbe2d7fb54c3abd688d5 (Run the full gate and confirm diff scope) at head 3dae0426504522ce0223ac933466f10d3209bf35. C6 pass, C7 pass. Integrity sensors-intact. No criterion unverifiable.",
+              "remains": "Review step: scope verdict on the two changed paths, pyproject.toml (comment lines only) and tests/sofa/test_gate_scope_guard.py (new file, 97 lines). Confirm changed-file set of merged T1+T2 per description.",
+              "next": "Open diff base 48d52c4..head 3dae0426; touchpoints are pyproject.toml, tests, tests/sofa/test_gate_scope_guard.py; both changed paths sit inside them.",
+              "decided": "C7 scored on recorded baseline (48d52c4, 865/865 green) per baseline rule; rejected demanding rerun at the cited stale commit. Guard redesign judged intact: file new vs base (index 00000000), referee-sanctioned, sensor strengthened not weakened; rejected treating intra-task redesign of a new file as sensors-touched.",
+              "invariants": "pyproject.toml:18 select ['E4','E9','F'] and pyproject.toml:21 mypy files list pinned by test_gate_scope_guard. tests/sofa/test_project_usage_metavar.py protected, unmodified. Gate leg: PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'.",
+              "verified": "Runner-executed at head: ruff exit 0, zero diagnostics; mypy exit 0, zero diagnostics; full suite 868/868, exit 0. Both guard mutation proofs flipped their own cases red (C6: select narrowed; C7: canary def renamed), probes reverted clean.",
+              "assumed": "Merged T1+T2 changed-file set (src/sofa/project.py, tests/sofa/test_dashboard.py) not confirmable from supplied inputs: only this task's diff given, no diff --stat captured; not a bound criterion. Direct rename probe of test_dashboard.py inexpressible; canary rename treated as equivalent silent-shrinkage vector."
+            }
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "PASS predicted. pyproject.toml:17-23 comment-only insert. Gate commands unchanged; select E4,E9,F literal intact (pyproject.toml:16); mypy files list untouched. Behavior delta = 3 new tests in tests/sofa/test_gate_scope_guard.py only; no src/ change in this diff. Caveat: description claims changed files = src/sofa/project.py + tests/sofa/test_dashboard.py, but diff shows pyproject.toml + new guard test; touchpoints field confirms guard files, so description text stale, not code defect.",
+              "review-test-evidence": "PASS predicted. New tests/sofa/test_gate_scope_guard.py:1-97, 3 cases: (1) pins ruff select + mypy files literals (lines 25-36); (2) imports every tests/sofa/test_* module, requires >=1 collected case each + canary stays registered (lines 38-77); (3) checks test_dashboard.py and protected test_project_usage_metavar.py stay on registered paths (lines 88-97). C7 baseline 643 pass + 1 fail (test_usage_metavar_includes_list) -> head predicted 647 pass, 0 fail. Unverified assumptions: tests/sofa/test_suite_integrity.py exists and exposes no DISCOVERY_PATTERN (lines 80-87); every tests/sofa/test_*.py collects >=1 case; mypy files literal single-line exact match.",
+              "review-readability": "PASS. Docstring states purpose + wrong-change caught (tests/sofa/test_gate_scope_guard.py:1-11); pyproject comment explains guard rationale (pyproject.toml:17-23). Assertion messages cite pyproject.toml:18/:21 \u2014 stale after comment insert shifts lines; cosmetic only, assertions are string compares not line-based.",
+              "review-error-handling": "PASS predicted. Fail-loud assertions carry reasons (lines 25-36, 56-61, 88-97); getattr default None tolerates absent DISCOVERY_PATTERN (lines 82-87); no swallowed exceptions. Failure mode: import_module of any tests/sofa/test_* module or test_suite_integrity raising ImportError surfaces as test error, fails C7 loudly, matches intent. No untrusted execution; read-only checks (file reads, isfile, import)."
+            },
+            "handover": {
+              "done": "Reviewed diff 48d52c4..3dae042. pyproject.toml comment-only, lines 17-23. New tests/sofa/test_gate_scope_guard.py, 97 lines, 3 cases. Checklist mapped, probability 0.8. No LGTM issued, prediction step.",
+              "remains": "Run C6 (ruff + mypy) on head. Run C7 full unfiltered suite. Capture git diff --stat. Reconcile stale description file list vs touchpoints.",
+              "next": "Run: python3 -m ruff check . ; python3 -m mypy src/sofa src/ottoman src/diwan, then PYTHONPATH=src python3 -m unittest discover -s tests -t . -p test_*.py.",
+              "decided": "Scope = touchpoints (pyproject.toml, tests, tests/sofa/test_gate_scope_guard.py), not description file list; description stale. Rejected: failing change over scope mismatch \u2014 files match task touchpoints field.",
+              "invariants": "tests/sofa/test_project_usage_metavar.py unmodified (C1 protected). select E4,E9,F intact (pyproject.toml:16). mypy files list intact. Discovery pattern test_*.py unchanged. Guard failure outside src/sofa/project.py + tests/sofa/test_dashboard.py -> stop and report per description.",
+              "verified": "Static diff read only. No command run. Prediction step.",
+              "assumed": "mypy files literal single-line at pyproject.toml:21 old numbering. tests/sofa/test_suite_integrity.py exists, no DISCOVERY_PATTERN attr. Every tests/sofa/test_*.py collects >=1 case. T1 fix passes test_usage_metavar_includes_list at head."
+            },
+            "retrospective": {
+              "fit": "Small diff, one sitting. Right-sized.",
+              "missing": "No execution sandbox this step; C6/C7 must run later. pyproject.toml full text and tests/sofa module listing absent.",
+              "wanted": "Supplied tests/sofa file listing plus pyproject mypy section. Would confirm guard assumptions directly.",
+              "cost": "Effort went to diff reading, unittest semantics re-check, line-number counting. No re-runs.",
+              "friction": "Description file list contradicts diff and touchpoints. Scope re-derived from diff alone.",
+              "cheaper": "unsure",
+              "notes": "Guard message line refs stale (pyproject.toml:18/:21), cosmetic. Scope mismatch is text-only, description stale vs touchpoints."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "pyproject.toml:6-24",
+              "check": "python3 -m ruff check . ; python3 -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "Both exit 0, zero new diagnostics. ruff selects E4,E9,F only (pyproject.toml:6-14); mypy files src/sofa, src/ottoman, src/diwan (pyproject.toml:16-24). Applies at every risk level.",
+              "id": "C6",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ (full suite)",
+              "check": "PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "0 failures. Baseline from runner last_check: 643 passed, 1 failed (only test_usage_metavar_includes_list).",
+              "id": "C7",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
+          "head": "3dae0426504522ce0223ac933466f10d3209bf35",
+          "base": "48d52c4911fb446b9e69fc5b70e9f1510a36a3a7",
+          "opened": true,
+          "number": 279,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/279"
         }
       },
       "remediation": {

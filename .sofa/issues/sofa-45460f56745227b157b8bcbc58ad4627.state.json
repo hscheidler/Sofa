@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-45460f56745227b157b8bcbc58ad4627",
-  "rev": 56,
+  "rev": 60,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bf711b9734db26ec2e2dbde7",
-    "expires": 1797431629.3381314
+    "token": "5a2fdb1d03994407cb1cf207",
+    "expires": 1797435044.025641
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-45460f56745227b157b8bcbc58ad4627",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-review-prepare"
   ],
-  "updated": "2026-12-16T13:35:06Z",
+  "updated": "2026-12-16T14:35:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +68,7 @@
         "tests/sofa/test_inventory_parity.py",
         "src/sofa/implement.py:667-686"
       ],
-      "next_step": "verify-done",
+      "next_step": "review-prepare",
       "released_by": "4a2178b1a2744741a74ed8d086be4e2f",
       "approval_required": true,
       "decision": {
@@ -1246,7 +1246,90 @@
             }
           ]
         },
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "File recreated: tests/sofa/test_inventory_parity.py (185 lines, diff's only change). `import unittest` at module scope \u2014 F821 gone. _rows() parses builder output as str list: assertIsInstance(list) + self.fail on non-str rows \u2014 'str' object has no attribute 'get' path gone. setUp pops PYTHONPATH, strips src from sys.path \u2014 runner-like env. Case asserts zero 'unittest.loader._FailedTest.' placeholder rows; asserts tests.sofa.test_implement (+ test_implement_sources, test_checks, test_store) among collected ids; parity vs independent subprocess collection. Builder called in-process: Worker.test_inventory(None, ROOT) \u2014 contract at src/sofa/implement.py:667-686.\nExecuted: runner inventory at head fa061323 lists both cases (test_builder_collects_the_real_suite_under_a_runner_like_env, test_row_shape_is_plain_strings_not_row_objects); inventory itself has zero _FailedTest rows and holds tests.sofa.test_implement.*. Full unfiltered suite green 868/868 exit 0 (baseline 866/866 at f53bfb98; +2 = the new cases). Criterion names a unittest module \u2014 verified per inventory + full-suite rule; literal '-v' module command not a separate runner check row.\nRed-when-wrong proven: guard proofs pass \u00d72 \u2014 mutation filters tests.sofa.test_implement from return at src/sofa/implement.py:686 \u2192 case 1 red on own assertTrue; mutation returns dicts \u2192 case 2 red via own self.fail. Sensor red on own cases under wrong change, green on head.\nBefore-state (criterion text): file absent at /source HEAD 4d6a834; recorded run red for wrong reason (AttributeError line 158, F821 'unittest'). After: clean sensor, green on head."
+            }
+          ],
+          "scope": {
+            "touchpoints": [
+              "tests/sofa/test_inventory_parity.py",
+              "src/sofa/implement.py:667-686"
+            ],
+            "changed_files": [
+              "tests/sofa/test_inventory_parity.py (new)"
+            ],
+            "outside_touchpoints": [],
+            "verdict": "in scope \u2014 only declared test touchpoint changed; src/sofa/implement.py cited but not edited (guard mutations applied only in proof scratch worktrees)"
+          },
+          "diagnostics": {
+            "build_configuration": "ruff check . | mypy src/sofa src/ottoman src/diwan | PYTHONPATH=src unittest discover -s tests -t . -p 'test_*.py' \u2014 identical before/after, no filter or suppression change",
+            "before": "base f53bfb98: lint exit 0 (0 diagnostics), types exit 0 (0 diagnostics), unit-tests 866/866 exit 0",
+            "after": "head fa061323: lint exit 0 (0 diagnostics), types exit 0 (0 diagnostics), unit-tests 868/868 exit 0",
+            "verdict": "no new diagnostic; suite green unfiltered"
+          },
+          "promises": [
+            "must-hold 'no other file edited': diff touches only tests/sofa/test_inventory_parity.py \u2014 kept",
+            "public API/wire format: no production code changed \u2014 kept",
+            "builder contract src/sofa/implement.py:667-686 pinned by sensor + two guards \u2014 kept"
+          ],
+          "unverifiable": [],
+          "coverage": {
+            "read": "full diff (new 185-line test file), supplied src/sofa/implement.py (test_inventory region), guard declarations + executed proofs, baseline/head check reports, inventory at fa061323",
+            "runner_executed": "lint exit 0; types exit 0; full unfiltered suite 866\u2192868 green; 2 mutation proofs, each failed guard's own case under full unit command",
+            "not_reached": "other project sources; runner checks.py internals; standalone 'PYTHONPATH=src python -m unittest tests.sofa.test_inventory_parity -v' not executed as own row \u2014 covered by full suite + inventory per unittest-criterion rule"
+          },
+          "retrospective": {
+            "fit": "Right-sized: one criterion, one file.",
+            "missing": "Criterion's exact '-v' command absent from executed checks.",
+            "wanted": "Runner check row for module-level unittest run.",
+            "cost": "Read 185-line file fully. Reconciled guard proof attributions. Re-read duplicated comment block twice.",
+            "friction": "operator_answer describes parent builder change (implement.py:820 cache), not this diff \u2014 metadata carry-over. File has duplicated comment block \u2014 cosmetic noise.",
+            "cheaper": "unsure",
+            "notes": "Guard mutations target src/sofa/implement.py:686 only via proof scratch worktrees \u2014 no production edit. Inventory at head clean of _FailedTest rows."
+          },
+          "handover": {
+            "done": "c2 pass: sensor recreated at head fa061323 (tests/sofa/test_inventory_parity.py), suite 868/868 green, guard mutation proofs pass \u00d72.",
+            "remains": "none \u2014 verify-done complete; pipeline continues.",
+            "next": "none",
+            "decided": "c2 pass via inventory + full-suite rule (criterion names unittest module; runner ran full discover command). Rejected: unverifiable \u2014 executed evidence exists. Rejected: fail \u2014 all sensor assertions met.",
+            "invariants": "Sensor file tests/sofa/test_inventory_parity.py protected henceforth. Builder return src/sofa/implement.py:686 pinned by guards 1-2. Unit command stays unfiltered discover.",
+            "verified": "Suite green 868/868 at head fa061323; baseline 866/866 at f53bfb98. Guard proofs 'pass': each named case failed under its mutation. Inventory at fa061323 lists both sensor cases, zero _FailedTest rows.",
+            "assumed": "Guard proofs executed at head revision (recorded by check-build). operator_answer belongs to parent builder-change task, not this diff."
+          }
+        },
+        "prediction": {
+          "probability": 0.88,
+          "checklist": {
+            "review-behavior": "Sensor pins builder contract. setUp pops PYTHONPATH, strips src from sys.path: tests/sofa/test_inventory_parity.py:70-75. _worker adds src only to import builder, removes in finally: :46-60. Asserts zero unittest.loader._FailedTest rows: :132-136. Asserts required modules tests.sofa.test_implement, test_implement_sources, test_checks, tests.ottoman.test_store: :148-155. Parity vs independent discover subprocess: :161-169. Matches criterion c2 wording. Caveat: builder called unbound with self=None: :115. Safe only if test_inventory reads tree arg only, per :51-54. Not verifiable statically.",
+            "review-test-evidence": "Change is itself the criterion c2 check: PYTHONPATH=src python -m unittest tests.sofa.test_inventory_parity -v executes the new path; no unverified-surface reject. F821 fixed: import unittest at :16. AttributeError fixed: rows handled as str list at :115, :118, :124-126; no .get on str. Diff adds only this file: no other file edited. Gap: no run output supplied; green-on-head claimed by comments :143-147; evidence-strength static-reasoning.",
+            "review-readability": "One trivial finding: 3-line comment block duplicated verbatim, test_inventory_parity.py:137-139 vs :140-142. Comment formatting, no meaning change, one file. Severity trivial, does not force rework. Rest clean: no unused imports; docstrings long but purposeful; shared _rows shape check plus per-row test intentional for FAIL-vs-ERROR attribution: :105-127, :171-181.",
+            "review-error-handling": "Builder import or call exceptions converted to self.fail for attributed red: :114-117. Non-str rows fail as AssertionError, not AttributeError ERROR: :124-126. Reference subprocess failure surfaces exit code plus stderr: :100-102; timeout 120s: :99. Env and sys.path restored via addCleanup: :76, :78-83. src path leak guarded in finally: :56-60. No swallowed errors."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One file diff. Four perspectives. Static review fits one sitting.",
+            "missing": "No repo access. Could not run c2 command. Could not read src/sofa/implement.py:667-686. No run logs supplied.",
+            "wanted": "Head source of implement.py:667-686. Or c2 run output. Either confirms signature and return type.",
+            "cost": "Effort went to reconstructing file line numbers from diff. Checked REFERENCE snippet paren balance. No re-run possible.",
+            "friction": "Criterion mixes repair and mutation: red before fix, green after. Task requires green on head. Had to reconcile both readings.",
+            "cheaper": "yes",
+            "notes": "Runtime claims rest on author comments at :51-54, :95-96, :143-147 describing past wrong-reason failures. Treat as static reasoning until c2 runs green on head."
+          },
+          "handover": {
+            "done": "Static review of head fa06132 vs base f53bfb9 complete. tests/sofa/test_inventory_parity.py recreated, 185 lines, only file in diff. Four perspectives merged. One trivial finding: duplicated comment :137-142. No major or open-blocking finding.",
+            "remains": "Execute criterion c2 on head. Confirm Worker.test_inventory accepts (None, tree), returns list of str: src/sofa/implement.py:667-686. Confirm reference parity run green.",
+            "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_inventory_parity -v at repo root.",
+            "decided": "Predicted verdict LGTM, prediction only, not issued. Basis: trivial-only finding, criterion match, single-file diff. Rejected reject: trivial findings never force rework.",
+            "invariants": "Diff touches only tests/sofa/test_inventory_parity.py. Builder at src/sofa/implement.py:667-686 unmodified. Criterion c2 command unchanged.",
+            "verified": "Static diff review only. Line count 185 matches diff header. REFERENCE string paren balance checked. Nothing executed.",
+            "assumed": "Builder returns list of str case ids. self=None call safe. Head builder self-injects src for discovery. Author ran sensor green on head."
+          }
+        }
       },
       "remediation": {
         "actions": [
