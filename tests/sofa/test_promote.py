@@ -2268,5 +2268,53 @@ class ReviewPreviousFindingsTests(unittest.TestCase):
         self.assertEqual(previous["sig"]["location"], "src/a.py:9")
 
 
+class PolishDispatchReanchorTests(unittest.TestCase):
+    """Promise: send_to_polish hands the implementer head-anchored findings through the real reanchor.
+
+    The sibling ReworkReanchorTests case stamps head_location through an input-agnostic stub, so a revert of
+    send_to_polish to the unanchored mapping still passes it. This case stubs nothing: the real reanchor runs
+    against a temporary tree, so a skipped anchoring call fails here on its own.
+    """
+
+    def test_polish_dispatch_writes_head_anchored_findings(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["findings"] = m["impl"].get("review_findings_to_address")
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = {"base": "BASE0", "head": "HEAD0", "tree": tmp.name,
+                     "adversarial_review": {"open": {"a": {**finding("minor"), "location": "src/a.py:9"}}}}
+        self.assertEqual(p.send_to_polish(t, m), "implement")
+        self.assertEqual(captured["findings"]["a"]["head_location"], "src/a.py:3")
+        self.assertEqual(captured["findings"]["a"]["head_revision"], "HEAD0")
+
+
+class PromptClauseUnchangedGuardTests(unittest.TestCase):
+    """Promise: the rework prompt clause (implement.py:419 touchpoint) stays unchanged.
+
+    The rework turn must keep being told to answer with `resolved` per finding; a rewrite of the clause that
+    silently drops that response contract is the wrong change this case pins.
+    """
+
+    def test_the_rework_prompt_clause_still_demands_resolved_lines(self):
+        import inspect
+        from sofa.implement import Worker
+        src = inspect.getsource(Worker.model_turn)
+        self.assertIn("include `resolved`: a map", src)
+        self.assertIn("Address every finding", src)
+
+
 if __name__ == "__main__":
     unittest.main()
