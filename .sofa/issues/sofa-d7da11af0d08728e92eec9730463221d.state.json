@@ -1,24 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d7da11af0d08728e92eec9730463221d",
-  "rev": 39,
-  "status": "open",
+  "rev": 50,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "89fbbd135ca22dc0f865a372",
-    "expires": 1797429168.6941814
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-d7da11af0d08728e92eec9730463221d",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:deferred:implement.verify-quality:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:deferred:implement.verify-quality:2"
   ],
-  "updated": "2026-12-16T12:54:58Z",
-  "closed": null,
+  "updated": "2026-12-16T13:27:39Z",
+  "closed": {
+    "at": "2026-12-16T13:27:39Z",
+    "reason": "Merged pull request #271: Ledger max_input unit tests"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -97,7 +94,7 @@
         "src/diwan/__init__.py:453-489",
         "src/diwan/__init__.py:523"
       ],
-      "next_step": "verify-done",
+      "next_step": "closed-successful",
       "released_by": "5f235c44fd994581946ec3cfd39ee40a",
       "approval_required": true,
       "decision": {
@@ -132,8 +129,7 @@
       "impl": {
         "base": "6369ae209759ada1d1ff9e4644def8609c113617",
         "branch": "sofa/task-sofa-d7da11af0d08728e92eec9730463221d",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d7da11af0d08728e92eec9730463221d",
-        "head": "4ac3e7d42da2c68ffd8ca9a45dbb0078c50247de",
+        "head": "69f2249fc4065d948bddcf8495ca1f6ac0f35479",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1789,182 +1785,162 @@
             {
               "id": "c0-reproduction-sensor",
               "verdict": "pass",
-              "evidence": "Bound check executed: `PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v` green inside full suite (1299/1299, exit 0) and in guard-proof run. Both named behaviors pass: 4000-byte prompt -> 1000-token estimate booked with 256 output (1000+256<=2500; strict > on model cap, src/diwan/__init__.py:489); settle input 1001 vs booked 1000 refused with 'unexpected identity or usage' (src/diwan/__init__.py:523). setUp builds Ledger.create(path,2500,2500) then Ledger(path). Mutation proof pass: `or max_output >` -> `or max_output >=` (src/diwan/__init__.py) made the fitting booking raise 'request exceeds step reservation or model cap'; guard case failed under mutation, guard live. '2 tests pass' read as the two named reproduction tests; third module case is c6's own sensor."
+              "evidence": "Diff = new tests/diwan/test_ledger_max_input_units.py only. Module collects 3 cases, all in test_inventory at head 4ac3e7d; full suite 1299/1299 green. setUp: Ledger.create(path, soft=2500, hard=2500) then Ledger(path) \u2014 matches expected seam. test_4000_byte_prompt_admitted_against_2500_token_reserve: 4000B prompt (1000-token estimate) booked vs 2500 reserve, assertTrue(booked); oversize 2500-token estimate refused 'request exceeds step reservation'. Mutation '>' -> '>=' on max_output cap in begin_request made the fitting booking refused; case failed under mutation (proof pass) \u2014 live sensor. Expected text says '2 tests'; third case is c6's own addition, no loss."
             },
             {
               "id": "c5-settle-bound-live",
               "verdict": "pass",
-              "evidence": "Case tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_settle_refuses_real_input_above_the_booked_maximum is in collected inventory at head 74d3908; full suite green. Behavior is the criterion's check verbatim: begin_request(run,ROUTE,1000,256), then settle(...,'receipt-1',ROUTE,1001,0) -> Refused 'unexpected identity or usage; charged actuals, refused transition'. Mutation proof pass: dropping `input_tokens > q[\"max_input\"]` from settle mismatch (src/diwan/__init__.py:523) let settle return normally with no refusal and no pause \u2014 case failed under mutation, so the previously untested input bound is live. Criterion text names 'AccountingTests'; delivered case sits in MaxInputUnitsTests; behavior, inventory entry and guard_proofs binding all match, scored on executed evidence."
+              "evidence": "Case test_settle_refuses_real_input_above_the_booked_maximum: book max_input 1000, settle input 1001 -> Refused 'unexpected identity or usage'. In collected inventory; suite green. Mutation drops input bound from settle mismatch (old 'input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"]' -> 'output_tokens > q[\"max_output\"]', src/diwan/__init__.py:523); under it settle returned normally and the case failed (proof pass) \u2014 dead check now live. Case lives in MaxInputUnitsTests in the new module, as the task description mandates; behavior matches the criterion exactly."
             },
             {
               "id": "c6-reserve-admits-fitting",
               "verdict": "pass",
-              "evidence": "Case tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run is in inventory at head 74d3908; full suite green. Fitting bookings succeed: 1000- and 1100-token estimates + 256 output admitted in a 2500-token run (assertTrue(booked)); oversize 2500-token estimate refused with 'request exceeds step reservation' \u2014 expected 'no refusal for prompt that fits' holds. Mutation proof pass: `max_input + max_output + tokens` -> `max_output + tokens` (src/diwan/__init__.py:489, preimage occurs exactly once) admitted the oversize booking; case failed at assertRaises, guard live."
+              "evidence": "Case test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run: 4000B (1000 tok) and 4400B (1100 tok) prompts + 256 output both admitted in 2500-token run \u2014 no 'request exceeds step reservation'; 2500-token estimate then refused. Mutation drops max_input from 'max_input + max_output + tokens > r[\"tokens\"]' (src/diwan/__init__.py:489; preimage matches exactly once per proof); oversize input admitted, case failed under mutation (proof pass). Green in inventory and full suite."
             }
           ],
           "reproduction": {
-            "before": "Module absent at base 6369ae2. Base suite 1296/1296 green; no max_input or settle-bound sensor existed.",
-            "after": "Module collected at head 74d3908; 3 cases green within 1299/1299. Red state shown under declared mutations only (guard proofs all pass). Ledger source unchanged, so base behavior was already correct \u2014 guards pin it; no source fix was owed."
+            "before": "cases absent (new file). Pinned behavior already held at base: c0 proof ran the module green at base head 6369ae2 after revert; base suite 1296/1296.",
+            "after": "green at head; each case fails under its own declared mutation and nothing else observed",
+            "task_type": "regression-guard hardening; no production change",
+            "red_before_green_after": "not applicable \u2014 no defect fixed. Live-ness proven by mutation proofs instead."
           },
           "diagnostics": {
-            "before": "lint exit 0 clean; types exit 0 clean; unittest 1296/1296 exit 0.",
-            "after": "lint exit 0 clean; types exit 0 clean; unittest 1299/1299 exit 0.",
-            "configuration": "Identical three commands, no flag or suppression change. New diagnostics: none. Vanished diagnostics: none. Suite ran unfiltered."
+            "before": "base 6369ae2: ruff 0 diag, mypy 0 diag, unittest 1296/1296",
+            "after": "head 4ac3e7d: ruff 0 diag, mypy 0 diag, unittest 1299/1299",
+            "config": "same three commands both sides; no flag or suppression change",
+            "new_diagnostics": [],
+            "verdict": "pass \u2014 delta is exactly the 3 new cases; suite passed unfiltered"
           },
-          "promises": "Diff adds one test file only. No public API, serialized format, dependency or layer change. src/diwan/__init__.py byte-identical; lines 489 and 523 still carry the original bound checks in the supplied source. Design promise 'Ledger source unchanged' kept.",
           "unverifiable": [],
-          "coverage": "Read the full supplied diff, src/diwan/__init__.py (begin_request bound check at 489, settle mismatch at 523), and the new guard module. Runner executed: ruff (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), full unfiltered suite 1299/1299 (exit 0) at head, baseline 1296/1296 at base 6369ae2, three per-criterion mutation proofs. Not reached: rest of repo not supplied; no shell \u2014 all scoring from runner-executed evidence.",
+          "coverage": {
+            "read": [
+              "task diff",
+              "tests/diwan/test_ledger_max_input_units.py (full)",
+              "src/diwan/__init__.py (full source supplied)",
+              "guard_proofs and mutation strings",
+              "baseline and post-change check records",
+              "test inventory at head 4ac3e7d"
+            ],
+            "runner_executed": [
+              "ruff check . -> exit 0, no diagnostics",
+              "mypy src/sofa src/ottoman src/diwan -> exit 0, no diagnostics",
+              "full unfiltered suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 1299/1299, exit 0",
+              "module -v run quoted in each guard proof",
+              "3 mutation proofs; each failed its own case; trees reverted clean"
+            ],
+            "not_reached": [
+              "src/diwan/__init__.py:453-489,523 \u2014 declared touchpoint, intentionally untouched",
+              "source arrived unnumbered; cited lines confirmed via mutation preimages (c6 proof pins line 489 exactly-once; c5 mutation applied at settle check)",
+              "c6 proof ran at head 8571102, c0 at 6369ae2, final head 4ac3e7d \u2014 diwan source identical across branch since absent from diff, so proofs transfer"
+            ]
+          },
           "retrospective": {
-            "fit": "Right-sized. One module, three guards, complete executed evidence. One sitting sufficed.",
-            "missing": "Pre-change test inventory absent. Composition check relied on count arithmetic 1296->1299.",
-            "wanted": "Baseline inventory listing. Would make test-set comparison exact, not inferred.",
-            "cost": "Effort went to reading diff, source lines 489/523, guard proofs. Little re-reading. One reconciliation: c0 expected count vs three-case module.",
-            "friction": "Criteria name class 'AccountingTests'; delivered guard cases sit in MaxInputUnitsTests. Forced reconciliation against guard_proofs binding.",
+            "fit": "Right-sized. One new file; evidence complete.",
+            "missing": "None material.",
+            "wanted": "Numbered source file; criteria cite lines 489, 523.",
+            "cost": "Effort went to re-deriving reserve arithmetic and matching mutations to source lines.",
+            "friction": "c0 expects '2 tests'; module now collects 3. Third belongs to c6; had to infer.",
             "cheaper": "unsure",
-            "notes": "none"
+            "notes": "Guard proof heads (6369ae2, 8571102) differ from final head 4ac3e7d; diwan source absent from diff, so proofs transfer. c5/c6 say 'AccountingTests'; plan mandates new MaxInputUnitsTests module."
           },
           "handover": {
-            "done": "Verified sofa-d7da11af 'Ledger max_input unit tests' at head 74d3908. New guard module tests/diwan/test_ledger_max_input_units.py, 3 cases. All 3 criteria pass. Integrity sensors-intact.",
-            "remains": "No verification rework. Next process steps: review, then delivery.",
-            "next": "Runner reads criteria verdicts (all pass) and routes the task onward; no implementer action needed.",
-            "decided": "c5/c6 pass despite criteria text naming 'AccountingTests': executed behavior, inventory case and guard_proofs binding match the new diwan cases; rejected fail-on-class-name because c5/c6 artifacts name source lines (diwan:523, diwan:489), not test paths. c0 '2 tests pass' read as the two named reproduction tests; the third case belongs to c6.",
-            "invariants": "src/diwan/__init__.py unchanged; bound checks at diwan:489 and diwan:523 intact. Check commands: ruff ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
-            "verified": "Runner executed all checks at head: lint, types, full suite 1299/1299 exit 0; baseline 1296/1296 at base 6369ae2. Three guard proofs: each mutation failed its own case (model-cap >= flip; settle input-bound drop; reserve max_input drop), tree reverted clean.",
-            "assumed": "Supplied diff is the complete implement diff vs base; no existing test deleted outside it. Pre-change inventory not supplied \u2014 composition inferred from 1296->1299 (+3) plus head inventory listing existing suites intact."
-          }
+            "done": "sofa-d7da11af 'Ledger max_input unit tests' verified. New tests/diwan/test_ledger_max_input_units.py, 3 cases. sensors-intact. c0, c5, c6 all pass. Suite 1299/1299, lint+mypy clean at head 4ac3e7d.",
+            "remains": "Review step, then promote. No open verification finding.",
+            "next": "Hand this verdict set to review; scope is one declared test file, source untouched.",
+            "decided": "c5/c6 scored pass despite 'AccountingTests' wording. Task description mandates MaxInputUnitsTests in the new module; behavior and cited source line match. Rejected: failing on class name \u2014 would penalize a plan-conformant change.",
+            "invariants": "src/diwan/__init__.py stays untouched for this task. Three MaxInputUnitsTests cases stay collected and green. Full unfiltered suite command unchanged.",
+            "verified": "Diff read: new file only. Full diwan source read. Guard proofs matched to source lines. Baseline 1296/1296 vs after 1299/1299 compared.",
+            "assumed": "Runner proof records faithful. Module green at final head inferred from the full-suite result."
+          },
+          "scope": {
+            "verdict": "within-touchpoints",
+            "files_outside": [],
+            "note": "Only declared touchpoint tests/diwan/test_ledger_max_input_units.py changed. src/diwan/__init__.py:453-489,523 declared but untouched \u2014 plan says 'Ledger source unchanged'; recorded as not reached, not a violation. Final scope call belongs to review."
+          },
+          "design_promises": [
+            {
+              "promise": "Ledger source unchanged",
+              "kept_by": "diff contains only tests/diwan/test_ledger_max_input_units.py; src/diwan/__init__.py absent from diff"
+            },
+            {
+              "promise": "public API and caller-visible behavior unchanged",
+              "kept_by": "no production file touched; suite and lint/types green with no new diagnostics"
+            }
+          ]
         },
         "prediction": {
-          "verdict": "reject",
-          "probability": 0.7,
-          "round": 1,
-          "convergence": "Round 1. previous_findings absent \u2014 no prior open signatures to re-check. F1-F3 set the baseline. Convergence judged next round: c0 run result decides F1/F2 open vs addressed. If the run passes, next round restates both as addressed and converges.",
-          "comparison_boundary": "base 6369ae2 -> head 74d3908. Supplied diff shows exactly one new file. Merge base, target branch not supplied \u2014 stated as limitation, not assumed.",
-          "perspectives_reviewed": [
-            "review-behavior",
-            "review-test-evidence",
-            "review-readability",
-            "review-error-handling"
-          ],
-          "checks_run": [
-            {
-              "check": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v (c0-reproduction-sensor)",
-              "result": "not run \u2014 no execution environment given to this step"
-            },
-            {
-              "check": "static token-arithmetic re-derivation from diff",
-              "result": "consistent: (len+3)//4 gives 4000->1000, 4400->1100, 10000->2500; 2500+256=2756>2500 refused"
-            },
-            {
-              "check": "diff vs task description cross-check",
-              "result": "matches line for line; 'Ledger source unchanged' holds \u2014 diff touches tests only"
-            }
-          ],
+          "probability": 0.8,
           "findings": [
             {
-              "id": "F1",
-              "signature": "new test file never executed by any check in this review",
-              "cause": "tests-unexecuted",
-              "location": "tests/diwan/test_ledger_max_input_units.py:35-61",
-              "attribution": "review-test-evidence",
-              "scenario": "The change merges without the three new tests ever running. A wrong pin shape for Ledger.admit, wrong begin_request/not_sent/settle arity, output=None rejected at :37, or a mismatched Refused message passes review silently, and the regression protection this task exists for is absent without anyone noticing.",
-              "expected": "c0-reproduction-sensor executes the module; all tests pass with the asserted admissions and refusal messages.",
-              "observed": "No check ran in this session and no verifier report was supplied; the pass state of the change's own surface is unestablished.",
-              "evidence": "Revision-bound inputs carry criteria text and the diff only; diwan source not supplied to confirm Ledger.create/admit/begin_request/not_sent/settle signatures or Refused strings; no run output.",
-              "impact": "indirect",
-              "likelihood": "unknown",
+              "id": "f1",
+              "signature": "criteria-artifact-mismatch",
+              "cause": "criteria-artifact-mismatch",
+              "location": "criteria c5/c6 vs tests/diwan/test_ledger_max_input_units.py:45-64",
+              "attribution": "criteria wording vs head scope",
+              "scenario": "verifier executes c5/c6 literally as 'new AccountingTests case' in src/diwan/__init__.py",
+              "expected": "new AccountingTests cases at diwan:523 and diwan:489",
+              "observed": "equivalent cases live in the standalone module; source unchanged as the description prescribes",
+              "evidence": "head diff = new test file only; description: 'Ledger source unchanged'; c0 command runs the module",
+              "impact": "verification could score c5/c6 unmet and demand a rework round",
+              "likelihood": "rare",
               "evidence-strength": "static-reasoning",
-              "source-trust": "not-applicable",
-              "severity": "unknown",
-              "disposition": "evidence-needed",
-              "status": "open",
-              "owner": "runner:verify",
-              "fix": "Run c0's command against head 74d3908 and record the result before merge; any failure returns the change to rework."
-            },
-            {
-              "id": "F2",
-              "signature": "criteria c5/c6 demand AccountingTests cases the diff does not add",
-              "cause": "criteria-c5-c6-unsatisfied",
-              "location": "src/diwan/__init__.py:489; src/diwan/__init__.py:523",
-              "attribution": "review-test-evidence",
-              "scenario": "Verify evaluates c5 (book estimate 1000, settle input 1001 -> Refused) and c6 (fitting prompt admitted, oversize refused) as 'new AccountingTests case' checks. The change adds no such case and states 'Ledger source unchanged'. If the cases are absent from base, the task's done criteria fail and the fixed checks at :489 and :523 stay unguarded in diwan's own suite.",
-              "expected": "AccountingTests cases covering :489 and :523 exist at head and pass, or the criteria are re-scoped to the new MaxInputUnitsTests file.",
-              "observed": "The diff adds only tests/diwan/test_ledger_max_input_units.py; the base tree at 6369ae2 is not supplied, so existence of the cases cannot be confirmed.",
-              "evidence": "Supplied diff (single new file), criteria c5/c6 text, task description 'Ledger source unchanged'.",
-              "impact": "indirect",
-              "likelihood": "unknown",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "not-applicable",
-              "severity": "unknown",
-              "disposition": "evidence-needed",
-              "status": "open",
-              "owner": "runner:verify",
-              "fix": "Inspect tests/ at head for the AccountingTests cases; if absent, the implementer adds them or the task scope is re-cut with that decision recorded."
-            },
-            {
-              "id": "F3",
-              "signature": "c0 expects '2 tests pass'; delivered file defines 3",
-              "cause": "c0-count-mismatch",
-              "location": "tests/diwan/test_ledger_max_input_units.py:35,44,51",
-              "attribution": "review-test-evidence",
-              "scenario": "c0's expected text enumerates two behaviors ('2 tests pass: 4000-byte prompt accepted...; settle refuses real input overrun') but the module defines a third test (reserve admits fitting estimate, mirroring c6's behavior at file level). A literal count comparison at verify would mis-report the criterion. Deciding question: is test 3 inside c0's scope or is it c6's behavior duplicated here, and is the prose binding?",
-              "expected": "Criterion prose matches delivered scope: three tests pass, or c0 is re-worded to two named behaviors plus the reserve-admission test.",
-              "observed": "File defines test_4000_byte_prompt_admitted_against_2500_token_reserve (:35), test_settle_refuses_real_input_above_the_booked_maximum (:44), test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run (:51).",
-              "evidence": "Diff vs criteria c0 text, both supplied.",
-              "impact": "indirect",
-              "likelihood": "always",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "not-applicable",
+              "source-trust": "confirmed-in-code",
               "severity": "minor",
-              "disposition": "clarification-needed",
-              "status": "open",
-              "owner": "runner:verify",
-              "fix": "Treat c0 prose as non-literal (accept 3 passing) or re-word the criterion; record which."
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "runner",
+              "fix": "none needed: both scenarios present and executed via c0; alternatively amend criteria artifact to the test file"
+            },
+            {
+              "id": "f2",
+              "signature": "c0-count-wording",
+              "cause": "c0-count-wording",
+              "location": "criteria c0 vs tests/diwan/test_ledger_max_input_units.py:36-64",
+              "attribution": "criteria wording",
+              "scenario": "c0 run reports 'Ran 3 tests' while expected text says '2 tests pass'",
+              "expected": "2 named scenarios passing",
+              "observed": "3 tests; both named scenarios present and asserted (:43, :50); third test is the required c6 case",
+              "evidence": "diff test bodies; c6 criterion",
+              "impact": "literal count comparison would fail c0",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "runner",
+              "fix": "none needed: both c0-named protections pass; extra test mandated by c6"
             }
           ],
-          "deciding_findings": [
-            "F1",
-            "F2"
-          ],
-          "missing_evidence": [
-            "c0 run result \u2014 command not executable in this step",
-            "src/diwan/__init__.py \u2014 Ledger.create, admit, begin_request, not_sent, settle signatures; Refused message strings at :523 and reserve bound at :489",
-            "head tests/ tree \u2014 existence of AccountingTests cases for c5/c6",
-            "merge base and target branch"
-          ],
-          "unreviewed_areas": [
-            "all repository content beyond the supplied diff",
-            "diwan internal behavior at :453-489 and :523",
-            "base 6369ae2 tree"
-          ],
           "checklist": {
-            "review-behavior": "Test-only change. Diff adds one file; Ledger behavior unchanged. Tests pin metering contract: ceil(n/4) token seam (:10-12); admission against 2500-token reserve (:35-42); settle refuses real input above booked max_input (:44-49); reserve admits 1000 then 1100 tokens with release between (:51-61). Arithmetic re-derived: 4000->1000 tok; 2500+256=2756>2500 refused; settle 1001>1000 refused. Limits: diwan source unsupplied \u2014 admit/begin_request/not_sent/settle shapes, not_sent release semantics (:39,:58), output=None at :37, hard=2500 at :26 all unconfirmed. Static reasoning only.",
-            "review-test-evidence": "Change is pure test evidence. Both admission (assertTrue :38,:57) and refusal message (assertIn :42,:49,:61) asserted; setUp matches c0 \u2014 Ledger.create(path,2500,2500) then Ledger(path) (:23-28) with addCleanup. Not executed here: c0 command not run, no verifier report. c0 prose says '2 tests pass'; file defines 3 (:35,:44,:51). Criteria c5 (:523) and c6 (:489) demand AccountingTests cases absent from diff; base state unknown. Nothing confirmed-by-check \u2014 evidence strength static-reasoning.",
-            "review-readability": "Test names state behavior (:35,:44,:51). Module docstring, class and token_estimate docstrings (:1,:19-20,:10-11), test 3 byte->token comment (:53-54). Zero-rate ROUTE deliberate for metering-only assertions (:15-16). No finding above trivial.",
-            "review-error-handling": "Refusals assert exact contract substrings: 'request exceeds step reservation' (:42,:61), 'unexpected identity or usage' (:49). addCleanup covers temp dir (:24) and ledger close (:28). Risks unconfirmed against source: output=None at :37, refusal triggered by token bound rather than iteration bound at :40-41, release-before-readmit path (:39,:58). All folded into F1 \u2014 no separate error-handling defect found in the diff."
+            "review-behavior": "No production behavior change: diff adds tests only, Ledger source unchanged per description. Tests pin both metered bounds. Admit bound diwan:489: fitting estimates admitted, oversize refused 'request exceeds step reservation' (tests/diwan/test_ledger_max_input_units.py:38-43, :58-64). Settle usage quarantine diwan:523: real input 1001 > booked 1000 refused 'unexpected identity or usage' (:45-50). Token math matches documented ceil seam (:10-12): 4000B->1000 tok, 4400B->1100 tok, each +256 output <= 2500 reserve. Matches criteria c0/c5/c6 expected outcomes. Same message strings as criteria.",
+            "review-test-evidence": "c0 check executes the new module directly: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v \u2014 new path is run by a check. setUp = Ledger.create(path, soft=2500, hard=2500) then Ledger(path) (:22-29), per diwan:84,108. Tests isolated: tempdir + addCleanup, own run per test (:31-34). Bookings assertTrue'd before release (:39, :60). Test 3 comment guards false-pass modes: iterations=3 and not_sent release keep the final refusal on the reservation bound, not iteration or pending-slot checks (:52-61). Residual: c0 text says '2 tests pass', module defines 3 \u2014 third test is the c6 scenario.",
+            "review-readability": "Descriptive test names, class + module docstrings state intent (:1, :19-20). Comments explain estimate seam and slot accounting (:26, :52-57), no unexplained constants (2500/256 tie to reserve and ROUTE max_output_tokens :15-16, :27). No dead code.",
+            "review-error-handling": "Both error paths asserted with Refused plus exact message substrings: over-reserve admit (:41-43, :62-64) and settle input overrun (:48-50). No broad excepts, no swallowed failures; assertion messages match criteria-named strings, so wrong-source refusals would fail the assertIn."
           },
           "retrospective": {
-            "fit": "Right-sized. One new test file. Static review fits one sitting.",
-            "missing": "No shell \u2014 c0 command not runnable here. No diwan source for signature check. No verifier report in input.",
-            "wanted": "c0 run result attached to the review input. diwan source or API contract in scope.",
-            "cost": "Effort went to re-deriving token arithmetic and matching criteria text to test lines. No retries.",
-            "friction": "Criteria c0 says '2 tests pass'; file delivers 3. Criteria c5/c6 point outside diff scope. Both forced intent re-derivation.",
+            "fit": "Right-sized. One file, three tests, static review.",
+            "missing": "No repo checkout. No diwan source head. Cannot execute c0 command. Message strings and API shapes taken from criteria, unverified.",
+            "wanted": "diwan __init__.py at head plus captured c0 run output.",
+            "cost": "Effort went to diff reading, criteria cross-check, token arithmetic.",
+            "friction": "c5/c6 name AccountingTests in source; description and head use standalone file. Reconciliation cost a re-read.",
             "cheaper": "unsure",
-            "notes": "Verdict forced by the unverified-surface rule: nothing ran, so F1 severity stays unknown and open. Static review found no code defect in the diff itself."
+            "notes": "Prediction step; verdict withheld per instruction. Static review only, no check executed. Criteria wording f1/f2 are minor and addressed; no open finding above minor."
           },
           "handover": {
-            "done": "Review of sofa-d7da11af 'Ledger max_input unit tests', head 74d3908, complete. Verdict: reject. Findings F1 tests-unexecuted (unknown, open), F2 criteria-c5-c6-unsatisfied (unknown, open), F3 c0-count-mismatch (minor, open) recorded.",
-            "remains": "1. Run c0 command on head; record result.\n2. Confirm AccountingTests cases for c5 (src/diwan/__init__.py:523) and c6 (:489) exist in tests/ at head.\n3. Reconcile c0 '2 tests' prose with 3 delivered tests.\n4. Re-review: restate F1/F2 under original causes with current status.",
+            "done": "Reviewed sofa-d7da11af head 4ac3e7d4 vs base 6369ae20. Head = new tests/diwan/test_ledger_max_input_units.py, 66 lines, 3 tests. Ledger source unchanged, matches description. First review round; no previous_findings supplied.",
+            "remains": "Verification: run c0, expect all tests OK including both c0-named scenarios. Resolve c5/c6 artifact wording (AccountingTests in source vs standalone file) and c0 '2 tests' count vs 3 present. Findings f1/f2 minor, addressed, no rework demand.",
             "next": "Run: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v",
-            "decided": "Reject over LGTM: no check executed the new tests; unverified-surface rule forces reject at severity unknown. Rejected option: LGTM on static reasoning \u2014 blocked by contract. F2 kept as a finding, not a bare limitation: criteria are task-owned. F1 severity left unknown, not guessed major: likelihood unknown until the run.",
-            "invariants": "Diff scope: tests/diwan/test_ledger_max_input_units.py only. Ledger source unchanged. Test pin carries item sofa-d7da11af. Base 6369ae2, head 74d3908.",
-            "verified": "Diff vs task description: line-for-line match. Token arithmetic re-derived: (len+3)//4 gives 4000->1000, 4400->1100, 10000->2500; 1000+256 and 1100+256 fit 2500; 2500+256=2756 does not; settle 1001>1000. Criteria c0/c5/c6 text mapped to test lines.",
-            "assumed": "Supplied diff is the complete base->head delta. Diwan API accepts the pin and call shapes as written. c0 '2 tests' prose is descriptive, not a literal count."
+            "decided": "c5/c6 read as scenario specs, not location mandates. Description mandates standalone file and unchanged source; equivalent cases at tests/diwan/test_ledger_max_input_units.py:45-50 (c5) and :52-64 (c6). Rejected alternative: mark c5/c6 unmet on artifact location \u2014 contradicts task description.",
+            "invariants": "Ledger source stays unchanged. Pinned refusal strings: 'request exceeds step reservation' (diwan:489), 'unexpected identity or usage' (diwan:523). token_estimate mirror = (len+3)//4 (test file :12). setUp order: Ledger.create then Ledger(path) (diwan:84,108).",
+            "verified": "Static only, nothing executed. Arithmetic checked: 4000B->1000 tok, 4400B->1100 tok, 2500+256=2756>2500 refused, settle 1001>1000 refused. Diff consistent with criteria c0/c5/c6 expected.",
+            "assumed": "begin_request accepts None output (test file :38). Settle on never-sent booking reaches the usage check (:47-50, per c5 wording). Exact refusal strings match diwan:489/:523. No run output seen."
           }
         },
         "review": {
           "base": "6369ae209759ada1d1ff9e4644def8609c113617",
-          "head": "74d3908c0202776b4a538c0279c27abee76014b9",
-          "stat": "tests/diwan/test_ledger_max_input_units.py | 61 ++++++++++++++++++++++++++++++\n 1 file changed, 61 insertions(+)",
+          "head": "4ac3e7d42da2c68ffd8ca9a45dbb0078c50247de",
+          "stat": "tests/diwan/test_ledger_max_input_units.py | 66 ++++++++++++++++++++++++++++++\n 1 file changed, 66 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -2006,176 +1982,156 @@
               {
                 "id": "c0-reproduction-sensor",
                 "verdict": "pass",
-                "evidence": "Bound check executed: `PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v` green inside full suite (1299/1299, exit 0) and in guard-proof run. Both named behaviors pass: 4000-byte prompt -> 1000-token estimate booked with 256 output (1000+256<=2500; strict > on model cap, src/diwan/__init__.py:489); settle input 1001 vs booked 1000 refused with 'unexpected identity or usage' (src/diwan/__init__.py:523). setUp builds Ledger.create(path,2500,2500) then Ledger(path). Mutation proof pass: `or max_output >` -> `or max_output >=` (src/diwan/__init__.py) made the fitting booking raise 'request exceeds step reservation or model cap'; guard case failed under mutation, guard live. '2 tests pass' read as the two named reproduction tests; third module case is c6's own sensor."
+                "evidence": "Diff = new tests/diwan/test_ledger_max_input_units.py only. Module collects 3 cases, all in test_inventory at head 4ac3e7d; full suite 1299/1299 green. setUp: Ledger.create(path, soft=2500, hard=2500) then Ledger(path) \u2014 matches expected seam. test_4000_byte_prompt_admitted_against_2500_token_reserve: 4000B prompt (1000-token estimate) booked vs 2500 reserve, assertTrue(booked); oversize 2500-token estimate refused 'request exceeds step reservation'. Mutation '>' -> '>=' on max_output cap in begin_request made the fitting booking refused; case failed under mutation (proof pass) \u2014 live sensor. Expected text says '2 tests'; third case is c6's own addition, no loss."
               },
               {
                 "id": "c5-settle-bound-live",
                 "verdict": "pass",
-                "evidence": "Case tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_settle_refuses_real_input_above_the_booked_maximum is in collected inventory at head 74d3908; full suite green. Behavior is the criterion's check verbatim: begin_request(run,ROUTE,1000,256), then settle(...,'receipt-1',ROUTE,1001,0) -> Refused 'unexpected identity or usage; charged actuals, refused transition'. Mutation proof pass: dropping `input_tokens > q[\"max_input\"]` from settle mismatch (src/diwan/__init__.py:523) let settle return normally with no refusal and no pause \u2014 case failed under mutation, so the previously untested input bound is live. Criterion text names 'AccountingTests'; delivered case sits in MaxInputUnitsTests; behavior, inventory entry and guard_proofs binding all match, scored on executed evidence."
+                "evidence": "Case test_settle_refuses_real_input_above_the_booked_maximum: book max_input 1000, settle input 1001 -> Refused 'unexpected identity or usage'. In collected inventory; suite green. Mutation drops input bound from settle mismatch (old 'input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"]' -> 'output_tokens > q[\"max_output\"]', src/diwan/__init__.py:523); under it settle returned normally and the case failed (proof pass) \u2014 dead check now live. Case lives in MaxInputUnitsTests in the new module, as the task description mandates; behavior matches the criterion exactly."
               },
               {
                 "id": "c6-reserve-admits-fitting",
                 "verdict": "pass",
-                "evidence": "Case tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run is in inventory at head 74d3908; full suite green. Fitting bookings succeed: 1000- and 1100-token estimates + 256 output admitted in a 2500-token run (assertTrue(booked)); oversize 2500-token estimate refused with 'request exceeds step reservation' \u2014 expected 'no refusal for prompt that fits' holds. Mutation proof pass: `max_input + max_output + tokens` -> `max_output + tokens` (src/diwan/__init__.py:489, preimage occurs exactly once) admitted the oversize booking; case failed at assertRaises, guard live."
+                "evidence": "Case test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run: 4000B (1000 tok) and 4400B (1100 tok) prompts + 256 output both admitted in 2500-token run \u2014 no 'request exceeds step reservation'; 2500-token estimate then refused. Mutation drops max_input from 'max_input + max_output + tokens > r[\"tokens\"]' (src/diwan/__init__.py:489; preimage matches exactly once per proof); oversize input admitted, case failed under mutation (proof pass). Green in inventory and full suite."
               }
             ],
             "reproduction": {
-              "before": "Module absent at base 6369ae2. Base suite 1296/1296 green; no max_input or settle-bound sensor existed.",
-              "after": "Module collected at head 74d3908; 3 cases green within 1299/1299. Red state shown under declared mutations only (guard proofs all pass). Ledger source unchanged, so base behavior was already correct \u2014 guards pin it; no source fix was owed."
+              "before": "cases absent (new file). Pinned behavior already held at base: c0 proof ran the module green at base head 6369ae2 after revert; base suite 1296/1296.",
+              "after": "green at head; each case fails under its own declared mutation and nothing else observed",
+              "task_type": "regression-guard hardening; no production change",
+              "red_before_green_after": "not applicable \u2014 no defect fixed. Live-ness proven by mutation proofs instead."
             },
             "diagnostics": {
-              "before": "lint exit 0 clean; types exit 0 clean; unittest 1296/1296 exit 0.",
-              "after": "lint exit 0 clean; types exit 0 clean; unittest 1299/1299 exit 0.",
-              "configuration": "Identical three commands, no flag or suppression change. New diagnostics: none. Vanished diagnostics: none. Suite ran unfiltered."
+              "before": "base 6369ae2: ruff 0 diag, mypy 0 diag, unittest 1296/1296",
+              "after": "head 4ac3e7d: ruff 0 diag, mypy 0 diag, unittest 1299/1299",
+              "config": "same three commands both sides; no flag or suppression change",
+              "new_diagnostics": [],
+              "verdict": "pass \u2014 delta is exactly the 3 new cases; suite passed unfiltered"
             },
-            "promises": "Diff adds one test file only. No public API, serialized format, dependency or layer change. src/diwan/__init__.py byte-identical; lines 489 and 523 still carry the original bound checks in the supplied source. Design promise 'Ledger source unchanged' kept.",
             "unverifiable": [],
-            "coverage": "Read the full supplied diff, src/diwan/__init__.py (begin_request bound check at 489, settle mismatch at 523), and the new guard module. Runner executed: ruff (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), full unfiltered suite 1299/1299 (exit 0) at head, baseline 1296/1296 at base 6369ae2, three per-criterion mutation proofs. Not reached: rest of repo not supplied; no shell \u2014 all scoring from runner-executed evidence.",
+            "coverage": {
+              "read": [
+                "task diff",
+                "tests/diwan/test_ledger_max_input_units.py (full)",
+                "src/diwan/__init__.py (full source supplied)",
+                "guard_proofs and mutation strings",
+                "baseline and post-change check records",
+                "test inventory at head 4ac3e7d"
+              ],
+              "runner_executed": [
+                "ruff check . -> exit 0, no diagnostics",
+                "mypy src/sofa src/ottoman src/diwan -> exit 0, no diagnostics",
+                "full unfiltered suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 1299/1299, exit 0",
+                "module -v run quoted in each guard proof",
+                "3 mutation proofs; each failed its own case; trees reverted clean"
+              ],
+              "not_reached": [
+                "src/diwan/__init__.py:453-489,523 \u2014 declared touchpoint, intentionally untouched",
+                "source arrived unnumbered; cited lines confirmed via mutation preimages (c6 proof pins line 489 exactly-once; c5 mutation applied at settle check)",
+                "c6 proof ran at head 8571102, c0 at 6369ae2, final head 4ac3e7d \u2014 diwan source identical across branch since absent from diff, so proofs transfer"
+              ]
+            },
             "retrospective": {
-              "fit": "Right-sized. One module, three guards, complete executed evidence. One sitting sufficed.",
-              "missing": "Pre-change test inventory absent. Composition check relied on count arithmetic 1296->1299.",
-              "wanted": "Baseline inventory listing. Would make test-set comparison exact, not inferred.",
-              "cost": "Effort went to reading diff, source lines 489/523, guard proofs. Little re-reading. One reconciliation: c0 expected count vs three-case module.",
-              "friction": "Criteria name class 'AccountingTests'; delivered guard cases sit in MaxInputUnitsTests. Forced reconciliation against guard_proofs binding.",
+              "fit": "Right-sized. One new file; evidence complete.",
+              "missing": "None material.",
+              "wanted": "Numbered source file; criteria cite lines 489, 523.",
+              "cost": "Effort went to re-deriving reserve arithmetic and matching mutations to source lines.",
+              "friction": "c0 expects '2 tests'; module now collects 3. Third belongs to c6; had to infer.",
               "cheaper": "unsure",
-              "notes": "none"
+              "notes": "Guard proof heads (6369ae2, 8571102) differ from final head 4ac3e7d; diwan source absent from diff, so proofs transfer. c5/c6 say 'AccountingTests'; plan mandates new MaxInputUnitsTests module."
             },
             "handover": {
-              "done": "Verified sofa-d7da11af 'Ledger max_input unit tests' at head 74d3908. New guard module tests/diwan/test_ledger_max_input_units.py, 3 cases. All 3 criteria pass. Integrity sensors-intact.",
-              "remains": "No verification rework. Next process steps: review, then delivery.",
-              "next": "Runner reads criteria verdicts (all pass) and routes the task onward; no implementer action needed.",
-              "decided": "c5/c6 pass despite criteria text naming 'AccountingTests': executed behavior, inventory case and guard_proofs binding match the new diwan cases; rejected fail-on-class-name because c5/c6 artifacts name source lines (diwan:523, diwan:489), not test paths. c0 '2 tests pass' read as the two named reproduction tests; the third case belongs to c6.",
-              "invariants": "src/diwan/__init__.py unchanged; bound checks at diwan:489 and diwan:523 intact. Check commands: ruff ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
-              "verified": "Runner executed all checks at head: lint, types, full suite 1299/1299 exit 0; baseline 1296/1296 at base 6369ae2. Three guard proofs: each mutation failed its own case (model-cap >= flip; settle input-bound drop; reserve max_input drop), tree reverted clean.",
-              "assumed": "Supplied diff is the complete implement diff vs base; no existing test deleted outside it. Pre-change inventory not supplied \u2014 composition inferred from 1296->1299 (+3) plus head inventory listing existing suites intact."
-            }
+              "done": "sofa-d7da11af 'Ledger max_input unit tests' verified. New tests/diwan/test_ledger_max_input_units.py, 3 cases. sensors-intact. c0, c5, c6 all pass. Suite 1299/1299, lint+mypy clean at head 4ac3e7d.",
+              "remains": "Review step, then promote. No open verification finding.",
+              "next": "Hand this verdict set to review; scope is one declared test file, source untouched.",
+              "decided": "c5/c6 scored pass despite 'AccountingTests' wording. Task description mandates MaxInputUnitsTests in the new module; behavior and cited source line match. Rejected: failing on class name \u2014 would penalize a plan-conformant change.",
+              "invariants": "src/diwan/__init__.py stays untouched for this task. Three MaxInputUnitsTests cases stay collected and green. Full unfiltered suite command unchanged.",
+              "verified": "Diff read: new file only. Full diwan source read. Guard proofs matched to source lines. Baseline 1296/1296 vs after 1299/1299 compared.",
+              "assumed": "Runner proof records faithful. Module green at final head inferred from the full-suite result."
+            },
+            "scope": {
+              "verdict": "within-touchpoints",
+              "files_outside": [],
+              "note": "Only declared touchpoint tests/diwan/test_ledger_max_input_units.py changed. src/diwan/__init__.py:453-489,523 declared but untouched \u2014 plan says 'Ledger source unchanged'; recorded as not reached, not a violation. Final scope call belongs to review."
+            },
+            "design_promises": [
+              {
+                "promise": "Ledger source unchanged",
+                "kept_by": "diff contains only tests/diwan/test_ledger_max_input_units.py; src/diwan/__init__.py absent from diff"
+              },
+              {
+                "promise": "public API and caller-visible behavior unchanged",
+                "kept_by": "no production file touched; suite and lint/types green with no new diagnostics"
+              }
+            ]
           },
           "prediction": {
-            "verdict": "reject",
-            "probability": 0.7,
-            "round": 1,
-            "convergence": "Round 1. previous_findings absent \u2014 no prior open signatures to re-check. F1-F3 set the baseline. Convergence judged next round: c0 run result decides F1/F2 open vs addressed. If the run passes, next round restates both as addressed and converges.",
-            "comparison_boundary": "base 6369ae2 -> head 74d3908. Supplied diff shows exactly one new file. Merge base, target branch not supplied \u2014 stated as limitation, not assumed.",
-            "perspectives_reviewed": [
-              "review-behavior",
-              "review-test-evidence",
-              "review-readability",
-              "review-error-handling"
-            ],
-            "checks_run": [
-              {
-                "check": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v (c0-reproduction-sensor)",
-                "result": "not run \u2014 no execution environment given to this step"
-              },
-              {
-                "check": "static token-arithmetic re-derivation from diff",
-                "result": "consistent: (len+3)//4 gives 4000->1000, 4400->1100, 10000->2500; 2500+256=2756>2500 refused"
-              },
-              {
-                "check": "diff vs task description cross-check",
-                "result": "matches line for line; 'Ledger source unchanged' holds \u2014 diff touches tests only"
-              }
-            ],
+            "probability": 0.8,
             "findings": [
               {
-                "id": "F1",
-                "signature": "new test file never executed by any check in this review",
-                "cause": "tests-unexecuted",
-                "location": "tests/diwan/test_ledger_max_input_units.py:35-61",
-                "attribution": "review-test-evidence",
-                "scenario": "The change merges without the three new tests ever running. A wrong pin shape for Ledger.admit, wrong begin_request/not_sent/settle arity, output=None rejected at :37, or a mismatched Refused message passes review silently, and the regression protection this task exists for is absent without anyone noticing.",
-                "expected": "c0-reproduction-sensor executes the module; all tests pass with the asserted admissions and refusal messages.",
-                "observed": "No check ran in this session and no verifier report was supplied; the pass state of the change's own surface is unestablished.",
-                "evidence": "Revision-bound inputs carry criteria text and the diff only; diwan source not supplied to confirm Ledger.create/admit/begin_request/not_sent/settle signatures or Refused strings; no run output.",
-                "impact": "indirect",
-                "likelihood": "unknown",
+                "id": "f1",
+                "signature": "criteria-artifact-mismatch",
+                "cause": "criteria-artifact-mismatch",
+                "location": "criteria c5/c6 vs tests/diwan/test_ledger_max_input_units.py:45-64",
+                "attribution": "criteria wording vs head scope",
+                "scenario": "verifier executes c5/c6 literally as 'new AccountingTests case' in src/diwan/__init__.py",
+                "expected": "new AccountingTests cases at diwan:523 and diwan:489",
+                "observed": "equivalent cases live in the standalone module; source unchanged as the description prescribes",
+                "evidence": "head diff = new test file only; description: 'Ledger source unchanged'; c0 command runs the module",
+                "impact": "verification could score c5/c6 unmet and demand a rework round",
+                "likelihood": "rare",
                 "evidence-strength": "static-reasoning",
-                "source-trust": "not-applicable",
-                "severity": "unknown",
-                "disposition": "evidence-needed",
-                "status": "open",
-                "owner": "runner:verify",
-                "fix": "Run c0's command against head 74d3908 and record the result before merge; any failure returns the change to rework."
-              },
-              {
-                "id": "F2",
-                "signature": "criteria c5/c6 demand AccountingTests cases the diff does not add",
-                "cause": "criteria-c5-c6-unsatisfied",
-                "location": "src/diwan/__init__.py:489; src/diwan/__init__.py:523",
-                "attribution": "review-test-evidence",
-                "scenario": "Verify evaluates c5 (book estimate 1000, settle input 1001 -> Refused) and c6 (fitting prompt admitted, oversize refused) as 'new AccountingTests case' checks. The change adds no such case and states 'Ledger source unchanged'. If the cases are absent from base, the task's done criteria fail and the fixed checks at :489 and :523 stay unguarded in diwan's own suite.",
-                "expected": "AccountingTests cases covering :489 and :523 exist at head and pass, or the criteria are re-scoped to the new MaxInputUnitsTests file.",
-                "observed": "The diff adds only tests/diwan/test_ledger_max_input_units.py; the base tree at 6369ae2 is not supplied, so existence of the cases cannot be confirmed.",
-                "evidence": "Supplied diff (single new file), criteria c5/c6 text, task description 'Ledger source unchanged'.",
-                "impact": "indirect",
-                "likelihood": "unknown",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "not-applicable",
-                "severity": "unknown",
-                "disposition": "evidence-needed",
-                "status": "open",
-                "owner": "runner:verify",
-                "fix": "Inspect tests/ at head for the AccountingTests cases; if absent, the implementer adds them or the task scope is re-cut with that decision recorded."
-              },
-              {
-                "id": "F3",
-                "signature": "c0 expects '2 tests pass'; delivered file defines 3",
-                "cause": "c0-count-mismatch",
-                "location": "tests/diwan/test_ledger_max_input_units.py:35,44,51",
-                "attribution": "review-test-evidence",
-                "scenario": "c0's expected text enumerates two behaviors ('2 tests pass: 4000-byte prompt accepted...; settle refuses real input overrun') but the module defines a third test (reserve admits fitting estimate, mirroring c6's behavior at file level). A literal count comparison at verify would mis-report the criterion. Deciding question: is test 3 inside c0's scope or is it c6's behavior duplicated here, and is the prose binding?",
-                "expected": "Criterion prose matches delivered scope: three tests pass, or c0 is re-worded to two named behaviors plus the reserve-admission test.",
-                "observed": "File defines test_4000_byte_prompt_admitted_against_2500_token_reserve (:35), test_settle_refuses_real_input_above_the_booked_maximum (:44), test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run (:51).",
-                "evidence": "Diff vs criteria c0 text, both supplied.",
-                "impact": "indirect",
-                "likelihood": "always",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "not-applicable",
+                "source-trust": "confirmed-in-code",
                 "severity": "minor",
-                "disposition": "clarification-needed",
-                "status": "open",
-                "owner": "runner:verify",
-                "fix": "Treat c0 prose as non-literal (accept 3 passing) or re-word the criterion; record which."
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "runner",
+                "fix": "none needed: both scenarios present and executed via c0; alternatively amend criteria artifact to the test file"
+              },
+              {
+                "id": "f2",
+                "signature": "c0-count-wording",
+                "cause": "c0-count-wording",
+                "location": "criteria c0 vs tests/diwan/test_ledger_max_input_units.py:36-64",
+                "attribution": "criteria wording",
+                "scenario": "c0 run reports 'Ran 3 tests' while expected text says '2 tests pass'",
+                "expected": "2 named scenarios passing",
+                "observed": "3 tests; both named scenarios present and asserted (:43, :50); third test is the required c6 case",
+                "evidence": "diff test bodies; c6 criterion",
+                "impact": "literal count comparison would fail c0",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "runner",
+                "fix": "none needed: both c0-named protections pass; extra test mandated by c6"
               }
             ],
-            "deciding_findings": [
-              "F1",
-              "F2"
-            ],
-            "missing_evidence": [
-              "c0 run result \u2014 command not executable in this step",
-              "src/diwan/__init__.py \u2014 Ledger.create, admit, begin_request, not_sent, settle signatures; Refused message strings at :523 and reserve bound at :489",
-              "head tests/ tree \u2014 existence of AccountingTests cases for c5/c6",
-              "merge base and target branch"
-            ],
-            "unreviewed_areas": [
-              "all repository content beyond the supplied diff",
-              "diwan internal behavior at :453-489 and :523",
-              "base 6369ae2 tree"
-            ],
             "checklist": {
-              "review-behavior": "Test-only change. Diff adds one file; Ledger behavior unchanged. Tests pin metering contract: ceil(n/4) token seam (:10-12); admission against 2500-token reserve (:35-42); settle refuses real input above booked max_input (:44-49); reserve admits 1000 then 1100 tokens with release between (:51-61). Arithmetic re-derived: 4000->1000 tok; 2500+256=2756>2500 refused; settle 1001>1000 refused. Limits: diwan source unsupplied \u2014 admit/begin_request/not_sent/settle shapes, not_sent release semantics (:39,:58), output=None at :37, hard=2500 at :26 all unconfirmed. Static reasoning only.",
-              "review-test-evidence": "Change is pure test evidence. Both admission (assertTrue :38,:57) and refusal message (assertIn :42,:49,:61) asserted; setUp matches c0 \u2014 Ledger.create(path,2500,2500) then Ledger(path) (:23-28) with addCleanup. Not executed here: c0 command not run, no verifier report. c0 prose says '2 tests pass'; file defines 3 (:35,:44,:51). Criteria c5 (:523) and c6 (:489) demand AccountingTests cases absent from diff; base state unknown. Nothing confirmed-by-check \u2014 evidence strength static-reasoning.",
-              "review-readability": "Test names state behavior (:35,:44,:51). Module docstring, class and token_estimate docstrings (:1,:19-20,:10-11), test 3 byte->token comment (:53-54). Zero-rate ROUTE deliberate for metering-only assertions (:15-16). No finding above trivial.",
-              "review-error-handling": "Refusals assert exact contract substrings: 'request exceeds step reservation' (:42,:61), 'unexpected identity or usage' (:49). addCleanup covers temp dir (:24) and ledger close (:28). Risks unconfirmed against source: output=None at :37, refusal triggered by token bound rather than iteration bound at :40-41, release-before-readmit path (:39,:58). All folded into F1 \u2014 no separate error-handling defect found in the diff."
+              "review-behavior": "No production behavior change: diff adds tests only, Ledger source unchanged per description. Tests pin both metered bounds. Admit bound diwan:489: fitting estimates admitted, oversize refused 'request exceeds step reservation' (tests/diwan/test_ledger_max_input_units.py:38-43, :58-64). Settle usage quarantine diwan:523: real input 1001 > booked 1000 refused 'unexpected identity or usage' (:45-50). Token math matches documented ceil seam (:10-12): 4000B->1000 tok, 4400B->1100 tok, each +256 output <= 2500 reserve. Matches criteria c0/c5/c6 expected outcomes. Same message strings as criteria.",
+              "review-test-evidence": "c0 check executes the new module directly: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v \u2014 new path is run by a check. setUp = Ledger.create(path, soft=2500, hard=2500) then Ledger(path) (:22-29), per diwan:84,108. Tests isolated: tempdir + addCleanup, own run per test (:31-34). Bookings assertTrue'd before release (:39, :60). Test 3 comment guards false-pass modes: iterations=3 and not_sent release keep the final refusal on the reservation bound, not iteration or pending-slot checks (:52-61). Residual: c0 text says '2 tests pass', module defines 3 \u2014 third test is the c6 scenario.",
+              "review-readability": "Descriptive test names, class + module docstrings state intent (:1, :19-20). Comments explain estimate seam and slot accounting (:26, :52-57), no unexplained constants (2500/256 tie to reserve and ROUTE max_output_tokens :15-16, :27). No dead code.",
+              "review-error-handling": "Both error paths asserted with Refused plus exact message substrings: over-reserve admit (:41-43, :62-64) and settle input overrun (:48-50). No broad excepts, no swallowed failures; assertion messages match criteria-named strings, so wrong-source refusals would fail the assertIn."
             },
             "retrospective": {
-              "fit": "Right-sized. One new test file. Static review fits one sitting.",
-              "missing": "No shell \u2014 c0 command not runnable here. No diwan source for signature check. No verifier report in input.",
-              "wanted": "c0 run result attached to the review input. diwan source or API contract in scope.",
-              "cost": "Effort went to re-deriving token arithmetic and matching criteria text to test lines. No retries.",
-              "friction": "Criteria c0 says '2 tests pass'; file delivers 3. Criteria c5/c6 point outside diff scope. Both forced intent re-derivation.",
+              "fit": "Right-sized. One file, three tests, static review.",
+              "missing": "No repo checkout. No diwan source head. Cannot execute c0 command. Message strings and API shapes taken from criteria, unverified.",
+              "wanted": "diwan __init__.py at head plus captured c0 run output.",
+              "cost": "Effort went to diff reading, criteria cross-check, token arithmetic.",
+              "friction": "c5/c6 name AccountingTests in source; description and head use standalone file. Reconciliation cost a re-read.",
               "cheaper": "unsure",
-              "notes": "Verdict forced by the unverified-surface rule: nothing ran, so F1 severity stays unknown and open. Static review found no code defect in the diff itself."
+              "notes": "Prediction step; verdict withheld per instruction. Static review only, no check executed. Criteria wording f1/f2 are minor and addressed; no open finding above minor."
             },
             "handover": {
-              "done": "Review of sofa-d7da11af 'Ledger max_input unit tests', head 74d3908, complete. Verdict: reject. Findings F1 tests-unexecuted (unknown, open), F2 criteria-c5-c6-unsatisfied (unknown, open), F3 c0-count-mismatch (minor, open) recorded.",
-              "remains": "1. Run c0 command on head; record result.\n2. Confirm AccountingTests cases for c5 (src/diwan/__init__.py:523) and c6 (:489) exist in tests/ at head.\n3. Reconcile c0 '2 tests' prose with 3 delivered tests.\n4. Re-review: restate F1/F2 under original causes with current status.",
+              "done": "Reviewed sofa-d7da11af head 4ac3e7d4 vs base 6369ae20. Head = new tests/diwan/test_ledger_max_input_units.py, 66 lines, 3 tests. Ledger source unchanged, matches description. First review round; no previous_findings supplied.",
+              "remains": "Verification: run c0, expect all tests OK including both c0-named scenarios. Resolve c5/c6 artifact wording (AccountingTests in source vs standalone file) and c0 '2 tests' count vs 3 present. Findings f1/f2 minor, addressed, no rework demand.",
               "next": "Run: PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v",
-              "decided": "Reject over LGTM: no check executed the new tests; unverified-surface rule forces reject at severity unknown. Rejected option: LGTM on static reasoning \u2014 blocked by contract. F2 kept as a finding, not a bare limitation: criteria are task-owned. F1 severity left unknown, not guessed major: likelihood unknown until the run.",
-              "invariants": "Diff scope: tests/diwan/test_ledger_max_input_units.py only. Ledger source unchanged. Test pin carries item sofa-d7da11af. Base 6369ae2, head 74d3908.",
-              "verified": "Diff vs task description: line-for-line match. Token arithmetic re-derived: (len+3)//4 gives 4000->1000, 4400->1100, 10000->2500; 1000+256 and 1100+256 fit 2500; 2500+256=2756 does not; settle 1001>1000. Criteria c0/c5/c6 text mapped to test lines.",
-              "assumed": "Supplied diff is the complete base->head delta. Diwan API accepts the pin and call shapes as written. c0 '2 tests' prose is descriptive, not a literal count."
+              "decided": "c5/c6 read as scenario specs, not location mandates. Description mandates standalone file and unchanged source; equivalent cases at tests/diwan/test_ledger_max_input_units.py:45-50 (c5) and :52-64 (c6). Rejected alternative: mark c5/c6 unmet on artifact location \u2014 contradicts task description.",
+              "invariants": "Ledger source stays unchanged. Pinned refusal strings: 'request exceeds step reservation' (diwan:489), 'unexpected identity or usage' (diwan:523). token_estimate mirror = (len+3)//4 (test file :12). setUp order: Ledger.create then Ledger(path) (diwan:84,108).",
+              "verified": "Static only, nothing executed. Arithmetic checked: 4000B->1000 tok, 4400B->1100 tok, 2500+256=2756>2500 refused, settle 1001>1000 refused. Diff consistent with criteria c0/c5/c6 expected.",
+              "assumed": "begin_request accepts None output (test file :38). Settle on never-sent booking reaches the usage check (:47-50, per c5 wording). Exact refusal strings match diwan:489/:523. No run output seen."
             }
           },
           "criteria": [
@@ -2204,11 +2160,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-d7da11af0d08728e92eec9730463221d",
-          "head": "74d3908c0202776b4a538c0279c27abee76014b9",
+          "head": "4ac3e7d42da2c68ffd8ca9a45dbb0078c50247de",
           "base": "6369ae209759ada1d1ff9e4644def8609c113617",
           "opened": true,
           "number": 271,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/271"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/271",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "74d3908c0202776b4a538c0279c27abee76014b9",
@@ -2341,46 +2298,6 @@
             }
           ]
         },
-        "polish": {
-          "3c303cf65135681dde1806f8d5c8c21d13388dbbebc0f9cac62fd728f75e1b3c": {
-            "attribution": "introduced",
-            "location": "tests/diwan/test_ledger_max_input_units.py:52",
-            "scenario": "A maintainer extends or edits test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run (or its sibling test_4000_byte_prompt_admitted_against_2500_token_reserve) and must infer why iterations=3 when reserve() defaults to 2, and why each refusal attempt is preceded by not_sent(booked) releases at lines 39 and 58 \u2014 the unstated intent being that the asserted refusal must come from the reservation bound, not from a consumed admission slot or a still-pending booking.",
-            "expected": "The file states the refusal attempt's preconditions in one or two lines beside the existing token-arithmetic comment (lines 53-54), so future edits to the booking sequence preserve the intended refusal path.",
-            "observed": "Line 52 reads run = self.reserve(iterations=3) with no rationale; the comment block at lines 53-54 covers only the byte-to-token arithmetic; the not_sent calls before each assertRaises block carry no note. The reader must reconstruct slot semantics from diwan internals that are outside this file.",
-            "evidence": "Diff line 52 (iterations=3) vs line 30 default (iterations=2); sibling tests at lines 36 and 45 use the default; not_sent at lines 39 and 58 immediately before the assertRaises blocks at lines 40-42 and 59-61; assertion messages at lines 42 and 61 pin 'request exceeds step reservation', which the guard proofs show is the reservation-bound message.",
-            "impact": "A future editor who trims the loop, changes the iteration count, or drops a not_sent release can silently change which condition produces the asserted refusal, weakening the guard's diagnostic value; every current reader pays an inference cost against unsupplied diwan semantics.",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Extend the comment at lines 53-54 with one sentence stating the author's intent for iterations=3 and for the not_sent releases before each refusal attempt (each refused attempt must start from a free admission slot so the assertIn message attributes to the reservation bound); wording should be confirmed by the implementer, who knows the intended diwan semantics.",
-            "cause": "implicit-refusal-preconditions-unexplained",
-            "signature": "3c303cf65135681dde1806f8d5c8c21d13388dbbebc0f9cac62fd728f75e1b3c"
-          },
-          "f8b45c2ad7af2f1b9588d26c4c1113ef485badafe26757f3757affa63b57f2a7": {
-            "attribution": "introduced",
-            "location": "tests/diwan/test_ledger_max_input_units.py:26",
-            "scenario": "A reader of setUp sees Ledger.create(path, 2500, 2500) and cannot tell which positional argument is the soft cap and which the hard cap without opening diwan's signature, while the same literal 2500 also names the pin's token reserve in reserve() (line 30) and the oversize input estimate in test 3 (line 60) \u2014 three distinct roles for one indistinguishable literal in one file.",
-            "expected": "The call site names the roles so the setUp reads without cross-referencing diwan: Ledger.create(path, soft=2500, hard=2500).",
-            "observed": "Both caps are passed positionally as equal literals, so the soft/hard distinction lives only in diwan's signature (criterion c0 cites diwan:84,108 for the parameters) and not in the test file.",
-            "evidence": "Diff line 26 `Ledger.create(path, 2500, 2500)`; criterion c0 text names the parameters soft and hard; reserve() at line 30 defaults tokens=2500 and test 3's refusal at line 60 books a raw 2500-token estimate, so three equal-looking 2500 literals with different meanings coexist in the file.",
-            "impact": "Repeated small comprehension cost on every read of setUp; once a future edit changes one cap, the positional form gives no hint of which cap moved.",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Change line 26 to Ledger.create(path, soft=2500, hard=2500). Behavior-identical, no test semantics change; optionally note in one clause why soft and hard are equal in this scenario.",
-            "cause": "unnamed-equal-ledger-create-caps",
-            "signature": "f8b45c2ad7af2f1b9588d26c4c1113ef485badafe26757f3757affa63b57f2a7"
-          }
-        },
         "review_findings_to_address": {
           "3c303cf65135681dde1806f8d5c8c21d13388dbbebc0f9cac62fd728f75e1b3c": {
             "attribution": "introduced",
@@ -2424,11 +2341,46 @@
         "review_responses": {
           "3c303cf65135681dde1806f8d5c8c21d13388dbbebc0f9cac62fd728f75e1b3c": "Comment added above reserve(iterations=3) in test_1100_token...: states why iterations=3 and why each not_sent release precedes a refusal attempt, so the assertIn message attributes to the reservation bound. tests/diwan/test_ledger_max_input_units.py:52",
           "f8b45c2ad7af2f1b9588d26c4c1113ef485badafe26757f3757affa63b57f2a7": "setUp call now names the roles: Ledger.create(path, soft=2500, hard=2500), with a one-line note on why the two caps are equal in this scenario. tests/diwan/test_ledger_max_input_units.py:26"
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1348,
+                "passed": 1348
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v -> 2 tests pass: 4000-byte prompt accepted against 2500-token reserve; settle refuses real input overrun. setUp uses Ledger(path) from Ledger.create(path,soft,hard)\nnew AccountingTests case: book estimate 1000, settle input 1001 -> Refused 'unexpected identity or usage' -> settle bound check fires; dead check now live\nnew AccountingTests case: 4000-byte prompt (~1100 tokens) + 256 output admitted in 2500-token run; oversize estimate refused -> no 'request exceeds step reservation' for prompt that fits",
   "master_sha256": "5e66e893c5e443b9b8ff1b0baedebb354828b0c3e6377e93a7a750b4347fc952",
-  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged"
 }

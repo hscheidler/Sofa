@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-d63b8383ba8beced5cdba58e7bb2694e",
-  "rev": 61,
-  "status": "open",
-  "assignee": null,
+  "rev": 72,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fc5b0eb8a313567d4123021b",
-    "expires": 1797429473.738071
+    "token": "80a24ae5f76adbe49403d4db",
+    "expires": 1797431910.4084916
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d63b8383ba8beced5cdba58e7bb2694e",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-review-prepare",
-    "sofa:deferred:implement.review-prepare:2"
+    "sofa:deferred:implement.review-prepare:5",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-16T12:59:32Z",
+  "updated": "2026-12-16T13:38:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,7 +85,7 @@
         "src/sofa/implement.py:1195-1197 (implement.plan)",
         "tests/sofa/test_profile_declared.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "adversarial-review",
       "released_by": "07e26f8d8a494ff3893505c2a0254bf9",
       "approval_required": true,
       "decision": {
@@ -1291,8 +1292,8 @@
         },
         "review": {
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
-          "head": "1e7e63a4fa8472e62676f62a8856b405b938bd96",
-          "stat": "src/sofa/implement.py               |  7 +++--\n src/sofa/project_planner.py         | 25 +++++++++++++++\n tests/sofa/test_profile_declared.py | 63 ++++++++++++++++++++++++++++++++++++-\n 3 files changed, 92 insertions(+), 3 deletions(-)",
+          "head": "bf03f50d58919190380f1fd6e2285618af70567d",
+          "stat": "src/sofa/implement.py               |   7 +-\n src/sofa/project_planner.py         |  25 +++++++\n tests/sofa/test_profile_declared.py | 142 +++++++++++++++++++++++++++++++++++-\n 3 files changed, 170 insertions(+), 4 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1319,8 +1320,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 864,
-                  "passed": 864
+                  "total": 867,
+                  "passed": 867
                 },
                 "failures": [],
                 "passed": true
@@ -1334,58 +1335,58 @@
               {
                 "id": "dc-5",
                 "verdict": "pass",
-                "evidence": "Case exists: DeclaredProfileGateTest.test_plan_refuses_mismatched_declared_profile_naming_both, tests/sofa/test_profile_declared.py. Mutation proof pass: 'if launched != declared:' -> 'if False and ...' (src/sofa/project_planner.py, declared_profile) failed this exact case. Gate call after bindings, before stamp check, both plan() sites: src/sofa/project_planner.py plan() and src/sofa/implement.py plan(). serving/Worker patched with AssertionError side effects: refusal precedes store use and any model turn. Refused names 'sofa' and 'mvp'. Red at base: no gate, stamp Refused lacks both names; green at head. Suite head 864/864 vs baseline 862/862 (+2 = new cases); ruff exit 0; mypy exit 0. Compares profile name vs profile name, never p['project']."
+                "evidence": "Guard case DeclaredProfileGateTest.test_plan_refuses_mismatched_declared_profile_naming_both is in the runner's collected inventory at head bf03f50d and the full unfiltered suite is green: 867/867 passed, exit 0 (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'). Source confirms the contract: declared_profile() (src/sofa/project_planner.py, after stamp_bytes) raises Refused naming both names (\"SOFA_DECLARED_PROFILE is %r but the workflow declares profile %r\"), and both entry points call declared_profile(profile_name(template)) before the stamp check and before any store or model work (src/sofa/implement.py:1622-1624 in plan; src/sofa/project_planner.py:441-443 in plan). The comparison is the env value against the recomputed profile_name(template), never against the profile's project. No-model-turn-before-refusal is pinned by the tests: patched serving and Worker raise AssertionError if reached before the refusal, and the matching-profile cases (test_plan_matching_declared_profile_reaches_the_stamp_check, test_planner_plan_matching_declared_profile_reaches_the_stamp_check) pin that the stamp refusal still surfaces after a matching gate. Guard mutation proof executed by the runner: replacing 'if launched != declared:' with 'if False and launched != declared:' made this case fail (guard_proofs: proof=pass), so the sensor detects the dropped comparison."
               },
               {
                 "id": "dc-6",
                 "verdict": "pass",
-                "evidence": "Case exists: DeclaredProfileGateTest.test_plan_refuses_unset_declared_profile_naming_both, tests/sofa/test_profile_declared.py. Mutation proof pass: env.get(...) -> env[...] (src/sofa/project_planner.py, declared_profile) failed this case, KeyError surfacing instead of Refused. Unset/empty -> Refused via env.get with '' fallback; never KeyError. Refused names 'mvp', 'sofa', 'SOFA_DECLARED_PROFILE'. Gate placement and no-model-turn evidence as dc-5. Red at base, green at head. Suite 864/864; lint, mypy exit 0."
+                "evidence": "Guard case DeclaredProfileGateTest.test_plan_refuses_unset_declared_profile_naming_both is in the collected inventory at head bf03f50d and the full suite is green (867/867, exit 0). Source: declared_profile() reads the variable with env.get(DECLARED_PROFILE_ENV) or \"\" and raises an explicit Refused (\"SOFA_DECLARED_PROFILE is unset but the workflow declares profile %r\") naming the declared profile \u2014 never a KeyError; the refusal fires before the stamp check and before SOFA_ISSUE_ID or any later lookup in both plan() entries (src/sofa/implement.py:1622-1624, src/sofa/project_planner.py:441-443). Guard mutation proof executed by the runner: switching env.get(...) to env[DECLARED_PROFILE_ENV] made this case fail on KeyError where assertRaises(Refused) was required (guard_proofs: proof=pass), so the sensor detects a reverted explicit refusal. Suite delta 862\u2192867 equals exactly the 5 added gate cases; no existing case was removed."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. Two executable criteria. Evidence supplied in inputs. One sitting sufficed.",
-              "missing": "Clean test inventory. Collected module shows _FailedTest placeholder despite green suite.",
-              "wanted": "Inventory collection run with PYTHONPATH=src, matching unit command, so placeholders vanish.",
-              "cost": "Reading diff and guard proofs. Reconciling inventory placeholders against suite delta.",
-              "friction": "Rule says inventory+suite as evidence; inventory unreliable here, forced delta reasoning instead.",
-              "cheaper": "yes",
-              "notes": "Coverage: read diff, both src files, test module, guard proofs, baseline and head check reports. Did not read unrelated modules; full green suite covers them. No criterion unverifiable."
+              "fit": "Right-sized. Two executable criteria, three files, executed evidence supplied.",
+              "missing": "Pre-implement protection-run report absent; red-before state of gate cases inferred from mutation proofs, not shown. Criteria cite lines (:327-329, :1195-1197) absent at base.",
+              "wanted": "Supply the protection-run report in revision-bound inputs; criteria citing post-implement line ranges.",
+              "cost": "Reading diff, head sources, inventory. Matching guard proofs to cases. Recounting hunk lines for citations.",
+              "friction": "citation_gaps flagged cited files as base-absent; needed supplied head sources to judge criteria.",
+              "cheaper": "unsure",
+              "notes": "Runner-executed guard proofs, inventory and baseline decisive; no shell needed. Scope clean: all three changed files are declared touchpoints."
             },
             "handover": {
-              "done": "verify-done run for sofa-d63b8383ba8beced5cdba58e7bb2694e. dc-5 pass, dc-6 pass. Integrity sensors-intact. Diff touches exactly the three declared touchpoints: src/sofa/project_planner.py, src/sofa/implement.py, tests/sofa/test_profile_declared.py.",
-              "remains": "verify-quality, review-prepare, adversarial-review, merge per implement ORDER. No correction round needed.",
-              "next": "Runner: advance cursor to verify-quality on sofa-d63b8383ba8beced5cdba58e7bb2694e.",
-              "decided": "dc-5/dc-6 judged from executed guard proofs plus suite delta, not from inventory. Rejected strict inventory reading: inventory lists tests.sofa.test_profile_declared as _FailedTest placeholder while suite grew 862->864 green; ~40 unrelated modules share the placeholder, collector-environment artifact.",
-              "invariants": "Protected set: existing cases in tests/sofa/test_profile_declared.py untouched. Commands pinned: ruff, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover. Call order invariant: bindings -> declared_profile -> stamp check, both plan() sites.",
-              "verified": "Suite head 864/864 exit 0; baseline 862/862 exit 0. Lint and mypy exit 0 both revisions, same three commands compared, no new diagnostics. Guard proofs executed by runner: dc-5 mutation disabled the comparison, case went red; dc-6 mutation switched to env[...], case went red via KeyError.",
-              "assumed": "Implement commit touched src only; test-file additions belong to the protection commit, which declared those guards. Runner recomputes integrity from that boundary diff and overrides this label."
+              "done": "dc-5 and dc-6 verified pass for sofa-d63b8383ba8beced5cdba58e7bb2694e. declared_profile() gate added in src/sofa/project_planner.py and src/sofa/implement.py, both call sites before the stamp check. 5 DeclaredProfileGateTest cases in tests/sofa/test_profile_declared.py; suite 867/867 green at bf03f50d; lint and mypy exit 0.",
+              "remains": "verify-quality, adversarial-review, then merge per profile pipeline. No criterion failed; no rework queued.",
+              "next": "Proceed to verify-quality; impl.verification recorded on task sofa-d63b8383ba8beced5cdba58e7bb2694e carries both pass verdicts with evidence.",
+              "decided": "sensors-intact: test-file change purely additive (new imports + DeclaredProfileGateTest); existing ProfileNameDeclaredTest (4 cases) and BindingsDeclaredResolvedTest (2 cases) unchanged in the diff; test file is a declared touchpoint and the criteria require adding tests there. Rejected sensors-touched: no existing acceptance case edited or deleted in the supplied diff.",
+              "invariants": "Gate call stays before the stamp check and before serving()/Worker in both plan() entries. Refused messages name both profile names. Never compare declared name to the profile's project. Guard cases in tests/sofa/test_profile_declared.py stay protected from implement edits.",
+              "verified": "Runner-executed evidence only: lint exit 0, mypy exit 0, unittest 867/867 exit 0 at head bf03f50d; baseline 862/862 at 0777bf7f with the same three commands; both guard mutation proofs proof=pass; inventory at bf03f50d lists both guard cases.",
+              "assumed": "Supplied diff is the complete base..head change for this task. Guard proofs ran in disposable worktrees against head per the runner's prove_guards design. No other commits touched sensors between protection and implement."
             }
           },
           "prediction": {
-            "probability": 0.8,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "Guard placement verified in diff: implement.py plan() calls declared_profile(profile_name(template)) immediately after bindings() and before stamp check (diff @@ -1619,6 +1619,9 @@), so no Worker/serving turn precedes refusal; project_planner.plan same pattern (diff @@ -417,6 +439,9 @@). declared_profile compares env SOFA_DECLARED_PROFILE to recomputed profile_name(template) only \u2014 never to project name (project_planner.py new function). Mismatch -> Refused naming both ('sofa'/'mvp' in message via %r); unset/empty/whitespace -> Refused via env.get with '' fallback, no KeyError from env. Stamp check retained in original relative order (after bindings, before SOFA_ISSUE_ID read), so 'stamp check order preserved' holds. Residual: guard makes SOFA_DECLARED_PROFILE mandatory for every plan() caller \u2014 runner-side env stamping asserted in docstring but not visible in this diff, and existing tests calling these entry points without the var would newly refuse; not verifiable from supplied content.",
-              "review-test-evidence": "tests/sofa/test_profile_declared.py adds DeclaredProfileGateTest covering dc-5 (mismatch: env 'sofa' vs fixture 'mvp', asserts both names in Refused message) and dc-6 (unset: asserts 'mvp', 'sofa', 'SOFA_DECLARED_PROFILE'; env.pop + overlay). Canary design is sound: load_workflow patched to fixture (cfg, template, None); serving/Worker patched with AssertionError side_effect so any model/serving turn before refusal fails the test; SOFA_ISSUE_ID deliberately unset so a missed guard surfaces as KeyError, which assertRaises(Refused) rejects \u2014 this directly evidences 'no model turn' and 'never KeyError'. Coverage gap: guard insertion in project_planner.plan has no direct test (both tests exercise implement_plan only); planner path verified by reading shared function only. Unset-case assertion assertIn('sofa') passes incidentally via the phrase 'the sofa runner', not because a launched profile is named \u2014 semantically loose but the encoded check passes. Existing other test files untouched in diff \u2014 if any call plan() without SOFA_DECLARED_PROFILE they now break; unverified.",
-              "review-readability": "declared_profile has a clear docstring stating the comparison axis (profile vs profile, never project). Call-site comments explain before-stamp rationale: drain-time pin mismatch would mask cross-profile descriptor (project_planner) and diagnosable-by-name-not-KeyError (implement). Minor inaccuracy: implement.py comment claims 'before any store or model work' but bindings() already performed store reads before the guard; criterion requires no model turn, which holds, so comment overstates. Docstring '(or, worse, run another project's graph)' blurs the profile/project axes the code carefully separates \u2014 prose only, no code effect. Touchpoint citations (project_planner.py:327-329, implement.py:1195-1197) do not match diff hunk locations (~:439, ~:1622): stale line refs, semantic placement still correct. Test file header says 'step may not edit this file (protected set)' yet the change edits it \u2014 likely stale note since criteria designate this artifact, but worth confirming the protected set does not actually block it.",
-              "review-error-handling": "Error paths verified: unset/empty/whitespace env all route to the explicit unset-branch Refused via `env.get(...) or ''.strip()`, eliminating KeyError from the env lookup; mismatch routes to a distinct Refused naming both values. Refused raised before stamp check, before SOFA_CONFIG_PIN/SOFA_ISSUE_ID [] reads and before Worker/serving \u2014 no partial work beyond bindings' store reads (needed to recompute declared). Test canaries confirm a missed guard cannot pass silently (KeyError or stamp-mismatch Refused fails assertions). Edge left as pre-existing behavior: workflow with no declared profile reaches profile_name()'s own error before declared_profile \u2014 unchanged by this diff and out of dc-5/dc-6 scope. `environ=None` injection point allows direct unit testing; both plan call sites use default os.environ."
+              "review-behavior": "Gate sits before stamp check at both entries: src/sofa/project_planner.py:444 (hunk +439), src/sofa/implement.py:1624 (hunk +1619). Mismatch -> Refused with both names; unset/empty -> Refused; match falls through to stamp check ('project settings changed'). Pinned by test_plan_matching_declared_profile_reaches_the_stamp_check and test_planner_plan_matching_declared_profile_reaches_the_stamp_check (tests/sofa/test_profile_declared.py). Comparison is name-vs-name only, never vs profile project (declared_profile docstring, project_planner.py:45-64). Residual risk: any unseen plan() caller or test without SOFA_DECLARED_PROFILE now refuses; ORDER membership of 'protect-tests' and planner acceptance of 'internal-intake.separate-defects' not verifiable from diff. Likely pass: high.",
+              "review-test-evidence": "dc-5: test_plan_refuses_mismatched_declared_profile_naming_both asserts Refused, message has 'is 'sofa'' and 'mvp', no 'is unset'; Worker and serving patched as AssertionError tripwires prove no model or store work precedes refusal. dc-6: test_plan_refuses_unset_declared_profile_naming_both asserts 'is unset' plus both profile tokens. Env fully pinned: _pin pops SOFA_DECLARED_PROFILE and SOFA_ISSUE_ID inside patch.dict, ambient restored on exit (tests/sofa/test_profile_declared.py _pin docstring). Gaps: no run evidence supplied (pytest not executed in this step); cross-class fixture reuse BindingsDeclaredResolvedTest._fixture(self) unverifiable; unset-case 'both names' met partly via 'the sofa runner' phrase - brittle but passing. Likely pass: medium-high.",
+              "review-readability": "Comments cite dc-5/dc-6 at both call sites (src/sofa/implement.py:1622-1623, src/sofa/project_planner.py:442-443); declared_profile docstring explains name-vs-project axis and stale-descriptor rationale (project_planner.py:45-64); DECLARED_PROFILE_ENV constant avoids magic string (project_planner.py:42); refusal wording matches existing 'drain and relaunch' house style. Nit: implement comment 'before any store' overclaims - bindings() reads operator.json first. Likely pass: high.",
+              "review-error-handling": "Change converts late KeyError or wrong-project graph execution into early Refused naming both profiles (project_planner.py:45-64); str(...or '').strip() folds empty/whitespace env into unset branch per criteria. Order rationale documented: drain-time pin mismatch would otherwise mask the descriptor fault (project_planner.py:442-443). Profile-less template path remains with profile_name's own error - pre-existing, belongs to dc-3/dc-8, out of scope. Touchpoint lines in criteria (implement.py:1195-1197, project_planner.py:327-329) drifted vs diff hunks (1624, 444) - relocation cost only. Likely pass: high."
             },
             "handover": {
-              "done": "Reviewed sofa-d63b8383ba8beced5cdba58e7bb2694e diff (base 0777bf7f..head 1e7e63a4): declared_profile() added in src/sofa/project_planner.py (env SOFA_DECLARED_PROFILE vs profile_name(template), Refused on mismatch/unset), wired into project_planner.plan and implement.plan after bindings and before stamp check, dc-5/dc-6 tests added in tests/sofa/test_profile_declared.py (DeclaredProfileGateTest). dc-5 and dc-6 satisfied by the tested implement.plan path per diff reading; prediction 0.8. No LGTM issued (prediction step).",
-              "remains": "1) Confirm runner sets SOFA_DECLARED_PROFILE at step launch \u2014 not in this diff, only asserted in docstring; if absent, every production step refuses. 2) Confirm no existing tests call project_planner.plan/implement.plan without SOFA_DECLARED_PROFILE (diff touches no other test files). 3) Verify tests actually pass in CI/verify step (static review only here). 4) Optional: add direct test for project_planner.plan guard path. 5) Confirm tests/sofa/test_profile_declared.py is not blocked by the protected set its header claims. 6) Fix stale touchpoint line refs (327-329/1195-1197 vs diff ~439/~1622) and the 'before any store work' comment (bindings already reads store).",
-              "next": "Open src/sofa/project_planner.py at the declared_profile function and grep for where the runner spawns steps (search SOFA_DECLARED_PROFILE outside this diff) to confirm the env var is set at launch; then run the unit suite to catch callers missing the var.",
-              "decided": "Treated 'stamp check order preserved' as satisfied because the stamp check keeps its original position (after bindings, before SOFA_ISSUE_ID read) with the new check inserted before it \u2014 the diff comments explicitly justify before-stamp placement (drain-time pin mismatch would mask profile mismatch). Rejected reading 'new check must come after stamp check' as contradicted by both in-diff comments and the diagnosability goal. Treated unset-case 'naming both profiles' as satisfied: message names declared profile + env var; test's assertIn('sofa') passes via 'the sofa runner' prose \u2014 flagged as loose, not blocking. Alternative rejected: demanding a named launched profile on unset is unsatisfiable (none exists).",
-              "invariants": "Do not move the declared_profile call after the stamp check or after Worker/serving (dc-5 requires no model turn first). Do not compare declared name against profile project. Keep Refused messages naming both profile values on mismatch. Keep SOFA_ISSUE_ID unset in the new tests as the KeyError canary. Keep bindings-before-guard order (declared must be recomputed from template).",
-              "verified": "Static trace of the supplied diff only: guard placement in both plan functions relative to bindings/stamp/Worker; env lookup uses .get with strip so unset/empty cannot KeyError; mismatch message contains both names via %r; test canaries (Worker/serving AssertionError, SOFA_ISSUE_ID KeyError, stamp 'mismatched-pin') make a missing guard fail the test. No commands executed, no repo access beyond diff and task metadata.",
-              "assumed": "Runner already sets SOFA_DECLARED_PROFILE when launching steps (docstring asserts it; not in diff). Existing direct callers/tests of these plan entry points either set the env var or do not exist. Fixture workflow in BindingsDeclaredResolvedTest._fixture declares profile 'mvp'. profile_name is importable in project_planner.py (likely already imported for bindings declared/resolved) \u2014 no import hunk shown for it there; implement.py import hunk adds it explicitly. 'protect-tests' is a member of ORDER so need(step in ORDER) passes. The test file's protected-set header note is stale relative to this task."
+              "done": "Static diff review complete: base 0777bf7f -> head bf03f50d, task sofa-d63b8383. dc-5/dc-6 mapped to hunks: gate at src/sofa/project_planner.py:444, src/sofa/implement.py:1624; definition project_planner.py:42-64; tests tests/sofa/test_profile_declared.py DeclaredProfileGateTest. Checklist + prediction 0.85 issued. No files changed.",
+              "remains": "1. Run pytest tests/sofa/test_profile_declared.py -q at head. 2. Confirm ORDER contains 'protect-tests' and planner accepts step 'internal-intake.separate-defects'. 3. Grep repo for plan() callers/tests lacking SOFA_DECLARED_PROFILE. 4. Read BindingsDeclaredResolvedTest._fixture for cross-class reuse safety. 5. Confirm planning authorization for editing protected test file.",
+              "next": "Run: python -m pytest tests/sofa/test_profile_declared.py -q",
+              "decided": "Predicted clean review, P=0.85, predicate: head satisfies dc-5/dc-6 plus both must-holds (no model turn before refusal; stamp order preserved). Rejected alternative: predicting a blocking defect - hunks match criteria and tripwire tests pin both constraints. Protected-file docstring conflict downgraded to note because criteria explicitly target that artifact.",
+              "invariants": "Gate stays before stamp check at both entries. Refuse compares names only, never profile project. Unset/empty env -> Refused, not KeyError. Env var name stays SOFA_DECLARED_PROFILE. dc ids stay dc-5/dc-6 in comments and tests.",
+              "verified": "Static only, nothing executed: os already imported (context line os.environ['SOFA_CONFIG_PIN'] in both files); repr single-quoting matches assertions; patch.dict(clear=False) restores popped keys since _pin runs inside context; call signatures match def lines; profile_name exported by sofa.profile (base import line).",
+              "assumed": "Fixture workflow declares profile 'mvp'. bindings() tolerates stale descriptor without KeyError (dc-3/dc-8 already landed). Runner sets SOFA_DECLARED_PROFILE on every launch including drain relaunch. 'protect-tests' and 'internal-intake.separate-defects' are valid step names."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, three files, four perspectives. No re-derivation loops.",
-              "missing": "No repo tree or test-runner access: could not confirm runner-side SOFA_DECLARED_PROFILE stamping, could not run the suite, could not check other tests calling plan() without the env var. Could not see BindingsDeclaredResolvedTest._fixture body.",
-              "wanted": "The full test file content and a grep of the runner spawn path for SOFA_DECLARED_PROFILE. Would have settled the two open assumptions in one pass.",
-              "cost": "Most effort on diff hunk placement tracing (order of guard vs stamp vs Worker) and on the unset-case message substring check. Little on tests, they are self-evidencing via canaries.",
-              "friction": "Touchpoint line refs (327-329, 1195-1197) do not match diff hunk lines (~439, ~1622); had to re-derive placement from hunk context instead of trusting citations.",
+              "fit": "Right-sized. Two source files, one gate function, five tests. One sitting.",
+              "missing": "No test runner output. Full project_planner.py source unseen. Fixture _fixture body unseen. Runner-side launch code unseen.",
+              "wanted": "pytest run of tests/sofa/test_profile_declared.py at head bf03f50d. Full text of test file and project_planner.py.",
+              "cost": "Reading diff hunks. Checking import paths (os, profile_name). Verifying patch.dict restore order. Re-deriving drifted line numbers.",
+              "friction": "Criteria say 'naming both profiles' for unset case - no second name exists there. Re-derived intent. Touchpoint lines stale vs hunks.",
               "cheaper": "unsure",
-              "notes": "none"
+              "notes": "Edited test file's own docstring says 'step may not edit this file (protected set)'. Diff edits it. Criteria name the artifact, so authorization trace exists but is thin. Reviewer should confirm planning authorized the protected-file edit."
             }
           },
           "criteria": [
@@ -1407,11 +1408,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-d63b8383ba8beced5cdba58e7bb2694e",
-          "head": "1e7e63a4fa8472e62676f62a8856b405b938bd96",
+          "head": "bf03f50d58919190380f1fd6e2285618af70567d",
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
           "opened": true,
           "number": 191,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/191"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/191",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "1e7e63a4fa8472e62676f62a8856b405b938bd96",
@@ -1787,5 +1789,5 @@
   },
   "acceptance_criteria": "plan() with SOFA_DECLARED_PROFILE='sofa' against a workflow declaring 'mvp' raises Refused; message contains both names -> Refused, no model turn, not KeyError (project_planner.py:327-329, implement.py:1195-1197)\nplan() with SOFA_DECLARED_PROFILE unset raises Refused naming both profiles -> explicit Refused, never KeyError; stale descriptors stay diagnosable",
   "master_sha256": "9705e2c41e77cd990f5f0541c1a126ac550544e7ddbc638a5d452ee932a12d89",
-  "notes": "Planning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged"
+  "notes": "Planning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }
