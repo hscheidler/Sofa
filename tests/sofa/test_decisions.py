@@ -158,6 +158,78 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(self.store.issue(gate_id)["status"], "open")
         self.assertIn("sofa:waiting", self.store.issue(w["id"])["labels"])
 
+    def test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting(self):
+        # Guards for review findings 2f9b0c and f408c4 (and 0dc654): a `sofa:waiting` label can
+        # outlive its decision block (a partial unwind, a hand edit), and no collected case drove
+        # that damaged-record branch. On a closed waiter tick must drop the stale label; on a live
+        # waiter still at human-gate it must keep the label, because the question may still be
+        # answered once a record exists; and the sweep must still repair a healthy waiter after
+        # the damage instead of aborting on the malformed record.
+        closed = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(closed["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        self.store.close(closed["id"], "duplicate of another report")
+        stale = self.store.issue(closed["id"])
+        stale["metadata"]["sofa"]["decision"] = None
+        persist(self.store, stale, add=["sofa:waiting"])
+        live = self.waiter(labels=["sofa:waiting"])
+        live_item = self.store.issue(live["id"])
+        open_decision(self.store, live_item, "run-2", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        live_item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, live_item, add=["sofa:waiting"])
+        live_gate = self.store.issue(live["id"])["metadata"]["sofa"]["decision"]["id"]
+        live_item = self.store.issue(live["id"])
+        live_item["metadata"]["sofa"]["decision"] = None
+        persist(self.store, live_item, add=["sofa:waiting"])
+        advanced = self.waiter(labels=["sofa:waiting"])
+        advanced_item = self.store.issue(advanced["id"])
+        open_decision(self.store, advanced_item, "run-3", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        advanced_item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, advanced_item, add=["sofa:waiting"])
+
+        results = tick(self.store)
+
+        self.assertEqual([r["state"] for r in results], ["superseded"])
+        after = self.store.issue(closed["id"])
+        self.assertEqual(after["status"], "closed")
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertNotIn("decision", after["metadata"]["sofa"])
+        still = self.store.issue(live["id"])
+        self.assertIn("sofa:waiting", still["labels"])
+        self.assertNotIn("decision", still["metadata"]["sofa"])
+        self.assertEqual(self.store.issue(live_gate)["status"], "open")
+
+    def test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate(self):
+        # Guard for review finding f408c4: the replay branch. A crash between the answer write and
+        # the gate close strands a terminal decision behind an open native gate and the
+        # `sofa:waiting` label: the waiter stays blocked out of its queue with the answer already
+        # written. tick must replay the recorded answer through decide, close the gate and drop
+        # the label.
+        w = self.waiter(labels=["sofa:q-ready-for-implementation"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+        self.store.update(gate_id, set={"status": "open"})
+        stranded = self.store.issue(w["id"])
+        stranded["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, stranded, add=["sofa:waiting"])
+        self.assertEqual(self.store.issue(gate_id)["status"], "open")
+
+        results = tick(self.store)
+
+        self.assertEqual([r["state"] for r in results], ["approved"])
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        self.assertNotIn("sofa:waiting", self.store.issue(w["id"])["labels"])
+
     def test_a_reopened_gate_does_not_inherit_the_previous_answer(self):
         # A second gate on the same item must not read as already answered. metadata JSON-merges recursively
         # (RFC 7386), so a fresh decision record that omits `answer` would keep the earlier gate's answer and
