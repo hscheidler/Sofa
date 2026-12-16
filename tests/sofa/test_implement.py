@@ -1803,7 +1803,7 @@ class PushAndOpenArgvTests(unittest.TestCase):
 
             def fake_git(tree, *args):
                 calls.append(args)
-                if args[:1] == ("ls-remote",):
+                if "ls-remote" in args:      # the read is wrapped: -c core.sshCommand=... comes first
                     return remote_answer
                 return ""
             w.git = fake_git
@@ -1818,19 +1818,22 @@ class PushAndOpenArgvTests(unittest.TestCase):
         # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
         # sha it printed and still ends -u origin <branch>.
         calls = run("a" * 40)
-        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
                                     "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
                                     "-u", "origin", branch))
         # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
         calls = run("")
-        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
         self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
         # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
         # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
         calls = run("not-an-object-id")
-        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
         self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
 
