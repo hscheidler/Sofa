@@ -14,6 +14,7 @@ and the `self deploy: none` empty line. Written before the feature existed;
 implement turned it green and the mutation is re-proved at every moved head.
 """
 
+import inspect
 import json
 import tempfile
 import unittest
@@ -79,13 +80,19 @@ class SelfDeployReportGuard(unittest.TestCase):
         self.assertIn("self deploy: none", report.render(data))
 
     def test_render_derives_the_self_deploy_line_from_the_real_reader(self):
-        """No stub fixes the marker schema: passthrough keeps deploy's real reader.
+        """The named C9 case: signature pin first, then the line from the real reader.
 
-        The report is compared against what deploy.read_state actually returned
-for the same directory, and the rendered running and target tokens are taken
-from that same return, so a renamed, nested or dropped producer field fails
-here instead of mis-rendering the line silently.
+        The build signature is asserted first, so the declared mutation (build loses
+its log_dir parameter) fails this case on its own assertion instead of on a
+TypeError raised inside the shared _build_with_state helper or another module.
+The populated branch then renders the whole line from deploy.read_state's real
+return, so pending, running and target are all bound: a renamed, nested or
+dropped producer field raises KeyError or mismatches the format. A reader that
+answers no state keeps the `self deploy: none` branch, which the empty and
+degrade cases bind.
         """
+        self.assertEqual(list(inspect.signature(report.build).parameters),
+                         ["store", "ledger_path", "log_dir", "project"])
         log_dir = tempfile.mkdtemp()
         marker = {"pending": 2, "running": "rebuild", "target": "abc1234"}
         Path(log_dir, "deploy.json").write_text(json.dumps(marker), encoding="utf-8")
@@ -106,13 +113,16 @@ here instead of mis-rendering the line silently.
         if isinstance(state, dict) and state:
             self.assertEqual(data["self_deploy"], state)
             rendered = report.render(data)
-            self.assertIn(
-                "self deploy: %s pending" % state["pending"], rendered)
-            # The remaining tokens come from the reader's actual return too, so
-            # a producer rename, nest or drop fails here instead of rendering
-            # '-' silently.
+            # Each token is bound from the reader's actual return, one assertion per
+            # field, so a deploy-side rename, nest or drop of pending, running or
+            # target fails here (KeyError or a missing substring) instead of the line
+            # rendering '-' silently with every check green.
+            self.assertIn("self deploy: %s pending" % state["pending"], rendered)
             self.assertIn("running %s" % state["running"], rendered)
             self.assertIn("(target %s)" % state["target"], rendered)
+            # The whole-line form still pins the format around those three fields.
+            self.assertIn("self deploy: %s pending, running %s (target %s)" % (
+                state["pending"], state["running"], state["target"]), rendered)
         else:
             self.assertEqual(data["self_deploy"], None)
             self.assertIn("self deploy: none", report.render(data))

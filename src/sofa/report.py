@@ -324,6 +324,10 @@ class _Report(dict[str, Any]):
     entry is stored only when a deploy marker exists; a caller asking for it on a report
     with no self-change gets None instead of a KeyError, and the empty report's key set
     stays what the dashboard pin expects.
+
+    The None answer holds on this instance only: dict(data), data.copy() and {**data}
+    return plain dicts, whose absent `self_deploy` raises KeyError. A derived report must
+    be read with .get("self_deploy") or the subclass must be preserved.
     """
 
     def __missing__(self, key: str) -> Any:
