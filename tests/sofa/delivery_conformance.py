@@ -398,7 +398,9 @@ class MergeApprovalRouting(unittest.TestCase):
                         self.assertEqual(decision["resume"], "merge")
                         self.assertEqual(decision["revision"], m["delivery"]["head"])
                         self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
-                        self.assertEqual([k for k in m["delivery"] if "approval" in k], ["approval_gate"])
+                        # C11: exactly one approval key in the delivery record, so a second recording or a
+                        # moved key fails here instead of passing silently.
+                        self.assertEqual(sorted(k for k in m["delivery"] if "approval" in k), ["approval_gate"])
                         decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
                         m = meta()
                         self.assertEqual(m["decision"]["state"], "approved")
