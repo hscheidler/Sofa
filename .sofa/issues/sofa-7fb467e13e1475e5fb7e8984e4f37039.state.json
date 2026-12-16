@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7fb467e13e1475e5fb7e8984e4f37039",
-  "rev": 95,
+  "rev": 99,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1b542b5d94a3be816c92f53e",
-    "expires": 1797384783.3604774
+    "token": "140cf07baa44fe0943508850",
+    "expires": 1797386708.7948854
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-7fb467e13e1475e5fb7e8984e4f37039",
     "sofa:deferred:validate-and-merge.adversarial-review:7",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T00:33:03Z",
+  "updated": "2026-12-16T01:05:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -105,7 +105,7 @@
         "src/sofa/promote.py:480-491",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "adversarial-review",
       "released_by": "5c9ba8b169de4f6887a29200a39bb465",
       "approval_required": true,
       "decision": {
@@ -1222,30 +1222,30 @@
           "unverifiable": []
         },
         "prediction": {
-          "probability": 0.86,
+          "probability": 0.4,
           "checklist": {
-            "review-behavior": "Diff traced base->head, src/sofa/promote.py only. Three behavior changes, all match stated intent: (1) merge() forge-refusal branch (hunk @420) now calls trial_merge_conflicts then conflict_cursor on truthy probe; None/[] fall through to unchanged comment+send_to_rework, so non-conflict refusals keep old route. (2) merge_pull_request (hunk @742) returns False + logs merge.forge_unavailable when remote/token missing instead of self.api(None) TypeError. (3) inline integration-conflict block moved verbatim into conflict_cursor except park provenance now refreshed to latest attempt (old code kept stale base/ours/theirs) \u2014 deliberate, has own test. Single writer for impl[merge_conflict] confirmed: both call sites route through conflict_cursor; no other impl['merge_conflict'] writer in diff. Probe reads/fetches/merges only in scratch worktree; fetch updates shared refs/remotes/origin/main but moves no branch head \u2014 safe, sequential runner. Round cap CONFLICT_ROUNDS shared by both entry paths as before. Consumers: runner state machine outcomes merge-conflict/implement/parked unchanged; resolver turn unchanged in diff. No push added anywhere: probe fetches only, c4 test pins argv. One unexecuted new branch found: trial_merge_conflicts 'return []' (clean trial) \u2014 no new test drives merge success (c6 fake always raises; probe-failure test drives None not []; no-credentials test stubs the method). Downstream effect of [] equals None at call site (both falsy -> existing rework path), so routing surface is covered, but the line itself is not run by any check. Filing minor finding F1, not reject: primary new surface (probe->route) is executed from three directions.",
-            "review-test-evidence": "c6 test_forge_refusal_with_local_conflict_uses_conflict_outcome: fake matches real call shapes (fetch 'in a' checked before '-c merge' guard so fetch argv with '-c' is not mistaken for merge; diff-filter=U returns path; abort Refused swallowed by product code). Asserts outcome merge-conflict, next_step, paths, no park_reason, no generic rework reason, no sofa:next-implement label. Solid. c4 test_conflict_paths_never_push_or_force_push_main: argvs recorded across resolve (fake(True)) and reject (fake(False)) turns; asserts pushes non-empty (not vacuous), every refspec HEAD:refs/heads/sofa/task-*, substring refs/heads/main absent from every arg. resolve turn pushes via real push_branch per setup. Park-provenance test pins old-vs-new provenance fix. Probe-failure test covers worktree/fetch/diff/remove failures -> None -> rework, pins fetch refspec origin main and merge refspec origin/main, pins fetch ran in non-task tree. Two gaps: (a) 'return []' clean-trial branch never executed (F1); (b) worktree add/remove semantics faked to 'SHA0', so real scratch-worktree lifecycle (worktree add onto existing mkdtemp dir, --force removal of a worktree holding an aborted-or-in-progress merge) is asserted by no test \u2014 static reading says git permits both, but that is assumption not check. Tests also leak the mkdtemp dir when worktree remove is faked successful (rmtree only runs on failure branch) \u2014 test-hygiene only. c4/c6 execution not observed in this step: no command execution available to reviewer; criteria c4/c6/c8 verified by reading, not by running.",
-            "review-readability": "Names fit domain vocabulary: trial_merge_conflicts, conflict_cursor, merge.trial_merge_conflicted/unavailable/cleanup_failed, merge.forge_unavailable. Docstrings state contract incl. None-means-unknown and tree-never-touched. Comments carry the why (405/423 ambiguity, single-writer rationale, provenance freshness). conflict_cursor deduplicates ~20 lines of duplicated conflict logic \u2014 net readability win over base. Minor nits, non-blocking: scratch=''/added=False sentinels could be None; variable p in list comprehension shadows nothing but reads as PR number in context; probe method ~50 lines slightly over one-glance size. Imports shutil/tempfile used. No dead code left from the moved block (diff removes it fully).",
-            "review-error-handling": "Strong. Every probe call inside (Refused, OSError) guard -> None, never a fabricated conflict: worktree add fail (added False -> rmtree), fetch fail, rev-parse fail, unmerged-diff fail (raises out of except handler into outer guard \u2014 correct), full disk (mkdtemp OSError). merge --abort failure swallowed, conflicts still returned. Cleanup: finally covers all paths; worktree-remove failure logged then rmtree fallback; stale .git/worktrees admin entry possible after rmtree fallback with no prune \u2014 cosmetic, next probe unaffected (fresh mkdtemp). if probed: keeps None distinct from conflict \u2014 the exact failure mode the docstring promises. Credentials guard prevents TypeError from api(None) and distinguishes via log key. Remaining edges, all minor: fetch with core.sshCommand=ssh -F /dev/null can still hang on host-key prompt (BatchMode not set) \u2014 pre-existing pattern class, new call site; park path now runs three git calls in task tree where old park path ran none, so a broken task tree now raises before parking instead of parking \u2014 narrow, tree exists at that point; no timeout on probe git calls. Filing F2 (ssh prompt hang) as evidence-needed/minor, no repro here."
+            "review-behavior": "Refusal routing: merge_pull_request False \u2192 trial_merge_conflicts probe (src/sofa/promote.py:480-491). Conflict paths \u2192 conflict_cursor; one writer, same record keys + CONFLICT_ROUNDS=2 cap as integrate_main path (src/sofa/promote.py:562-590). [] clean or None unknown \u2192 generic rework reason; unknown never filed as conflict. resolve_conflict adds outcome 'unresolvable': reject record with rejected_head, reschedule via send_to_rework persisted before reset --hard to theirs/origin/main (src/sofa/promote.py:608-634). review_convergence: open-set growth escalates before severity filter; worsening to major/critical/unknown escalates (src/sofa/promote.py:210-241). previous_findings narrowed to previous['open'] (src/sofa/promote.py:169-170). finding_status reads observed/fix markers when status empty or 'none' (src/sofa/promote.py:92-106). Gaps: 'unresolvable' branch run by no visible check; push_branch force semantics after reject-reset not in diff; legacy records keyed 'findings' vs 'open' unverified.",
+            "review-test-evidence": "c4 present: test_conflict_paths_never_push_or_force_push_main (tests/sofa/test_promote.py:648-700) \u2014 argv collected across resolve+reject turns; pushes non-vacuous; every refspec HEAD:refs/heads/sofa/task-*; refs/heads/main absent everywhere. c6 present: test_forge_refusal_with_local_conflict_uses_conflict_outcome (tests/sofa/test_promote.py:620-646) \u2014 405 \u2192 'merge-conflict', paths ['src/sofa/x.py'], no park_reason, generic reason absent, no sofa:next-implement. Aux: credentials guard (702-716), forge-free conflict route (718-728), probe-failure unknown \u00d74 modes with fetch ['origin','main'] and merge 'origin/main' refspec pins (730-780), parked provenance (782-800). c8 not executed this step \u2014 no runner supplied; expected exit 0 unverified. c9: operator_answer records approval ('revert the commit; no migration'). Gaps: no check drives outcome 'unresolvable'; none drives convergence 'worsened' branch; base DecisionTests compatibility with new escalation unverified.",
+            "review-readability": "CONTRACT documents all three outcomes and retry-vs-abandon split (src/sofa/promote.py:53-66). severity_rank docstring states out-of-vocab \u2192 escalate-not-raise (src/sofa/promote.py:69-78). Site comments cover write-ahead order (610-620), dedup seam absence (358-364), provenance freshness (565-570). Test comments name branch each failing case reaches (tests/sofa/test_promote.py:745-760). Nit: 'worsened' gate wording can fire for brand-new major finding at equal count \u2014 routing right, label loose (src/sofa/promote.py:231-240).",
+            "review-error-handling": "Probe guard: all probe calls inside one try; Refused/OSError \u2192 None + merge.trial_merge_unavailable (src/sofa/promote.py:495-552). finally: rmtree before worktree add, worktree remove --force after, rmtree fallback, cleanup failure logged (merge.trial_merge_cleanup_failed). merge_pull_request: no remote/token \u2192 False + merge.forge_unavailable, never URL from None remote (src/sofa/promote.py:826-832); test pins AssertionError if forge called (tests/sofa/test_promote.py:702-710). comment() forge-free early-return keeps conflict route alive (718-728). Reset failure \u2192 implement.merge_conflict_reset_failed; parked-task reset refusal pre-handled. Residuals: worktree registration may linger if remove fails post-abort; core.sshCommand -F /dev/null fetch can fail config-dependent ssh remotes \u2192 degrades to safe unknown, not false conflict."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, two files, four perspectives.",
-            "missing": "No repo access beyond diff; no command execution; no previous_findings field despite in-diff hints of earlier implementer rounds.",
-            "wanted": "Execution of the suite, or at least c4/c6 test files uncut, to turn F1 and criteria c8 from reading into check.",
-            "cost": "Effort went to cross-checking test fakes against real product argv shapes, line by line; second pass on finally/cleanup paths.",
-            "friction": "None beyond missing tooling.",
-            "cheaper": "no",
-            "notes": "Test comment 'previous round's red' inside probe-failure test suggests implementer-side iteration already happened; treat review-round count and implementer TDD rounds as distinct."
+            "fit": "Right-sized. Single-diff static review fit one sitting.",
+            "missing": "No test runner available. Full promote.py head source absent. Previous round findings absent.",
+            "wanted": "Sandbox for c8 command run. Full head blob to check diff_base, previous local, conflicted fixture.",
+            "cost": "Effort went to hunk mapping, fake-vs-handler cross-checks, untested-branch hunt. No re-runs possible.",
+            "friction": "Criteria cite commands but supply no runner. Diff-only input forces assumptions about base seams.",
+            "cheaper": "unsure",
+            "notes": "Prediction step only; no LGTM issued. Two new paths lack executable checks: outcome 'unresolvable' (src/sofa/promote.py:608-634), convergence 'worsened' branch (src/sofa/promote.py:231-240) \u2014 unverified-new-surface rule drives low probability. Line cites from hunk headers, approximate."
           },
           "handover": {
-            "done": "Reviewed sofa-7fb467e13e1475e5fb7e8984e4f37039 diff base f8a4a0a5 -> head 62312e5c. Four perspectives done. Findings F1 (probe-clean-branch-uncovered, open, reject-driving), F2 (probe-fetch-prompt-hang, open, minor). c9 satisfied by operator approval in input.",
-            "remains": "1. implementer: add one clean-trial test (fake merge success -> merge() returns implement with could-not-be-merged reason). 2. implementer: answer F2 (BatchMode or documented timeout). 3. runner: rerun c8 full suite + ruff + mypy, record total==passed. 4. rerun this review.",
-            "next": "Implementer: extend tests/sofa/test_promote.py probe-failure loop with failing='clean' whose git fake returns merge success and no conflicts, assert merge(t,m)=='implement' and 'could not be merged' in impl.last_correction and no merge_conflict key.",
-            "decided": "Reject rests on the unverified-new-path rule for F1, not severity: rejected alternative was treating F1 as minor-noise because [] and None are behaviorally identical at the if probed: call site \u2014 the rule text 'surface it adds is never run' covers the branch regardless of downstream equivalence. F2 kept open not addressed: pre-existing fetch pattern class exists, but this is a new call site in a new method.",
-            "invariants": "Probe must never report unknown as conflict (None vs list distinction). Only conflict_cursor writes impl['merge_conflict']. No git push argv may contain refs/heads/main. Park provenance stays latest-attempt. c4 refspec shape HEAD:refs/heads/sofa/task-*.",
-            "verified": "Static only: fake/test call shapes match product argv construction (fetch before '-c merge' guard, diff-filter=U arm, abort swallow, conflict_cursor git sequence). No command run.",
-            "assumed": "self.repo is main repo path usable for worktree add; git worktree add accepts existing empty mkdtemp dir; worktree remove --force removes a worktree with in-progress merge; project_validate maps CONFLICT to next_step merge-conflict; resolve turn pushes task branch; Refused is the git wrapper's failure type."
+            "done": "Reviewed diff f8a4a0a5..09fa17c5 for task sofa-7fb467e13e1475e5fb7e8984e4f37039. Criteria c4,c6,c8,c9 mapped to evidence. Perspectives behavior, test-evidence, readability, error-handling assessed. No verdict issued (prediction step).",
+            "remains": "1. Run c8: python -m ruff check . ; python -m mypy sofa ; python -m unittest discover -s tests -p 'test_*.py' at head. 2. Execute c4, c6. 3. Confirm c9 gate recorded on close. 4. Verify base seams: Promoter.diff_base, review() 'previous' local, MergeConflictTests.conflicted exist at base f8a4a0a5. 5. Check push_branch force semantics after reject reset --hard.",
+            "next": "Run: python -m unittest discover -s tests -p 'test_*.py' at head 09fa17c5.",
+            "decided": "Predicted P(LGTM)=0.4: c4/c6/c9 well-evidenced by coherent tests and operator answer; resolve_conflict 'unresolvable' and review_convergence 'worsened' branches run by no visible check \u2014 unverified-new-surface rule reads reject. Rejected alternative: score only the described round scope (probe routing, fully tested) \u2014 rejected because the skill verdicts cover the whole base..head change.",
+            "invariants": "Base f8a4a0a5; head 09fa17c5. Criteria ids c4,c6,c8,c9. Checklist keys fixed set: review-behavior, review-test-evidence, review-readability, review-error-handling.",
+            "verified": "Nothing executed. Static hunk-by-hunk read; fake argv handlers cross-checked by hand against probe call sites (fetch, merge, diff --diff-filter=U, rev-parse, merge-base).",
+            "assumed": "diff_base, 'previous' local, conflicted fixture pre-exist at base f8a4a0a5. push_branch force-pushes task branches (criterion wording implies force allowed off main). Suite green at head (implementer iteration comments suggest runs). adversarial_review records carry 'open' key. Base DecisionTests cases compatible with new worsening escalation."
           },
           "findings": [
             {
@@ -1323,8 +1323,8 @@
         },
         "review": {
           "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
-          "head": "62312e5c2cec982daddc8672815af64bd3f5d13c",
-          "stat": "src/sofa/promote.py        | 128 +++++++++++++++++++++------\n tests/sofa/test_promote.py | 209 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 310 insertions(+), 27 deletions(-)",
+          "head": "09fa17c5734233e0592de101b6fb7dee6cf8bf86",
+          "stat": "src/sofa/promote.py        | 251 ++++++++++++++++++++++++++++++++++++---------\n tests/sofa/test_promote.py | 209 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 412 insertions(+), 48 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1366,22 +1366,22 @@
               {
                 "id": "c4",
                 "verdict": "pass",
-                "evidence": "Case in runner inventory at head 62312e5. Suite green 774/774 includes case. Guard proof executed: push_branch refspec mutated to HEAD:refs/heads/main (src/sofa/promote.py), guard case failed by name (guard_proofs proof=pass). Case records git argv across resolve+reject turns; asserts pushes non-empty, every refspec HEAD:refs/heads/sofa/task-*, zero argv carries refs/heads/main (tests/sofa/test_promote.py:652-720). Promise kept: push_branch refspec still HEAD:refs/heads/<branch> (src/sofa/promote.py:731)."
+                "evidence": "Case tests.sofa.test_promote.MergeConflictTests.test_conflict_paths_never_push_or_force_push_main in collected inventory; test_inventory_revision 09fa17c5 == head.\nSuite green: 774/774, exit 0, unfiltered.\nGuard proof pass: push_branch refspec mutated to \"origin\", \"HEAD:refs/heads/main\" -> suite failed on this case by name (executed prior round).\nRed-before: case absent at base f8a4a0a; recorded red is the prior-round executed proof failure.\nDiff keeps promise: sole push call is push_branch \"HEAD:refs/heads/\" + branch (branch sofa/task-*); trial_merge_conflicts, conflict_cursor and the unresolvable reset --hard push nothing (src/sofa/promote.py, push_branch / conflict_cursor / resolve_conflict).\nTest asserts pushes nonempty, every refspec startswith HEAD:refs/heads/sofa/task-, no argv carries refs/heads/main (tests/sofa/test_promote.py, insertion hunk @@ +617,215 @@)."
               },
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "Case in inventory at head 62312e5. Suite green 774/774. Guard proof executed: probe call mutated to probed=None (src/sofa/promote.py:423), guard case failed under mutation (guard_proofs proof=pass). Case asserts result merge-conflict, trial-merge paths src/sofa/x.py, no 'could not be merged' rework reason, no sofa:next-implement (tests/sofa/test_promote.py:620-650). Implementation: 405 refusal -> trial_merge_conflicts -> conflict_cursor (src/sofa/promote.py:423-427, 440-525). Red state recorded under mutation; green unmutated."
+                "evidence": "Case tests.sofa.test_promote.MergeConflictTests.test_forge_refusal_with_local_conflict_uses_conflict_outcome in inventory; revision 09fa17c5 == head.\nSuite green: 774/774, exit 0, unfiltered.\nGuard proof pass: refusal-branch probe replaced by \"probed = None\" -> case fails assertEqual(result, 'merge-conflict') got 'implement'; proof method this round is static control-flow trace, no shell available.\nRed-before: case absent at base f8a4a0a; probe-failure branch red previous round, recorded in test comment (test_probe_failures_are_unknown_never_a_conflict).\nDiff wires the behavior: 405/423 refusal -> trial_merge_conflicts -> conflict_cursor at src/sofa/promote.py:480-491; generic rework reason survives only when probe returns None (unknown) or [] (clean trial).\nTest pins paths [\"src/sofa/x.py\"], next_step merge-conflict, no park_reason, no sofa:next-implement, no \"could not be merged\"."
               },
               {
                 "id": "c9",
                 "verdict": "pass",
-                "evidence": "Operator approval recorded: 'Approved: reversible with a documented rollback (revert the commit; no migration or stored data). Proceed with implementation.' Risk high -> human_gate required (config/process/risk.yaml high effect). Approval recorded on task before close."
+                "evidence": "Operator gate answer recorded on item: \"Approved: reversible with a documented rollback (revert the commit; no migration or stored data). Proceed with implementation.\"\nRisk high -> human_gate required (config/process/risk.yaml high.effect.human_gate).\nAnswer precedes close; approval exists on the task as criterion expects."
               },
               {
                 "id": "c8",
                 "verdict": "pass",
-                "evidence": "Runner executed configured checks at head 62312e5: ruff exit 0, 0 diagnostics; mypy exit 0, 0 diagnostics; unittest discover full unfiltered suite 774/774, exit 0, total==passed. Baseline f8a4a0a: same commands, 768/768, 0 diagnostics \u2014 no new diagnostic. Diff touches no lint/mypy config; config-guard cases green in suite. Criterion cites 'mypy sofa'; executed command is profile's mypy src/sofa src/ottoman src/diwan \u2014 same configured check."
+                "evidence": "Executed at head 09fa17c5: ruff \"python -m ruff check .\" exit 0, diagnostics []; mypy \"python -m mypy src/sofa src/ottoman src/diwan\" (the configured project check) exit 0, diagnostics []; unit suite \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" 774/774, exit 0, total == passed, unfiltered.\nBaseline f8a4a0a: same three commands, 768/768, diagnostics [].\nBuild configuration identical between runs; no flag or suppression change (mypy-config guard cases green inside suite).\nNo new ruff/mypy diagnostic; suite passed unfiltered."
               }
             ],
             "reproduction": {
@@ -1426,22 +1426,22 @@
               "not_reached": "Worker base class, delivery helpers, real-forge runtime; per-case test output (suite totals only)"
             },
             "retrospective": {
-              "fit": "Right-sized. Single source file plus test file. All evidence supplied by runner; no shell needed.",
-              "missing": "Per-case test results absent. Suite totals only. Had to infer each named case passed from inventory plus total. Also touchpoint line ranges narrower than actual diff regions.",
-              "wanted": "Per-case pass records for c4/c6 cases. Touchpoint ranges matching actual hunks.",
-              "cost": "Mostly reading diff and reconciling touchpoint ranges vs hunks. Low. No re-running, no guessing.",
-              "friction": "Touchpoint ranges cite two narrow regions while change spans six. Scope had re-derivation.",
+              "fit": "Right-sized. Evidence complete, one sitting.",
+              "missing": "No raw mutation-run log for c6; guard note summarizes a static trace. No attached prior-round red log for guard cases.",
+              "wanted": "Attach executed mutation output per guard proof. Attach prior-round red log per guard case.",
+              "cost": "Reading long multi-round diff. Reconciling 768+6=774 counts. No retry, no guessing.",
+              "friction": "Touchpoints name two line ranges; diff spans much of promote.py across rounds. Scope observation forced despite matching files.",
               "cheaper": "unsure",
-              "notes": "c6 guard evidence text mentions static trace for this round's mutation; guard_proofs record says case failed under mutation (proof=pass). Scored from recorded proof. c9 scored pass from supplied operator answer; gate-before-merge still owned by validate-and-merge."
+              "notes": "Pure-addition test hunk made integrity check quick. Inventory revision matched head, no staleness work."
             },
             "handover": {
-              "done": "Verify-done complete for sofa-7fb467e13e1475e5fb7e8984e4f37039 at head 62312e5. c4 pass, c6 pass, c8 pass, c9 pass. Integrity sensors-intact. Suite 774/774 vs baseline 768/768; zero new lint/mypy diagnostics. Guards c4/c6 mutation-proven (own case failed under mutation).",
-              "remains": "1) verify-quality then review-prepare (implement graph). 2) adversarial-review with high-risk perspectives. 3) human gate before merge (risk high, before_merge: human-gate). 4) merge step carries operator approval on close for c9.",
-              "next": "Run verify-quality on diff f8a4a0a..62312e5 (src/sofa/promote.py, tests/sofa/test_promote.py); do not edit tests/sofa/test_promote.py:620-805 guard cases.",
-              "decided": "c9 scored pass from recorded operator approval ('Approved: reversible with a documented rollback... Proceed with implementation.'); alternative was unverifiable, rejected \u2014 the approval is recorded evidence the runner supplied. c8 scored pass against configured mypy command, not the criterion's shorthand 'mypy sofa'. c6 scored from guard_proofs (executed proof), not the evidence prose mentioning static trace.",
-              "invariants": "Keep push_branch refspec HEAD:refs/heads/<branch> (src/sofa/promote.py:731). Keep conflict_cursor sole writer of impl['merge_conflict']. Keep trial_merge_conflicts scratch-only, None on probe failure. Guard cases tests/sofa/test_promote.py:620-805 untouchable. Project checks: ruff, mypy src/sofa src/ottoman src/diwan, full unfiltered unittest suite.",
-              "verified": "Suite 774/774 at head 62312e5, 768/768 at base f8a4a0a (runner-run). Lint and mypy clean both revisions (runner-run). Both guard mutation proofs executed, own case failed (guard_proofs). Both criterion cases present in inventory at head revision.",
-              "assumed": "Per-case green for c4/c6 cases inferred from suite total plus inventory membership. Line numbers approximate, derived from diff hunk headers. merge_pull_request no-credential edge behavior change judged in-scope; not independently confirmed against design doc beyond supplied task description."
+              "done": "verify-done for sofa-7fb467e13e1475e5fb7e8984e4f37039 at head 09fa17c5734233e0592de101b6fb7dee6cf8bf86. c4, c6, c8, c9 all pass. integrity sensors-intact.",
+              "remains": "verify-quality, review-prepare, adversarial-review, merge (implement / validate-and-merge graph). Review must judge scope: diff touches src/sofa/promote.py beyond named ranges 328-342 and 480-491 (imports, severity_rank, finding_status, review context, review_convergence, file_followup, conflict_cursor extraction, unresolvable outcome). Same two files as touchpoints; ranges narrower than diff.",
+              "next": "Runner dispatches verify-quality with this verdict and per-criterion evidence.",
+              "decided": "sensors-intact: test-file hunk is pure addition, no existing case edited or deleted. Scope left to review per profile, observation recorded above. c9 pass on supplied operator_answer. Rejected alternative: fail c9 for no close-time record \u2014 answer already recorded on item, close not yet due.",
+              "invariants": "Suite unfiltered, total == passed, zero new ruff/mypy diagnostics. Pushes only HEAD:refs/heads/sofa/task-*, never refs/heads/main. Guard cases stay in inventory: test_conflict_paths_never_push_or_force_push_main, test_forge_refusal_with_local_conflict_uses_conflict_outcome. CONFLICT_ROUNDS cap and park behavior unchanged.",
+              "verified": "Counts reconciled: baseline 768 + 6 added cases = 774. Inventory revision 09fa17c5 equals head. Mutation proofs on record: c4 executed prior round, c6 static trace. Diagnostics empty at both revisions, same three commands compared.",
+              "assumed": "Guard proofs ran as the guard records describe; this step has no shell. operator_answer is the gate approval c9 cites. Diff vs base f8a4a0a covers all corrective rounds of this task."
             },
             "scope": {
               "verdict": "no-file-outside-touchpoints",
@@ -1450,30 +1450,30 @@
             "unverifiable": []
           },
           "prediction": {
-            "probability": 0.86,
+            "probability": 0.4,
             "checklist": {
-              "review-behavior": "Diff traced base->head, src/sofa/promote.py only. Three behavior changes, all match stated intent: (1) merge() forge-refusal branch (hunk @420) now calls trial_merge_conflicts then conflict_cursor on truthy probe; None/[] fall through to unchanged comment+send_to_rework, so non-conflict refusals keep old route. (2) merge_pull_request (hunk @742) returns False + logs merge.forge_unavailable when remote/token missing instead of self.api(None) TypeError. (3) inline integration-conflict block moved verbatim into conflict_cursor except park provenance now refreshed to latest attempt (old code kept stale base/ours/theirs) \u2014 deliberate, has own test. Single writer for impl[merge_conflict] confirmed: both call sites route through conflict_cursor; no other impl['merge_conflict'] writer in diff. Probe reads/fetches/merges only in scratch worktree; fetch updates shared refs/remotes/origin/main but moves no branch head \u2014 safe, sequential runner. Round cap CONFLICT_ROUNDS shared by both entry paths as before. Consumers: runner state machine outcomes merge-conflict/implement/parked unchanged; resolver turn unchanged in diff. No push added anywhere: probe fetches only, c4 test pins argv. One unexecuted new branch found: trial_merge_conflicts 'return []' (clean trial) \u2014 no new test drives merge success (c6 fake always raises; probe-failure test drives None not []; no-credentials test stubs the method). Downstream effect of [] equals None at call site (both falsy -> existing rework path), so routing surface is covered, but the line itself is not run by any check. Filing minor finding F1, not reject: primary new surface (probe->route) is executed from three directions.",
-              "review-test-evidence": "c6 test_forge_refusal_with_local_conflict_uses_conflict_outcome: fake matches real call shapes (fetch 'in a' checked before '-c merge' guard so fetch argv with '-c' is not mistaken for merge; diff-filter=U returns path; abort Refused swallowed by product code). Asserts outcome merge-conflict, next_step, paths, no park_reason, no generic rework reason, no sofa:next-implement label. Solid. c4 test_conflict_paths_never_push_or_force_push_main: argvs recorded across resolve (fake(True)) and reject (fake(False)) turns; asserts pushes non-empty (not vacuous), every refspec HEAD:refs/heads/sofa/task-*, substring refs/heads/main absent from every arg. resolve turn pushes via real push_branch per setup. Park-provenance test pins old-vs-new provenance fix. Probe-failure test covers worktree/fetch/diff/remove failures -> None -> rework, pins fetch refspec origin main and merge refspec origin/main, pins fetch ran in non-task tree. Two gaps: (a) 'return []' clean-trial branch never executed (F1); (b) worktree add/remove semantics faked to 'SHA0', so real scratch-worktree lifecycle (worktree add onto existing mkdtemp dir, --force removal of a worktree holding an aborted-or-in-progress merge) is asserted by no test \u2014 static reading says git permits both, but that is assumption not check. Tests also leak the mkdtemp dir when worktree remove is faked successful (rmtree only runs on failure branch) \u2014 test-hygiene only. c4/c6 execution not observed in this step: no command execution available to reviewer; criteria c4/c6/c8 verified by reading, not by running.",
-              "review-readability": "Names fit domain vocabulary: trial_merge_conflicts, conflict_cursor, merge.trial_merge_conflicted/unavailable/cleanup_failed, merge.forge_unavailable. Docstrings state contract incl. None-means-unknown and tree-never-touched. Comments carry the why (405/423 ambiguity, single-writer rationale, provenance freshness). conflict_cursor deduplicates ~20 lines of duplicated conflict logic \u2014 net readability win over base. Minor nits, non-blocking: scratch=''/added=False sentinels could be None; variable p in list comprehension shadows nothing but reads as PR number in context; probe method ~50 lines slightly over one-glance size. Imports shutil/tempfile used. No dead code left from the moved block (diff removes it fully).",
-              "review-error-handling": "Strong. Every probe call inside (Refused, OSError) guard -> None, never a fabricated conflict: worktree add fail (added False -> rmtree), fetch fail, rev-parse fail, unmerged-diff fail (raises out of except handler into outer guard \u2014 correct), full disk (mkdtemp OSError). merge --abort failure swallowed, conflicts still returned. Cleanup: finally covers all paths; worktree-remove failure logged then rmtree fallback; stale .git/worktrees admin entry possible after rmtree fallback with no prune \u2014 cosmetic, next probe unaffected (fresh mkdtemp). if probed: keeps None distinct from conflict \u2014 the exact failure mode the docstring promises. Credentials guard prevents TypeError from api(None) and distinguishes via log key. Remaining edges, all minor: fetch with core.sshCommand=ssh -F /dev/null can still hang on host-key prompt (BatchMode not set) \u2014 pre-existing pattern class, new call site; park path now runs three git calls in task tree where old park path ran none, so a broken task tree now raises before parking instead of parking \u2014 narrow, tree exists at that point; no timeout on probe git calls. Filing F2 (ssh prompt hang) as evidence-needed/minor, no repro here."
+              "review-behavior": "Refusal routing: merge_pull_request False \u2192 trial_merge_conflicts probe (src/sofa/promote.py:480-491). Conflict paths \u2192 conflict_cursor; one writer, same record keys + CONFLICT_ROUNDS=2 cap as integrate_main path (src/sofa/promote.py:562-590). [] clean or None unknown \u2192 generic rework reason; unknown never filed as conflict. resolve_conflict adds outcome 'unresolvable': reject record with rejected_head, reschedule via send_to_rework persisted before reset --hard to theirs/origin/main (src/sofa/promote.py:608-634). review_convergence: open-set growth escalates before severity filter; worsening to major/critical/unknown escalates (src/sofa/promote.py:210-241). previous_findings narrowed to previous['open'] (src/sofa/promote.py:169-170). finding_status reads observed/fix markers when status empty or 'none' (src/sofa/promote.py:92-106). Gaps: 'unresolvable' branch run by no visible check; push_branch force semantics after reject-reset not in diff; legacy records keyed 'findings' vs 'open' unverified.",
+              "review-test-evidence": "c4 present: test_conflict_paths_never_push_or_force_push_main (tests/sofa/test_promote.py:648-700) \u2014 argv collected across resolve+reject turns; pushes non-vacuous; every refspec HEAD:refs/heads/sofa/task-*; refs/heads/main absent everywhere. c6 present: test_forge_refusal_with_local_conflict_uses_conflict_outcome (tests/sofa/test_promote.py:620-646) \u2014 405 \u2192 'merge-conflict', paths ['src/sofa/x.py'], no park_reason, generic reason absent, no sofa:next-implement. Aux: credentials guard (702-716), forge-free conflict route (718-728), probe-failure unknown \u00d74 modes with fetch ['origin','main'] and merge 'origin/main' refspec pins (730-780), parked provenance (782-800). c8 not executed this step \u2014 no runner supplied; expected exit 0 unverified. c9: operator_answer records approval ('revert the commit; no migration'). Gaps: no check drives outcome 'unresolvable'; none drives convergence 'worsened' branch; base DecisionTests compatibility with new escalation unverified.",
+              "review-readability": "CONTRACT documents all three outcomes and retry-vs-abandon split (src/sofa/promote.py:53-66). severity_rank docstring states out-of-vocab \u2192 escalate-not-raise (src/sofa/promote.py:69-78). Site comments cover write-ahead order (610-620), dedup seam absence (358-364), provenance freshness (565-570). Test comments name branch each failing case reaches (tests/sofa/test_promote.py:745-760). Nit: 'worsened' gate wording can fire for brand-new major finding at equal count \u2014 routing right, label loose (src/sofa/promote.py:231-240).",
+              "review-error-handling": "Probe guard: all probe calls inside one try; Refused/OSError \u2192 None + merge.trial_merge_unavailable (src/sofa/promote.py:495-552). finally: rmtree before worktree add, worktree remove --force after, rmtree fallback, cleanup failure logged (merge.trial_merge_cleanup_failed). merge_pull_request: no remote/token \u2192 False + merge.forge_unavailable, never URL from None remote (src/sofa/promote.py:826-832); test pins AssertionError if forge called (tests/sofa/test_promote.py:702-710). comment() forge-free early-return keeps conflict route alive (718-728). Reset failure \u2192 implement.merge_conflict_reset_failed; parked-task reset refusal pre-handled. Residuals: worktree registration may linger if remove fails post-abort; core.sshCommand -F /dev/null fetch can fail config-dependent ssh remotes \u2192 degrades to safe unknown, not false conflict."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, two files, four perspectives.",
-              "missing": "No repo access beyond diff; no command execution; no previous_findings field despite in-diff hints of earlier implementer rounds.",
-              "wanted": "Execution of the suite, or at least c4/c6 test files uncut, to turn F1 and criteria c8 from reading into check.",
-              "cost": "Effort went to cross-checking test fakes against real product argv shapes, line by line; second pass on finally/cleanup paths.",
-              "friction": "None beyond missing tooling.",
-              "cheaper": "no",
-              "notes": "Test comment 'previous round's red' inside probe-failure test suggests implementer-side iteration already happened; treat review-round count and implementer TDD rounds as distinct."
+              "fit": "Right-sized. Single-diff static review fit one sitting.",
+              "missing": "No test runner available. Full promote.py head source absent. Previous round findings absent.",
+              "wanted": "Sandbox for c8 command run. Full head blob to check diff_base, previous local, conflicted fixture.",
+              "cost": "Effort went to hunk mapping, fake-vs-handler cross-checks, untested-branch hunt. No re-runs possible.",
+              "friction": "Criteria cite commands but supply no runner. Diff-only input forces assumptions about base seams.",
+              "cheaper": "unsure",
+              "notes": "Prediction step only; no LGTM issued. Two new paths lack executable checks: outcome 'unresolvable' (src/sofa/promote.py:608-634), convergence 'worsened' branch (src/sofa/promote.py:231-240) \u2014 unverified-new-surface rule drives low probability. Line cites from hunk headers, approximate."
             },
             "handover": {
-              "done": "Reviewed sofa-7fb467e13e1475e5fb7e8984e4f37039 diff base f8a4a0a5 -> head 62312e5c. Four perspectives done. Findings F1 (probe-clean-branch-uncovered, open, reject-driving), F2 (probe-fetch-prompt-hang, open, minor). c9 satisfied by operator approval in input.",
-              "remains": "1. implementer: add one clean-trial test (fake merge success -> merge() returns implement with could-not-be-merged reason). 2. implementer: answer F2 (BatchMode or documented timeout). 3. runner: rerun c8 full suite + ruff + mypy, record total==passed. 4. rerun this review.",
-              "next": "Implementer: extend tests/sofa/test_promote.py probe-failure loop with failing='clean' whose git fake returns merge success and no conflicts, assert merge(t,m)=='implement' and 'could not be merged' in impl.last_correction and no merge_conflict key.",
-              "decided": "Reject rests on the unverified-new-path rule for F1, not severity: rejected alternative was treating F1 as minor-noise because [] and None are behaviorally identical at the if probed: call site \u2014 the rule text 'surface it adds is never run' covers the branch regardless of downstream equivalence. F2 kept open not addressed: pre-existing fetch pattern class exists, but this is a new call site in a new method.",
-              "invariants": "Probe must never report unknown as conflict (None vs list distinction). Only conflict_cursor writes impl['merge_conflict']. No git push argv may contain refs/heads/main. Park provenance stays latest-attempt. c4 refspec shape HEAD:refs/heads/sofa/task-*.",
-              "verified": "Static only: fake/test call shapes match product argv construction (fetch before '-c merge' guard, diff-filter=U arm, abort swallow, conflict_cursor git sequence). No command run.",
-              "assumed": "self.repo is main repo path usable for worktree add; git worktree add accepts existing empty mkdtemp dir; worktree remove --force removes a worktree with in-progress merge; project_validate maps CONFLICT to next_step merge-conflict; resolve turn pushes task branch; Refused is the git wrapper's failure type."
+              "done": "Reviewed diff f8a4a0a5..09fa17c5 for task sofa-7fb467e13e1475e5fb7e8984e4f37039. Criteria c4,c6,c8,c9 mapped to evidence. Perspectives behavior, test-evidence, readability, error-handling assessed. No verdict issued (prediction step).",
+              "remains": "1. Run c8: python -m ruff check . ; python -m mypy sofa ; python -m unittest discover -s tests -p 'test_*.py' at head. 2. Execute c4, c6. 3. Confirm c9 gate recorded on close. 4. Verify base seams: Promoter.diff_base, review() 'previous' local, MergeConflictTests.conflicted exist at base f8a4a0a5. 5. Check push_branch force semantics after reject reset --hard.",
+              "next": "Run: python -m unittest discover -s tests -p 'test_*.py' at head 09fa17c5.",
+              "decided": "Predicted P(LGTM)=0.4: c4/c6/c9 well-evidenced by coherent tests and operator answer; resolve_conflict 'unresolvable' and review_convergence 'worsened' branches run by no visible check \u2014 unverified-new-surface rule reads reject. Rejected alternative: score only the described round scope (probe routing, fully tested) \u2014 rejected because the skill verdicts cover the whole base..head change.",
+              "invariants": "Base f8a4a0a5; head 09fa17c5. Criteria ids c4,c6,c8,c9. Checklist keys fixed set: review-behavior, review-test-evidence, review-readability, review-error-handling.",
+              "verified": "Nothing executed. Static hunk-by-hunk read; fake argv handlers cross-checked by hand against probe call sites (fetch, merge, diff --diff-filter=U, rev-parse, merge-base).",
+              "assumed": "diff_base, 'previous' local, conflicted fixture pre-exist at base f8a4a0a5. push_branch force-pushes task branches (criterion wording implies force allowed off main). Suite green at head (implementer iteration comments suggest runs). adversarial_review records carry 'open' key. Base DecisionTests cases compatible with new worsening escalation."
             },
             "findings": [
               {
@@ -1582,7 +1582,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-7fb467e13e1475e5fb7e8984e4f37039",
-          "head": "62312e5c2cec982daddc8672815af64bd3f5d13c",
+          "head": "09fa17c5734233e0592de101b6fb7dee6cf8bf86",
           "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
           "opened": true,
           "number": 146,

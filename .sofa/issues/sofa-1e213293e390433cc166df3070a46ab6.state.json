@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-1e213293e390433cc166df3070a46ab6",
-  "rev": 94,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 97,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0cf9e14de3c812cc9e9159ea",
-    "expires": 1797384811.7205546
+    "token": "b74e754b8e1d9dba0fbaa977",
+    "expires": 1797386626.9487083
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-16T00:33:31Z",
+  "updated": "2026-12-16T01:05:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,13 +81,13 @@
         "src/ottoman/store.py:423-427",
         "tests/ottoman/test_reconcile_unreadable_state.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-done",
       "released_by": "928354b669ef488d9b766600a52c41dc",
       "approval_required": false,
       "impl": {
         "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
         "branch": "sofa/task-sofa-1e213293e390433cc166df3070a46ab6",
-        "head": "4742e5bc77188e2ad33751bd00d54295b9f97e6b",
+        "head": "99a2f06b0b0d236b6d45f2a6d4123062e63a0656",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -1054,11 +1054,18 @@
             "evidence": "New case added by this step's edit to the declared touchpoint file (extends the oracle, does not touch any existing case). Green at head: json.loads('7') succeeds, isinstance check raises ValueError inside the try, handler appends and continues, so two non-object pairs yield exactly 2 'unreadable state:' entries. Mutation removes the isinstance raise (three-line old at 20/24-space indent; the duplicate-branch copy is at 28/32 spaces, so old matches exactly once); with it gone, int 7 reaches state.get(\"id\") outside the try, AttributeError propagates out of reconcile, the new case errors at the reconcile call. Carries the task must-hold 'reconcile returns list[str] on invalid state bytes' for the non-object face the current set did not pin (the invalid-status-refusal and park-rev residuals live outside this touchpoint in _adopt_defect/_park_state and stay tracked under their existing findings)."
           }
         ],
-        "implement_head": "c19e3a544010e75e75d6f79a28470257a6dff687",
+        "implement_head": "99a2f06b0b0d236b6d45f2a6d4123062e63a0656",
         "guard_proofs": [
           {
             "criterion": "C1",
             "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
+            "path": "src/ottoman/store.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C2",
+            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
             "path": "src/ottoman/store.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
@@ -3418,11 +3425,17 @@
         "corrections": 1,
         "last_correction": "the guard test(s) tests/ottoman/test_reconcile_guards.py are protected and outside this task's permitted files (src/ottoman/store.py, tests/ottoman/test_reconcile_unreadable_state.py); protect-tests must extend them",
         "review_responses": {
-          "a79fe04fb9967aa9ced8e4a720a8db7d3e55b577903a4367b5635098f999313d": "Already handled: the else-branch catches ValueError, which covers UnicodeDecodeError, and the supplied oracle case test_reconcile_names_invalid_utf8_state pins b'\\xff{' as 'unreadable state'. No further code change needed; case stays untouched.",
-          "c613d5d273fe20e94a09fd0b4183080eb5e6e059c99883010b31c62ec48915a5": "Duplicate-id branch already guards the canonical state parse before _adopt/_park; the remaining face is fixed: the no-state-half path now captures _park's problem string and appends it. Pinned by test_duplicate_without_state_half_reports_missing_state; corrupt-state case pinned by the oracle's duplicate-id test.",
-          "01e2b1737eb4d9cb9fc456b1a9b7401d42b8b98abde4ccdc07401ae46b74293d": "Added yaml.YAMLError to the memory sweep's except tuple (src/ottoman/store.py); pinned by test_memory_note_with_malformed_yaml_is_named_and_sweep_continues, which also asserts a later note still reports.",
-          "6e8a56ce0f1f8799283eb7b8cf7ba8bab3134300dab802c79bc0d404b1c35a8f": "Added _read_history returning (events, problem); the missing-state branch, duplicate-id adoption gate, else-branch adoption gate and _drift now use it, so a corrupt log yields 'unreadable history for <id>' and the scan continues. Pinned by test_corrupt_history_is_named_and_scan_continues.",
-          "f61f2788a966de3e345c699f3edc94d703e2ed45b652b0455757448c58e4255a": "Added tests/ottoman/test_reconcile_guards.py pinning adoption (imported line), refusal on invalid rev, disk-only master (_create_state), duplicate park idempotence, duplicate without state half, _drift conflict, _missing_pair missing and tombstone, state-without-master, claim id fast path, memory links messages, malformed-YAML memory note, corrupt history, and fsync-failure durability. _fsync_dir's own failure is not separately pinned: patching only the directory fsync is not portable without also breaking the file fsync; recorded as remaining, not silently dropped."
+          "a79fe04fb9967aa9ced8e4a720a8db7d3e55b577903a4367b5635098f999313d": "ValueError catch already covers UnicodeDecodeError; oracle invalid-UTF-8 case present.",
+          "c613d5d273fe20e94a09fd0b4183080eb5e6e059c99883010b31c62ec48915a5": "Duplicate branch already guards state parse before _adopt; _park captures return; _park catches ValueError/OSError.",
+          "01e2b1737eb4d9cb9fc456b1a9b7401d42b8b98abde4ccdc07401ae46b74293d": "Already caught: memory sweep has yaml.YAMLError in src/ottoman/store.py:? except tuple.",
+          "6e8a56ce0f1f8799283eb7b8cf7ba8bab3134300dab802c79bc0d404b1c35a8f": "Main-loop history reads already use _read_history; unguarded calls gone.",
+          "f61f2788a966de3e345c699f3edc94d703e2ed45b652b0455757448c58e4255a": "Residual test coverage remains for protect-tests; permitted files exclude protected guard test.",
+          "1545c17267cf699f9371f7b35c6603d34288add28950db83d40ea8cd8e51c53d": "PARK comment corrected; parity no longer cites a missing test.",
+          "479ed8a0ea96d92b20e128524294c5a912f87d315a27ea28603c5a1bc7509939": "_park_state appends parked history line with new rev; later _drift sees matching rev.",
+          "90705cb357dc26c2aed88f13108c86ebce6e4659c6fa7e68f9b205097f0beefc": "PARK comment corrected; unreachable test citation removed.",
+          "9f547169b79283ee1506062da920badc14162e198ef1f0a33e841f5abd2b3bcd": "_read_history now rejects non-dict rows before _drift dereferences them.",
+          "b5625778ee3c6a6cea35911e9ff45bf95e7add92df0dea5f12e09a8c04d654e0": "Same non-dict row guard in _read_history; _drift receives dict rows only.",
+          "bca4ea23030075eacf3630a37ea9f35a23077d66e8dbff843b356a197ab2d1a3": "Code paths guarded; residual executed checks blocked: guard file protected and outside permitted files."
         },
         "merge_conflict": {
           "paths": [
@@ -3468,14 +3481,21 @@
           ],
           "passed": true
         },
-        "test_inventory_revision": "4742e5bc77188e2ad33751bd00d54295b9f97e6b",
+        "test_inventory_revision": "99a2f06b0b0d236b6d45f2a6d4123062e63a0656",
         "guard_proof_carry": {
-          "head": "c19e3a544010e75e75d6f79a28470257a6dff687",
-          "digest": "533607117f6d7c4f570acc70a0170e9f7163f730831fa49fdc1e94db523dce50",
+          "head": "99a2f06b0b0d236b6d45f2a6d4123062e63a0656",
+          "digest": "d3d596855f5b09d1b4ecd53d2889227b0b28bca968cf36fb2352393806a72aa8",
           "proofs": [
             {
               "criterion": "C1",
               "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
               "path": "src/ottoman/store.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
