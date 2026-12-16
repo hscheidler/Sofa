@@ -28,6 +28,56 @@ class ClassifierOpTests(unittest.TestCase):
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
 
 
+class ClassificationPoolResolutionGuard(unittest.TestCase):
+    """protect-tests guards for sofa-0354d6a4a4ef693f293f8d673be1fb71 (criterion C4).
+
+    test_a_classifier_step_resolves_to_the_classification_pool_member: a research.CLASSIFIERS
+    step yields the pools.classification member (default = first), never op["classifier_model"]
+    or the planner op. Red at base: classifier_op reads op["classifier_model"]
+    (src/sofa/project_planner.py:219-230) and the only sensor,
+    ClassifierOpTests.test_classification_steps_use_the_local_classifier_at_zero_cost,
+    pins the alias form. test_a_two_member_pool_yields_two_slots_with_pool_default_labels:
+    the pooled separate-defects descriptor offers both members and labels the step with the
+    pool default; red at base because the pooled branch keys off op["classifier_deployments"]
+    (src/sofa/project_planner.py:125-129). test_the_second_slot_resolves_to_the_hosted_base:
+    select_model admits the second member and yields that member's base; red at base because
+    select_model refuses any slot outside op["classifier_deployments"]
+    (src/sofa/project_planner.py:210-216)."""
+
+    def test_a_classifier_step_resolves_to_the_classification_pool_member(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017",
+              "pools": {"classification": ["strata", "z-ai/glm-5.3-flash"]}}
+        for step in ("separate-defects", "classify", "classify-indirect"):
+            self.assertEqual(classifier_op(op, step)["model"], "strata")
+
+    def test_a_two_member_pool_yields_two_slots_with_pool_default_labels(self):
+        p = {"project": "sofa",
+             "processes": [{"name": "internal-intake", "in": "internal-issues",
+                            "graph": "separate-defects -> dedupe"}],
+             "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"},
+                       "dedupe": {"mechanism": "model", "skill": "identify-duplicates"}}}
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "timeout": 60,
+              "pools": {"classification": ["strata", "z-ai/glm-5.3-flash"]}}
+        files = {"x/route-work-item/SKILL.md": Path("a"), "x/identify-duplicates/SKILL.md": Path("b")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["internal-intake"], "profile": "sofa"}
+        with patch.object(project_planner, "bindings",
+                          lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                patch.object(project_planner, "project_models", lambda *a: {}):
+            got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+        descriptor = got["internal-intake.separate-defects"]
+        self.assertEqual(descriptor["model"], "strata")
+        self.assertEqual(descriptor["slots"], ["strata", "z-ai/glm-5.3-flash"])
+
+    def test_the_second_slot_resolves_to_the_hosted_base(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "base": "http://127.0.0.1:1/v1",
+              "pools": {"classification": ["strata", "z-ai/glm-5.3-flash"]}}
+        with patch.object(project_planner, "classifier_headers", lambda private: {}):
+            slot = project_planner.select_model(Path("/state"), op, "z-ai/glm-5.3-flash")
+        self.assertEqual(slot["model"], "z-ai/glm-5.3-flash")
+        self.assertNotEqual(slot["base"], op["base"])
+
+
 class DeliveryModelDescriptorTests(unittest.TestCase):
     def test_merge_conflict_descriptor_names_the_model_the_worker_actually_calls(self):
         p = {"project": "sofa",
