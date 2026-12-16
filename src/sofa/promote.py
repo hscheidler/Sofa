@@ -7,6 +7,7 @@ that ``blocks``-depend on it — and removes the task's worktree. A failing revi
 to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -236,7 +237,17 @@ class Promoter(Worker):
         when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
         if prior.get("decision") != "rework":
             return None, {}
-        previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
+        # The previous round's open set. Only a missing or `None` `open` falls back to `findings` (a record
+        # persisted before `open` existed); a resolved merge can hand back `open: None`, and `k not in None` raised
+        # TypeError inside review_convergence, so the escalation never ran and a major newcomer was silently
+        # dropped. An explicit `{}` is NOT absent: it means the previous round left nothing open, so every finding
+        # open now is a newcomer and must not be masked by the wider `findings` map. A record of any other shape
+        # (a non-dict) likewise degrades to an empty set here rather than raising in the comparison below.
+        previous_open = prior.get("open")
+        if previous_open is None:
+            previous_open = prior.get("findings")
+        if not isinstance(previous_open, dict):
+            previous_open = {}
         newcomers = [f for k, f in open_findings.items()
                      if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])]
         worst = ""
@@ -329,14 +340,50 @@ class Promoter(Worker):
         return "Review follow-up in " + (" ".join(str(finding.get("location") or "").split())[:80]
                                          or task["title"][:80])
 
-    def find_followup(self, ref):
-        """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
+    @staticmethod
+    def legacy_followup_ref(finding):
+        """The older `sofa:review-finding:<triple digest>` key a follow-up filed before the cause key carries:
+        exactly `sha256("<attribution>|<location>|<scenario>")`, in that field order, a falsy field rendered as the
+        empty string. Read-only; nothing stored is re-keyed, and the recipe is pinned literally in the tests so a
+        changed separator or field order cannot silently stop every pre-cause-key follow-up from deduping.
+
+        A malformed finding (not a record) is treated as empty fields by the triple recipe and then rejected by
+        the all-empty guard, returning None instead of raising AttributeError: this runs inside file_followup,
+        and a raise there aborts the whole review step instead of filing the finding."""
+        record = finding if isinstance(finding, dict) else {}
+        triple = "|".join(str(record.get(k) or "") for k in ("attribution", "location", "scenario"))
+        # No attribution, location or scenario means no older key to match: an all-empty digest could coincide
+        # with an item filed from a blank finding (a wrong de-dup), so defer to the cause ref instead.
+        if not triple.strip("|"):
+            return None
+        return "sofa:review-finding:" + hashlib.sha256(triple.encode()).hexdigest()
+
+    def find_followup(self, ref, *legacy_refs):
+        """The already-filed follow-up for a finding, so a re-review does not file a duplicate.
+
+        The idempotency key changed shape once, so a stored item can carry either `sofa:review-finding:<cause
+        key>` or the older `sofa:review-finding:<triple digest>`. Both are probed: reading only the new shape
+        filed a second item for a finding already filed. The stored ref is never rewritten."""
+        refs = {r for r in (ref, *legacy_refs) if r}
         try:
             rows = self.store.list()
-        except Exception:
+        except Exception as exc:
+            # Fail-open on purpose: a probe that raised would abort the whole review step, not just this filing.
+            # It is logged because the caller then files the finding again, so a duplicate caused by a broken
+            # list() must read as such in the run log instead of looking like a first filing.
+            self.log("review.followup_probe_failed", ref=ref, error=str(exc))
             return None
-        for r in rows:
-            if r.get("external_ref") == ref:
+        for r in rows or []:
+            # A row that is not a record, or carries no id, cannot be the filed item. Skip it instead of raising
+            # AttributeError/KeyError here: a probe that raises aborts the whole review step instead of filing
+            # this finding's follow-up, and the caller only expects a match or None.
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            if r.get("external_ref") in refs:
+                # A match on the older triple-digest key is the runtime proof that the legacy probe is live, so
+                # it is logged: a real re-review of an already-filed item then demonstrates the path.
+                if r["external_ref"] != ref:
+                    self.log("review.followup_legacy_ref_matched", ref=r["external_ref"], item=r["id"])
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
 
@@ -344,7 +391,6 @@ class Promoter(Worker):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
-        import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -381,8 +427,16 @@ class Promoter(Worker):
         # problem at the same place, or the same problem in the same words (a review across several pull requests
         # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
         # second copy that intake would only close as a duplicate later.
-        existing = self.find_followup(ref)
+        legacy = self.legacy_followup_ref(finding)
+        # Both ref shapes are probed on every filing attempt and the probe is logged: that record is the
+        # executed evidence a real re-review leaves, so the legacy key's coverage never rests on a mutation run
+        # alone. A call site that dropped the legacy ref would log legacy=None before filing a duplicate.
+        self.log("review.followup_probe", issue=task["id"], ref=ref, legacy=legacy)
+        existing = self.find_followup(ref, legacy)
         if existing:
+            # Which probe matched, recorded: a re-review of an already-filed item leaves an executed trace that
+            # the stored ref shape was actually read, instead of that coverage resting on a docstring claim.
+            self.log("review.followup_reused_ref", issue=task["id"], item=existing["id"], ref=ref, legacy=legacy)
             return existing
         from .planning import add_occurrence, already_filed
         problem = already_filed(self.store, title, body, location=finding.get("location"))
@@ -501,6 +555,10 @@ class Promoter(Worker):
             if not self.tree_exists(m):
                 self.ensure_worktree(task, m)
             tree = self.tree_of(m)
+            # A crash between the reject record and its reset leaves the worktree on the rejected head, and the
+            # rescheduled rework then meets the same conflict again. Complete the pending reset here, on the
+            # re-entry path, so the next integrate_main starts from the tip it was meant to start from.
+            self.finish_rejected_reset(tree, impl)
             # Integrate main before asking the forge to merge: a branch that has fallen behind cannot be
             # merged, and a blind rework on the same base would keep the conflict forever.
             integrated, conflicts = self.integrate_main(tree)
@@ -579,6 +637,32 @@ class Promoter(Worker):
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
+
+    def finish_rejected_reset(self, tree, impl):
+        """Finish a reset the reject path recorded but never ran.
+
+        resolve_conflict persists the reject record, projects the rework, and only then resets the worktree; a
+        crash in that window left the record naming the rejected head while the branch still sat on it, and no
+        re-entry path replayed the reset, so the rescheduled rework reproduced the same conflict until the round
+        cap parked it. Only a worktree still exactly at the recorded rejected head is moved, so a rework that
+        already committed is never discarded here."""
+        conflict = impl.get("merge_conflict") or {}
+        rejected = conflict.get("rejected_head")
+        if conflict.get("outcome") != "rejected" or not rejected:
+            return
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", error=str(exc))
+            return
+        if head != rejected:
+            return
+        try:
+            self.git(tree, "reset", "--hard", conflict.get("theirs") or "origin/main")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", head=head, error=str(exc))
+            return
+        self.log("implement.merge_conflict_reset_resumed", head=head)
 
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
