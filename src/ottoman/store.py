@@ -633,8 +633,14 @@ class Tracker:
             return [], f"unreadable history for {iid}: {iid}.jsonl"
         return events, None
 
-    def _drift(self, iid, state, master_path, history):
-        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+    def _drift(self, iid, state, master_path, history=None):
+        """Name a foreign master edit or a state rev with no history line behind it, without repairing either.
+
+        The caller inside reconcile passes the history it already validated; a caller that passes none has it
+        read here.
+        """
+        if history is None:
+            history = self.history(iid)
         recorded = state.get("master_sha256")
         actual = _sha256(master_path.read_bytes())
         hash_changed = bool(recorded) and recorded != actual
