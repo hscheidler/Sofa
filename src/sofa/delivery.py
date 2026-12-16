@@ -660,6 +660,8 @@ class Delivery:
             # A rework review must see what changed since the last review, not only the cumulative base->head
             # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
             # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
+            # The delta key stays absent, never an empty string, when there is no earlier reviewed head or the
+            # head did not move; ``diff``, ``previous`` and ``previous_findings`` keep their existing shape.
             prior = d.get("review", {}).get("head")
             if not prior:
                 reviewed = [h["head"] for h in d["history"]
