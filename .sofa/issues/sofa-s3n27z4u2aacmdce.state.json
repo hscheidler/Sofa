@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "sofa-s3n27z4u2aacmdce",
+  "rev": 9,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a029c657060cb0b44f4845db",
+    "expires": 1797418570.8902047
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-16T09:56:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "cca308fd4edcb89b2f2f6e16e06d39e757b98e4b232fcfd5dae0672d79e34198"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+        "pull_request": 182,
+        "signature": "8ac2c945e58138a4512b52cdf67d3871d884554d440a6ecb7418dc448ad6350b",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/decisions.py decide() expiry path -- its own `now >=` deadline comparison on the stored record (prior round's in-code reading; decide is main's PR #142 code, not touched by this change)"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "src/sofa/decisions.py:69 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` inside decide(). src/sofa/decisions.py:58 asserts only the clock is aware (`need(now.utcoffset() is not None, \"decision clock must be timezone-aware\")`), never the stored deadline, so a parseable-but-naive stored `metadata.sofa.decision.deadline` raises bare TypeError, not a named refusal. Same bare comparison repeats at src/sofa/decisions.py:120 in tick()'s waiting branch, so the controller tick path reaches it too. Writer stamps aware isoformat: decisions.py:23-26 builds `deadline` from `datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\",\"+00:00\"))` + timedelta, so only hand-edited/foreign records produce naive stamps \u2014 reporter's framing confirmed. No test pins a naive stored deadline: grep over tests/sofa finds deadline parsing only at planning_conformance.py:177-182, none with tzinfo=None. Module pattern for this guard exists elsewhere: gateway.py:146-147 raises ValueError on tz-naive timestamp; runner.py:448-452 instead coerces naive to UTC.",
+      "step_runs": [
+        "132fd5962a544585a97fc25b60637e92"
+      ],
+      "last_step_run": "9aa79351460d49d29a5b27c24ca35b0d",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "625ad4dc8fa987b84b389afc4545e56b5c6b95c6841fc454f7e4781eb751bc0e",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+}

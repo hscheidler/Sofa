@@ -117,9 +117,9 @@ def _private_fields(value):
     return value
 
 
-def record(path, event, **fields):
+def record(log_path, event, **fields):
     data = line(event, _private_fields(fields))
     # OpenCode error events may quote the per-turn bearer capability inside a URL.
     data = re.sub(r"/[a-f0-9]{64}/v1\b", "/[redacted]/v1", data)
-    with path.open("ab") as stream:
+    with log_path.open("ab") as stream:
         stream.write((data+"\n").encode("ascii"))
