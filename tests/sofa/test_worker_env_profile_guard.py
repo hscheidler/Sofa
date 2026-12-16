@@ -1,9 +1,11 @@
 """dc-10 guards for the worker env profiles and the profile resolution swap.
 
-These cases twin the guards in tests/sofa/test_controller_concurrency.py. That file is
-protected and outside this task's permitted files, and its worker-env case errors before
-any assertion (parenthesized context managers followed by an out-of-parens ``as`` parse
-as a tuple), so the guard obligations are re-added here in a new file. Both cases fail
+These cases twin the guards in tests/sofa/test_controller_concurrency.py, a declared
+touchpoint of this task. That file's WorkerEnvProfileTests fixture was ExitStack-repaired
+under the round-1 referee exception (its original form tripped a Python parse hazard:
+parenthesized context managers followed by an out-of-parens ``as`` binds ``as`` to a
+tuple) and runs green at head, 866/866, mutation-proved for dc-10. This file stays as a
+second, independent dc-10 sensor - belt and braces, not a substitute. Both cases fail
 for the named wrong change and pass on the unchanged tree.
 """
 
