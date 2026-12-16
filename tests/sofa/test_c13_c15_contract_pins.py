@@ -2,10 +2,11 @@
 
 C15 promises the change adds no public method to ``sofa.storage.Store``. The
 regression files named by C13 pin behaviour, not that surface, so a new public
-method would pass them. This pin records the surface itself. C13 also names the
-four files that must stay in the suite, so their presence is pinned here too.
+method would pass them. This pin records the surface itself: the public names of
+dir(Store), so a new public member of any kind — plain function, classmethod,
+staticmethod or property — fails the pin. C13 also names the four files that must
+stay in the suite, so their presence is pinned here too.
 """
-import inspect
 import unittest
 from pathlib import Path
 
@@ -33,8 +34,10 @@ PUBLIC_METHODS = (
 
 class StoreSurfacePin(unittest.TestCase):
     def test_store_gains_no_public_method(self):
-        names = [name for name, _ in inspect.getmembers(Store, inspect.isfunction)
-                 if not name.startswith("_")]
+        # dir() reads every public member regardless of kind: a public classmethod
+        # or property is invisible to inspect.isfunction, so the pin reads the full
+        # public namespace instead of the function subset (findings 3cd889d0, c0e1fde1).
+        names = [name for name in dir(Store) if not name.startswith("_")]
         self.assertEqual(tuple(sorted(names)), tuple(sorted(PUBLIC_METHODS)))
 
 
