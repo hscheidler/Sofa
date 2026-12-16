@@ -14,6 +14,9 @@ from diwan import Refused
 
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
+# One definition of the search_issues refusal prefix: the bad-JSON raise and every field/rule refusal in
+# search() share it, so the message a caller reads cannot drift between raise sites.
+_SEARCH_ARGS = "invalid search_issues arguments"
 # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text
 # alone names the wrong files and checks, closing a duplicate on wording alone is unverifiable, and a problem
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
@@ -33,6 +36,9 @@ INSPECT = {"type": "function", "function": {
                    "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
                    "Read-only Git history up to that revision works too (git log, blame, show, diff, grep, "
                    "rev-parse, ls-tree); there is no other branch, remote or network. "
+                   "The command runs with the working directory (cwd) /source under a 10 s wall clock; stdout and "
+                   "stderr are merged into the result and the exit code is reported. python is available, and "
+                   "PYTHONPATH=/source/src is set when /source is mounted, so project modules import. "
                    "Set then_answer to true to answer the work item after reading the result; "
                    "otherwise you can inspect again.",
     "parameters": {"type": "object", "properties": {"command": {"type": "string"},
@@ -40,41 +46,110 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's open issues and return {matches, total, truncated, window_seconds}. "
-                   "Without path or labels, matches are ranked by shared wording and limited to the 8 closest. "
-                   "With path, every issue whose source path equals it is returned; with labels, every issue "
-                   "holding all of them. A filtered search returns up to 100 matches sorted by id, with "
-                   "description cut at 800 characters; total is the full filtered count before that cap and "
-                   "truncated says whether the cap hid rows. Query with distinctive names (file, function, type "
-                   "or error text), not generic words. Set then_answer to true to answer after reading the result; "
-                   "otherwise you can search or inspect again.",
+    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+                   "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
+                   "closest. With path, every issue whose source path equals it is returned; with labels, every "
+                   "issue holding all of them; with closed=only every closed issue inside the recent window; "
+                   "with closed=exclude every open issue. closed_within_seconds narrows the window only for "
+                   "closed=only and never widens it beyond the project policy; with closed=exclude or without "
+                   "closed it is ignored, and window_seconds reports the window actually used (the policy "
+                   "window whenever no recency filter ran). "
+                   "A filtered search returns up to 100 matches sorted by id, with description cut at 800 "
+                   "characters; total is the full filtered count before that cap and truncated says whether the "
+                   "cap hid rows. Query with distinctive names (file, function, type or error text), not generic "
+                   "words. Set then_answer to true to answer after reading the result; otherwise you can search "
+                   "or inspect again.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"},
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
-                   "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
+                   "closed": {"type": "string", "enum": ["only", "exclude"]},
+                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 
 
+def _refuse(field, rule):
+    """Name the one search_issues rule a bad call broke; a caller must read which field and which rule."""
+    return Refused(f"{_SEARCH_ARGS}: {field} {rule}")
+
+
 def search(tracker, function):
-    args = json.loads(function["arguments"])
-    allowed = {"query", "then_answer", "path", "labels"}
-    if (not isinstance(args, dict) or not {"query", "then_answer"} <= set(args) or set(args) - allowed
-            or type(args["then_answer"]) is not bool
-            or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
-            or "\0" in args["query"]):
-        raise Refused("invalid search_issues arguments")
+    # A tool call whose arguments are not JSON is a turn the model can correct, not a step failure: refuse it the
+    # same way the shape checks below do, so the gateway hands the refusal back as the tool result
+    # (gateway.py:652-658 catches Refused). A bare JSONDecodeError/TypeError escapes that handler and fails the
+    # whole research step.
+    try:
+        args = json.loads(function["arguments"])
+    except (TypeError, ValueError) as exc:
+        raise Refused(_SEARCH_ARGS) from exc
+    allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
+    if not isinstance(args, dict):
+        raise _refuse("arguments", "must be an object")
+    if "then_answer" not in args:
+        raise _refuse("missing", "argument then_answer")
+    unexpected = sorted(set(args) - allowed)
+    if unexpected:
+        # Echo only a bounded printable prefix: an unknown key is caller text and may carry control characters.
+        name = "".join(ch for ch in unexpected[0] if ch.isprintable())[:40] or "?"
+        raise _refuse("unexpected", f"argument {name}")
+    if type(args["then_answer"]) is not bool:
+        raise _refuse("then_answer", "must be a boolean")
+    query = args.get("query")
+    if query is not None:
+        if not isinstance(query, str):
+            raise _refuse("query", "must be a string")
+        if len(query) > 2000:
+            raise _refuse("query", "over 2000 characters")
+        if "\0" in query:
+            raise _refuse("query", "contains NUL")
     path = args.get("path")
-    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path):
-        raise Refused("invalid search_issues arguments")
+    if path is not None:
+        if not isinstance(path, str):
+            raise _refuse("path", "must be a string")
+        if not path.strip():
+            raise _refuse("path", "empty after stripping")
+        if "\0" in path:
+            raise _refuse("path", "contains NUL")
+        if len(path) > 4096:
+            raise _refuse("path", "over 4096 characters")
     labels = args.get("labels")
-    if labels is not None and (not isinstance(labels, list)
-                               or any(not isinstance(label, str) or not label.strip() or "\0" in label
-                                      for label in labels)):
-        raise Refused("invalid search_issues arguments")
-    if path is None and labels is None:
-        found = tracker(args["query"])
+    if labels is not None:
+        if not isinstance(labels, list):
+            raise _refuse("labels", "must be a list")
+        if len(labels) > 8:
+            raise _refuse("labels", "over 8 elements")
+        for label in labels:
+            if not isinstance(label, str):
+                raise _refuse("labels", "element must be a string")
+            if not label.strip():
+                raise _refuse("labels", "element empty after stripping")
+            if len(label) > 128:
+                raise _refuse("labels", "element over 128 characters")
+            if "\0" in label:
+                raise _refuse("labels", "element contains NUL")
+            if not re.fullmatch(r"[A-Za-z0-9_.:-]+", label):
+                raise _refuse("labels", "element has invalid characters")
+    closed = args.get("closed")
+    if closed is not None and closed not in ("only", "exclude"):
+        raise _refuse("closed", "must be only or exclude")
+    closed_within_seconds = args.get("closed_within_seconds")
+    if closed_within_seconds is not None:
+        if type(closed_within_seconds) is not int:
+            raise _refuse("closed_within_seconds", "must be an integer")
+        if closed_within_seconds < 0:
+            raise _refuse("closed_within_seconds", "must be non-negative")
+    if query is None:
+        query = ""
+    if (not query.strip() and path is None and not labels and closed is None
+            and closed_within_seconds is None):
+        raise _refuse("query", "empty after stripping")
+    if closed is None:
+        # closed_within_seconds alone selects no recency filter, so dispatch the base query: a narrowing that
+        # filtered nothing must never be reported in window_seconds.
+        found = tracker(query) if path is None and labels is None else tracker(query, path=path, labels=labels)
     else:
-        found = tracker(args["query"], path=path, labels=labels)
+        found = tracker(query, path=path, labels=labels, closed=closed,
+                        closed_within_seconds=closed_within_seconds)
     return {"matches": list(found), "total": getattr(found, "total", len(found)),
             "truncated": getattr(found, "truncated", False),
             "window_seconds": getattr(found, "window_seconds", 0)}, args["then_answer"]
@@ -306,19 +381,24 @@ def inspect(source, function, deadline):
         raise Refused("invalid inspect_source arguments")
     # A private regular file bounds captured output even when a command writes faster than we can read.
     cap = CAP
-    argv = [*sandbox_command(source), "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
-            "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
     timeout = min(deadline - time.monotonic(), 10)
     if timeout <= 0:
         return {"skipped": "research deadline reached; command was not run"}, True
-    with tempfile.TemporaryFile() as out:
-        try:
-            p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=timeout)
-            status = {"exit_code": p.returncode}
-        except subprocess.TimeoutExpired:
-            status = {"timeout_seconds": timeout}
-        out.seek(0)
-        data = out.read(cap+1)
+    # A per-attempt scratch directory beside the snapshot, never the host /tmp: bwrap binds it read-write at /tmp
+    # and the trailing --remount-ro keeps the rest of / read-only. TemporaryDirectory removes it with the attempt.
+    with tempfile.TemporaryDirectory(prefix="sofa-tmp-", dir=Path(source).parent) as scratch:
+        argv = [*sandbox_command(source, tmp=scratch, python=research_python()),
+                "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
+                "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
+        with tempfile.TemporaryFile() as out:
+            try:
+                p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                   timeout=timeout)
+                status = {"exit_code": p.returncode}
+            except subprocess.TimeoutExpired:
+                status = {"timeout_seconds": timeout}
+            out.seek(0)
+            data = out.read(cap+1)
     truncated = len(data) > cap
     data = data[:cap]
     if truncated and b"\n" in data:

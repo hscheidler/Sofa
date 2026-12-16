@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-n5nedv3sm6ddlu6l",
-  "rev": 51,
+  "rev": 52,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:step-pending"
   ],
-  "updated": "2026-12-13T13:46:21Z",
+  "updated": "2026-12-14T17:26:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -249,7 +249,10 @@
         "sofa-7e160c0f4121ad2eb3b1d7549c3c75f7",
         "sofa-7fb467e13e1475e5fb7e8984e4f37039",
         "sofa-bea6c7825498d4cad751ba5a55cdf095"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-gxfo5slum7wswacq": "# Declare the `merge-conflict` step, or a conflicted merge strands the task\n\n## Observed\n\nPR #119 (\"Record conflict and run resolver turn with 3-way diff\") set `Promoter.merge` to route a conflict it\nfinds while integrating main to a **resolver step**:\n\n- `src/sofa/promote.py:49` `CONFLICT = \"merge-conflict\"`; on `integrate_main` conflicts it calls\n  `self.project_validate(task, m, CONFLICT)` \u2192 the item gets `next_step=merge-conflict` and a\n  `sofa:next-merge-conflict` cursor; `resolve_conflict()` runs the resolver turn and the contract/keys are in\n  `delivery.py` (`DELIVERY_CONTRACTS[\"merge-conflict\"]`) and `implement.py` (`STEP_KEYS[\"merge-conflict\"]`).\n\nBut that step is **not declared anywhere the controller reads**:\n\n- `config/process/process.sofa.yaml` `steps:` table has no `merge-conflict`; the `validate-and-merge` graph is\n  `adversarial-review -> merge` and lists no `merge-conflict`.\n- `sofa.controller.workflow(repo)` returns **32 steps** with **no `validate-and-merge.merge-conflict`**.\n- `config/gateway`-independent: `process.mvp.yaml` likewise lacks it.\n\nSo the item is `ready` in the store but **no worker can ever claim it** \u2014 it is stranded forever.\n\nLive: 5 items pushed to `next_step=merge-conflict` (all `ready: True`, cursor `sofa:next-merge-conflict`, never\nclaimed): `sofa-9b06dca\u2026` (#120), `sofa-9c69aecf\u2026` (#129), `sofa-ce7875cda\u2026` (#77), `sofa-e796460b9ad\u2026` (#80),\n`sofa-fc225d06\u2026` (#126).\n\nNote this is **not** the same as `profile.py:273`'s required route `(\"validate-and-merge\",\"merge\",\"conflict\",\n\"rework\")` (pinned by `test_profile.py:649`), which covers the *forge* refusing the merge \u2014 a different path.\n\n## Expected\n\n`merge-conflict` is a first-class validate-and-merge step:\n- declared in the `steps:` table of both shipped profiles with its inputs/effects, and present in the\n  `validate-and-merge` graph so the controller builds `validate-and-merge.merge-conflict`;\n- reachable from `merge` on an integration conflict (the route the code already takes), and returning to\n  `adversarial-review` on `resolved` (the code already does `project_validate(task, m, REVIEW)`);\n- a test pins that the workflow contains `validate-and-merge.merge-conflict` and that a conflicted merge reaches a\n  claimable step (not `next_step` set to an undeclared name).\n\n## Acceptance\n\n- `sofa.controller.workflow()` contains `validate-and-merge.merge-conflict` for the Sofa profile.\n- A conflicted integration moves the item to a step the controller claims; the resolver turn runs; `resolved`\n  re-enters review; an unresolvable conflict parks with the round cap instead of stranding."
+      }
     }
   },
   "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection",

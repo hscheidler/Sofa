@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from typing import Any, NamedTuple
 from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,6 +20,23 @@ from .project_config import (classifier_deployments, classifier_headers, context
                              validate_timing, write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
+
+
+class Bindings(NamedTuple):
+    '''Named result of bindings(): approved profile, files, config stamp; positions kept for [:5] callers.'''
+
+    op: Any
+    profile: Any
+    files: Any
+    versions: Any
+    stamp: str
+    declared: str
+    project: Any
+
+
+def stamp_bytes(payload):
+    '''UTF-8 bytes the config stamp hashes; named so the digest input stays visible.'''
+    return payload.encode()
 
 
 def bindings(repo, cfg, template):
@@ -57,7 +75,7 @@ def bindings(repo, cfg, template):
     if (set(template) - {"profile", "planner", "processes"} or not isinstance(template.get("processes"), list)
             or not template["processes"] or not all(isinstance(n, str) and n in processes for n in template["processes"])):
         raise ValueError("expected named processes from the selected profile")
-    return op, p, files, versions, digest(encode([template, op, versions]).encode()), declared, p["project"]
+    return Bindings(op, p, files, versions, digest(stamp_bytes(encode([template, op, versions]))), declared, p["project"])
 
 
 def steps(repo, cfg, template):
@@ -114,7 +132,11 @@ def steps(repo, cfg, template):
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
-                desc["model"] = op.get("verifier_model") or op["model"]
+                # Only adversarial-review is a verifier turn; merge-conflict edits the branch and runs on
+                # the implementer model, matching Worker.route's VERIFY set. The controller uses this field
+                # to label the active step and to defer the model that actually timed out.
+                desc["model"] = ((op.get("verifier_model") or op["model"])
+                                 if step == "adversarial-review" else op["model"])
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
     if "internal-defect" in template["processes"]:
@@ -125,7 +147,40 @@ def steps(repo, cfg, template):
             type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
-    return result
+    declared = (p.get("scheduling") or {}).get("planning_order")
+    # Only an absent (or explicitly null) key means "no declared order": a present but
+    # empty or malformed list leaves every emitted step undeclared, which must be refused
+    # loudly rather than served in graph emission order.
+    return result if declared is None else ordered(result, declared)
+
+
+def ordered(result, declared):
+    """Return the emitted steps in the profile's declared `scheduling.planning_order`.
+
+    The served order is declared, not inferred: the controller reverses nothing
+    (src/sofa/controller.py ordered_steps), so the order an operator reads in the
+    profile is the order work is served in. A declared key the template did not
+    emit is dropped (the template subset filter, tests/sofa/test_profile.py), and
+    an emitted key the profile does not declare is refused at load instead of
+    being served last without anyone noticing. Every undeclared emitted key is
+    named in one message, so one config edit settles the whole list; a present but
+    empty list declares nothing, so that same message names every emitted step,
+    and a value that is not a list of step-key strings is refused by name instead
+    of admitting a string and failing later with a bare KeyError."""
+    # An empty list is a list: it declares nothing, so it must fail on the missing-key
+    # message that names every emitted step, not on a shape error naming none of them.
+    if not isinstance(declared, list) or not all(isinstance(k, str) and k for k in declared):
+        raise ValueError("scheduling.planning_order must be a list of step keys")
+    # A repeated key leaves the served position ambiguous: the position map would keep the
+    # last index silently, so the operator's first entry would never be honoured.
+    repeated = sorted({key for key in declared if declared.count(key) > 1})
+    if repeated:
+        raise ValueError("scheduling.planning_order repeats step key(s): " + ", ".join(repeated))
+    missing = [key for key in result if key not in declared]
+    if missing:
+        raise ValueError("scheduling.planning_order does not declare emitted step(s): " + ", ".join(missing))
+    position = {key: index for index, key in enumerate(declared)}
+    return dict(sorted(result.items(), key=lambda item: position[item[0]]))
 
 
 def select_model(private, op, slot):

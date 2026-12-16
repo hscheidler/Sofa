@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
+from . import store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
 from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
@@ -36,9 +37,50 @@ MAX_ATTEMPTS = 3
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+
+
+def deferral_reason(model, reason):
+    """Name the model that refused, exactly once.
+
+    The ledger re-read hands an already-labelled reason back through defer_model, so a second prefix would
+    accumulate. A model-less step keeps the reason unchanged.
+    """
+    if not model or reason.startswith(f'{model}: '):
+        return reason
+    return f'{model}: {reason}'
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# How often the controller replays or expires waiting gate decisions. The experiment loop and the decisions CLI
+# call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
+# elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
+DECISIONS_TICK_SECONDS = 60
+# The Store commit/push cadence. The first tick always evaluates because __init__ sets store_at to 0.
+STORE_TICK_SECONDS = 60
+REMEDIATE_INTERVAL_SECONDS = 60
+REMEDIATE_BATCH = 5
+# The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
+# then clears this pause once no request is pending. While the controller is running and every pending request
+# belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
+RECONCILED_PAUSE = "unreconciled provider request"
+
+
+def planner_blocker(*, paused, hold, reservation, current, pending):
+    """What the planner health must report as a fault, or a falsey value when it must not.
+
+    A pause the controller clears on its own is a wait, not a fault: `ledger_gate` retires every worker-less
+    reservation and then clears the pause once nothing is pending. While the controller runs and every pending
+    request belongs to one of its active steps, the pause is deliberate - the factory is not dispatching new work
+    - and no operator action is needed. A pending request whose item is not an active step is a reservation the
+    reconciler has not cleared, and stays a fault. `sofa status` must name what is wrong for every `ok: false`,
+    and this is what decides whether there is anything wrong to name.
+    """
+    active = {s.get("issue") for s in (current or {}).get("active_steps", [])}
+    if paused == RECONCILED_PAUSE and current and all(item in active for item in pending):
+        paused = None
+    return hold or (reservation and not current) or paused
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -91,27 +133,33 @@ def _store(repo):
     return Store(repo)
 
 
-def ready(repo, env, steps, name, claim=False):
+def step_selector(steps, name):
+    """The (labels, exclude, type) a step's ready query uses. Shared by `ready` and the health count so a
+    report and the dispatcher can never disagree about which items a step has."""
     spec = steps[name]
     excluded = [HOLD, "sofa:waiting"]
     if "queue" in spec:
-        labels = ["--label", "sofa:q-"+spec["queue"]]
+        labels = ["sofa:q-"+spec["queue"]]
         if spec.get("first"):
             # An entry step matches the queue alone: no next-cursor label exists yet, and any stale one means
             # the item already advanced (or is a released task whose cursor the previous process reset).
             excluded.append("sofa:step-pending")
             excluded += ["sofa:next-"+s["cursor"] for s in steps.values() if s.get("cursor")]
         else:
-            labels += ["--label", "sofa:next-"+spec["cursor"]]
+            labels.append("sofa:next-"+spec["cursor"])
     else:
-        labels = ["--label", PREFIX+name]
+        labels = [PREFIX+name]
         excluded += [PREFIX+n for n in steps if n != name]
+    return labels, excluded, spec["type"]
+
+
+def ready(repo, env, steps, name, claim=False):
+    labels, excluded, type_ = step_selector(steps, name)
     store = _store(repo)
-    wanted = labels[1::2]
     if claim:
-        row = store.claim_ready(ACTOR, labels=wanted, exclude=excluded, type=spec["type"])
+        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
         return [row] if row else []
-    return store.ready(labels=wanted, exclude=excluded, type=spec["type"])
+    return store.ready(labels=labels, exclude=excluded, type=type_, step=name)
 
 
 def address(repo):
@@ -340,10 +388,6 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
-        # A reserved run that settled every request is not the one holding the pool: its refusal was
-        # pre-inference, so its transcript can defer it. Only a run with a request still pending owns the pause.
-        run_pending = bool(run and db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'",
-                                              (run["id"],)).fetchone())
     if run:
         pin = json.loads(run["pin"])
         iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
@@ -374,14 +418,12 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
-    if unavailable is None and not run_pending and step_log:
-        # The worker was refused before inference: either before it reserved anything (the delivery worker's
-        # `admit` refuses a paused pool, so no run exists) or after it reserved and settled its earlier requests,
-        # when the pool was paused under it by another run's unreconciled request. The pause that caused it is
-        # usually already cleared by the time the controller recovers it, so read the step transcript instead: a
-        # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
-        # paused pool otherwise cascaded into holds across every other in-flight step. A run with a request still
-        # pending IS the unreconciled one, so it keeps the failure path instead.
+    if unavailable is None and step_log:
+        # The worker's last error line decides whether its exit is a provider-side refusal or the item's
+        # fault. A pre-inference refusal (no run, or a pool paused under the worker) and a provider timeout
+        # that left its request pending (unreconciled) are both transient: the item defers without charging a
+        # retry, while the pending request is retired as interrupted (cost 0) below and its pause clears. A
+        # fatal transcript line still takes the failure path.
         from .failure import classify, read_worker_error
         refusal = read_worker_error(step_log)
         if refusal and classify(refusal) == "transient":
@@ -492,10 +534,17 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 "SELECT soft, hard, period, paused, reset_at FROM pool").fetchone()
             runs = dict(conn.execute("SELECT state, count(*) FROM runs GROUP BY state").fetchall())
             holds = [row[0] for row in conn.execute("SELECT key FROM holds")]
+            # A pending request is spend the provider may have charged but Sofa has not settled. Which items own
+            # them is what distinguishes a live in-flight call from a wedged reservation (see the planner block).
+            pending = [row[0] for row in conn.execute(
+                "SELECT DISTINCT runs.item FROM requests JOIN runs ON runs.id = requests.run "
+                "WHERE requests.state='pending'")]
         health["diwan"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
-                           "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds}
+                           "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds,
+                           "pending_items": pending}
     except ERRORS as exc:
         health["diwan"] = {"ok": False, "error": str(exc)}
+        pending = []
     if steps and any("queue" in spec for spec in steps.values()):
         try:
             from .project_planner import InventoryUnavailable, health as planner_health
@@ -520,9 +569,18 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                     availability[model] = {"ok": True}
             if not any(m["ok"] for m in availability.values()):
                 raise Refused("no available classification slots: " + json.dumps(availability))
-            if paused or hold or (reservation and not current):
-                raise Refused(f"inspect planning ledger: {paused or hold or reservation}")
+            # A pause with no orphaned request is the controller's own to clear: `ledger_gate` retires every
+            # worker-less reservation and then clears the pause once nothing is pending. Report it, but do not
+            # fail the planner health for a wait nobody must inspect; a pending request whose item is not an
+            # active step is a wedge the reconciler has not cleared, and stays a fault.
+            if blocked := planner_blocker(paused=paused, hold=hold, reservation=reservation,
+                                          current=current, pending=pending):
+                raise Refused(f"inspect planning ledger: {blocked}")
             health["planner"] = {"ok": True, "model": pool[0] if pool else model}
+            if paused:
+                health["planner"]["paused"] = paused
+                health["planner"]["note"] = ("the controller reconciles this pause on its own; "
+                                             "no operator action is needed")
             if pool:
                 health["planner"]["classification_pool"] = availability
             providers = dict(project_models(repo, read_json(path)["models"]).get("providers") or {})
@@ -536,9 +594,16 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     if steps and health["ottoman"]["ok"]:
         try:
             progress("Checking eligible Store issues, controller claims and inspection holds")
-            count = sum(len(ready(repo, env, steps, n)) for n in steps)
-            claims = _store(repo).list(status="in_progress", assignee=ACTOR)
-            held = _store(repo).list(labels=[HOLD])
+            store = _store(repo)
+            records = store.records()
+            # One scan answers every count below. `ready` per step re-read the whole store each time (33 scans,
+            # ~194s on the 9p-mounted store), which is what made `sofa status` take minutes.
+            count = 0
+            for name in steps:
+                labels, excluded, type_ = step_selector(steps, name)
+                count += len(store.ready_from(records, labels=labels, exclude=excluded, type=type_))
+            claims = [r for r in records if r.get("status") == "in_progress" and r.get("assignee") == ACTOR]
+            held = [r for r in records if HOLD in (r.get("labels") or [])]
             health["queue"] = {"ok": True}
             if not current and claims:
                 ids = [r["id"] for r in claims]
@@ -571,10 +636,9 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
         # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
         try:
-            queued = _store(repo).list(labels=["sofa:q-ready-for-implementation"])
+            queued = [r for r in records if "sofa:q-ready-for-implementation" in (r.get("labels") or [])]
             claimed = sum(1 for r in queued if r["status"] == "in_progress")
-            offered = _store(repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
-            claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+            claimable = len(store.ready_from(records, labels=["sofa:q-ready-for-implementation"], type="task"))
             result["ready_detail"] = {"eligible_across_steps": count,
                                       "ready_for_implementation": {
                                           "labeled": len(queued), "in_progress": claimed,
@@ -625,11 +689,14 @@ class Controller:
         self.idle = False
         self.ready_empty = None
         self.poll_at = 0
+        self.store_at = 0
+        self.remediate_at = 0
         self.last_blocker = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
+        self.decisions_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -646,6 +713,11 @@ class Controller:
         # Per-model backoff for a refused (429) request: the wait doubles so a lingering request's single slot
         # is not hammered every minute. Reset when the model answers.
         self.defer_backoff = {}
+        # The deadline alarm fires once per stall window; the gap latch keeps a disabled timeout from being
+        # re-reported on every poll. last_progress_at is the newest claim or step start, in wall-clock seconds.
+        self.deadline_alarmed = False
+        self.deadline_gap_noted = False
+        self.last_progress_at = time.time()
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -739,15 +811,22 @@ class Controller:
             del self.workers[iid]
 
     def ordered_steps(self):
-        """The first eligible step receives the slot. Command workflows keep their configured order. Chufu
-        planning pulls from "ready for implementation": the step nearest to it goes first, so one issue is
-        carried through dedupe, classification, done criteria and tasks before the next enters intake."""
-        steps = list(self.steps.items())
-        return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
+        """The first eligible step receives the slot, in the configured map order.
+
+        A planning workflow's served order is decided where the map is built, by the
+        profile's `scheduling.planning_order` (src/sofa/project_planner.py ordered),
+        so nothing is inferred here: an inference would silently disagree with the
+        order the operator reads in the profile. Command workflows keep their
+        configured order for the same reason."""
+        return list(self.steps.items())
 
     def defer_model(self, model, reason):
+        # The reset is read from the provider's original text; the labelled text is what the ledger, status and
+        # activity carry, so every reader can name the model without re-parsing a prefixed reason.
+        reset = reset_in_reason(reason)
+        reason = deferral_reason(model, reason)
         ledger = Ledger(ledger_path(self.repo))
-        if reset := reset_in_reason(reason):
+        if reset:
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             ledger.exhaust_model(model, reset, reason)
             seconds = max(60, reset - time.time())
@@ -817,14 +896,20 @@ class Controller:
                 midnight = next_utc_midnight(now)
                 used = ledger.requests_since(model, midnight - 86400)
                 if used >= limit:
-                    reason = f"free daily budget used: {used} of {limit} requests today; resets " + \
-                             datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    text = (f"free daily budget used: {used} of {limit} requests today; resets "
+                            + datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                    # Label before storing: the restart re-read hands this same text back through this
+                    # method, and deferral_reason is idempotent, so the model is named exactly once. The
+                    # "resets <ISO>Z" clause stays intact for reset_in_reason, so the reset window survives.
+                    reason = deferral_reason(model, text)
                     ledger.exhaust_model(model, midnight, reason)
                     spent = midnight, reason
                     activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
             if spent:
+                until = time.monotonic() + spent[0] - now
                 with self.lock:
-                    self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+                    # A reason the ledger already carries a prefix for is stored unchanged: no second label.
+                    self.unavailable[model] = (until, deferral_reason(model, spent[1]))
 
     def maybe_reconcile_cursors(self):
         """Self-heal delivery cursor drift on a slow timer.
@@ -840,7 +925,25 @@ class Controller:
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
 
-    def pull_ready_edge(self):
+    def maybe_tick_decisions(self):
+        """Replay or expire waiting gate decisions on a slow timer.
+
+        `decisions.tick` closes a gate whose waiter already carries a terminal decision (crash between the two
+        persists) and expires gates past their deadline. The experiment loop and CLI call it, but the controller
+        dispatches planning steps itself, so without this timer those gates wait forever. Paced because the
+        store scan is full, not indexed.
+        """
+        now = time.monotonic()
+        if now < self.decisions_at:
+            return
+        self.decisions_at = now + DECISIONS_TICK_SECONDS
+        from .decisions import tick
+        resolved = tick(_store(self.repo))
+        if resolved:
+            activity("decisions.ticked", reason="replayed or expired waiting gates",
+                     states=[d.get("state") for d in resolved])
+
+    def pull_ready_edge(self, store=None, records=None):
         '''Fire one intake pull per empty episode of the ready-for-implementation queue.
 
         The ready_empty latch fires one pull per empty episode; each new episode
@@ -850,11 +953,16 @@ class Controller:
         state, not in this instance: a fire id excludes the clock, so a counter
         reset on restart would replay an edge whose item the store already holds
         and the refire would be skipped.
+
+        An advance passes the store snapshot it already read so this check does not scan the store again.
         '''
         if not any(spec.get("queue") == "ready-for-implementation" for spec in self.steps.values()):
             return
         try:
-            offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
+            if records is not None:
+                offers = store.ready_from(records, type="task", labels=["sofa:q-ready-for-implementation"])
+            else:
+                offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
         except ERRORS as exc:
             # An unreadable probe is not evidence the queue is non-empty: drop the
             # latch so the next good observation counts as a fresh empty edge.
@@ -964,6 +1072,102 @@ class Controller:
             return ("controller.recovered", error)
         return None
 
+    def store_tick(self):
+        """Save and push the Store on its own cadence without ever failing the controller."""
+        now = time.monotonic()
+        if now < self.store_at:
+            return
+        repo = self.repo
+        try:
+            settings = store_commit.settings(repo) or {}
+            raw = settings.get("interval", STORE_TICK_SECONDS)
+        except ERRORS as exc:
+            self.store_at = now + STORE_TICK_SECONDS
+            activity("store.settings_failed", error=str(exc))
+            return
+        # A malformed interval must land on the settings_failed path: int() raises TypeError, ValueError and
+        # OverflowError, none of which the narrow ERRORS tuple catches, and an escaping fault would leave
+        # store_at unreset, so the cadence re-fired on every 2 s poll (advance's catch-all only records
+        # store.tick_failed). A non-finite interval such as float('inf') is exactly such a case.
+        try:
+            interval = max(STORE_TICK_SECONDS, int(raw))
+        except (TypeError, ValueError, OverflowError):
+            self.store_at = now + STORE_TICK_SECONDS
+            activity("store.settings_failed", error=f"invalid interval: {raw!r}")
+            return
+        self.store_at = now + interval
+        try:
+            if not store_commit.due(repo, time.time(), max_files=settings.get("max_files", 100),
+                                    max_minutes=settings.get("max_minutes", 60)):
+                return
+        except ERRORS as exc:
+            activity("store.due_failed", error=str(exc))
+            return
+        try:
+            store_commit.save(repo)
+            reason = store_commit.sync(repo)
+            if reason:
+                activity("store.conflict" if "conflict" in reason.lower() else "store.push_deferred",
+                         reason=reason)
+                return
+        except Refused as exc:
+            reason = str(exc)
+            if "conflict" in reason.lower():
+                activity("store.conflict", reason=reason)
+            else:
+                activity("store.push_deferred", reason=reason)
+        except ERRORS as exc:
+            activity("store.failed", error=str(exc))
+        else:
+            activity("store.committed", repo=str(repo))
+
+    def check_deadline(self, records=None):
+        """Alarm once per stall window: runnable work waits and nothing was claimed or started in time.
+
+        A stall is a wait, not a fault, so it is an event rather than a controller error. The window is
+        `stall_timeout`; when it is null or absent both the stall and the deadline alarm are disabled, and the
+        event names that gap instead of guessing a window. `queue.idle` keeps its own meaning.
+        """
+        from .operator import duration
+        try:
+            cfg, _template, _shared = load_workflow(self.repo)
+            raw = cfg.get("stall_timeout")
+            if raw is None:
+                raw = (cfg.get("scheduling") or {}).get("stall_timeout")
+            seconds = None if raw is None else duration(raw)
+        except ERRORS:
+            # An unreadable workflow is diagnostics' to report; never pass it off as a disabled timeout.
+            self.deadline_alarmed = False
+            return
+        if seconds is None:
+            self.deadline_alarmed = False
+            if not self.deadline_gap_noted:
+                self.deadline_gap_noted = True
+                activity("alarm.disabled", kind="deadline", setting="stall_timeout",
+                         reason="stall_timeout is null or absent; stall and deadline alarms are disabled")
+            return
+        self.deadline_gap_noted = False
+        try:
+            store = _store(self.repo)
+            rows = store.records() if records is None else records
+            waiting = bool(store.ready_from(rows, labels=["sofa:q-ready-for-implementation"], type="task"))
+        except ERRORS:
+            # An unreadable queue is not evidence of a stall: drop the latch so a good read alarms again.
+            self.deadline_alarmed = False
+            return
+        if not waiting:
+            self.deadline_alarmed = False
+            return
+        last = max([self.last_progress_at] + [w.info.get("started_at") or 0 for w in self.workers.values()])
+        if time.time() - last < seconds:
+            # Work moved inside the window: re-arm, so the next stall raises a second alarm.
+            self.deadline_alarmed = False
+            return
+        if self.deadline_alarmed:
+            return
+        self.deadline_alarmed = True
+        activity("alarm.raised", kind="deadline", stall_seconds=seconds, last_progress_at=last)
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -992,12 +1196,30 @@ class Controller:
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        if time.monotonic() >= self.store_at:
+            try:
+                self.store_tick()
+            except Exception as exc:  # noqa: BLE001 - a Store cadence fault must never escape advance
+                activity("store.tick_failed", error=str(exc))
+        remediate_at = getattr(self, "remediate_at", None)
+        if remediate_at is not None and time.monotonic() >= remediate_at:
+            self.remediate_at = time.monotonic() + REMEDIATE_INTERVAL_SECONDS
+            try:
+                from .remediation import triage_parked
+                actions = triage_parked(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
+                if actions:
+                    activity("remediation.triaged", actions=actions)
+            except Exception as exc:  # noqa: BLE001 - a parked sweep fault must never stop dispatching
+                activity("remediation.failed", error=f"{type(exc).__name__}: {exc}")
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
-        self.pull_ready_edge()
+        store = _store(self.repo)
+        records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        self.pull_ready_edge(store, records)
+        self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
         remaining = self.provider_budget()
@@ -1011,9 +1233,16 @@ class Controller:
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
-        delivery_cap = self.max_workers
+        # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
+        # get their own budget inside it so delivery keeps its full per_project budget without the two being
+        # double-counted (which let the controller hold per_project + classifier + classifier workers).
+        delivery_cap = max(1, self.max_workers - self.classifier_max)
         for name, spec in self.ordered_steps():
-            if len(self.workers) >= self.max_workers + self.classifier_max:
+            if self.draining or self.force or force:
+                # A shutdown can arrive while this advance() is walking the steps. Return before claiming
+                # another item; the next tick interrupts in-flight workers when force is set.
+                return
+            if len(self.workers) >= self.max_workers:
                 break
             classifiers = self.classifiers_running()
             if spec.get("cursor") in CLASSIFIERS_SET:
@@ -1033,8 +1262,8 @@ class Controller:
                 continue
             if not slots and self.unavailable.get(spec.get("model"), (0,))[0] > time.monotonic():
                 continue
-            # bd ready --claim can report an empty queue as a CLI error; don't claim absent offers.
-            if not ready(self.repo, self.env, self.steps, name):
+            labels, excluded, type_ = step_selector(self.steps, name)
+            if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
             if "queue" in spec and not spec.get("delivery"):
@@ -1042,6 +1271,7 @@ class Controller:
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.
                 from .project_planner import InventoryUnavailable, health
                 from .research import RESEARCH_STEPS
+                tried = []
                 for slot in available if slots else [None]:
                     try:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
@@ -1049,6 +1279,7 @@ class Controller:
                     except InventoryUnavailable as exc:
                         # A transient gateway/inventory blip must not latch the controller unhealthy; defer the
                         # model and retry after a short wait, whether or not a classifier pool is configured.
+                        tried.append((slot or spec.get("model") or "default", str(exc)))
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
@@ -1059,14 +1290,22 @@ class Controller:
                     self.unavailable.pop(model, None)
                     break
                 else:
+                    if tried:
+                        # Every eligible model refused this poll. Keep each model's own 429 deferral, and name
+                        # the whole exhausted inventory once so status and the step note show what was tried
+                        # instead of one model the controller happens to be waiting on. No ledger entry and no
+                        # status key is added: the approved aliases, the budget pause and the status shape stay
+                        # untouched.
+                        activity("models.exhausted", models=[model for model, _reason in tried],
+                                 reason="every eligible model refused: " +
+                                        "; ".join("%s: %s" % pair for pair in tried))
                     continue
             planner = "queue" in spec
             path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
-            issues = ready(self.repo, self.env, self.steps, name, claim=True)
-            if not issues:
+            issue = store.claim_ready_from(records, ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
+            if not issue:
                 path.unlink()
                 continue
-            issue, = issues
             self.idle = False
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
                         mechanism="model" if model else "compute")
@@ -1074,6 +1313,7 @@ class Controller:
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
             with self.lock:
                 self.workers[issue["id"]] = worker
+            self.last_progress_at = max(self.last_progress_at, info["started_at"])
             activity("issue.claimed", **info, title=issue["title"])
             record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
                    skill=spec.get("skill"), skill_source=spec.get("skill_source"),
@@ -1105,6 +1345,7 @@ class Controller:
                 self.last_slot = model
             self.poll_at = 0  # Fill the remaining worker slots without waiting for this issue's completion.
             continue
+        self.check_deadline(records)
         if not self.idle and not self.workers:
             activity("queue.idle", reason="no eligible issue")
             self.idle = True
@@ -1248,6 +1489,25 @@ def start_controller(repo, env, listener, log, rollback, progress):
         return response
 
 
+def reconcile_at_launch(repo, progress):
+    """Report the startup tracker sweep, and never let it abort the launch.
+
+    Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
+    every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
+    raise is reported the same way. The sweep's own damage handling is not exhaustive - front matter that parses
+    to a list raises AttributeError, a memory note with malformed YAML raises yaml.YAMLError, a state file that
+    is not UTF-8 raises UnicodeDecodeError - so the whole call is guarded and a single damaged file never
+    becomes a new abort path for launch.
+    """
+    try:
+        problems = _store(repo).tracker.reconcile()
+    except Exception as exc:  # noqa: BLE001 - the startup health report must never abort the launch
+        progress(f"Reconcile: failed: {exc}")
+        return
+    for problem in problems:
+        progress(f"Reconcile: {problem}")
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -1300,6 +1560,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    # The tracker sweep runs at startup, before anything snapshots the store: every foreign
+                    # edit it cannot resolve is a progress line, and parking stays inside reconcile.
+                    reconcile_at_launch(repo, progress)
                     progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
