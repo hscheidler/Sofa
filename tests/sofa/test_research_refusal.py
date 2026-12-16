@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from pathlib import Path
 
 from diwan import Refused
 
@@ -97,3 +98,110 @@ class SearchRefusalMessageTests(unittest.TestCase):
             str(ctx.exception), "invalid search_issues arguments: query empty after stripping"
         )
         self.assertEqual(tracker.calls, [])
+
+
+class SearchRefusalArgsGuard(unittest.TestCase):
+    """C3 guards, written from the recorded pre-change evidence, not from today's output: the three
+    bad-argument cases recorded before the change (non-bool then_answer, blank path, blank label)
+    refuse with the shared 'invalid search_issues arguments' prefix, then the clause's own rule text.
+    Each case fails for the wrong change named in its guard entry: a dropped or reworded rule, or a
+    raise site that drifts off the shared constant."""
+
+    def test_a_non_bool_then_answer_is_refused_with_the_exact_message(self):
+        tracker = _tracker()
+        with self.assertRaises(Refused) as ctx:
+            _call(tracker, query="alarm", then_answer="true")
+        self.assertEqual(
+            str(ctx.exception), "invalid search_issues arguments: then_answer must be a boolean"
+        )
+        self.assertEqual(tracker.calls, [])
+
+    def test_a_blank_path_is_refused_with_the_exact_message(self):
+        tracker = _tracker()
+        with self.assertRaises(Refused) as ctx:
+            _call(tracker, path="   ", then_answer=True)
+        self.assertEqual(
+            str(ctx.exception), "invalid search_issues arguments: path empty after stripping"
+        )
+        self.assertEqual(tracker.calls, [])
+
+    def test_a_blank_label_is_refused_with_the_exact_message(self):
+        tracker = _tracker()
+        with self.assertRaises(Refused) as ctx:
+            _call(tracker, labels=["  "], then_answer=True)
+        self.assertEqual(
+            str(ctx.exception),
+            "invalid search_issues arguments: labels element empty after stripping",
+        )
+        self.assertEqual(tracker.calls, [])
+
+
+class SearchRefusalEnvelopeGuard(unittest.TestCase):
+    """C3 valid case and the kept plan boundary: a valid call returns the documented
+    {matches, total, truncated, window_seconds} envelope and passes then_answer through
+    verbatim, refusing nothing."""
+
+    def test_a_valid_call_returns_the_envelope_and_the_then_answer_flag(self):
+        tracker = _tracker(matches=["row-1"])
+        result, then_answer = _call(tracker, query="alarm", then_answer=True)
+        self.assertEqual(set(result), {"matches", "total", "truncated", "window_seconds"})
+        self.assertEqual(result["matches"], ["row-1"])
+        self.assertEqual(result["total"], 1)
+        self.assertFalse(result["truncated"])
+        self.assertEqual(result["window_seconds"], 0)
+        self.assertTrue(then_answer)
+        result, then_answer = _call(tracker, query="alarm", then_answer=False)
+        self.assertFalse(then_answer)
+        self.assertEqual(tracker.calls, [("alarm", {}), ("alarm", {})])
+
+
+class SearchRefusalBadJsonGuard(unittest.TestCase):
+    """C3 bare-message case: arguments that are not JSON refuse with exactly the shared
+    message, no rule suffix, and the tracker is never called."""
+
+    def test_non_json_arguments_refuse_with_the_bare_shared_message(self):
+        tracker = _tracker()
+        with self.assertRaises(Refused) as ctx:
+            research.search(tracker, {"name": "search_issues", "arguments": "not-json{"})
+        self.assertEqual(str(ctx.exception), "invalid search_issues arguments")
+        self.assertEqual(tracker.calls, [])
+
+
+class SiblingValidatorBoundaryGuard(unittest.TestCase):
+    """Kept boundary from the plan: the sibling read_memory and inspect_source validators keep
+    their own documented refusal messages; the _SEARCH_ARGS extraction must not reach them."""
+
+    def test_memory_call_keeps_its_own_refusal_message(self):
+        args = {"then_answer": True, "key": "a", "link": "b"}
+        with self.assertRaises(Refused) as ctx:
+            research.memory_call(
+                lambda **k: None,
+                {"name": "read_memory", "arguments": json.dumps(args)},
+            )
+        self.assertEqual(str(ctx.exception), "invalid read_memory arguments")
+
+    def test_inspect_source_keeps_its_own_refusal_message(self):
+        args = {"command": "ls", "then_answer": True, "extra": 1}
+        with self.assertRaises(Refused) as ctx:
+            research.inspect(
+                "fixture", {"name": "inspect_source", "arguments": json.dumps(args)}, 0
+            )
+        self.assertEqual(str(ctx.exception), "invalid inspect_source arguments")
+
+
+class SearchArgsConstantGuard(unittest.TestCase):
+    """C4 pin, read from the checked-in source rather than the imported module: the refusal
+    prefix has exactly one definition and no raise site carries a literal copy, so a
+    re-inlined message or a reworded constant fails here even when an installed or stale
+    sofa.research would still answer the runtime probes."""
+
+    def test_the_checked_in_source_keeps_one_definition_and_no_literal_raise(self):
+        source = Path(__file__).resolve().parents[2] / "src/sofa/research.py"
+        self.assertTrue(source.is_file(), "no src/sofa/research.py to pin the refusal constant")
+        text = source.read_text(encoding="utf-8")
+        # Quote-agnostic count: a re-inlined copy in either quote style must fail this pin, not only the
+        # double-quoted form; the bare substring occurs once, in the single _SEARCH_ARGS definition.
+        self.assertEqual(text.count("invalid search_issues arguments"), 1)
+        self.assertIn('_SEARCH_ARGS = "invalid search_issues arguments"', text)
+        self.assertNotIn('Refused("invalid search_issues arguments")', text)
+        self.assertNotIn("Refused('invalid search_issues arguments')", text)

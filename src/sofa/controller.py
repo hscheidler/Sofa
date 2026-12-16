@@ -59,6 +59,8 @@ CURSOR_RECONCILE_SECONDS = 120
 DECISIONS_TICK_SECONDS = 60
 # The Store commit/push cadence. The first tick always evaluates because __init__ sets store_at to 0.
 STORE_TICK_SECONDS = 60
+REMEDIATE_INTERVAL_SECONDS = 60
+REMEDIATE_BATCH = 5
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -688,6 +690,7 @@ class Controller:
         self.ready_empty = None
         self.poll_at = 0
         self.store_at = 0
+        self.remediate_at = 0
         self.last_blocker = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
@@ -710,6 +713,11 @@ class Controller:
         # Per-model backoff for a refused (429) request: the wait doubles so a lingering request's single slot
         # is not hammered every minute. Reset when the model answers.
         self.defer_backoff = {}
+        # The deadline alarm fires once per stall window; the gap latch keeps a disabled timeout from being
+        # re-reported on every poll. last_progress_at is the newest claim or step start, in wall-clock seconds.
+        self.deadline_alarmed = False
+        self.deadline_gap_noted = False
+        self.last_progress_at = time.time()
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -1089,14 +1097,19 @@ class Controller:
             return
         self.store_at = now + interval
         try:
-            if not store_commit.due(repo, time.time()):
+            if not store_commit.due(repo, time.time(), max_files=settings.get("max_files", 100),
+                                    max_minutes=settings.get("max_minutes", 60)):
                 return
         except ERRORS as exc:
             activity("store.due_failed", error=str(exc))
             return
         try:
             store_commit.save(repo)
-            store_commit.sync(repo)
+            reason = store_commit.sync(repo)
+            if reason:
+                activity("store.conflict" if "conflict" in reason.lower() else "store.push_deferred",
+                         reason=reason)
+                return
         except Refused as exc:
             reason = str(exc)
             if "conflict" in reason.lower():
@@ -1107,6 +1120,53 @@ class Controller:
             activity("store.failed", error=str(exc))
         else:
             activity("store.committed", repo=str(repo))
+
+    def check_deadline(self, records=None):
+        """Alarm once per stall window: runnable work waits and nothing was claimed or started in time.
+
+        A stall is a wait, not a fault, so it is an event rather than a controller error. The window is
+        `stall_timeout`; when it is null or absent both the stall and the deadline alarm are disabled, and the
+        event names that gap instead of guessing a window. `queue.idle` keeps its own meaning.
+        """
+        from .operator import duration
+        try:
+            cfg, _template, _shared = load_workflow(self.repo)
+            raw = cfg.get("stall_timeout")
+            if raw is None:
+                raw = (cfg.get("scheduling") or {}).get("stall_timeout")
+            seconds = None if raw is None else duration(raw)
+        except ERRORS:
+            # An unreadable workflow is diagnostics' to report; never pass it off as a disabled timeout.
+            self.deadline_alarmed = False
+            return
+        if seconds is None:
+            self.deadline_alarmed = False
+            if not self.deadline_gap_noted:
+                self.deadline_gap_noted = True
+                activity("alarm.disabled", kind="deadline", setting="stall_timeout",
+                         reason="stall_timeout is null or absent; stall and deadline alarms are disabled")
+            return
+        self.deadline_gap_noted = False
+        try:
+            store = _store(self.repo)
+            rows = store.records() if records is None else records
+            waiting = bool(store.ready_from(rows, labels=["sofa:q-ready-for-implementation"], type="task"))
+        except ERRORS:
+            # An unreadable queue is not evidence of a stall: drop the latch so a good read alarms again.
+            self.deadline_alarmed = False
+            return
+        if not waiting:
+            self.deadline_alarmed = False
+            return
+        last = max([self.last_progress_at] + [w.info.get("started_at") or 0 for w in self.workers.values()])
+        if time.time() - last < seconds:
+            # Work moved inside the window: re-arm, so the next stall raises a second alarm.
+            self.deadline_alarmed = False
+            return
+        if self.deadline_alarmed:
+            return
+        self.deadline_alarmed = True
+        activity("alarm.raised", kind="deadline", stall_seconds=seconds, last_progress_at=last)
 
     def advance(self, force=False):
         for worker in list(self.workers.values()):
@@ -1141,6 +1201,16 @@ class Controller:
                 self.store_tick()
             except Exception as exc:  # noqa: BLE001 - a Store cadence fault must never escape advance
                 activity("store.tick_failed", error=str(exc))
+        remediate_at = getattr(self, "remediate_at", None)
+        if remediate_at is not None and time.monotonic() >= remediate_at:
+            self.remediate_at = time.monotonic() + REMEDIATE_INTERVAL_SECONDS
+            try:
+                from .remediation import triage_parked
+                actions = triage_parked(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
+                if actions:
+                    activity("remediation.triaged", actions=actions)
+            except Exception as exc:  # noqa: BLE001 - a parked sweep fault must never stop dispatching
+                activity("remediation.failed", error=f"{type(exc).__name__}: {exc}")
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
@@ -1243,6 +1313,7 @@ class Controller:
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
             with self.lock:
                 self.workers[issue["id"]] = worker
+            self.last_progress_at = max(self.last_progress_at, info["started_at"])
             activity("issue.claimed", **info, title=issue["title"])
             record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
                    skill=spec.get("skill"), skill_source=spec.get("skill_source"),
@@ -1274,6 +1345,7 @@ class Controller:
                 self.last_slot = model
             self.poll_at = 0  # Fill the remaining worker slots without waiting for this issue's completion.
             continue
+        self.check_deadline(records)
         if not self.idle and not self.workers:
             activity("queue.idle", reason="no eligible issue")
             self.idle = True
@@ -1417,6 +1489,25 @@ def start_controller(repo, env, listener, log, rollback, progress):
         return response
 
 
+def reconcile_at_launch(repo, progress):
+    """Report the startup tracker sweep, and never let it abort the launch.
+
+    Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
+    every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
+    raise is reported the same way. The sweep's own damage handling is not exhaustive - front matter that parses
+    to a list raises AttributeError, a memory note with malformed YAML raises yaml.YAMLError, a state file that
+    is not UTF-8 raises UnicodeDecodeError - so the whole call is guarded and a single damaged file never
+    becomes a new abort path for launch.
+    """
+    try:
+        problems = _store(repo).tracker.reconcile()
+    except Exception as exc:  # noqa: BLE001 - the startup health report must never abort the launch
+        progress(f"Reconcile: failed: {exc}")
+        return
+    for problem in problems:
+        progress(f"Reconcile: {problem}")
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -1469,6 +1560,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    # The tracker sweep runs at startup, before anything snapshots the store: every foreign
+                    # edit it cannot resolve is a progress line, and parking stays inside reconcile.
+                    reconcile_at_launch(repo, progress)
                     progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):

@@ -1,4 +1,5 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import re
 import shutil
 import subprocess
 import tempfile
@@ -6,7 +7,8 @@ import unittest
 from pathlib import Path
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
-                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
+                            guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
+                            line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
@@ -150,6 +152,38 @@ class TestInventoryTests(unittest.TestCase):
             inventory = worker().test_inventory(tree)
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+    def test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids(self):
+        # C1: the collector records the revision it collected at. The stamp must equal the tree's own
+        # `git rev-parse HEAD`, a directory outside any git repo must yield the empty string without
+        # raising, and test_inventory keeps returning the case ids unchanged (a list, not a folded pair).
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = base / "tree"
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "tests").mkdir()
+            for d in ("src/sofa", "tests"):
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            for args in (["init", "-q", str(tree)],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                          "commit", "-q", "-m", "init"]):
+                subprocess.run(["git", *args], check=True, capture_output=True)
+            head = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            w = worker()
+            self.assertEqual(w.test_inventory_revision(tree), head)
+            inventory = w.test_inventory(tree)
+            self.assertIsInstance(inventory, list)
+            self.assertIn("tests.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+            (base / "plain").mkdir()
+            self.assertEqual(w.test_inventory_revision(base / "plain"), "")
 
 
 class CancelTests(unittest.TestCase):
@@ -461,6 +495,36 @@ class MutationOccursTests(unittest.TestCase):
     def test_mutation_occurs_false_for_missing_file(self):
         from sofa.implement import mutation_occurs
         self.assertFalse(mutation_occurs(self._tree(), "src/absent.py", "x"))
+
+
+class InventoryStampSitesTests(unittest.TestCase):
+    """C6: every site that stores the test inventory also stores the revision stamp
+    from the same tree, and the verify-done context passes the stored stamp beside
+    the ids. Grep-level pairing over src/sofa/implement.py, as the criterion allows."""
+
+    def test_every_collection_site_sets_the_stamp_from_the_same_tree(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        lines = source.splitlines()
+        sites = [i for i, line in enumerate(lines)
+                 if 'test_inventory"] = self.test_inventory(tree)' in line]
+        self.assertGreaterEqual(len(sites), 3,
+                                "expected the protect, check-build and apply_model_step collection sites")
+        for i in sites:
+            window = "\n".join(lines[i:i + 3])
+            self.assertIn('test_inventory_revision"] = self.test_inventory_revision(tree)', window,
+                          "line %d stores the inventory without the revision stamp from the same tree"
+                          % (i + 1))
+        # Existence first: a pairing check that runs only when the line is found passes vacuously when a
+        # later edit deletes the pass-through, so the guard would stop sensing the behavior it claims.
+        passes = [i for i, line in enumerate(lines)
+                  if 'ctx["test_inventory"] = impl.get("test_inventory", [])' in line]
+        self.assertEqual(len(passes), 1,
+                         "expected exactly one verify-done pass-through of the stored inventory")
+        for i in passes:
+            window = "\n".join(lines[i:i + 2])
+            self.assertIn('ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")',
+                          window, "line %d passes no stored stamp to the verify-done context" % (i + 1))
 
 
 class WorktreeRelinkTests(unittest.TestCase):
@@ -1100,6 +1164,22 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "rework")
             self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
 
+    def test_a_stale_protection_head_falls_back_to_the_implement_parent(self):
+        w = worker()
+        w.log = lambda *args, **kwargs: None
+        t = task()
+
+        def fake_git(tree, *args):
+            if args[:2] == ("merge-base", "--is-ancestor"):
+                raise Refused("git merge-base exited 1: not an ancestor")
+            raise AssertionError(args)
+
+        w.git = fake_git
+        self.assertEqual(w.integrity_boundary(t, ".", {"protection_head": "STALE"}, "HEAD"), "HEAD^")
+        # A live protection commit remains the boundary when it is still in head's history.
+        w.git = lambda tree, *args: None
+        self.assertEqual(w.integrity_boundary(t, ".", {"protection_head": "PROTECT"}, "HEAD"), "PROTECT")
+
     def test_a_loader_placeholder_is_the_signal_a_pending_guard_needs(self):
         # A module the change will create cannot import yet, so its case is absent from the inventory and the
         # module shows as a _FailedTest placeholder. That placeholder is what pending_guard matches; dropping it
@@ -1274,6 +1354,441 @@ class UnknownRejectionGuardTests(unittest.TestCase):
         self.assertIn("outside the task's permitted files", msg)
         self.assertIn("sofa/profile.py", msg)
         self.assertIn("tests/test_profile.py", msg)
+
+
+class UnknownCaseMessageTests(unittest.TestCase):
+    """The miss/absent split must survive a function-style case id (same dot count as pkg.module.Class)."""
+
+    INVENTORY = ["tests.sofa.test_profile.ConfigTests.test_pins",
+                 "unittest.loader._FailedTest.tests.sofa.test_ghost"]
+
+    def test_a_function_style_case_in_an_uncollected_module_says_did_not_collect(self):
+        from sofa.implement import unknown_case_message
+        message = unknown_case_message(["tests.sofa.test_ghost.test_func"], self.INVENTORY, "src/sofa/x.py")
+        self.assertIn("did not collect", message)
+        self.assertNotIn("absent from the inventory", message)
+
+    def test_a_function_style_case_in_a_collected_module_is_absent_from_the_inventory(self):
+        from sofa.implement import unknown_case_message
+        message = unknown_case_message(["tests.sofa.test_profile.test_func"], self.INVENTORY, "src/sofa/x.py")
+        self.assertIn("absent from the inventory", message)
+        self.assertNotIn("did not collect", message)
+
+    def test_a_package_prefix_from_a_function_style_entry_does_not_hide_a_missed_module(self):
+        # A collected function-style id contributes its module, never its bare package. Otherwise a case in a
+        # module that failed to import would be told it is merely absent from a sibling that collected fine.
+        from sofa.implement import unknown_case_message
+        inventory = ["tests.sofa.test_other.test_ok", "unittest.loader._FailedTest.tests.sofa.test_ghost"]
+        message = unknown_case_message(["tests.sofa.test_ghost.test_func"], inventory, "src/sofa/x.py")
+        self.assertIn("did not collect", message)
+        self.assertNotIn("absent from the inventory", message)
+
+    def test_a_class_style_entry_still_marks_its_module_as_collected(self):
+        # The Class-style gate must not lose the module of a Class.test id: a function-style case in that module
+        # is absent from the inventory, not a module that failed to import.
+        from sofa.implement import unknown_case_message
+        inventory = ["tests.sofa.test_profile.ConfigTests.test_pins"]
+        message = unknown_case_message(["tests.sofa.test_profile.test_func"], inventory, "src/sofa/x.py")
+        self.assertIn("absent from the inventory", message)
+        self.assertNotIn("did not collect", message)
+
+
+class GuardGapsTests(unittest.TestCase):
+    """C2: guard_gaps names every done criterion with no executed guard proof."""
+
+    def test_guard_gaps_reports_each_criterion_without_a_proof(self):
+        m = {"done_criteria": [{"id": "C1"}, {"id": "C2"}]}
+        self.assertEqual(guard_gaps(m, [{"criterion": "C1", "case": "X.y", "proof": "pass"}], []),
+                         ["criterion C2 has no executed guard proof"])
+        self.assertEqual(guard_gaps(m, [{"criterion": "C1"}, {"criterion": "C2"}], []), [])
+        # A done_criteria entry the gate cannot read is named, never dropped: silently skipping it would let
+        # the gate read an unproved criterion as satisfied.
+        self.assertEqual(guard_gaps({"done_criteria": [{"id": "C1"}, "C2"]}, [{"criterion": "C1"}], []),
+                         ["done criterion 2 is malformed and cannot be proof-checked"])
+        # A stale rejection is a gap of its own, naming the guard the protection step must re-declare.
+        stale = guard_gaps({"done_criteria": [{"id": "C1"}]}, [{"criterion": "C1"}],
+                           [{"criterion": "C1", "case": "X.y", "reason": "stale-old"}])
+        self.assertEqual(len(stale), 1)
+        self.assertIn("X.y", stale[0])
+        self.assertIn("stale-old", stale[0])
+
+
+class VerifyDoneGuardGateTests(unittest.TestCase):
+    """C5: verify-done refuses a candidate whose guard proofs do not cover every done criterion.
+
+    The refusal happens before check_verification: a candidate whose verification shape would pass must
+    still be sent back to the protection step with the missing criterion named, because an unproved
+    criterion is an unmet one no matter what the verify-done reply claims.
+    """
+
+    def test_verify_done_refuses_when_a_criterion_has_no_proof(self):
+        # C1 of C1/C2 is proved; C2 has no executed proof. The reply itself is impeccable - every
+        # criterion passes and integrity is intact - so only the guard gap may refuse it, and the
+        # correction must name C2 and route to the protection step, never to the implementer.
+        w, t = worker(), task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C1", "check": "c1", "expected": "ok"},
+                              {"id": "C2", "check": "c2", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40,
+                     "guard_proofs": [{"criterion": "C1", "case": "tests.t.Guard.test_c1",
+                                       "proof": "pass", "detail": "the guard case failed under the mutation"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        out = {"integrity": "sensors-intact",
+               "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"},
+                            {"id": "C2", "verdict": "pass", "evidence": "ok"}]}
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
+        message = m["impl"]["last_correction"] or ""
+        self.assertIn("C2", message)                        # the missing criterion is named
+        # The park half: with the correction budget spent, correct() cannot return protect-tests, so the
+        # branch parks with the same missing-criterion text instead of looping.
+        m["impl"]["corrections"] = w.correction_limit(m)
+        w.request_referee = lambda task_, m_, request: False
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
+        self.assertIn("C2", m["park_reason"])
+
+
+class CheckBuildGuardGateTests(unittest.TestCase):
+    """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
+    guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
+
+    def _git_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def test_check_build_routes_stale_guard_to_protect_tests(self):
+        store = FakeStore()
+        w = worker(store)
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        head = "f" * 40
+        w.git = lambda tree, *args: head
+        case = ("tests.sofa.test_implement.GuardGapsTests"
+                ".test_guard_gaps_reports_each_criterion_without_a_proof")
+        record = {"criterion": "C4", "case": case, "path": "src/sofa/implement.py", "proof": "rejected",
+                  "reason": "stale-old", "head_excerpt": "980: def advance"}
+
+        def fake_prove(tree, m, rejected=None):
+            if rejected is None:
+                return [record]
+            rejected.append(record)
+            return []
+
+        w.prove_guards = fake_prove
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "artifact": "src/sofa/implement.py",
+                               "check": "route the stale guard", "expected": "protect-tests"}]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": case,
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.advance(t), "protect-tests")
+        self.assertEqual(m["impl"]["guard_proofs"], [])          # no rejected record in the proofs
+        self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]], [case])
+        message = m["impl"]["last_correction"]
+        self.assertIn("C4", message)
+        self.assertIn(case, message)
+        self.assertIn("src/sofa/implement.py", message)
+        self.assertIn(head, message)                             # the HEAD sha the preimage must match
+        self.assertIn("980: def advance", message)               # the head lines to copy
+        self.assertIn("sofa:next-protect-tests", store.calls[0]["add"])
+
+
+class CheckBuildMessageBoundTests(unittest.TestCase):
+    """The check-build correction stays whole inside correct()'s reason[:1500] store bound: one budget governs the
+    proof, gap and stale sections, entries are never cut mid-line, and no empty segment is joined."""
+
+    def _worker(self):
+        store = FakeStore()
+        w = worker(store)
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.git = lambda tree, *args: "f" * 40
+        return w, store
+
+    def _tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def _check_build(self, w, records, criteria_ids):
+        def fake_prove(tree, m, rejected=None):
+            if rejected is not None:
+                rejected.extend(records)
+            return []
+        w.prove_guards = fake_prove
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": i} for i in criteria_ids]
+        m["impl"] = {"tree": str(self._tree()),
+                     "guards": [{"case": str((r if isinstance(r, dict) else {}).get("case") or "X.test_00"),
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}
+                                for r in records]}
+        return w.advance(t), m
+
+    def test_a_refused_rev_parse_degrades_to_unknown_without_raising(self):
+        # The HEAD sha is load-bearing for the re-declaration; a refused rev-parse must still produce a message
+        # instead of crashing the gate, and this branch had no executed sensor.
+        w, _ = self._worker()
+
+        def refuse(tree, *args):
+            raise Refused("git rev-parse exited 128")
+        w.git = refuse
+        record = {"criterion": "C4", "case": "X.test_y", "path": "src/sofa/implement.py",
+                  "reason": "stale-old", "head_excerpt": "980: def advance"}
+        message = w.stale_guard_failures(".", [record])
+        self.assertIn("at head unknown", message)
+        self.assertIn("980: def advance", message)
+
+    def test_the_overflow_tail_keeps_whole_case_names_inside_the_bound(self):
+        # The tail branch was established only by reading; a miscounted tail or an entry cut mid-name would
+        # have shipped silently.
+        w, _ = self._worker()
+        names = ["X.test_%02d" % i for i in range(6)]
+        message = w.stale_guard_failures(".", [
+            {"criterion": "C%d" % i, "case": name, "path": "src/sofa/implement.py",
+             "reason": "stale-old", "head_excerpt": "y" * 300} for i, name in enumerate(names)])
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn("more stale guard(s)", message)
+        found = re.findall(r"X\.test_\d+", message)
+        self.assertTrue(found)
+        self.assertEqual(set(found) - set(names), set())      # never a truncated case id
+        self.assertIn(names[0], message)                     # the first entry keeps its excerpt
+        self.assertIn("copy the head lines exactly", message)
+
+    def test_the_combined_correction_names_every_gap_once_inside_the_bound(self):
+        # The joined proof, gap and stale sections share correct()'s 1500 store bound: the gap lines survive
+        # whole, each stale rejection is named once, and the message fits without a mid-entry cut.
+        w, store = self._worker()
+        records = [{"criterion": "C%d" % i, "case": "X.test_%02d" % i, "path": "src/sofa/implement.py",
+                    "proof": "rejected", "reason": "stale-old", "head_excerpt": "z" * 300}
+                   for i in range(5)]
+        nxt, m = self._check_build(w, records, ["C%d" % i for i in range(5)])
+        self.assertEqual(nxt, "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn("C4 has no executed guard proof", message)   # a whole gap line survives
+        self.assertIn("more stale guard(s)", message)              # the budget tail ran, no character cut
+        self.assertEqual(message.count("X.test_00"), 1)             # named once, not duplicated
+        self.assertNotIn(" is stale: ", message)                    # no bare duplicate rejection lines
+        self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]],
+                         [r["case"] for r in records])
+
+    def test_a_malformed_rejection_joins_no_empty_segment(self):
+        # A truthy rejection list holding no dict record used to append the empty stale section, leaving a bare
+        # separator; the malformed record is still named by the gap line.
+        w, store = self._worker()
+        nxt, m = self._check_build(w, ["not-a-record"], ["C4"])
+        self.assertEqual(nxt, "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertNotIn("stale guard proof", message)
+        self.assertNotIn("| |", message)
+        self.assertFalse(message.startswith(" | "))
+        self.assertIn("guard rejection 1 is malformed and cannot be read", message)
+
+
+class DeclareTimeFreshnessTests(unittest.TestCase):
+    """D4: a guard mutation whose old does not occur exactly once at head is refused at declare time with the
+    head excerpt, instead of being stored and failing later as an ambiguous edit."""
+
+    CASE = "tests.sofa.test_implement.EditTests.test_safe_path_rejects_traversal_and_absolute"
+
+    def _worker(self):
+        w = worker()
+        w.git = lambda *a, **k: "0" * 40
+        w.test_inventory = lambda tree: [self.CASE]
+        w.test_inventory_revision = lambda tree: "0" * 40
+        return w
+
+    def _case(self, old, path="src/sofa/implement.py"):
+        t = task("protect-tests")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["src/sofa/implement.py", "tests/sofa/test_implement.py"]
+        out = {"verdict": "protected", "edits": [], "evidence": "declared",
+               "guards": [{"criterion": "D4", "case": self.CASE, "path": "tests/sofa/test_implement.py",
+                           "wrong_change": "an unproven guard", "evidence": "declared",
+                           "mutation": {"path": path, "old": old, "new": "x"}}]}
+        return t, m, out
+
+    def _tree(self, body="def f():\n    return 1\n"):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "src" / "sofa").mkdir(parents=True)
+        (tree / "src" / "sofa" / "implement.py").write_text(body, encoding="utf-8")
+        return tree
+
+    def test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt(self):
+        tree = self._tree()
+        t, m, out = self._case("STALE PREIMAGE")
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertIn("occurs 0 time(s)", message)
+        self.assertIn("2:     return 1", message)      # the next turn copies the head lines verbatim
+        self.assertNotIn("guards", m["impl"])           # the stale guard was never stored
+
+    def test_an_ambiguous_preimage_is_refused(self):
+        tree = self._tree("x = 1\nx = 1\n")
+        t, m, out = self._case("x = 1")
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
+        self.assertIn("occurs 2 time(s)", m["impl"]["last_correction"])
+        self.assertNotIn("guards", m["impl"])
+
+    def test_an_exactly_once_preimage_is_accepted(self):
+        tree = self._tree()
+        t, m, out = self._case("    return 1\n")
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
+        self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_a_new_file_mutation_is_allowed(self):
+        tree = self._tree()
+        t, m, out = self._case("anything", path="src/sofa/new_module.py")
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+
+    def test_the_refusal_names_every_stale_case_inside_the_correction_bound(self):
+        tree = self._tree("x = 1\n")
+        t, m, out = self._case("STALE PREIMAGE")
+        out["guards"] = [dict(out["guards"][0], case="tests.sofa.test_implement.Guard.test_%02d" % i,
+                              mutation={"path": "src/sofa/implement.py", "old": "STALE %d" % i, "new": "x"})
+                         for i in range(6)]
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn("test_00", message)
+        self.assertIn("and 4 more stale guard(s)", message)
+        self.assertIn("test_05", message)               # the tail still names what to re-declare
+
+
+class StaleGuardMessageTests(unittest.TestCase):
+    """The refusal the next protection turn reads names every stale guard inside correct()'s store bound."""
+
+    def test_a_tail_entry_keeps_its_case_name_with_and_without_a_path(self):
+        # The parenthesised conditional covers only the path, so an entry without a file still renders its case
+        # name: the name is what the next turn must re-declare, the file is only where to copy lines from.
+        from sofa.implement import stale_guard_message
+        message = stale_guard_message([("tests.a.Guard.test_one", 0, ""),
+                                       ("tests.a.Guard.test_two", 0, ""),
+                                       ("tests.a.Guard.test_three", 0, "", "src/sofa/x.py"),
+                                       ("tests.a.Guard.test_four", 0, "")])
+        self.assertIn("tests.a.Guard.test_three (src/sofa/x.py)", message)
+        self.assertIn("tests.a.Guard.test_four", message)
+
+    def test_the_overflow_fallback_keeps_whole_case_names_inside_the_bound(self):
+        # Long ids plus long excerpts push the two-excerpt plus tail shape past STALE_TOTAL; the fallback then
+        # emits one whole name line per refused guard and drops trailing lines, never part of a name.
+        from sofa.implement import stale_guard_message
+        names = ["tests.sofa.test_implement.Guard.%03d%s" % (i, "x" * 280) for i in range(6)]
+        message = stale_guard_message([(name, 0, "head lines\n" * 60) for name in names])
+        self.assertLessEqual(len(message), 1500)
+        lines = message.splitlines()
+        self.assertTrue(1 < len(lines) < len(names))            # the fallback shape, not the excerpt shape
+        self.assertNotIn("copy the head lines exactly", message)
+        self.assertEqual([line.split(":")[0] for line in lines], names[:len(lines)])   # whole names only
+
+
+class GuardProofCarryGateTests(unittest.TestCase):
+    """The guard_proof_carry replay gate: only a same-head, same-digest pass proof is replayed."""
+
+    def _worker(self):
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40
+        return w
+
+    def test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored(self):
+        w = self._worker()
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            ok = g["case"].endswith("test_one")
+            return {"case": g["case"], "proof": "pass" if ok else "fail", "detail": "x"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)
+        carry = m["impl"]["guard_proof_carry"]
+        self.assertEqual([p["case"] for p in carry["proofs"]], ["tests.t.Guard.test_one"])
+        # A carry whose proof is not a pass is never evidence: the guard is proved again on the retry.
+        carry["proofs"] = [dict(p, proof="fail") for p in carry["proofs"]]
+        out = w.prove_guards(".", m)
+        self.assertEqual(calls, cases + cases)
+        self.assertEqual([p["case"] for p in out], cases)
+
+    def test_a_matching_carry_replays_the_pass_proof_without_proving_again(self):
+        # A resumed pass at the same head with the same declaration must replay the carried pass proof: if the
+        # head/digest gate is bypassed the mutation runs twice, and if the replay branch is unreachable the
+        # second pass pays every proof again. Neither regression is visible without this case.
+        w = self._worker()
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        first = w.prove_guards(".", m)
+        self.assertEqual([p["case"] for p in first], cases)
+
+        def unreachable(*a, **k):
+            raise AssertionError("a carried pass proof must be replayed, not re-proved")
+        w.prove_guard = unreachable
+        self.assertEqual(w.prove_guards(".", m), first)
+        self.assertEqual(m["impl"]["guard_proof_carry"]["head"], "c" * 40)
+
+    def test_a_moved_head_re_proves_every_guard(self):
+        # The carry is keyed by the tree HEAD: a proof taken at another revision proves nothing here, so every
+        # guard is proved again and the carry is re-stamped at the new head.
+        w = self._worker()
+        head = {"value": "c" * 40}
+        w.git = lambda tree, *args: head["value"]
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)
+        self.assertEqual(calls, cases)
+        head["value"] = "d" * 40
+        out = w.prove_guards(".", m)
+        self.assertEqual(calls, cases + cases)
+        self.assertEqual([p["case"] for p in out], cases)
+        self.assertEqual(m["impl"]["guard_proof_carry"]["head"], "d" * 40)
+
+    def test_a_changed_check_command_re_proves_every_guard(self):
+        # The carry digest also covers the check command the proof ran, so a changed unit command re-proves
+        # instead of replaying a proof of other inputs.
+        w = self._worker()
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_one"}]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)
+        w.p["project_checks"]["sofa"]["commands"] = [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "y"}]
+        w.prove_guards(".", m)
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_one"])
 
 
 if __name__ == "__main__":

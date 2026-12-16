@@ -64,6 +64,7 @@ OUTCOMES = (
     ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
+    ("not-a-defect", ("not-a-defect", "not a defect")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
@@ -111,7 +112,13 @@ def outcome(issue):
         return "superseded"
     if low.startswith("fixed directly"):
         return "fixed-directly"
-    return reason.split(".")[0][:60]
+    # A machine-readable close reason may lead with a short code and colon
+    # ("not-a-defect: ...", "already-fixed: ..."). Report that code as the category rather than
+    # slicing a file extension or sentence fragment out of the explanation.
+    head, sep, tail = low.partition(":")
+    if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
+        return head
+    return reason.split(". ")[0][:60]
 
 
 def _active_log(log_dir):
@@ -331,6 +338,8 @@ def build(store, ledger_path, log_dir, project):
             # decision state decides. Count only open waiters whose decision still reads "waiting".
             human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
                            and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+            # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+            # Closed work is reported by its outcome, not as waiting: the status decides.
             reproduce=sum(1 for r in entries
                           if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
