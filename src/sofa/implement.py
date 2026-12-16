@@ -1526,6 +1526,9 @@ class Worker:
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
             ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
+            # A refused guard record carries the head excerpt the re-declared mutation must copy; dropping it
+            # left protection re-declaring a stale preimage blind.
+            ctx["guard_rejections"] = impl.get("guard_rejections", [])
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
