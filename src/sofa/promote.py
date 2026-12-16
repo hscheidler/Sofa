@@ -148,6 +148,16 @@ class Promoter(Worker):
         previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        previous_open = {}
+        for signature, entry in (previous.get("open") or {}).items():
+            if isinstance(entry, dict):
+                # Carry the old signature as the stable cause when an older record has no cause yet, so an
+                # echoed restatement lands on the same signature instead of looking like a new finding.
+                prior = dict(entry)
+                prior.setdefault("signature", signature)
+                if not prior.get("cause"):
+                    prior["cause"] = signature
+                previous_open[signature] = prior
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
@@ -162,7 +172,7 @@ class Promoter(Worker):
                        # Only the previous round's still-open findings are worth restating. Passing every
                        # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
                        # reviewers re-emit resolved history under fresh signatures.
-                       previous_findings=previous.get("open", {}))
+                       previous_findings=previous_open)
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -435,6 +445,12 @@ class Promoter(Worker):
             out["attribution"] = "introduced" if "introduc" in out["attribution"] else "pre-existing-unrelated"
         if out["severity"] not in SEVERITY:
             out["severity"] = "unknown"
+        # The reviewer's stable cause and echoed signature must survive normalization: review_result dedupes by
+        # them, and dropping them turns every restatement into a fresh signature and an endless rework loop.
+        for key in ("cause", "signature"):
+            value = raw.get(key)
+            if isinstance(value, str) and value.strip() and value.strip().lower() != "none":
+                out[key] = value.strip()
         return out
 
     def merge(self, task, m):
@@ -612,6 +628,15 @@ class Promoter(Worker):
                                        + self.diagnostics(report))
         impl["head"] = self.git(tree, "rev-parse", "HEAD")
         self.push_branch(tree, m)
+        # If an operator already approved merging this task as-is through the current review gate, do not
+        # re-enter review where the same gating finding would demand the same approval again. The conflict
+        # resolution passed the full project checks; return directly to merge so the approved change can land.
+        decision = m.get("decision") or {}
+        review = impl.get("adversarial_review") or {}
+        if (review.get("decision") == "gate" and decision.get("state") == "approved"
+                and decision.get("resume") == MERGE and decision.get("queue") == "pull-request"):
+            self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
+            return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, REVIEW)
 
     def apply_resolution(self, tree, paths, edits):

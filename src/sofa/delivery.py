@@ -287,7 +287,17 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             cause = f.get("cause")
             if cause is not None:
                 text(cause, "finding cause")
-            key = digest([f["attribution"], f["location"], cause if cause is not None else f["scenario"]])
+            # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
+            # finding on that signature even when its prose location was reworded; otherwise every restated
+            # finding would look new and the rework loop would never converge.
+            provided = f.get("signature")
+            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
+                key = provided
+            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
+                key = cause
+            else:
+                key = digest([f["attribution"], f["location"],
+                              cause if cause is not None else f["scenario"]])
             if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
                 findings[key] = dict(f, signature=key)
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings

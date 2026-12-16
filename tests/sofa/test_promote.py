@@ -408,6 +408,19 @@ class AddressedFindingTests(unittest.TestCase):
 CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
 
+class FindingCausePreservationTests(unittest.TestCase):
+    def test_cause_and_signature_survive_normalization_and_stabilize_the_key(self):
+        signature = "a" * 64
+        raw = {**finding("major"), "location": "a reworded location",
+               "cause": signature, "signature": signature}
+        normalized = promoter().finding(raw)
+        self.assertEqual(normalized.get("cause"), signature)
+        self.assertEqual(normalized.get("signature"), signature)
+        decision, in_scope, _ = promoter().decide({"p": report("LGTM", [normalized])}, ["p"])
+        self.assertEqual(decision, "rework")
+        self.assertEqual(list(in_scope), [signature])
+
+
 class MergeConflictTests(unittest.TestCase):
     """Done criteria c1/c2/c5: a conflicted integration is recorded as a machine-readable outcome, the
     resolver turn sees the three-way diff of each conflicted path only, and a resolved conflict re-enters
@@ -547,6 +560,20 @@ class MergeConflictTests(unittest.TestCase):
         self.assertNotIn("src/sofa/y.py", text)                  # non-conflicted paths stay out
         self.assertIn("resolved", text)                          # the outcome contract is named
         self.assertIn("rework", text)
+
+    def test_a_conflict_after_an_operator_approved_gate_returns_to_merge(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["adversarial_review"] = {"decision": "gate"}
+        m["decision"] = {"id": "g1", "state": "approved", "resume": "merge", "queue": "pull-request"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"outcome": "resolved", "edits": [], "note": "ok"}, "run-1")
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "merge")
+        self.assertEqual(m["next_step"], "merge")
+        self.assertIn("implement.merge_conflict_approved_gate", log["logs"])
 
     def test_a_first_conflict_round_reaches_the_resolver(self):
         # Under the cap the conflict is not a park: round increments and the resolver turn is the next step.
