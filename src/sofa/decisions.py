@@ -619,12 +619,46 @@ def main():
     for k in ("item", "gate", "actor", "answer"):
         s.add_argument("--" + k, required=True)
     s.add_argument("action", choices=["approved", "denied"])
+    # Two channels, one answer path: the CLI lists the same rows the web page renders and answers
+    # through `inbox.Channel`, which delegates to `decide` above, so the CLI adds no decision rule.
+    s = subs.add_parser("inbox")
+    s.add_argument("--project", action="append", default=[])
+    s.add_argument("--operator", default="")
+    inbox = s.add_subparsers(dest="inbox_cmd")
+    s = inbox.add_parser("answer")
+    for k in ("gate", "actor", "answer"):
+        s.add_argument("--" + k, required=True)
+    s.add_argument("action", choices=["approved", "denied"])
     a = parser.parse_args()
     store = Store(a.endpoint, a.token_file, a.workspace)
     if a.cmd == "tick":
         result = tick(store)
     elif a.cmd == "decide":
         result = decide(store, a.item, a.gate, a.action, a.actor, a.answer)
+    elif a.cmd == "inbox":
+        from .inbox import cli_channel, waiting_rows
+        projects = a.project or [a.workspace]
+        seen: set[Path] = set()
+        stores = []
+        for p in projects:
+            resolved = Path(p).resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            stores.append(store if resolved == Path(a.workspace).resolve()
+                          else Store(a.endpoint, a.token_file, p))
+        if a.inbox_cmd == "answer":
+            need(len(stores) == 1, "answer needs exactly one project")
+            result = cli_channel(stores[0]).answer(a.gate, a.action, a.answer, a.actor)
+        else:
+            result = []
+            for st in stores:
+                try:
+                    shown = cli_channel(st).render(waiting_rows(st))
+                except Refused as exc:
+                    raise Refused(f"project {st.workspace}: {exc}") from exc
+                result.append({"project": str(st.workspace), "operator": a.operator,
+                               "rows": shown})
     elif a.cmd == "report":
         from .profile import load_profile
         result = classification_report(store, load_profile()[0], a.sort)
