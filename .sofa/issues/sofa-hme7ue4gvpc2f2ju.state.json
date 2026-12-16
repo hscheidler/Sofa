@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "sofa-hme7ue4gvpc2f2ju",
+  "rev": 9,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fd2074469bcac57cd323e92c",
+    "expires": 1797415941.6869452
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-16T09:12:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
+        "entry_sha256": "49d21f9d603834d075a6c19c006ca38eb4350d732654a0476a9f11fda014b433"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-6f542f2d0113e4974ec34de5585da7b0",
+        "pull_request": 228,
+        "signature": "c1b36878c5387b59c5b86691349e41dfbed465c4c3c3d5e5b86432395dcba999",
+        "severity": "major",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/implement.py Worker.push_and_open (its own branch push still issued with a bare --force-with-lease); untouched by the 8c9be06..677ef00 diff"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Item = file separate defect for bare force-with-lease in Worker.push_and_open. Verified at revision 8c9be06 (checkout /source HEAD 8c9be06): src/sofa/implement.py:1662 issues `git ... push --quiet --force-with-lease -u origin <branch>` inside push_and_open (def at implement.py:1656), no expect clause, no ls-remote anywhere in src/ (grep 'ls-remote' empty). Same bare lease at src/sofa/promote.py:744 (Promoter.push_branch). Reporter's claim that PR #228 added Worker.publish_branch is not checkable here: no publish_branch symbol in src/, tests/sofa/test_promote_publish_divergence_guard.py absent, 677ef00 not in local history, origin/sofa/task-6f542f2d... missing (git rev-parse --verify rc=1). Supporting fact I verified: fresh task worktree branch is created with `worktree add -b <branch> <tree> <base>` (src/sofa/implement.py:708), so no remote-tracking ref exists for it. Not run: no git push executed, so the refusal message is inferred from git semantics, not observed.",
+      "step_runs": [
+        "f0afdf37d95c40bd88742c161a11f592"
+      ],
+      "last_step_run": "769a6d8ab7c042378d65d019b9c14c88",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-vtlvhjmjyc7rxiix": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open (at head 677ef00; the function is outside this diff and was not read in source by this review)\nscenario: A task publish that goes through push_and_open runs from a fresh task worktree with no remote-tracking ref for its branch, and the push is attempted with a bare --force-with-lease.\nexpected: The publish leases the commit the remote actually holds (as Worker.publish_branch now does) or refuses with a clear named reason instead of a bare lease that cannot resolve.\nobserved: Per the supplied verification record at head 677ef00, push_and_open still pushes a bare --force-with-lease for its own branch push \u2014 the same fresh-worktree refusal class this change fixes in Promoter.push_branch. Reported-only: the body was not supplied, so this review could not confirm it in code. Not caused by this change and not part of this pull request.\nevidence: Verification record retrospective note at head 677ef00: push_and_open in implement.py still pushes bare --force-with-lease for its own branch push, same defect class, untouched by diff, pre-existing.\nsuggested fix: File as its own work item: read Worker.push_and_open at the filed revision; if it pushes a bare --force-with-lease, route it through Worker.publish_branch (or an explicit lease) and pin the argv with a guard case in that task."
+      }
+    }
+  },
+  "master_sha256": "5224d3f626a9b391bb2533df2637e697905004815e586448e91e80efa30f7e16",
+  "notes": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open\nscenario: A task publishes its branch through Worker.push_and_open from a worktree that has no remote-tracking ref for the target branch \u2014 the same fresh-task-worktree condition the new helper's docstring documents.\nexpected: Publish leases the commit the remote actually holds via the shared Worker.publish_branch helper, or pushes without an expect clause when the remote branch is absent.\nobserved: push_and_open still pushes a bare --force-with-lease for its own branch push, so the same refusal the change fixes for push_branch can occur there. Untouched by this diff (no push_and_open hunk in the supplied diff).\nevidence: The verify step's retrospective note records it directly: 'push_and_open in implement.py still pushes bare --force-with-lease for its own branch push. Same defect class, untouched by diff, pre-existing.' The body of push_and_open was not supplied, so this rests on that note rather than a code reading.\nsuggested fix: File its own work item: route Worker.push_and_open through the shared Worker.publish_branch helper (explicit lease, or no expect clause when the remote branch is absent). Must not widen this pull request.\n\nIndependently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open (its git push invocation, reported still using bare --force-with-lease)\nscenario: A task worktree without a remote-tracking ref for its branch pushes an already-existing remote branch through push_and_open: the bare --force-with-lease form reads the local remote-tracking ref and refuses, the same defect class this change's own publish_branch docstring documents ('cannot force-with-lease without a remote-tracking ref'), so the publication step fails closed and retries into backoff instead of publishing.\nexpected: Publishing a branch tolerates a tracking-less or stale local view the way the new publish_branch does: lease the sha the remote actually holds via ls-remote, push with an explicit expect, no expect clause when the remote lacks the branch.\nobserved: Not fixed in this diff and not caused by it: the verifier's executed-check note records that push_and_open still pushes bare --force-with-lease for its own branch push, untouched by the base-to-head diff. Fail-closed (no data loss - a refusal never clobbers a remote head), so this is a publication-availability defect, not corruption.\nevidence: Verification retrospective note on the executed run ('push_and_open in implement.py still pushes bare --force-with-lease for its own branch push. Same defect class, untouched by diff, pre-existing'); the supplied diff touches only publish_branch/push_branch and the new test module. I have not read push_and_open's body myself, so the exact firing contexts (which worktrees lack refs/remotes/origin/<branch>) remain to be confirmed.\nsuggested fix: File as its own work item: route push_and_open's branch push through the shared publish_branch helper (or fetch before pushing) so it leases the remote-held sha. Recorded check: read push_and_open at head, confirm the bare --force-with-lease argv, and establish whether its worktree ever holds refs/remotes/origin/<branch> when the branch already exists remotely; that check sets the final likelihood and severity. This item must not hold this pull request.\n\nIndependently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open (push site with bare --force-with-lease)\nscenario: A publish site outside this change's scope (noted by the verify step: push_and_open still pushes bare --force-with-lease for its own branch push) runs from a worktree lacking a remote-tracking ref for the pushed branch; the bare lease refuses instead of asking the remote what it holds, the same defect class this change fixes for push_branch.\nexpected: All publication sites share one lease contract: the helper asks the remote which commit it holds and leases exactly that sha, tolerating a stale local view while still refusing a concurrent move.\nobserved: This change centralizes the correct lease logic in Worker.publish_branch and wires only Promoter.push_branch through it; the second publication site keeps the divergent inline bare lease, so publication behavior differs by call site and a future caller can pick the fragile form.\nevidence: Diff base\u2192head shows push_and_open untouched; verify-done handover names the bare --force-with-lease at push_and_open as the same defect class, pre-existing; the new publish_branch docstring itself documents the refusal mode (cannot force-with-lease without a remote-tracking ref) that the untouched site remains subject to.\nsuggested fix: File a follow-up work item to wire push_and_open through Worker.publish_branch (or prove its context always holds a fresh tracking ref), with a guard case that its argv carries the explicit expect clause; this item must not hold the present pull request."
+}
