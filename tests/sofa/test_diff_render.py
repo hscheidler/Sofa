@@ -14,7 +14,8 @@ import unittest
 from pathlib import Path
 
 from sofa import candidate_checks
-from sofa.diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, number_diff, render_diff
+from sofa.diff import (DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, _bounded, _diff_name,
+                        number_diff, render_diff)
 
 SAMPLE_DIFF = (
     "diff --git a/f.txt b/f.txt\n"
@@ -167,6 +168,45 @@ class C6Tests(unittest.TestCase):
         self.assertEqual(
             render_diff(empty.dir, empty.base, empty_head, context=12,
                         limit=DIFF_CHAR_LIMIT), "")
+
+
+class BoundedDiagnosticsTests(unittest.TestCase):
+    """Pin the degraded-path diagnostics that no fixture path exercises."""
+
+    def test_diff_name_keeps_embedded_b_slash_and_quotes(self):
+        self.assertEqual(
+            _diff_name("diff --git a/x b/y.txt b/x b/y.txt\n"), "x b/y.txt")
+        self.assertEqual(
+            _diff_name('diff --git "a/x \\"y" "b/x \\"y"\n'), 'x "y')
+
+    def test_bounded_render_always_marks_a_cut(self):
+        text = (
+            "diff --git a/a.txt b/a.txt\n"
+            "--- a/a.txt\n"
+            "+++ b/a.txt\n"
+            "@@ -1 +1 @@\n"
+            "     1|+%s\n"
+            "diff --git a/b.txt b/b.txt\n"
+            "--- a/b.txt\n"
+            "+++ b/b.txt\n"
+            "@@ -1 +1 @@\n"
+            "     1|+%s\n"
+        ) % ("a" * 250, "b" * 250)
+        for limit in (80, 120, 160):
+            out = _bounded(text, limit)
+            self.assertLessEqual(len(out), limit)
+            self.assertIn("diff-truncated", out)
+
+    def test_bounded_render_honours_limit_below_marker(self):
+        out = _bounded(
+            "diff --git a/a.txt b/a.txt\n"
+            "--- a/a.txt\n"
+            "+++ b/a.txt\n"
+            "@@ -1 +1 @@\n"
+            "     1|+%s\n" % ("x" * 100),
+            10,
+        )
+        self.assertLessEqual(len(out), 10)
 
 
 class C7Tests(unittest.TestCase):

@@ -20,10 +20,12 @@ ELIDED = "diff-elided: %s (%d hunks)\n"
 
 
 def strip_controls(text: str) -> str:
-    """Drop CR, ESC, NUL and C0/C1 bytes so a captured diff cannot drive a terminal."""
+    """Drop CR, ESC, NUL, C0/C1 and U+2028/U+2029 so a captured diff cannot drive a terminal."""
     return "".join(
         char for char in text
-        if char in "\t\n" or 0x20 <= ord(char) < 0x7F or ord(char) > 0x9F
+        if char in "\t\n"
+        or 0x20 <= ord(char) < 0x7F
+        or (ord(char) > 0x9F and ord(char) not in (0x2028, 0x2029))
     )
 
 
@@ -33,7 +35,15 @@ def number_diff(text: str, *, context: int = DIFF_CONTEXT_LINES) -> str:
     out: list[str] = []
     head = 0
     inside = False
-    for line in strip_controls(text).splitlines(keepends=True):
+    lines = strip_controls(text).split("\n")
+    for index, raw in enumerate(lines):
+        line = raw + "\n" if index < len(lines) - 1 else raw
+        if line.startswith("diff --git "):
+            # A new file section resets the hunk state; otherwise a later file's
+            # ---/+++ headers would look like body lines.
+            inside = False
+            out.append(line)
+            continue
         match = HUNK.match(line)
         if match:
             head = int(match.group(1))
@@ -43,7 +53,11 @@ def number_diff(text: str, *, context: int = DIFF_CONTEXT_LINES) -> str:
             out.append(line[:match.end()] + ("\n" if line.endswith("\n") else ""))
             continue
         kind = line[:1]
-        if not inside or kind not in (" ", "+", "-") or line.startswith(("--- ", "+++ ")):
+        if not inside or kind not in (" ", "+", "-"):
+            # Classification is by kind character, never by a header prefix: the
+            # `diff --git` reset above sends a later file's ---/+++ headers here
+            # (C6 fixture), while inside a hunk a body line such as `--- c` (a
+            # deletion of `-- c`) is body content and keeps its blank gutter.
             out.append(line)
             continue
         body = line[1:]
@@ -79,13 +93,91 @@ def _render(tree: str, base: str, head: str, context: int) -> str:
     return number_diff(text, context=context)
 
 
+def _unquote(name: str) -> str:
+    """Decode git's C-quoted path; a control byte must never reach a marker."""
+    if not (name.startswith('"') and name.endswith('"')):
+        return name
+    body = name[1:-1]
+    out: list[str] = []
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char != "\\":
+            out.append(char)
+            index += 1
+            continue
+        index += 1
+        if index >= len(body):
+            out.append("\\")
+            break
+        escape = body[index]
+        index += 1
+        simple = {"n": "\n", "t": "\t", "r": "\r", "b": "\b",
+                  "f": "\f", "v": "\v", "\\": "\\", '"': '"'}
+        if escape in simple:
+            out.append(simple[escape])
+        elif escape == "x" and index + 2 <= len(body):
+            out.append(chr(int(body[index:index + 2], 16)))
+            index += 2
+        elif escape in "01234567":
+            digits = escape
+            while len(digits) < 3 and index < len(body) and body[index] in "01234567":
+                digits += body[index]
+                index += 1
+            out.append(chr(int(digits, 8)))
+        else:
+            out.append(escape)
+    return "".join(char if char == "\t" or ord(char) >= 0x20 else "?" for char in out)
+
+
+def _header_name(line: str, marker: str) -> str | None:
+    """Take the path after a ---/+++ marker, unquoting git's C form."""
+    if not line.startswith(marker):
+        return None
+    rest = line[len(marker):].rstrip("\n")
+    if rest.startswith('"'):
+        quote = rest.rfind('"')
+        if quote <= 0:
+            return None
+        rest = _unquote(rest[:quote + 1])
+    else:
+        rest = rest.rstrip("\t")
+    return rest
+
+
+def _diff_name(line: str) -> str:
+    """Take the b/ path from a git header without assuming it has no spaces."""
+    rest = line[len("diff --git "):].rstrip("\n")
+    quoted = re.fullmatch(r'("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")', rest)
+    if quoted:
+        name = _unquote(quoted.group(2))
+        return name[2:] if name.startswith("b/") else name
+    if rest.startswith("a/"):
+        tail = rest[2:]
+        start = 0
+        while (index := tail.find(" b/", start)) >= 0:
+            if tail[:index] == tail[index + 3:]:
+                return tail[index + 3:]
+            start = index + 1
+    # A header with no b/ prefix (rename or combined diff) still must not leak
+    # C-quoting bytes into an elision marker name: that name is what a reader
+    # uses to find the elided file, and what the bounded render sorts by, so a
+    # truncated fragment is a wrong diagnostic on the degraded path.
+    fields = rest.split()
+    name = fields[-1] if len(fields) > 1 else rest
+    if name.startswith('"'):
+        name = _unquote(name)
+    if name.startswith("b/") or name.startswith("a/"):
+        name = name[2:]
+    return name
+
+
 def _chunks(text: str) -> list[tuple[str, int, list[str]]]:
+    """Split numbered output (body lines carry gutters) into path-ordered chunks."""
     chunks: list[tuple[str, int, list[str]]] = []
     for line in text.splitlines(keepends=True):
         if line.startswith("diff --git "):
-            fields = line.split()
-            name = fields[-1][2:] if len(fields) > 3 else line.strip()
-            chunks.append((name, 0, [line]))
+            chunks.append((_diff_name(line), 0, [line]))
         elif not chunks:
             chunks.append(("", 0, [line]))
         else:
@@ -93,6 +185,13 @@ def _chunks(text: str) -> list[tuple[str, int, list[str]]]:
             lines.append(line)
             if line.startswith("@@ "):
                 hunks += 1
+            # A path containing " b/" defeats the header split; the ---/+++ lines
+            # carry the same path unambiguously and are never inside a hunk here.
+            for marker, prefix in (("+++ ", "b/"), ("--- ", "a/")):
+                header = _header_name(line, marker)
+                if header and header.startswith(prefix):
+                    name = header[len(prefix):]
+                    break
             chunks[-1] = (name, hunks, lines)
     chunks.sort(key=lambda chunk: chunk[0])
     return chunks
@@ -103,23 +202,45 @@ def _bounded(text: str, limit: int) -> str:
     chunks = _chunks(text)
     out: list[str] = []
     used = 0
-    cut = False
     for index, (path, hunks, lines) in enumerate(chunks):
-        reserve = sum(len(ELIDED % (later[0], later[1])) for later in chunks[index + 1:])
         blob = "".join(lines)
-        if not cut and used + len(blob) + reserve <= limit:
+        # Reserve a truncation-sized marker for every later chunk. Without this,
+        # a whole file kept on an elided-marker budget can leave too little room
+        # for the truncation marker, making a cut render read as complete.
+        reserve = sum(
+            max(len(ELIDED % (later[0], later[1])),
+                len("diff-truncated: %s (%s)\n" % (later[0], DIFF_NOTE)))
+            for later in chunks[index + 1:]
+        )
+        if used + len(blob) + reserve <= limit:
             out.append(blob)
             used += len(blob)
-        elif cut:
-            out.append(ELIDED % (path, hunks))
-        else:
-            marker = "diff-truncated: %s (%s)\n" % (path, DIFF_NOTE)
-            for line in lines:
-                if used + len(line) + len(marker) + reserve > limit:
-                    break
-                out.append(line)
-                used += len(line)
+            continue
+        marker = "diff-truncated: %s (%s)\n" % (path, DIFF_NOTE)
+        later_reserve = sum(len(ELIDED % (later[0], later[1]))
+                            for later in chunks[index + 1:])
+        budget = limit - used - len(marker) - later_reserve
+        for line in lines:
+            if len(line) > budget:
+                break
+            out.append(line)
+            used += len(line)
+            budget -= len(line)
+        if used + len(marker) > limit:
+            while out and used + len(marker) > limit:
+                dropped = out.pop()
+                used -= len(dropped)
+        if used + len(marker) <= limit:
             out.append(marker)
             used += len(marker)
-            cut = True
+        else:
+            # A limit below one marker cannot hold the whole note; keep the
+            # caller's bound and still leave the fitting marker prefix.
+            return (marker[:limit] if not out else "".join(out) + marker)[:limit]
+        for later in chunks[index + 1:]:
+            elided = ELIDED % (later[0], later[1])
+            if used + len(elided) <= limit:
+                out.append(elided)
+                used += len(elided)
+        return "".join(out)
     return "".join(out)
