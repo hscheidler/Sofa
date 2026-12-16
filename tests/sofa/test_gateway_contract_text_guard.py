@@ -1,9 +1,10 @@
 """Guard: the gateway bytes-to-tokens contract text stays truthful.
 
 Carries criterion c7-contract-text-truthful for task
-sofa-cc7f5c4a9fa09c447466b816bcfdc39d: the comment above BYTES_PER_TOKEN_FLOOR must
-never claim the ledger books `max_input` in bytes, and the `_window_size` docstring
-must name the token estimate. Written from the done criterion, not from a snapshot
+sofa-cc7f5c4a9fa09c447466b816bcfdc39d: the stale bytes claim must never appear
+anywhere in src/sofa/gateway.py (comment, docstring or string literal, matching the
+criterion's whole-src grep), and the `_window_size` docstring must name the token
+estimate. Written from the done criterion, not from a snapshot
 of current output. Part of the protected set: implementers may not edit it.
 """
 
@@ -27,8 +28,12 @@ class GatewayContractTextGuard(unittest.TestCase):
     def test_gateway_contract_text_names_tokens_not_bytes(self):
         text = GATEWAY.read_text(encoding="utf-8")
         self.assertNotIn(
+            STALE_BYTES_CLAIM, text,
+            "bytes contract text is back in gateway.py: the ledger books tokens",
+        )
+        self.assertNotIn(
             STALE_BYTES_CLAIM, _comment_text(text),
-            "bytes contract text is back: the ledger books tokens, not bytes",
+            "bytes contract text is back in a comment: the ledger books tokens, not bytes",
         )
         start = text.index("def _window_size(")
         first = text.index('"""', start)
