@@ -233,9 +233,15 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(cfg["models"]["verifier"], DEFAULT_VERIFIER)
             operator, = (home / "state").glob("sofa/projects/*/operator.json")
             op = json.loads(operator.read_text())
-            self.assertEqual((op["base"], op["model"]), (gateway, DEFAULT_IMPLEMENTER))
-            self.assertEqual(op["verifier_model"], DEFAULT_VERIFIER)
-            self.assertEqual(op["classifier_model"], DEFAULT_CLASSIFIER)
+            # The binding names pools and carries no model/verifier_model/classifier_model mirror
+            # (c10-pools-written); the role alias is derived from pools, never from a kept copy.
+            self.assertEqual(op["base"], gateway)
+            self.assertEqual(op["pools"]["implementation"], [DEFAULT_IMPLEMENTER])
+            self.assertEqual(op["pools"]["verification"], [DEFAULT_VERIFIER])
+            self.assertEqual(op["pools"]["classification"], [DEFAULT_CLASSIFIER])
+            self.assertEqual(op["pools"]["decision"], [DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER])
+            for alias_key in ("model", "verifier_model", "classifier_model"):
+                self.assertNotIn(alias_key, op)
             self.assertEqual((op["classifier_input_usd_per_token"], op["classifier_output_usd_per_token"]), (0, 0))
             self.assertTrue(op["verifier_input_usd_per_token"] > 0)
 

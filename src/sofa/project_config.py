@@ -477,6 +477,81 @@ def service_health(base, *, headers=None, timeout=10):
 
 POOL_NAMES = ("implementation", "verification", "classification", "decision")
 MODELS_FILE = "config/models/models.yaml"
+# One name for the registry read/shape error family: every reader below degrades on the same
+# failures, so a site that widened or narrowed its own tuple would change one fallback silently.
+REGISTRY_READ_ERRORS = (OSError, ValueError, KeyError, TypeError)
+
+
+def registry_document():
+    """The model-pool registry document, read through the installed share path."""
+    # The import stays local like gateway_rows': profile is loaded lazily, so importing
+    # project_config never pulls the profile module in at import time.
+    from .profile import load_yaml
+    return load_yaml(local_file(MODELS, "models.yaml").read_bytes())
+
+
+def registry_aliases() -> set[str]:
+    """Registered model aliases, falling back to the gateway catalog when the registry is absent."""
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        try:
+            return {row["model_name"] for row in gateway_rows()}
+        except REGISTRY_READ_ERRORS:
+            return set()
+    models = doc.get("models") if isinstance(doc, dict) else None
+    if not isinstance(models, dict):
+        return set()
+    return {name for name in models if isinstance(name, str)}
+
+
+def registry_rates() -> dict[str, tuple[float, float]]:
+    """Rates from registry entries, with the gateway catalog only as a fallback."""
+    rates: dict[str, tuple[float, float]] = {}
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        doc = {}
+    models = doc.get("models") if isinstance(doc, dict) else None
+    if isinstance(models, dict):
+        for alias, entry in models.items():
+            if not isinstance(alias, str) or not isinstance(entry, dict):
+                continue
+            input_rate = entry.get("input_rate")
+            output_rate = entry.get("output_rate")
+            if input_rate is None or output_rate is None:
+                continue
+            try:
+                rates[alias] = (float(input_rate), float(output_rate))
+            except (TypeError, ValueError):
+                continue
+    try:
+        fallback = openrouter_rates()
+    except REGISTRY_READ_ERRORS:
+        fallback = {}
+    for alias, pair in fallback.items():
+        rates.setdefault(alias, pair)
+    return rates
+
+
+def bound_models(binding):
+    """The implementer, verifier and classifier aliases a binding's pools name, else None.
+
+    `pools` is the binding's contract, so a reader derives the alias from its role instead of a mirrored
+    model/verifier_model/classifier_model key a pool retarget would leave stale. A missing or malformed
+    pool yields None, which the caller reports as unbound rather than guessing an alias. The first member
+    of a role's list is the active alias; later members are fallbacks no reader consumes yet, so a
+    multi-member pool resolves to members[0] by this rule and not by accident of list order.
+    """
+    pools = binding.get("pools") if isinstance(binding, dict) else None
+    pools = pools if isinstance(pools, dict) else {}
+
+    def first(role):
+        members = pools.get(role)
+        return members[0] if isinstance(members, list) and members and isinstance(members[0], str) else None
+
+    return {"model": first("implementation"), "verifier_model": first("verification"),
+            "classifier_model": first("classification")}
 
 
 def _pools_block(value: dict[str, object]) -> dict[str, list[str]] | None:
@@ -499,6 +574,13 @@ def _pools_block(value: dict[str, object]) -> dict[str, list[str]] | None:
     unknown = sorted(set(pools) - set(POOL_NAMES))
     if unknown:
         raise ValueError(f"unknown model pool {unknown[0]} in {MODELS_FILE}: expected " + ", ".join(POOL_NAMES))
+    for name, members in pools.items():
+        if isinstance(members, list) and not members:
+            # One refusal, two readers: it opens with the text C10 binds
+            # (config/models/models.yaml: pools.<name> is empty) and keeps the pool-rule sentence
+            # tests/sofa/test_preflight.py already asserts for a members value that is not a nonempty list.
+            raise ValueError(f"{MODELS_FILE}: pools.{name} is empty: model pool {name} must be distinct "
+                             f"registered gateway aliases in {MODELS_FILE}")
     registered = {row["model_name"] for row in gateway_rows()}
     checked: dict[str, list[str]] = {}
     for name, members in pools.items():
@@ -653,6 +735,45 @@ def _refuse_ledger_without_binding(db):
     raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
 
 
+def _refuse_stale_binding(binding, binding_path):
+    """Refuse a binding whose pools name aliases the registry no longer lists.
+
+    The refusal names the stored file, not only a rerun: init re-reads that same binding, so a bare
+    `rerun sofa init` re-fires the same refusal and the reachable way out is deleting or correcting
+    the file the message names, exactly as the ledger refusal names its ledger.
+    """
+    pools = binding.get("pools") if isinstance(binding, dict) else None
+    if not isinstance(pools, dict) or not pools:
+        return
+    registered = registry_aliases()
+    stale = []
+    for role in POOL_NAMES:
+        members = pools.get(role)
+        if members is None:
+            continue
+        if not isinstance(members, list):
+            stale.append(f"{role}: not a member list")
+            continue
+        for member in members:
+            if not isinstance(member, str) or member not in registered:
+                stale.append(f"{role}: {member}")
+    if stale:
+        raise ValueError("operator binding names model pool members the registry no longer lists: "
+                         + ", ".join(stale) + f"; delete {binding_path} and rerun sofa init")
+
+
+def _refuse_unregistered_member(role, member, registered):
+    """Refuse a pool member the registry the rerun stale check reads does not list.
+
+    One refusal text for every selection site and for the pre-write backstop: the gateway only
+    advertises, so an alias it lists but the installed registry omits would be accepted here and
+    then refused by the rerun's stale check, which is the loop this closes (c10).
+    """
+    if member not in registered:
+        raise ValueError(f"{MODELS_FILE} does not list {member} for pools.{role}; "
+                         "choose a registered alias and rerun sofa init")
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -694,6 +815,12 @@ def initialize_config(repo, choice=None):
     from .profile import load_profile
     load_profile(name=profile_name)
     local_file(WORKFLOWS, workflow_ref.removeprefix("shared:"))
+    operator_file = private/"operator.json"
+    previous = read_json(local_file(private, operator_file.name)) if operator_file.exists() else {}
+    # The stale check reads only the stored binding and the registry, so it fires before the first
+    # prompt: the operator does not answer the whole interview for a binding the rerun cannot carry
+    # (the ledger refusal above is hoisted for the same reason).
+    _refuse_stale_binding(previous, operator_file)
     declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
     binding = {}
     if choice == "sofa":
@@ -707,21 +834,33 @@ def initialize_config(repo, choice=None):
             raise ValueError(f"{gateway}/models returned an empty inventory; start the gateway and rerun init")
         for i, name in enumerate(inventory, 1):
             print(f"  {i}. {name}")
-        rates = openrouter_rates()
+        rates = registry_rates()
+        # Checked as each alias is answered, against the same registry the rerun stale check reads:
+        # an alias the gateway advertises but the registry omits is refused at its own prompt instead
+        # of after the whole interview, and an accepted selection never becomes a refused binding.
+        registered = registry_aliases()
         implementer = _chosen(inventory, prompt("Implementer model (plans and implementation)",
                                                 _preferred(inventory, DEFAULT_IMPLEMENTER)))
+        _refuse_unregistered_member("implementation", implementer, registered)
         verifier = _chosen(inventory, prompt("Verifier model (independent; must differ from the implementer)",
                                              _preferred(inventory, DEFAULT_VERIFIER, exclude=implementer)))
+        _refuse_unregistered_member("verification", verifier, registered)
         if verifier == implementer:
             raise ValueError("the verifier must differ from the implementer")
         classifier = _chosen(inventory, prompt("Local classifier model (flat-rate; classification steps only)",
                                                _preferred(inventory, DEFAULT_CLASSIFIER)))
+        _refuse_unregistered_member("classification", classifier, registered)
         if implementer not in rates or verifier not in rates:
             raise ValueError("implementer and verifier must be registered OpenRouter aliases from the installed "
                              "gateway catalog")
         declaration = {**declaration, "planner": implementer, "verifier": verifier,
                        "providers": {**declaration.get("providers", {}), "openrouter": [implementer, verifier]}}
-        binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,
+        pools = {"implementation": [implementer], "verification": [verifier],
+                 "classification": [classifier], "decision": [implementer, verifier]}
+        # `pools` is the binding's contract and the only record of which alias fills which role: the old
+        # model/verifier_model/classifier_model mirror is not written, so a pool retarget cannot leave a
+        # stale alias beside it (c10). A reader derives the alias through `bound_models` instead.
+        binding = dict(base=gateway, pools=pools,
                        output=DEFAULT_OUTPUT_TOKENS, verifier_output=DEFAULT_VERIFIER_OUTPUT_TOKENS,
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
@@ -731,6 +870,7 @@ def initialize_config(repo, choice=None):
                        # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so
                        # enabling it cannot turn into a new failure on a provider without structured outputs.
                        json_mode=True)
+        base, model = gateway, implementer
         if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
@@ -746,15 +886,35 @@ def initialize_config(repo, choice=None):
         if not number.isdecimal() or not 1 <= int(number) <= len(models):
             raise ValueError("choose a model number from the advertised inventory")
         model = models[int(number)-1]
+        _refuse_unregistered_member("implementation", model, registry_aliases())
         declaration = {**declaration, "planner": model}
-        binding = dict(base=base, model=model, output=DEFAULT_OUTPUT_TOKENS)
+        # A single-model deployment has no independent verifier, so `verification` is null and
+        # bound_models reports it unbound instead of naming the implementer twice.
+        pools = {"implementation": [model], "verification": None,
+                 "classification": [model], "decision": [model]}
+        binding = dict(base=base, pools=pools, output=DEFAULT_OUTPUT_TOKENS)
         announced = f"{model} at {base}"
+    # Pool membership has one authority: the registry the rerun stale check reads. Refusing an alias
+    # the gateway advertises but the registry omits here keeps an accepted selection from becoming a
+    # refused binding on the next `sofa init` (c10-stale-binding-refused).
+    registered = registry_aliases()
+    for role in POOL_NAMES:
+        members = pools.get(role)
+        if members is None:
+            continue
+        for member in members:
+            _refuse_unregistered_member(role, member, registered)
     project_models(repo, declaration)
-    base, model = binding["base"], binding["model"]
     owner = prompt("Human decision owner", getpass.getuser())
     timing = read_json(local_file(MODELS, "planner-timing.json")).get(model, {})
-    previous = read_json(local_file(private, "operator.json")) if (private/"operator.json").exists() else {}
-    carried = previous if (previous.get("base"), previous.get("model")) == (base, model) else {}
+    previous_model = bound_models(previous)["model"]
+    if previous_model is None and isinstance(previous, dict) and isinstance(previous.get("model"), str):
+        # A binding written before pools carried the implementer alias in `model`. That value is the alias
+        # its own release recorded, not a stale mirror beside pools, so a matching rerun still pre-fills
+        # the stored timeout and limits instead of dropping them. The file init writes carries no alias
+        # key, so the pools contract is unchanged.
+        previous_model = previous["model"]
+    carried = previous if (previous.get("base"), previous_model) == (base, model) else {}
     if carried:
         timing = {**timing, **carried}
     timeout = int(prompt("Step timeout in seconds", timing.get("timeout", 300)))

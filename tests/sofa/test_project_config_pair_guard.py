@@ -24,8 +24,10 @@ SOFT, HARD = 25.0, 50.0
 BASE = "http://127.0.0.1:9/v1"
 MODEL = "test-model"
 TIMING = {MODEL: {"timeout": 120, "final_answer_reserve_seconds": 20}}
-CARRIED = {"base": BASE, "model": MODEL, "soft_limit_usd": 10.0,
-           "hard_limit_usd": 99.0, "timeout": 77}
+CARRIED = {"base": BASE,
+           "pools": {"implementation": [MODEL], "verification": [MODEL],
+                     "classification": [MODEL], "decision": [MODEL]},
+           "soft_limit_usd": 10.0, "hard_limit_usd": 99.0, "timeout": 77}
 
 
 class InitializeConfigLedgerBindingPairTest(unittest.TestCase):
@@ -58,6 +60,10 @@ class InitializeConfigLedgerBindingPairTest(unittest.TestCase):
             mock.patch.object(project_config, "model_inventory",
                               return_value={MODEL: {"id": MODEL}}),
             mock.patch.object(project_config, "prompt", self._prompt),
+            # The carried pair is derived from pools through project_config.bound_models, and a pool
+            # naming an alias the registry no longer lists is refused (c10-stale-binding-refused), so a
+            # carried binding must name an alias this fixture's registry lists.
+            mock.patch.object(project_config, "registry_aliases", return_value={MODEL}),
         ]
         for patch in patches:
             patch.start()
@@ -229,6 +235,200 @@ class PoolsBindingAcceptance(InitializeConfigLedgerBindingPairTest):
         self.assertIn("rerun sofa init", str(caught.exception))
         self.assertFalse(self.project_json.exists())
         self.assertEqual(self.db.read_bytes(), before)
+
+    def test_single_model_branch_writes_verification_null(self):
+        """c10-pools-written (single-model branch): the binding `sofa init` writes
+        for a local deployment names `verification` null and fills the other three
+        roles with the chosen alias, so a reader reports the verifier unbound
+        instead of naming the implementer twice."""
+        self._run()
+        pools = json.loads(self.operator.read_text())["pools"]
+        self.assertIsNone(pools["verification"])
+        for role in ("implementation", "classification", "decision"):
+            self.assertEqual(pools[role], [MODEL])
+
+    def test_registry_absent_selection_refused_before_any_write(self):
+        """c10-stale-binding-refused (accept side): an alias the gateway advertises
+        but the registry omits is refused at its own prompt, naming the registry
+        file and the pool role, before any write lands."""
+        with mock.patch.object(project_config, "registry_aliases", return_value=set()):
+            with self.assertRaises(ValueError) as caught:
+                self._run()
+        message = str(caught.exception)
+        self.assertIn("config/models/models.yaml does not list " + MODEL, message)
+        self.assertIn("pools.implementation", message)
+        self.assertIn("rerun sofa init", message)
+        self.assertFalse(self.operator.exists())
+        self.assertFalse(self.project_json.exists())
+        self.assertFalse(self.db.exists())
+
+
+class LegacyBindingCarry(InitializeConfigLedgerBindingPairTest):
+    """A pre-pools operator.json still carries its answered defaults into a rerun.
+
+    The base revision wrote model/verifier_model/classifier_model and no pools block. Reading only
+    pools re-prompts with planner-timing defaults and drops the operator's own answers without a word.
+    """
+
+    def test_legacy_alias_binding_still_carries_its_defaults(self):
+        self.operator.write_text(json.dumps({"base": BASE, "model": MODEL, "soft_limit_usd": 10.0,
+                                             "hard_limit_usd": 99.0, "timeout": 77}))
+        with self.assertRaises(ValueError):
+            self._run()
+        defaults = dict(self.seen_prompts)
+        self.assertEqual(defaults["Step timeout in seconds"], 77)
+        self.assertEqual(defaults["Soft budget limit in USD (warn when exceeded)"], 10.0)
+        self.assertEqual(defaults["Hard budget limit in USD (stop before spend)"], 99.0)
+
+
+class BoundModelsOrder(unittest.TestCase):
+    def test_first_pool_member_is_the_active_alias(self):
+        binding = {"pools": {"implementation": [MODEL, "second-alias"],
+                             "verification": None, "classification": [MODEL],
+                             "decision": [MODEL, "second-alias"]}}
+        derived = project_config.bound_models(binding)
+        self.assertEqual(derived["model"], MODEL)
+        self.assertIsNone(derived["verifier_model"])
+        self.assertEqual(derived["classifier_model"], MODEL)
+
+
+class RegistrySourcing(unittest.TestCase):
+    """The real registry readers, not a mock of them (no other case runs their bodies)."""
+
+    def test_registry_aliases_prefer_the_registry_then_degrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "models.yaml").write_text("schema_version: 1\nmodels:\n  only-registry:\n    provider: strata\n")
+            with mock.patch.object(project_config, "MODELS", folder):
+                self.assertEqual(project_config.registry_aliases(), {"only-registry"})
+            (folder / "models.yaml").unlink()
+            with mock.patch.object(project_config, "MODELS", folder), \
+                    mock.patch.object(project_config, "gateway_rows",
+                                      return_value=[{"model_name": "catalog-alias"}]):
+                self.assertEqual(project_config.registry_aliases(), {"catalog-alias"})
+
+    def test_registry_rates_win_over_the_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "models.yaml").write_text(
+                "models:\n  alias-a:\n    input_rate: 1.0\n    output_rate: 2.0\n")
+            with mock.patch.object(project_config, "MODELS", folder), \
+                    mock.patch.object(project_config, "openrouter_rates",
+                                      return_value={"alias-a": (9.0, 9.0), "alias-b": (3.0, 4.0)}):
+                self.assertEqual(project_config.registry_rates(),
+                                 {"alias-a": (1.0, 2.0), "alias-b": (3.0, 4.0)})
+
+    def test_both_registry_and_catalog_unreadable_fails_closed(self):
+        """A registry read and a catalog read that both fail yield the empty set,
+        which the stale check turns into a refusal: an unreadable registry is never
+        read as 'no member is stale'."""
+        missing = OSError("missing")
+        with mock.patch.object(project_config, "registry_document", side_effect=missing), \
+                mock.patch.object(project_config, "gateway_rows", side_effect=missing):
+            self.assertEqual(project_config.registry_aliases(), set())
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_stale_binding(
+                    {"pools": {"implementation": ["retired-alias"]}}, Path("/state/operator.json"))
+        self.assertIn("retired-alias", str(caught.exception))
+        self.assertIn("rerun sofa init", str(caught.exception))
+
+
+class RegistryRateInWrittenBinding(unittest.TestCase):
+    """The rate `sofa init` writes is the registry entry's, not the catalog map's.
+
+    The catalog map is patched to a different value for the same alias, so a
+    regression to catalog-only sourcing changes the written number instead of
+    passing the `> 0` threshold the profile-side cases check.
+    """
+
+    def test_written_rate_is_the_registry_entry_rate(self):
+        gateway = "http://127.0.0.1:4123/v1"
+        implementer, verifier, classifier = "reg/impl", "reg/ver", "reg/cls"
+        answers = {"Operator gateway base": gateway,
+                   "Implementer model": implementer,
+                   "Verifier model": verifier,
+                   "Local classifier model": classifier,
+                   "Human decision owner": "owner",
+                   "Step timeout": "120",
+                   "final answer": "20",
+                   "Soft budget": "20",
+                   "Hard budget": "25",
+                   "Save these settings": "yes"}
+        registry = {"models": {implementer: {"input_rate": 0.000001, "output_rate": 0.000002},
+                               verifier: {"input_rate": 0.000003, "output_rate": 0.000004},
+                               classifier: {"input_rate": 0.0, "output_rate": 0.0}}}
+        inventory = {name: {"id": name} for name in (implementer, verifier, classifier)}
+
+        def answer(label, default):
+            for needle, value in answers.items():
+                if needle in label:
+                    return value
+            raise AssertionError(f"unexpected prompt: {label}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+            workflows, models = root / "workflows", root / "models"
+            workflows.mkdir()
+            models.mkdir()
+            (workflows / "sofa-native.json").write_text("{}\n")
+            (models / "planner-timing.json").write_text("{}\n")
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(home / "state")}), \
+                    mock.patch.object(project_config, "WORKFLOWS", workflows), \
+                    mock.patch.object(project_config, "MODELS", models), \
+                    mock.patch.object(project_config.shutil, "which", return_value="/usr/bin/opencode"), \
+                    mock.patch("sofa.profile.load_profile"), \
+                    mock.patch.object(project_config, "model_inventory", return_value=inventory), \
+                    mock.patch.object(project_config, "registry_document", return_value=registry), \
+                    mock.patch.object(project_config, "registry_aliases", return_value=set(inventory)), \
+                    mock.patch.object(project_config, "gateway_rows",
+                                      return_value=[{"model_name": n} for n in inventory]), \
+                    mock.patch.object(project_config, "openrouter_rates",
+                                      return_value={implementer: (9.0, 9.0), verifier: (9.0, 9.0)}), \
+                    mock.patch.object(project_config, "prompt", side_effect=answer):
+                project_config.initialize_config(repo, "sofa")
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+        self.assertEqual((written["input_usd_per_token"], written["output_usd_per_token"]),
+                         (0.000001, 0.000002))
+        self.assertNotEqual(written["input_usd_per_token"], 9.0)
+
+
+class PoolLocalModelsSeam(unittest.TestCase):
+    """Executed seam check for the chufu delivery-freeze input (C10 touchpoint)."""
+
+    def test_registry_local_ids_are_the_freeze_input(self):
+        from sofa import chufu
+        with mock.patch.object(chufu, "registry_document", return_value={"models": {}}) as doc, \
+                mock.patch.object(chufu.model_pools, "local_ids", return_value=["strata"]) as ids:
+            self.assertEqual(chufu.pool_local_models(), ["strata"])
+        doc.assert_called_once_with()
+        ids.assert_called_once_with({"models": {}})
+
+    def test_unreadable_registry_degrades_to_none(self):
+        from sofa import chufu
+        with mock.patch.object(chufu, "registry_document", side_effect=OSError("missing")):
+            self.assertIsNone(chufu.pool_local_models())
+
+
+class PlannerProvidersSeam(unittest.TestCase):
+    """Executed seam check for the controller health provider map (C10 touchpoint)."""
+
+    def test_registered_providers_come_from_the_model_registry(self):
+        from sofa import controller
+        declared = {"openrouter": ["a"], "strata": ["strata"]}
+        with mock.patch.object(controller, "registry_document", return_value={"models": {}}) as doc, \
+                mock.patch.object(controller.model_pools, "providers", return_value=declared):
+            self.assertEqual(controller.planner_providers(), declared)
+        doc.assert_called_once_with()
+
+    def test_unreadable_registry_reports_no_map_instead_of_raising(self):
+        from sofa import controller
+        with mock.patch.object(controller, "registry_document", side_effect=ValueError("bad")), \
+                mock.patch.object(controller, "activity"):
+            self.assertEqual(controller.planner_providers(), {})
 
 
 class TouchpointSourcePins(unittest.TestCase):
