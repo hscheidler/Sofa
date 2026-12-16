@@ -9,7 +9,8 @@ from sofa import project_planner
 from sofa.project_planner import classifier_op
 
 OP = {"model": "deepseek/deepseek-v4.1-flash-1017", "input_usd_per_token": 2e-8, "output_usd_per_token": 2e-7,
-      "classifier_model": "strata", "classifier_input_usd_per_token": 0, "classifier_output_usd_per_token": 0}
+      "classifier_model": "strata", "classifier_input_usd_per_token": 0, "classifier_output_usd_per_token": 0,
+      "pools": {"classification": ["strata"]}}
 
 
 class ClassifierOpTests(unittest.TestCase):
@@ -76,6 +77,87 @@ class ClassificationPoolResolutionGuard(unittest.TestCase):
             slot = project_planner.select_model(Path("/state"), op, "z-ai/glm-5.3-flash")
         self.assertEqual(slot["model"], "z-ai/glm-5.3-flash")
         self.assertNotEqual(slot["base"], op["base"])
+
+    def test_the_second_slot_carries_the_gateway_base(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "base": "http://127.0.0.1:1/v1",
+              "classifier_gateway": "http://127.0.0.1:2/v1",
+              "pools": {"classification": ["strata", "z-ai/glm-5.3-flash"]}}
+        with patch.object(project_planner, "classifier_headers", lambda private: {}):
+            slot = project_planner.select_model(Path("/state"), op, "z-ai/glm-5.3-flash")
+        self.assertEqual(slot["base"], op["classifier_gateway"])
+
+    def test_a_raw_planner_model_in_the_pool_does_not_override_the_explicit_classifier(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_model": "strata",
+              "pools": {"classification": ["strata", "deepseek/deepseek-v4.1-flash-1017"]}}
+        self.assertEqual(classifier_op(op, "separate-defects")["model"], "strata")
+
+    def test_steps_labels_a_classification_step_with_the_explicit_classifier(self):
+        p = {"project": "sofa",
+             "processes": [{"name": "internal-intake", "in": "internal-issues",
+                            "graph": "separate-defects"}],
+             "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"}}}
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "timeout": 60,
+              "classifier_model": "strata",
+              "pools": {"classification": ["strata", "deepseek/deepseek-v4.1-flash-1017"]}}
+        files = {"x/route-work-item/SKILL.md": Path("a")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["internal-intake"], "profile": "sofa"}
+        with patch.object(project_planner, "bindings",
+                          lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                patch.object(project_planner, "project_models", lambda *a: {}):
+            got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+        self.assertEqual(got["internal-intake.separate-defects"]["model"], "strata")
+
+    def test_a_resolved_pool_member_keeps_the_slot_model(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_model": "strata",
+              "pools": {"classification": ["strata", "deepseek/deepseek-v4.1-flash-1017"]}}
+        with patch.object(project_planner, "classifier_headers", lambda private: {}):
+            slot = project_planner.select_model(Path("/state"), op, "deepseek/deepseek-v4.1-flash-1017")
+        self.assertEqual(classifier_op(slot, "separate-defects", resolved=True)["model"],
+                         "deepseek/deepseek-v4.1-flash-1017")
+
+    def test_a_classifier_model_outside_the_pool_is_refused_by_name(self):
+        from diwan import Refused
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_model": "strata-v2",
+              "pools": {"classification": ["strata"]}}
+        with self.assertRaisesRegex(Refused, "strata-v2.*pools.classification"):
+            classifier_op(op, "separate-defects")
+
+    def test_check_model_refuses_a_pooled_slot_without_a_gateway_base(self):
+        from diwan import Refused
+        for op in ({"model": "strata"}, {"model": "strata", "base": ""}):
+            with self.subTest(op=op):
+                with self.assertRaisesRegex(Refused, "strata.*classifier_gateway"):
+                    project_planner.check_model(op)
+
+    def test_a_pool_less_op_keeps_the_deployments_fallback_slots(self):
+        # Pin the preserved base branch: with classifier_deployments and neither
+        # pools.classification nor classifier_model, steps() emits slots
+        # [planner model, deployment ids] exactly as the removed inline branch did,
+        # and daily_requests rides along with the slots.
+        p = {"project": "sofa",
+             "processes": [{"name": "internal-intake", "in": "internal-issues",
+                            "graph": "separate-defects"}],
+             "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"}}}
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "timeout": 60,
+              "classifier_deployments": {"mirror-a": "dep-a"}}
+        files = {"x/route-work-item/SKILL.md": Path("a")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["internal-intake"], "profile": "sofa"}
+        for daily in ({}, {"mirror-a": 5}):
+            with self.subTest(daily=daily), \
+                    patch.object(project_planner, "bindings",
+                                 lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                    patch.object(project_planner, "project_models",
+                                 lambda *a: {"daily_requests": daily}):
+                got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+            descriptor = got["internal-intake.separate-defects"]
+            self.assertEqual(descriptor["slots"], [op["model"], "mirror-a"])
+            self.assertEqual(descriptor["model"], op["model"])
+            if daily:
+                self.assertEqual(descriptor["daily_requests"], daily)
+            else:
+                self.assertNotIn("daily_requests", descriptor)
 
 
 class DeliveryModelDescriptorTests(unittest.TestCase):
