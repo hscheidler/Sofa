@@ -661,7 +661,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose, so
+        # referenced_branch_text appends only that field (never whole metadata) and refs stay [] off research.
         refs = (referenced_branches(checkout, referenced_branch_text(
             data["title"], data["description"], data["metadata"])) if research else [])
         memory = None
