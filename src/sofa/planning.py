@@ -438,7 +438,8 @@ def plan(values, defined):
 # no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
 # Merged with main: main's scans of design, criteria and touchpoints are kept; this change's
 # fail-closed refusal, keyword-only tree argument and task title/description scan are kept. Main's
-# skip-when-no-tree branch is superseded: a gated step without a snapshot must refuse.
+# skip-when-no-tree branch is superseded: a gated step without a snapshot must refuse. Main's
+# CONTRACTS revision-pin note is kept unchanged; bound_tree keeps main's pin/context lookup.
 GATED_STEPS = frozenset({"define-done", "plan-tasks"})
 CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
 
