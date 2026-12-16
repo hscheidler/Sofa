@@ -206,20 +206,31 @@ def check_verification(output, defined, records=None):
             and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
-def criterion_failures(output):
-    """Each non-pass criterion with its own evidence, so a corrective round or a park names what is missing.
+def criterion_failures(output, records=None):
+    """Every non-pass criterion, and every pass an executed record contradicts, with its own evidence.
 
     A fixed "unmet criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is
-    what the next turn or the operator needs (implement.Worker.verification_failures keeps the same shape).
+    what the next turn or the operator needs (implement.Worker.verification_failures keeps the same shape). A
+    contradicted pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case
+    this change exists to catch collapsed to "no criterion verdict" — no id, no run behind it.
     """
     parts = []
     integrity = output.get("integrity")
     if integrity and integrity != "sensors-intact":
         parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
+    records = records or {}
     for row in output.get("criteria") or []:
-        if isinstance(row, dict) and row.get("verdict") != "pass":
+        if not isinstance(row, dict):
+            continue
+        if row.get("verdict") != "pass":
             parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
                                         " ".join(str(row.get("evidence") or "").split())[:400]))
+            continue
+        rec = records.get(row.get("id")) or {}
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            parts.append("%s pass contradicted by its executed record: status %s, exit %s, %s"
+                         % (row.get("id"), rec.get("status"), rec.get("exit"),
+                            " ".join(str(rec.get("reason") or rec.get("command") or "").split())[:200]))
     return " | ".join(parts) or "no criterion verdict"
 
 
@@ -675,7 +686,7 @@ class Delivery:
             out = invoke(step)
             d["verification"] = dict(out, head=head)
             if not check_verification(out, defined, records=records):
-                reason = criterion_failures(out)
+                reason = criterion_failures(out, records)
                 if verification_unverifiable(out):
                     # Nothing failed; the verifier could not obtain evidence. That is not a change the
                     # implementer can make, so it parks for a person instead of a blind corrective round —
