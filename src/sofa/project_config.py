@@ -178,15 +178,31 @@ def gateway_providers() -> dict[str, list[str]]:
     `beta` for a single-segment route (`vertex/beta`), and `alpha` for a namespaced route
     (`openrouter/lab/alpha`), where the vendor namespace is stripped with the broker prefix.
     """
-    providers: dict[str, list[str]] = {}
+    routed: dict[str, list[tuple[str, str, str]]] = {}
     for row in gateway_rows():
         model = row["litellm_params"]["model"]
-        name = model.rsplit("/", 1)[-1]
-        names = providers.setdefault(model_entry(row)[0], [])
-        # Two aliases can route to the same leaf (`openrouter/lab/alpha`, `openrouter/z-ai/alpha`); the
-        # leaf alone would collapse them into one indistinguishable entry, so a colliding one keeps its
-        # routed path and the two billable routes stay tellable apart.
-        names.append(model if name in names else name)
+        alias = row.get("model_name")
+        # The catalog's own alias is carried beside the route, so a name later found to repeat has a
+        # spelling the catalog already declares; nothing is invented out of the route string.
+        routed.setdefault(model_entry(row)[0], []).append(
+            (model.rsplit("/", 1)[-1], model, alias if isinstance(alias, str) and alias else model))
+    providers: dict[str, list[str]] = {}
+    for provider, entries in routed.items():
+        leaves = [leaf for leaf, _, _ in entries]
+        # Two aliases can route to the same leaf (`openrouter/lab/alpha`, `openrouter/z-ai/alpha`, or a
+        # namespaced `vertex/beta` beside a single-segment `beta`); the leaf alone would collapse them
+        # into one indistinguishable entry. The whole provider's names are decided after every row is
+        # read, so a colliding alias keeps its routed path regardless of which row came first, and the
+        # two billable routes stay tellable apart.
+        collided = {leaf for leaf in leaves if leaves.count(leaf) > 1}
+        names = [model if leaf in collided else leaf for leaf, model, _ in entries]
+        # Two distinct aliases can also route to one model (a second deployment of the same upstream
+        # model). The routed name then repeats and cannot tell them apart, so every occurrence of it is
+        # renamed to its catalog alias together: decided per provider, never per arriving row, so the
+        # answer cannot depend on which row came first (an order-dependent arm collapsed them).
+        repeated = {name for name in names if names.count(name) > 1}
+        providers[provider] = [alias if name in repeated else name
+                               for name, (_, _, alias) in zip(names, entries)]
     return providers
 
 

@@ -327,6 +327,31 @@ class ConfigRegistryDerivationTests(unittest.TestCase):
         self.assertEqual(len(names), 2)
         self.assertEqual(len(set(names)), 2)
 
+    def test_gateway_providers_collision_names_are_order_independent(self):
+        # A namespaced route and a single-segment route share the leaf `beta` under one provider. Reading
+        # the rows one at a time let the second row's routed path equal the leaf already stored, so both
+        # orders must be decided from the whole provider: `beta` and `vertex/beta`, never twice `beta`.
+        namespaced = {"model_name": "n1", "litellm_params": {"model": "vertex/beta"},
+                      "provider": "vertex", "kind": "hosted"}
+        single = {"model_name": "s1", "litellm_params": {"model": "beta"},
+                  "provider": "vertex", "kind": "hosted"}
+        for rows in ([namespaced, single], [single, namespaced]):
+            with self.subTest(rows=[r["model_name"] for r in rows]):
+                with patch.object(project_config, "gateway_rows", return_value=rows):
+                    names = project_config.gateway_providers()["vertex"]
+                self.assertEqual(sorted(names), ["beta", "vertex/beta"])
+
+    def test_two_aliases_on_one_routed_model_stay_distinct_in_either_order(self):
+        # The routed path is identical here, so only the catalog alias still tells the two deployments
+        # apart; every occurrence is renamed together, so the answer never depends on row order.
+        first = {"model_name": "a1", "litellm_params": {"model": "openrouter/lab/alpha"}}
+        second = {"model_name": "a2", "litellm_params": {"model": "openrouter/lab/alpha"}}
+        for rows in ([first, second], [second, first]):
+            with self.subTest(rows=[r["model_name"] for r in rows]):
+                with patch.object(project_config, "gateway_rows", return_value=rows):
+                    names = project_config.gateway_providers()["openrouter"]
+                self.assertEqual(sorted(names), ["a1", "a2"])
+
     def test_a_namespaced_zero_price_free_deployment_is_allowed(self):
         rows = [{"model_name": "alpha:free",
                  "litellm_params": {"model": "openrouter/lab/alpha:free",
