@@ -163,6 +163,9 @@ class Promoter(Worker):
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
+                       # Refused guard records travel beside the proofs: without them a reviewer judges
+                       # protection from a packet that hides a stale mutation the rework must re-declare.
+                       guard_rejections=impl.get("guard_rejections", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        # The revision the inventory was collected from travels beside the list: a bare list
                        # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
