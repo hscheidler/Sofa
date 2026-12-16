@@ -514,6 +514,9 @@ class OperatorMergeApprovalTests(unittest.TestCase):
         m["impl"] = {"base": "BASE0"}
         m["operator_merge_approved"] = True
         self.assertEqual(p.validate(t), "merge")
+        # The overridden reject stays recorded for audit: routing accepts, but the findings remain visible.
+        self.assertEqual(m["impl"]["adversarial_review"]["decision"], "accept")
+        self.assertTrue(m["impl"]["adversarial_review"]["findings"])
 
 
 class MergeConflictTests(unittest.TestCase):
@@ -1293,6 +1296,66 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(turns, [])                       # no resolver turn for a clean trial
         self.assertNotIn("merge_conflict", m["impl"])     # nothing conflicted, so nothing is recorded
         self.assertIn("could not be merged", m["impl"]["last_correction"])
+
+    def test_an_unmeasurable_fresh_base_diff_keeps_the_round_cap(self):
+        # A failed staleness diff is unknown, not proof the conflicted paths changed: the cap still parks.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        base_git = p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and a[-1] == "origin/main":
+                return "THEIRS1"
+            if a[0] == "diff" and "THEIRS0" in a and "THEIRS1" in a:
+                raise Refused("diff refused")
+            return base_git(tree, *args)
+
+        p.git = git
+        self.assertEqual(p.merge(t, m), "parked")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)
+
+    def test_a_forge_refusal_conflict_resolves_on_the_task_tree(self):
+        # The forge-refusal route records the conflict from a scratch probe; the resolver applies to the
+        # task tree, which was never merge-attempted, and returns the resolution to review.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: False
+
+        def fake(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if "fetch" in a:
+                return ""
+            if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
+            if a[0].startswith("diff") and "--diff-filter=U" in a:
+                return "src/sofa/x.py\n"
+            if a[0] == "rev-parse":
+                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+            if a[0] == "merge-base":
+                return "BASE0"
+            return "SHA0"
+
+        p.git = fake
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
+        p.model_turn = lambda *a, **kw: ({"outcome": "resolved", "edits": [], "note": "ok"}, "run-1")
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
+        p.test_inventory_revision = lambda tree: "RESOLVED1"
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
+        self.assertFalse(any("refs/heads/main" in x for a in log["git"] for x in a))
 
 
 class ReviewContextTests(unittest.TestCase):
