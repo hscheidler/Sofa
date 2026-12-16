@@ -27,7 +27,7 @@ from .gateway import NotDispatched, answer_problem, local_json
 import diwan
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
-from .profile import ROOT, load_yaml, resource
+from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
@@ -2345,7 +2345,7 @@ class Worker:
 
 def plan(repo, private, log, path, process, step):
     """Entry point for one controller-claimed implementation step (see project_planner.plan)."""
-    from .project_planner import bindings
+    from .project_planner import bindings, declared_profile
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
         need(step in CURSORS, "unknown implementation step: " + step)
@@ -2355,6 +2355,9 @@ def plan(repo, private, log, path, process, step):
         need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Checked before the stamp, and before any store or model work: a stale descriptor must be diagnosable by
+    # name, not by the KeyError a later lookup would raise (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]
