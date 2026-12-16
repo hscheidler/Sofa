@@ -48,7 +48,8 @@ class RefereeDecisionTests(unittest.TestCase):
             self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "implement")
         self.assertIn("tests/sofa/test_a.py", m["touchpoints"])
         self.assertIn("src/sofa/a.py", m["touchpoints"])
-        self.assertEqual(m["impl"]["corrections"], 0)
+        # A referee exception grants exactly one focused extra round, not a full budget reset.
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
         self.assertIn("tests/sofa/test_a.py", m["impl"]["referee_directive"]["paths"])
         self.assertIsNone(m["impl"].get("referee_request"))
@@ -62,7 +63,7 @@ class RefereeDecisionTests(unittest.TestCase):
         out = {"decision": "retry", "root_cause": "stale guard mutation preimage",
                "allowed_paths": [], "instruction": "re-declare the guard mutation against the current line"}
         self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "protect-tests")
-        self.assertEqual(m["impl"]["corrections"], 0)
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "retry")
 
     def test_park_sets_a_referee_reason_without_resuming(self):

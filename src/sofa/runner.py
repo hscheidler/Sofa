@@ -423,6 +423,24 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
+    if step == "adversarial-review":
+        findings = value.get("findings")
+        if findings is not None and (not isinstance(findings, list)
+                                     or not all(isinstance(f, dict) for f in findings)):
+            raise ValueError(f"{step}: findings must be an array of objects")
+        from .promote import finding_status
+        blocking = [f for f in (findings or [])
+                    if finding_status(f) == "open"
+                    and str(f.get("severity") or "").strip().lower() in ("major", "critical", "unknown")
+                    and str(f.get("attribution") or "").strip().lower() != "pre-existing-unrelated"]
+        verdict = value.get("verdict")
+        if verdict == "reject" and not blocking:
+            raise ValueError(f"{step}: reject requires at least one open in-scope finding of severity major, "
+                             "critical or unknown; return LGTM for minor/trivial-only or no open findings, "
+                             "blocked only when required evidence is unavailable")
+        if verdict == "LGTM" and blocking:
+            raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
+                             "naming them")
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value.get(name), fields)
     allowed = REPORT_ENUM["retrospective.cheaper"]
