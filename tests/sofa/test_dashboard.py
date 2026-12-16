@@ -32,6 +32,16 @@ _WRITES = re.compile(
 # cannot hide a second bind literal from the case below.
 _LOOPBACK_BIND = re.compile(r'\(\s*"127\.0\.0\.1"\s*,\s*0\s*\)')
 
+# Outbound sensor (C1/C2, C-no-egress): the dashboard serves the loopback
+# listener and never makes an outbound request. Server-side http.server and
+# bind( are the listener itself and stay allowed; no blanket no-network claim
+# is made, so the retarget keeps the loopback sensor and adds this one.
+_OUTBOUND = re.compile(
+    r"urllib\.request|urlopen|urlretrieve"
+    r"|requests\.|http\.client|httpx\.|aiohttp"
+    r"|socket\.create_connection"
+)
+
 
 class DashboardTests(unittest.TestCase):
     def test_queue_groups_by_label(self):
@@ -175,6 +185,19 @@ class DashboardTests(unittest.TestCase):
         # exactly once; a wildcard host must fail this case.
         source = _DASHBOARD.read_text(encoding="utf-8")
         self.assertEqual(source.count('("127.0.0.1",0)'), 1)
+
+    def test_dashboard_module_makes_no_outbound_requests(self):
+        # C1/C2 (C-no-egress): the dashboard serves the loopback listener and
+        # never makes an outbound request; the _OUTBOUND sensor at module top
+        # fails the moment dashboard.py grows urllib.request/urlopen,
+        # urlretrieve, requests, http.client, httpx, aiohttp or a raw socket
+        # connect. http.server and bind( are the loopback listener itself and
+        # stay allowed: no blanket no-network claim is asserted here.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        self.assertIsNone(
+            _OUTBOUND.search(source),
+            "dashboard.py must not make outbound network requests",
+        )
 
     def test_transcript_route_confined(self):
         # Done criterion C7: /transcript/<basename> serves the known
@@ -475,6 +498,59 @@ class BacklogTests(unittest.TestCase):
         source = Path(__file__).read_text(encoding="utf-8")
         self.assertNotIn("test_dashboard_module_has" "_no_network_code", source)
         self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
+
+    def test_outbound_sensor_is_retargeted_add_only(self):
+        # C6-retarget-add-only: the retarget adds the outbound sensor, never
+        # keeps stale and new side by side: the stale blanket pattern name
+        # and its core must stay out of this module, and the loopback sensor
+        # case must stay beside the outbound one. Split tokens keep this case
+        # from matching its own greps, as in the stale-claim case above.
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertNotIn(
+            "_NET" "WORK",
+            source,
+            "the stale blanket pattern must not return beside _OUTBOUND",
+        )
+        self.assertNotIn(
+            "http\\.server|bind\\(",
+            source,
+            "the blanket socket|http.server|bind( claim must not return",
+        )
+        self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
+        self.assertIn(
+            "test_dashboard_module_makes" "_no_outbound_requests", source
+        )
+        # C6-mutation-addressable: the retargeted sensor must fire on an
+        # outbound-appended copy of the serving module and stay quiet on the
+        # tree itself, so an outbound call added beside this case turns it red
+        # instead of leaving this add-only guard green under the mutation.
+        dashboard = _DASHBOARD.read_text(encoding="utf-8")
+        outbound_copy = (
+            dashboard + "\nimport urllib.request\n"
+            "urllib.request.urlopen('http://x')\n"
+        )
+        self.assertIsNotNone(_OUTBOUND.search(outbound_copy))
+        self.assertIsNone(_OUTBOUND.search(dashboard))
+
+    def test_outbound_sensor_matches_each_outbound_needle(self):
+        # C2-pattern-strength: the _OUTBOUND sensor must fire on every
+        # outbound needle, so a weakened pattern (an alternative dropped)
+        # fails here even though the tree itself carries no outbound call
+        # yet; the absence case above pins the serving module, this one the
+        # sensor's own strength.
+        for needle in (
+            "import urllib.request",
+            "from urllib.request import urlopen",
+            "urlopen('http://x')",
+            "urlretrieve('http://x')",
+            "requests.get('http://x')",
+            "import http.client",
+            "httpx.get('http://x')",
+            "import aiohttp",
+            "socket.create_connection(('h', 80))",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIsNotNone(_OUTBOUND.search(needle), needle)
 
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
@@ -842,7 +918,11 @@ class DashboardCliTests(unittest.TestCase):
             # Mutation targets stay addressable: pin the wiring the asserts
             # above read (the shape of the report block it is cloned from).
             source = inspect.getsource(project)
-            self.assertIn('dashboard.add_argument("project"', source)
+            # Retargeted to behaviour (sofa-df1d14558bbf46cbeb2239c76866e8a4,
+            # criterion C5-dashboard-pin-green): the optional project argument
+            # is pinned by the `\[project\]` usage regex above plus the root
+            # metavar that lists dashboard; no source-text pin for project is
+            # kept, so a reworded subparser call cannot break this sensor.
             self.assertIn('dashboard.add_argument("--json"', source)
         probe = subprocess.run(
             [sys.executable, "-m", "sofa.project", "dashboard", "--help"],
