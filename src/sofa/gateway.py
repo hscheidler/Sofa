@@ -287,10 +287,11 @@ def _tool_summary(call, result, request, limit):
 
 RESEARCH_INSTRUCTIONS = "Before answering, inspect the relevant source"
 COMPACTED_HEADER = "Compacted earlier research:"
-# `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger books `max_input` as
-# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialize
-# once and divide by a conservative bytes-per-token for the ASCII/JSON these prompts carry. 3 is the floor for
-# code/JSON: a higher divisor undercounts the window and makes an over-window request look admissible.
+# `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger prices and bounds
+# `max_input` as that same token estimate, so a request's size must be estimated in tokens before it is
+# compared against either. Serialize once and divide by a conservative bytes-per-token for the ASCII/JSON
+# these prompts carry. 3 is the floor for code/JSON: a higher divisor undercounts the window and makes an
+# over-window request look admissible.
 BYTES_PER_TOKEN_FLOOR = 3
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
@@ -331,8 +332,8 @@ def _window_size(size_bytes, output):
 
     `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request
     by its byte size instead undercounts the window, which made a large work-item prompt fail `context
-    threshold reached` on the first research round. The ledger books the same token estimate, so the window
-    compare and `max_input` never disagree."""
+    threshold reached` on the first research round. The ledger prices and bounds `max_input` by that same
+    token estimate, so the window compare and the booking never disagree."""
     return token_estimate(size_bytes) + (output or 0)
 
 
