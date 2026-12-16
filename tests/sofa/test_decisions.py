@@ -104,14 +104,10 @@ class ManualGateTests(unittest.TestCase):
         self.assertNotIn("actor", d)
         self.assertNotIn("at", d)
 
-    def test_tick_replays_a_decision_a_crash_left_unresolved(self):
-        # Accepted crash residue: the decision is already terminal but the native
-        # gate is still open and sofa:waiting is retained - the phase-1 decide
-        # persist landed and the crash stopped before the gate persist (:99),
-        # resolve_gate (:100) and the waiting removal (:101-102). The open-gate
-        # window is bounded by the tick cadence (60 s since 48d52c4) or gate_seconds.
-        from datetime import datetime, timezone
-        from sofa.decisions import tick
+    def test_decide_accepts_an_identical_replay_and_stays_unchanged(self):
+        # decide is re-entered in normal use: tick replays a decision whose outcome a
+        # crash already recorded (decisions.py:118), and an operator repeating the same
+        # answer must not append a second history entry or move the recorded instant.
         w = self.waiter(labels=["sofa:step-pending"])
         item = self.store.issue(w["id"])
         open_decision(self.store, item, "run-1", "Approve?",
@@ -119,35 +115,25 @@ class ManualGateTests(unittest.TestCase):
         item["metadata"]["sofa"]["next_step"] = "human-gate"
         persist(self.store, item, add=["sofa:waiting"])
         gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
-        # Hand-apply decide phase 1 only (decisions.py:85-94): stop before the gate
-        # persist, resolve_gate and the sofa:waiting removal.
-        now = datetime.now(timezone.utc)
-        record = self.store.issue(w["id"])
-        d = record["metadata"]["sofa"]["decision"]
-        d.update(state="approved", actor="operator", answer="go", at=now.isoformat())
-        record["metadata"]["sofa"]["decisions"] = [dict(d)]
-        record["metadata"]["sofa"]["next_step"] = "worktree"
-        persist(self.store, record, add=["sofa:q-ready-for-implementation"])
-        self.assertEqual(self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["state"], "approved")
-        self.assertEqual(self.store.issue(gate_id)["status"], "open")
-        self.assertIn("sofa:waiting", self.store.issue(w["id"])["labels"])
-        resolved = tick(self.store)
-        self.assertEqual(len(resolved), 1)
-        self.assertEqual(resolved[0]["state"], "approved")
-        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
-        after = self.store.issue(w["id"])
-        self.assertNotIn("sofa:waiting", after["labels"])
-        self.assertEqual(after["metadata"]["sofa"]["next_step"], "worktree")
-        self.assertIn("sofa:q-ready-for-implementation", after["labels"])
-        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
-        self.assertNotIn("sofa:notify", after["labels"])
 
-    def test_tick_is_a_noop_after_the_replay(self):
-        # Same accepted residue: the gate is open only between the crash and the
-        # next tick (60 s tick cadence or gate_seconds). One replay closes it;
-        # any further tick is a noop.
-        from datetime import datetime, timezone
-        from sofa.decisions import tick
+        first = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+        labels = list(self.store.issue(w["id"])["labels"])
+        second = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+
+        self.assertEqual(second, first)
+        self.assertEqual(second["state"], "approved")
+        self.assertEqual(second["actor"], "operator")
+        self.assertEqual(second["answer"], "go")
+        self.assertEqual(second["at"], first["at"])
+        after = self.store.issue(w["id"])
+        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
+        self.assertEqual(after["metadata"]["sofa"]["decisions"][0]["at"], first["at"])
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+
+    def test_decide_refuses_a_conflicting_replay(self):
+        # A second, different answer to the same gate is a caller error, not a rewrite:
+        # the recorded outcome must survive so tick and recovery can replay it.
         w = self.waiter(labels=["sofa:step-pending"])
         item = self.store.issue(w["id"])
         open_decision(self.store, item, "run-1", "Approve?",
@@ -155,18 +141,15 @@ class ManualGateTests(unittest.TestCase):
         item["metadata"]["sofa"]["next_step"] = "human-gate"
         persist(self.store, item, add=["sofa:waiting"])
         gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
-        now = datetime.now(timezone.utc)
-        record = self.store.issue(w["id"])
-        d = record["metadata"]["sofa"]["decision"]
-        d.update(state="approved", actor="operator", answer="go", at=now.isoformat())
-        record["metadata"]["sofa"]["decisions"] = [dict(d)]
-        record["metadata"]["sofa"]["next_step"] = "worktree"
-        persist(self.store, record, add=["sofa:q-ready-for-implementation"])
-        self.assertEqual(tick(self.store)[0]["state"], "approved")
+
+        first = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+        with self.assertRaises(Refused) as caught:
+            decide(self.store, w["id"], gate_id, "approved", "operator", "no")
+        self.assertIn("conflicting decision replay", str(caught.exception))
+        after = self.store.issue(w["id"])
+        self.assertEqual(after["metadata"]["sofa"]["decision"]["answer"], first["answer"])
+        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
-        self.assertFalse(tick(self.store))
-        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
-        self.assertEqual(len(self.store.issue(w["id"])["metadata"]["sofa"]["decisions"]), 1)
 
 
 if __name__ == "__main__":

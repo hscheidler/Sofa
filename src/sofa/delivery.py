@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
-from diwan import CorrectionLimit, Refused, encode
+from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -59,10 +59,19 @@ DELIVERY_CONTRACTS = {
                           "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,status,owner,fix. "
                           "Every finding must be one of two actionable things, never a bare observation: a "
                           "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
-                          "here, so the verdict is reject; or a problem in pre-existing code this change did "
+                          "here; or a problem in pre-existing code this change did "
                           "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
                           "and is never part of this pull request. A finding you cannot state as a fix or as a "
-                          "new item does not belong in the report. Set each finding's status: open when the "
+                          "new item does not belong in the report. The open findings decide your verdict: reject "
+                          "only when at least one open in-scope finding has severity major, critical or unknown "
+                          "(rate an unexecuted new path major or unknown when it must block); return LGTM when "
+                          "nothing is open or only minor/trivial findings remain - the runner routes those to a "
+                          "bounded polish pass and merge without another review; return blocked only when required "
+                          "evidence or a perspective could not run. Never return reject for minor/trivial-only or "
+                          "already-addressed findings. When implementer_responses is supplied, verify each prior "
+                          "finding against head and the response: mark it addressed or follow-up when the demanded "
+                          "change is present in head or it needs no implementer action (for example a runner-executed "
+                          "measurement or a separate work item). Set each finding's status: open when the "
                           "implementer must still act on it; addressed when it is already fixed in head, no "
                           "longer applies, or needs no further action; follow-up when it is filed as its own "
                           "item. Only open findings force a rework, so an addressed or follow-up finding must "
@@ -263,7 +272,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
     verdict itself."""
     need(set(reports) == set(perspectives), "missing required perspective")
-    findings = {}
+    occurrences = {}
     blocked = False
     for p in perspectives:
         r = reports[p]
@@ -287,9 +296,27 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             cause = f.get("cause")
             if cause is not None:
                 text(cause, "finding cause")
-            key = digest([f["attribution"], f["location"], cause if cause is not None else f["scenario"]])
-            if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
-                findings[key] = dict(f, signature=key)
+            # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
+            # finding on that signature even when its prose location was reworded; otherwise every restated
+            # finding would look new and the rework loop would never converge.
+            provided = f.get("signature")
+            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
+                key = provided
+            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
+                key = cause
+            else:
+                key = digest([f["attribution"], f["location"],
+                              cause if cause is not None else f["scenario"]])
+            occurrences.setdefault(key, []).append(dict(f, signature=key))
+    # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
+    # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
+    # severe report. The verdict is still the reviewer's own; this only preserves the finding they named.
+    from .promote import finding_status
+    findings = {}
+    for key, items in occurrences.items():
+        open_items = [f for f in items if finding_status(f) == "open"]
+        pool = open_items or items
+        findings[key] = max(pool, key=lambda f: SEVERITY.index(f["severity"]))
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -376,7 +403,12 @@ class Delivery:
                              "AND state IN ('publishing','done')", (key,)).fetchone()
         from .recovery import current_operation
         op = current_operation.get()
-        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)])
+        # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
+        # delivery_key must remain byte-identical or the replay lookup above stops matching stored
+        # publishing/done runs and this run re-admits a second metered turn.
+        run = old[0] if old else self.ledger.admit(
+            [dict(pin, delivery_key=key, recovery_event=op.id if op else None,
+                  claim_actor=PROJECT_ACTOR)])
         if not old:
             try:
                 if op:
