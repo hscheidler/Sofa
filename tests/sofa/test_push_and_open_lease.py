@@ -71,6 +71,60 @@ class PushAndOpenLeaseBehaviourGuard(unittest.TestCase):
         self.assertEqual(info["base"], "b")
         self.assertFalse(info["opened"])
 
+    def test_the_push_binds_its_lease_to_the_remote_head_it_read(self):
+        worker = sofa.implement.Worker.__new__(sofa.implement.Worker)
+        worker.remote = lambda: None
+        worker.forge_token = lambda: None
+        sha = "a" * 40
+        calls = []
+
+        def fake_git(tree, *args):
+            calls.append(list(args))
+            return sha + "\trefs/heads/sofa/task-t" if args and args[0] == "ls-remote" else ""
+
+        with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
+            info = worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}},
+                                        ".", "h")
+        lease = "--force-with-lease=refs/heads/sofa/task-t:" + sha
+        push = next(c for c in calls if "push" in c)
+        self.assertIn(lease, push)
+        self.assertEqual(push[push.index("--quiet") + 1], lease)   # between --quiet and -u origin
+        self.assertEqual(push[-3:], ["-u", "origin", "sofa/task-t"])
+        self.assertEqual(info["branch"], "sofa/task-t")
+
+    def test_a_sha256_remote_head_is_leased_too(self):
+        worker = sofa.implement.Worker.__new__(sofa.implement.Worker)
+        worker.remote = lambda: None
+        worker.forge_token = lambda: None
+        sha = "b" * 64
+        calls = []
+
+        def fake_git(tree, *args):
+            calls.append(list(args))
+            return sha + "\trefs/heads/sofa/task-t" if args and args[0] == "ls-remote" else ""
+
+        with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
+            worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}}, ".", "h")
+        push = next(c for c in calls if "push" in c)
+        self.assertIn("--force-with-lease=refs/heads/sofa/task-t:" + sha, push)
+
+    def test_an_empty_or_unexpected_remote_answer_pushes_without_a_lease(self):
+        for answer in ("", "not-a-sha\trefs/heads/sofa/task-t"):
+            worker = sofa.implement.Worker.__new__(sofa.implement.Worker)
+            worker.remote = lambda: None
+            worker.forge_token = lambda: None
+            calls = []
+
+            def fake_git(tree, *args, _answer=answer):
+                calls.append(list(args))
+                return _answer if args and args[0] == "ls-remote" else ""
+
+            with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
+                worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}}, ".", "h")
+            push = next(c for c in calls if "push" in c)
+            self.assertFalse([a for a in push if a.startswith("--force-with-lease")], answer)
+            self.assertEqual(push[-3:], ["-u", "origin", "sofa/task-t"])
+
 
 if __name__ == "__main__":
     unittest.main()
