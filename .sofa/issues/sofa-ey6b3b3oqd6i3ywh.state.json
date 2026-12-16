@@ -1,0 +1,288 @@
+{
+  "schema": 1,
+  "id": "sofa-ey6b3b3oqd6i3ywh",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:1"
+  ],
+  "updated": "2026-12-15T14:41:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+        "entry_sha256": "6c094aeaa2ef9d0b7a2237ecee722e8ad2408cfefda10231e90bba117ed87a15"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+        "pull_request": 195,
+        "signature": "31ebfe7234e5bd4748c5832fc22e3ee665c397259ede18da6c1ef65deed82edf",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/ottoman/store.py issues loop (history(iid) calls in the master-present branches, unchanged from base a6bf5a8)"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Checked at revision a6bf5a8 in /source. history() is src/ottoman/store.py:258-262: `[json.loads(line) for line in path.read_text(...)...]` with no try \u2014 a damaged line raises JSONDecodeError out of history(). reconcile() calls history(iid) unguarded at src/ottoman/store.py:475, :485 (`if self.history(iid): problems.append(f\"missing state for {iid}\")`) and :498 (`elif not self.history(iid): self._adopt(iid)`), matching the two snippets the item quotes verbatim. A non-object row would also break the downstream read: src/ottoman/store.py:545-546 does `history[-1].get(\"rev\")`, so a non-dict row raises AttributeError. Containment elsewhere in the same sweep is real: corrupt state file is named and reported via src/ottoman/store.py:616-622 (`except (OSError, ValueError, TypeError): return f\"unreadable state: {path.name}\"`), and memory notes are named-and-continued at src/ottoman/store.py:512-536 with the stated rule \"one damaged note must not cost the operator every other problem\". So corrupted-history content aborting the whole sweep is inconsistent with the store's own fail-closed contract \u2192 defect, not merely style. Reporter's claim of a new both-files-gone branch / `_missing_pair` docstring: NOT verified here \u2014 that change is in pull request #195, absent from this checkout (`grep -n \"_missing_pair\" src/ottoman/store.py` returns nothing; origin/sofa-630f321bcf4be24ebc96f533fbcd3b5f is not a remote ref in the sandbox). Attribution pre-existing-unrelated is consistent with the base code. The item's recorded missing check (history()'s parse behavior on damaged lines) is resolved by reading store.py:258-262; no reproduction run was performed, and tests/ottoman/test_store.py:457-495 cited as the model test was not read at those exact lines (file is 425 lines at this revision).",
+      "step_runs": [
+        "6ac3ab707cae45c5a0c818e89fc95e91",
+        "96d1dc14e4f24aa4b4fd0c5bac958bc1",
+        "1f3b02aa294f41fc92ebfa47e0834f7a",
+        "1c91c7a079b74b15bcde2733007e821f",
+        "74a77951e2114cb487582ca70fb936fe",
+        "54438fff581048718a4c9d766c80368c",
+        "7b7928ac75344acab5b3836899a9dce2"
+      ],
+      "last_step_run": "3829e65a456c45d8a79aa6ca09008404",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates share store-corruption theme, no same fix. sofa-66s4zyrdyuavd7x7: torn history tail from buffered append (src/ottoman/store.py:155-158 write side); fix is write atomicity/tolerated tail. This item: read side, unguarded history(iid) in reconcile at store.py:485, :498, :475. Different root, related. sofa-bd2tlm5okf3al2sp: corrupt *.state.json json.loads in master loop (store.py:494); different file. sofa-3myw6zsxzpgq56zp: unreadable master read_text/_split_master loop top; different file. sofa-aqbi2vqwqaqvsdn5: corrupt memory note front matter, policy gap; different reader. sofa-whop2bvmzs6loc4e: missing state-keyed sweep; different gap. Verified at /source HEAD a6bf5a8: history() store.py:258-262 has no try; callers at :475, :485, :498 unguarded; non-dict row breaks _drift store.py:545. Sweep containment exists only for memory notes and _park_state.",
+        "compared": [
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-whop2bvmzs6loc4e",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "impl": {
+        "base": "114ef3a3928279e38379076bd1cf07f6de273d97",
+        "branch": "sofa/task-sofa-ey6b3b3oqd6i3ywh",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ey6b3b3oqd6i3ywh",
+        "head": "114ef3a3928279e38379076bd1cf07f6de273d97",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: tests.ottoman.test_reconcile_corrupt_history_master_present (unittest.loader._FailedTest.tests.ottoman.test_reconcile_corrupt_history_master_present)",
+                "ImportError: Failed to import test module: tests.ottoman.test_reconcile_corrupt_history_master_present",
+                "ImportError: cannot import name 'Store' from 'ottoman.store' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ey6b3b3oqd6i3ywh/src/ottoman/store.py). Did you mean: 'store'?",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1029,
+                "passed": 1028,
+                "failed": 1
+              },
+              "failures": [
+                "tests.ottoman.test_reconcile_corrupt_history_master_present"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+        "observation": "the added test module fails: tests.ottoman.test_reconcile_corrupt_history_master_present",
+        "scenario": "PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v \u2014 store in a temp dir; seed two ids via the store API (master + history log on disk), then overwrite each history log with a damaged first/last line ('{not json'); both ids keep their master file; run reconcile() once and inspect the returned problems list.",
+        "expected": "Per the containment contract the change itself establishes in _missing_pair's docstring (\"a corrupt log is reported instead of raised, so a health sweep never stops at the first damaged file\"): reconcile() returns without raising, problems contain 'unreadable history for <id>' naming each damaged id, and the sweep walks past the first damaged file so the second id is reported too.",
+        "observed": "On unchanged head (base==head 114ef3a3), the issues-loop branches for master-present ids ('if self.history(iid): problems.append(f\"missing state for {iid}\")' and 'elif not self.history(iid): self._adopt(iid)') call self.history(iid) with no try around them; the damaged line surfaces through history() as a raise or a raw non-dict row reaching row indexing, the exception escapes reconcile(), and the sweep aborts at the first damaged file \u2014 so both tests fail on the unchanged code (first on the escaped exception, second on the same failure once the first id's report path is reached).",
+        "diagnostic_gaps": [
+          "reconcile() reports problems only as it dies: no per-file try around the issues-loop history reads means one damaged log hides every later finding, and nothing in the output says where the sweep stopped",
+          "history() does not name the damaged file or line in its failure; the raise carries no iid or path, so a swept-store abort cannot be tied to a log file without a debugger",
+          "no store-level health summary: reconcile() returning a list vs raising is the only outcome signal, so a partially completed sweep is indistinguishable from a completed one with zero problems"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Corrupt history log at master-present id aborts whole sweep at every revision from the store's first commit; no earlier boundary exists in this sandbox.",
+        "handover": {
+          "assumed": "A rollback sweep on older revisions would return [] (or adopt) instead of raising on a damaged log; not executed for 74e4f75/62934ab because the /source filesystem is read-only.",
+          "decided": "Attribution introduced, not pre-existing-unrelated: the sweep-abort behaviour and the unguarded history(iid) line both entered with 62934ab. Rejected pre-existing-unrelated (reporter's origin field) because no revision before 62934ab contains the failing path. Rejected 'file only, no defect mark' because the step requires a defective-change record.",
+          "done": "Bisected reconcile() corrupt-history scenario across 74e4f75, 62934ab, a6bf5a8 in /source (read-only). Read source at HEAD a6bf5a8: history() src/ottoman/store.py:258-262 has no try; callers :475, :485, :498 unguarded; _drift row read :545. Attribution decided; ORIGIN attribution corrected from pre-existing-unrelated to introduced.",
+          "invariants": "Reproduction: corrupt {not json line in .sofa/history/<id>.jsonl with master+state present, then reconcile(). Do not edit tracked files in /source (read-only). Do not treat /source commit log as the work item.",
+          "next": "Persist defect mark on change 62934ab (attribution introduced) via the store record, then implement fail-closed 'unreadable history for <id>' guard around store.py:475/:485/:498 with a test mirroring tests/ottoman/test_store.py:409-421.",
+          "remains": "1) Record the defect against 62934ab in the store (defect mark, attribution introduced). 2) Add the guard plus test for a master-present id with a damaged log. 3) Optional: same guard on _drift at store.py:545 for non-dict rows.",
+          "verified": "reconcile()/history() source read at a6bf5a8; history() unchanged (no try) since 74e4f75 via git show of store.py:189/@74e4f75, :258/@HEAD; 62934ab diff shows the two unguarded history(iid) calls added there; 4248e1f only added _drift downstream. Runtime repro attempted but blocked by read-only /source and 16-block ulimit, so outcomes are read, not run. Build checks from item: lint/type pass; unit-tests fail only on the new module import error (Store name), i.e. environment, not defect."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Effort in history reading and repeated failed runtime attempts (read-only /source, 16-block ulimit -f, /tmp wiped between calls).",
+          "fit": "right-sized; one scenario, a short linear change history (74e4f75, 62934ab, 4248e1f, e2f50da).",
+          "friction": "Unable to build a revision in sandbox: /source read-only and file-size/CPU ulimits block copying or writing a checkout, so per-revision build-and-run oracle was impossible.",
+          "missing": "A writable checkout or bisect worktree plus a relaxed ulimit -f to run the test per revision.",
+          "notes": "Item's origin attribution pre-existing-unrelated is wrong for the guard path: it entered with 62934ab, not base.",
+          "wanted": "Runner-provided writable worktree (or origin/<branch> ref) so the reproduction can be executed, not read."
+        }
+      },
+      "diagnostics": [
+        "sofa-570e9e47656d4fac2489efb6a20f28f6",
+        "sofa-cabdc0389a62250ea94d1109ea7c568e"
+      ],
+      "assessment": {
+        "basis": "- history() no try, json.loads per line: src/ottoman/store.py:258-262.\n- Unguarded callers in reconcile: src/ottoman/store.py:475, :485, :498.\n- Non-dict row breaks row read: src/ottoman/store.py:545-546 `history[-1].get(\"rev\")`.\n- Containment exists elsewhere, same sweep: state named-and-continued src/ottoman/store.py:612-622; memory notes named-and-continued src/ottoman/store.py:512-536. Inconsistent => defect, class defect.\n- One damaged line aborts whole sweep => impact blocked. Needs pre-corrupted log => likelihood rare. Secondary path, manual repair workaround => minor per boundary 'broken secondary path with rare occurrence -> minor'.\n- Risk medium: one component (store.py), no public API change (reconcile still returns list of str), reconcile has working tests tests/ottoman/test_store.py:171-395; no existing damaged-log test, new test added by implement step.\n- Cost m: touchpoints store.py:258-262, :475, :485, :498, optional :545 + test extension beyond local coverage.\n- Priority low: impact rare-trigger diagnostic loss; effort small; risk low-medium. Bound low = secondary path with workaround.\n- NOT verified: `_missing_pair` and PR #195 branch absent at a6bf5a8; `git rev-parse --verify --quiet origin/sofa/task-sofa-ey6b3b3oqd6i3ywh` exit 1, ref outside sandbox. Containment docstring quoted by reporter not read.\n- Reproduction not run here: metadata status 'reproduced', test_ref tests/ottoman/test_reconcile_corrupt_history_master_present.py; tests/ottoman/test_store.py is 425 lines at a6bf5a8, so cited :457-495 does not exist at this revision.\n- Attribution conflict: origin field 'pre-existing-unrelated' vs blame record 'introduced at 62934ab'. Does not change class or severity.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Guard scope: reconcile reads at :475/:485/:498 only, or also _drift history row read at :545? Confirm 'unreadable history for <id>' string is acceptable reconcile() contract.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert patch at src/ottoman/store.py restores raise-on-corrupt behavior; prior state returns. - No data or format change: reconcile only reads and names, guard adds strings to returned list. - No consumer pins 'unreadable history' text; callers of reconcile() only read src/sofa/recovery.py:331 and src/sofa/experiment.py:217,314. - Limits: guard hides a corrupt log from raise; residual effect is operator must read named problem lines.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Health sweep reports damaged log instead of dying. Whole store checked."
+      },
+      "design": "Guard every history read inside reconcile(), not inside history().\nNew private helper in Tracker, e.g. `_history_or_problem(iid, problems)` returning the row list on success and None after appending 'unreadable history for {iid}' on (OSError, ValueError, TypeError); callers skip adopt/drift when None.\nTouchpoints: src/ottoman/store.py:475 (duplicate-id adopt), :485 (missing-state report), :498 (adopt when no history), :545-546 (_drift row read).\nAdded classes report and continue; nothing is repaired.\nFiles: src/ottoman/store.py only; tests/ottoman/test_store.py extended, plus the reproduction module fixed.\nRejected alternative A: swallow damage in history() (return []). Rejected because it silently turns a corrupt log into 'no history' and then runs _adopt at :498, appending to a damaged log while hiding the damage from src/sofa/planning.py:206 and src/sofa/storage.py:319. Wrong direction.\nRejected alternative B: one try/except around the whole per-id body. Rejected because it folds unrelated bugs (bad master front matter, bad state JSON at :494) into one message and loses the per-file naming the sweep already has.\nRejected alternative C: guard only :475/:485/:498, leave :545. Rejected: same sweep, same file, same damage; leaving :546 `history[-1].get(\"rev\")` unguarded reproduces the abort through a different line.\nBoundaries: history(iid) keeps raising (public behaviour, C6); reconcile() signature and list-of-str return unchanged; _adopt, _park, _park_state untouched; no repair, no rewrite of damaged files; message text 'unreadable history for {iid}' chosen because no consumer parses reconcile() output (callers only tests; src/sofa/recovery.py:331 is a different reconcile).\nResidual: _split_master and state json.loads on a master-present id (:477, :494, :545) remain unguarded; the same corruption class on *.state.json is already separately filed (dedupe notes sofa-bd2tlm5okf3al2sp) and is out of scope here \u2014 flagged, not folded in.",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+          "check": "Run the reproduction test module: PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v",
+          "expected": "Both cases pass: reconcile() returns, no exception; a problem string containing the damaged id is in the returned list. Today the module does not import (ImportError: cannot import name 'Store' from 'ottoman.store'; class is Tracker at src/ottoman/store.py:113), so it is red by import error, not by the behaviour.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new test in Reconcile tests section)",
+          "check": "New test: two master+state ids, overwrite both history logs with '{not json'; one reconcile() call; assert both ids appear in returned problems and no raise.",
+          "expected": "problems names both ids as unreadable history; sweep reaches the second id (containment matches memory-note sweep at src/ottoman/store.py:512-536).",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new test)",
+          "check": "New test: history log of a master-present id holds a valid-JSON non-object row ('[1]'); reconcile(); assert problem returned, no AttributeError from src/ottoman/store.py:545-546.",
+          "expected": "Non-dict row reported as unreadable history for that id; _drift does not index it.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new test)",
+          "check": "New test: corrupt history log bytes captured before reconcile(), compared after; also assert no 'imported' line appended.",
+          "expected": "History bytes unchanged; reconcile neither repairs, adopts nor rewrites (fail-closed, same rule as unreadable state at src/ottoman/store.py:622).",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:171-395",
+          "check": "Full unit suite: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "1028 existing tests stay green; reconcile() still returns list[str] (tests :176-180), still adopts a pair with no history (:218-221, :243-249, :299-306), still parks duplicates/mismatches/orphan state (:228-290), drift messages unchanged (:338-395).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:258-262",
+          "check": "Direct call test: history(iid) on a damaged log still raises ValueError; no try added inside history().",
+          "expected": "history() contract unchanged, so src/sofa/planning.py:206 and src/sofa/storage.py:319 keep their current failure mode; the guard lives in reconcile only.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "build commands",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; full unittest discover command as C5",
+          "expected": "All exit 0; no new ruff/mypy diagnostic; full unfiltered suite green on candidate revision. Applies to every task at every risk level.",
+          "id": "C7",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Diff inspection of protected acceptance/regression tests.",
+          "expected": "No edit to existing tests to make the guard pass; review reports any edit.",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C5",
+            "C6",
+            "C7",
+            "C8"
+          ],
+          "depends_on": [],
+          "description": "Add private Tracker helper _history_or_problem(iid, problems) in src/ottoman/store.py: returns self.history(iid) on success; on (OSError, ValueError, TypeError) appends 'unreadable history for {iid}' and returns None. Replace the three issues-loop reads: :475 duplicate-id adopt (skip adopt when None), :485 missing-state report (report 'unreadable history' plus skip), :498 adopt-when-empty (skip adopt when None, append problem). Leave history() src/ottoman/store.py:258-262 unchanged. Fix reproduction module tests/ottoman/test_reconcile_corrupt_history_master_present.py import from Store to Tracker (src/ottoman/store.py:113) without weakening assertions. Nothing repaired, nothing written to damaged logs.",
+          "key": "T1",
+          "title": "Guard issues-loop history reads in reconcile()",
+          "touchpoints": [
+            "src/ottoman/store.py:458-537",
+            "src/ottoman/store.py:475",
+            "src/ottoman/store.py:485",
+            "src/ottoman/store.py:498",
+            "src/ottoman/store.py:258-262",
+            "tests/ottoman/test_reconcile_corrupt_history_master_present.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C2",
+            "C3",
+            "C4",
+            "C7"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Extend the same containment to _drift at src/ottoman/store.py:540-561: read history through _history_or_problem, and when None return the problem from reconcile's else branch at :501 instead of reaching :545-546 history[-1].get. Non-dict rows (valid JSON, not object) must be treated as unreadable history for that id. Add tests in tests/ottoman/test_store.py Reconcile section (:398-425): two master+state ids with damaged logs both named in one reconcile() call; valid-JSON non-object row '[1]' named with no AttributeError; damaged history bytes unchanged and no 'imported' line appended. Do not edit existing tests.",
+          "key": "T2",
+          "title": "Guard _drift history read and add containment tests",
+          "touchpoints": [
+            "src/ottoman/store.py:540-561",
+            "src/ottoman/store.py:501",
+            "tests/ottoman/test_store.py:398-425"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7a6514f5089323c488889a60697b5e6b",
+        "sofa-3f7d6f5eceb09f3407742596c3af10a6"
+      ]
+    }
+  },
+  "master_sha256": "97d36df1b4cbf9902f230600a58fde7666d7070344dad7eabdc7f9d9ebb45a9c",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

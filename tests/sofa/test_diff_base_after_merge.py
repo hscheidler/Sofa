@@ -32,6 +32,41 @@ def run_git(repo, *args):
     return p.stdout.strip()
 
 
+class RebasedBranchTests(unittest.TestCase):
+    """A branch recreated/restacked on a newer main has no merge commit; its own diff must still exclude main."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="sofa-diff-base-rebased-"))
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        run_git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "main.py").write_text("main = 1\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "old base")
+        self.base = run_git(self.repo, "rev-parse", "HEAD")
+        run_git(self.repo, "checkout", "-qb", "feature")
+        (self.repo / "upstream.py").write_text("upstream = 2\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "feature change")
+        run_git(self.repo, "checkout", "-q", "main")
+        run_git(self.repo, "merge", "--no-ff", "--no-edit", "-q", "feature")
+        self.upstream = run_git(self.repo, "rev-parse", "HEAD")
+        run_git(self.repo, "update-ref", "refs/remotes/origin/main", self.upstream)
+        run_git(self.repo, "checkout", "-qb", "task")
+        (self.repo / "task.py").write_text("task = 1\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "task change")
+        self.head = run_git(self.repo, "rev-parse", "HEAD")
+
+    def test_linear_branch_on_newer_main_excludes_upstream_commits(self):
+        w = worker()
+        self.assertEqual(w.merged_upstream(self.repo, self.base, self.head), self.upstream)
+        self.assertEqual(w.diff_base(self.repo, self.base, self.head), self.upstream)
+        diff = w.git(self.repo, "diff", w.diff_base(self.repo, self.base, self.head), self.head)
+        self.assertIn("task.py", diff)
+        self.assertNotIn("upstream.py", diff)
+        self.assertNotIn("main.py", diff)
+
+
 class DiffBaseAfterMergeTests(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="sofa-diff-base-"))

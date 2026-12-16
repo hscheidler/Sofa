@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "sofa-roygwoqmvjr4d2ho",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "76cce6cefad48c5809e7e6b8",
+    "expires": 1797444241.7229779
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-16T17:06:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b5eeda2eff41a67b06547a181813abba485df85d",
+        "entry_sha256": "1b63892c458f8b844539f14f0fd0291e397fa3acbacec6d9844e99b6c96c01c0"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-9d46a361d03eb8150e9049b35da2337e",
+        "pull_request": 282,
+        "signature": "e0f0a75dba4d44c2911ce6c6c606a52bbf109ec49049ce990c473be65c12fd0c",
+        "severity": "unknown",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/deploy.py settings(profile_doc)"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Ran grep at sandbox checkout (HEAD b5eeda2, item revision b5eeda2): `grep -n \"def settings\" src/sofa/deploy.py` -> no match; `grep -rn after_merges src/ tests/` -> no match. src/sofa/deploy.py is 99 lines, defines only _git, head, installed_revision, pending, state_path, read_state, write_state. tests/sofa/test_deploy.py (198 lines) contains no `settings`, `SettingsTests`, or `hasattr` reference at this revision. Head b81173b3 not a valid git object in sandbox; origin/sofa/task-sofa-9d46a361... branch ref absent. Reporter's own record says PR #282 diff touches only process.sofa.yaml, profile.py, test_deploy.py, so deploy.py at head equals baseline: reader absent. Expected contract (settings(profile_doc) returning self_deploy.after_merges, absent=>1, 0=>0) unmet: missing reader, tests gated off. Defect: config key has no reader.",
+      "step_runs": [
+        "929ba881c4ca4c539bd4dbd51c12b9c8"
+      ],
+      "last_step_run": "7b5c0c98b3da4457ace8592f2071097e",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "0baccec7fa022dd351a5c078e829159535e41d9bbb90e129d8c63148579796e4",
+  "notes": "Independently found by the review of sofa-9d46a361d03eb8150e9049b35da2337e (pull request #282) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: tests/sofa/test_deploy.py SettingsTests.test_profile_loads_and_refuses_bad_after_merges settings legs (hasattr gate) / src/sofa/deploy.py settings(profile_doc) - module body not supplied\nscenario: The read-side half of C2 (deploy.settings returns after_merges, absent => 1, 0 reads as disabled, positive passes through) is armed behind 'if deploy is None or not hasattr(deploy, \"settings\"): return'; if the reader is absent on main the legs skip silently and the promised trigger default is never pinned by any executed check.\nexpected: C2's read side pinned by executed evidence at head: deploy.settings(profile_doc) reads self_deploy.after_merges with absent => 1 and 0 => 0.\nobserved: Only the validation legs are mutation-proven; the settings legs have no execution record and the diff never touches deploy.py, so the gate may trip - the config key would be validated and dormant until a consumer lands.\nevidence: Diff hunks: the hasattr return gate and the ImportError deploy=None idiom in tests/sofa/test_deploy.py; no deploy.py hunk in the diff; guard_proofs entry covers the refusal legs only; runner records show 1263/1263 pass and lint/mypy clean.\nsuggested fix: Record the check: read src/sofa/deploy.py settings(profile_doc). If it exists and reads self_deploy.after_merges with absent => 1, the armed legs execute and the finding closes; if absent, file the self-deploy reader/consumer as its own work item - the key is validated and dormant until then, and the hasattr arming is the file's established pre-implementation idiom."
+}

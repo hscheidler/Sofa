@@ -1,0 +1,1215 @@
+{
+  "schema": 1,
+  "id": "sofa-a5049b6ec202196f07e5f0598684d0a1",
+  "rev": 60,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a49bfb9dcf964656976c9f73",
+    "expires": 1797444955.279109
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-a5049b6ec202196f07e5f0598684d0a1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
+  ],
+  "updated": "2026-12-16T17:15:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8fae5124ba034f0c820a35858251a3cd",
+      "parent": "sofa-mzbhyjvbvjvakaky",
+      "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- Two write sites, both in merge(): src/sofa/promote.py:414 park spread, src/sofa/promote.py:423 full record {paths,base,ours,theirs,round}.\n- Reader uses .get, indifferent to extra keys: src/sofa/promote.py:462,464-470.\n- No exact-set pin. tests/sofa/test_promote.py:414,423,495,504,508 assert single keys only.\n- Reporter's conflict_cursor absent at f8a4a0a: grep conflict_cursor over src+tests empty.\n- PR branch outside sandbox: git rev-parse --verify origin/sofa/task-sofa-7fb467e13e1475e5fb7e8984e4f37039 -> NO_BRANCH.\n- Severity: test gap, no customer path broken -> minor indirect criterion (dead coverage), rare drift.\n- Risk low: one test file, no API, no caller-visible change, delete cases to revert.\n- Cost m: new cases extend coverage in tests/sofa/test_promote.py beyond local single-key asserts. Prior step's s reading rejected by s boundary rule.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should the pin also assert the resolver hand-off key set, or is a writer-side exact-set assert enough?",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete added cases in tests/sofa/test_promote.py. No src change, no data, no consumers. Revert verified by nothing persisted at runtime.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Resolver turn keeps trusting impl.merge_conflict shape. Test-only pin. No behavior change."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, e.g. test_park_rewrite_keeps_the_exact_record_key_set)",
+          "check": "Seed m[\"impl\"][\"merge_conflict\"]={paths,base,ours,theirs,round:2} as tests/sofa/test_promote.py:504; p.integrate_main returns conflict; assertEqual(set(mc), CONFLICT_RECORD_KEYS), round==2, result \"parked\"",
+          "expected": "Park spread preserves the same 5 keys; red if park branch stops preserving a key or adds one",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, resolver hand-off)",
+          "check": "After first conflict, call p.validate(t) with stubs from tests/sofa/test_promote.py:452-459; capture context; assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS) and context carries base/ours/theirs/round/paths",
+          "expected": "Resolver turn receives the same 5-key record; red if reader-side shape drifts",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::MergeConflictTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v",
+          "expected": "All existing 10 tests stay green (observed green at f8a4a0a now: 10 tests OK in 0.067s)",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:339-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "change diff (tests/sofa/test_promote.py only)",
+          "check": "git diff --stat vs base",
+          "expected": "Only additions inside tests/sofa/test_promote.py; no src/ change; tests/sofa/test_merge_conflict_contract_guard.py untouched",
+          "id": "c6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py:348 class MergeConflictTests",
+          "check": "Read each new case: it pins a written record, not a read requirement; comment names the failing drift",
+          "expected": "Each case names one writer and the drift it catches; no assertion weaker than exact set",
+          "id": "c7",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-mzbhyjvbvjvakaky",
+          "parent-child"
+        ],
+        [
+          "sofa-6870e9bbc12fe4d7c6526b12ecb28483",
+          "validates"
+        ],
+        [
+          "sofa-9a45ae1b06a6c05faf44357e7e829220",
+          "validates"
+        ],
+        [
+          "sofa-38c3d440240d23bef067d993e95136f4",
+          "validates"
+        ],
+        [
+          "sofa-febc29b2e20b83466dc52e1f5928dc7e",
+          "validates"
+        ],
+        [
+          "sofa-4634d1052f8326f5eeb532694b35f95f",
+          "validates"
+        ],
+        [
+          "sofa-e4a7a579a7865bdb3238ea78e5c8e949",
+          "validates"
+        ],
+        [
+          "sofa-874518557c510f025ca89975ca9259cb",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_promote.py:348 MergeConflictTests (two new cases)",
+        "tests/sofa/test_promote.py:504 park-seed fixture and :452-459 validate stubs (reused)",
+        "src/sofa/promote.py:414 park spread",
+        "src/sofa/promote.py:466-473 resolver context"
+      ],
+      "next_step": "implement",
+      "released_by": "8fae5124ba034f0c820a35858251a3cd",
+      "approval_required": false,
+      "impl": {
+        "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
+        "branch": "sofa/task-sofa-a5049b6ec202196f07e5f0598684d0a1",
+        "head": "e383a6d4cea1af6814e1ec58192186ffa251e8ab",
+        "candidate_ids": [
+          "sofa-016bb3905a642ac2948091b256127b1b",
+          "sofa-0354d6a4a4ef693f293f8d673be1fb71",
+          "sofa-03998eebcc38e79a5462e84d7c92c130",
+          "sofa-0453491bf193f9e76732ebd781827b0c",
+          "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
+          "sofa-05d1863951d295581e8fb5a8b189a15b",
+          "sofa-080bdb8f3acc5f27bb0358222127a472",
+          "sofa-098908e0d92ae146dd22bd4e53d63c05",
+          "sofa-09f22d263ed0f3401e9c3c128a23be6d",
+          "sofa-170cdd330137f5a4eb48602c9d47877d",
+          "sofa-186d64fbb89e9be00342b7dfa681b761",
+          "sofa-18fec4202582b3e7ebd3c5d75a8f3243",
+          "sofa-19b9ff66534553daf4bda144683af10a",
+          "sofa-1c9342d48b449c730ce1c2d4b58df242",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "sofa-25e6533ee4c9a5d66c02fc08062463ab",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-3157f359382ca82a6dd66b4166fe90ea",
+          "sofa-3a7fa06d80a234b5c1c9f800182359dc",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-3fc4b8e930a02367d78fb73b364f1c78",
+          "sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
+          "sofa-413c0dbf6bda9dd90fce7de2f0b4b634",
+          "sofa-428e3a921542c694df41f24d7c860025",
+          "sofa-476782afb66ba34657ee28f829b44aed",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-519260651c5285c28c0e5742c87acb47",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-5ba23daef09d782b287f153792830213",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-679a13a6f55b60f38ea987ba0748c82d",
+          "sofa-6817b4021762a8e790055fe316df86e5",
+          "sofa-68bf105819d15cac8864f472861acca4",
+          "sofa-6a044bf55608e984bdb0d1d42897951f",
+          "sofa-6c3836b83201cdfaec5d073d3cc17800",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
+          "sofa-71bd85483d80527bc4f0c9471a087ca9",
+          "sofa-740de81e3093077bcc2f42c1dcea4303",
+          "sofa-7a6514f5089323c488889a60697b5e6b",
+          "sofa-7d11a8f490a94c6d34746a1f6c65857a",
+          "sofa-7dc5d2e782fe4b4e458def0dd3f69513",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-848a045f9a3382a827f76087bb6fe0c1",
+          "sofa-864444728b2f4b5b266cde6b66570642",
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-90fc73c6396d59effac623cc09bde9f4",
+          "sofa-917d0301dce9ec39b91e189ff13fb5c4",
+          "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+          "sofa-9740a6e6bf218ac53b95be58e601960f",
+          "sofa-987fbfefa2ecbe5128ddbb57871c4e44",
+          "sofa-9a02ef5f87440399b4aeac7e3974951a",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+          "sofa-a6defba3751fc87a05dadc63d0a2db62",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a84e79bea54dac7b6304aeec4be1071e",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-a968579be5bc507f8da6fc199485d15b",
+          "sofa-aa8a9a59e423b08c33d1605db007cf91",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-af10022e06ca47b12774a9a4204115b2",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+          "sofa-b29d063f9034f923f065772ad7857eec",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b772952f3d175b5b296fe595394464d6",
+          "sofa-bb519a9034f739052785c503d41e005d",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c1b4164d6d15c6f72df13e585c52a7bd",
+          "sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
+          "sofa-c323c7e469196bb6392e8ac923bf80d8",
+          "sofa-c3767cbba31fb7031565304c3c72c6dd",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-cb611a3f4b5f93054ca392a37f8e5439",
+          "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-cfbc7e288700b94ec15132c132279843",
+          "sofa-d007bba4266561870d7fe68191d88d7a",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d137da9cd6ed4c589d9330c04cbf5cdd",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4517aa7a365be938bd74d5606d2be4e",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-d7da11af0d08728e92eec9730463221d",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-db52e96211571afa8082c82c621e42f0",
+          "sofa-dd696d22d037446bd6c427dbb61b2d91",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e2180c665ee54f31ccb5f308ee3f0109",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e4463749c497e3e65fa8f2c05df446b8",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+          "sofa-e803c22895995334bf32162594d01715",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f8c32e18ef9559a13872ede821c9777f",
+          "sofa-fae29f01890e3411899faa2f7c2287ab",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-fdf006637d1084c3b42cb928cb301e44",
+          "sofa-fea732f9a8f323878d663e28e8d7cdc2",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1073,
+                "passed": 1073
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1070,
+                "passed": 1070
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "protection_head": "aa302b84bedcba208e6319e9cba5cdaee4014aa2",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "tests.install.test_install.NoToolLinkTest.test_install_keeps_the_two_argument_contract",
+          "tests.install.test_install.NoToolLinkTest.test_no_tool_links_are_created",
+          "unittest.loader._FailedTest.tests.ottoman.test_atomic_write_fsync",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_named_fields",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_stamp_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
+          "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
+          "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
+          "tests.sofa.test_carry.PutTests.test_put_truncates_and_persists_one_part",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_group_that_already_exited_is_not_an_error",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_non_timeout_exception_still_kills_the_group",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises",
+          "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+          "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "tests.sofa.test_controller_model_fallback.InventoryExhaustionGuard.test_exhausting_every_model_defers_with_a_reason_naming_each",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_planner_blocker",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
+          "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_c4_no_outbound_needle_and_sentence",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_dashboard_module_makes_no_outbound_request",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_lock",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind_in_writer",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_define_done_surface",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_records",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_diff_base_after_merge",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_truncated_provider_answer_defers_instead_of_failing_the_item",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_clears_an_unreconciled_pause_with_a_live_peer_request_pending",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_filing_dedupe",
+          "unittest.loader._FailedTest.tests.sofa.test_gates",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_deepseek_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_price_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_guard_case_pins_head_content",
+          "tests.sofa.test_hold_label_parity.HoldLabelParityTests.test_the_controller_hold_label_is_the_store_park_label",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_worktree_strand",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_merge_conflict_contract_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools_catalog",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_closed_original",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_malformed_closed_at",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_stubbing_another_items_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_requires_executing_a_caller_visible_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_review_rejects_an_unexecuted_change",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "tests.sofa.test_project_config_pair_order.PairPreconditionOrderTest.test_ledger_without_binding_refuses_before_prompts",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file_title",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_defaults_the_project_to_the_current_directory",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_runs_with_an_explicit_project",
+          "unittest.loader._FailedTest.tests.sofa.test_project_optional_arg",
+          "tests.sofa.test_project_usage_metavar.HelpWordingUnchangedGuard.test_the_parent_help_listing_keeps_the_documented_wording",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_metavar_names_exactly_the_listed_subcommands",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "unittest.loader._FailedTest.tests.sofa.test_prove_guards_pending_stale_drop",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_reopened_reversal",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_ledger_column_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_report_ledger_shape",
+          "unittest.loader._FailedTest.tests.sofa.test_report_missing_requests_table",
+          "unittest.loader._FailedTest.tests.sofa.test_report_outcome",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.InspectDescriptionContractGuard.test_the_inspect_description_states_the_documented_runtime_contract",
+          "tests.sofa.test_research.InspectResourceLimitGuard.test_no_extra_element_sits_between_the_prefix_and_the_shell_tail",
+          "tests.sofa.test_research.InspectResourceLimitGuard.test_prlimit_block_is_pinned",
+          "tests.sofa.test_research.InspectResourceLimitGuard.test_the_checked_in_source_keeps_every_limit_and_the_shell_tail",
+          "tests.sofa.test_research.InspectResourceLimitGuard.test_the_command_reaches_sh_c_verbatim_behind_a_separator",
+          "tests.sofa.test_research.InspectResourceLimitGuard.test_the_sandbox_prefix_still_leads_the_prlimit_argv",
+          "tests.sofa.test_research.InspectTmpWiringGuard.test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_research_python_env_falls_through",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_venv_candidate_is_skipped",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_research_python_env_wins_over_the_tools_and_the_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_resolver_probes_no_subprocess",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_pycheck_python_is_the_next_choice",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_venv_runtime_python_wins_over_pycheck_and_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_with_nothing_resolved_anywhere_the_result_is_none",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_without_tools_binaries_python3_comes_from_the_path",
+          "tests.sofa.test_research.SandboxCommandUntouchedGuard.test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_bytecode_writing_is_disabled_in_every_sandbox",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_python_prepends_its_directory_ahead_of_the_path",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_absent_branch_is_not_a_human_question",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_branch_presence_is_described_as_conditional",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_blank_query_without_any_filter_keeps_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_closed_refusal_keeps_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_closed_within_seconds_refusals_keep_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_empty_filter_refusal_keeps_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_invalid_closed_within_seconds_values_keep_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_query_refusals_carry_the_exact_search_issues_message",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_process_profile_notes_research_checks_may_execute_python",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_requirements_security_records_research_sandbox_contract",
+          "tests.sofa.test_research_search_bad_json_args.SearchIssuesNonJsonArgumentsGuard.test_non_json_arguments_raise_refused",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_research_search_filters",
+          "unittest.loader._FailedTest.tests.sofa.test_review_cause_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_resume_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_both_profiles_keep_the_separate_defects_human_gate_route",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_guidance_carries_both_clauses",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_separate_defects_keeps_its_research_tools",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_the_inspection_mandate_and_classes_stay_intact",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_timeout",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "unittest.loader._FailedTest.tests.sofa.test_store_commit",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout",
+          "tests.sofa.test_timeout_partial_output.PayloadlessTimeout.test_payloadless_timeout_keeps_the_timed_out_record",
+          "tests.sofa.test_timeout_partial_output.RecordShape.test_only_timeout_records_gain_output",
+          "tests.sofa.test_timeout_partial_output.SubprocessBoundary.test_subprocess_returns_exit_and_combined_output",
+          "unittest.loader._FailedTest.tests.sofa.test_triggers",
+          "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
+        ],
+        "guards": [
+          {
+            "criterion": "c2",
+            "path": "tests/sofa/test_promote.py::MergeConflictTests::test_park_rewrite_keeps_the_exact_record_key_set",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_park_rewrite_keeps_the_exact_record_key_set",
+            "wrong_change": "park spread at src/sofa/promote.py:414 (CONFLICT_ROUNDS cap branch) rewritten as a fresh record keeping only paths and round, dropping base/ours/theirs: the parked record stops telling what conflicted; the existing cap test still reads round and park_reason and stays green for that partial drop",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "impl[\"merge_conflict\"] = {**(impl.get(\"merge_conflict\") or {}), \"paths\": list(conflicts)}",
+              "new": "impl[\"merge_conflict\"] = {\"paths\": list(conflicts), \"round\": prior_round}"
+            },
+            "evidence": "Case exists at head aa302b84 (added by T1, tests/sofa/test_promote.py MergeConflictTests); no duplicate added. Scratch run at head: mutation keeps round, so test_a_repeated_conflict_parks_at_the_round_cap stays green (round==2, park_reason intact) while this case goes red at assertEqual(set(mc), CONFLICT_RECORD_KEYS) (set is {paths, round}) - protection only this case adds; reverted, tree byte-identical."
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_promote.py::MergeConflictTests::test_resolver_turn_receives_the_exact_record_key_set",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_receives_the_exact_record_key_set",
+            "wrong_change": "resolver hand-off at src/sofa/promote.py:466-473 stops carrying a record key into the turn context (round dropped from the dict(...) construction, or a record key read under a drifted name), so the resolver turn no longer receives the same five-key record; no existing case asserts the context keys - the three-way-diff case only reads diffs and outcomes",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "round=conflict.get(\"round\"), base=base, ours=ours, theirs=theirs,",
+              "new": "base=base, ours=ours, theirs=theirs,"
+            },
+            "evidence": "Case exists at head aa302b84 (added by T1); no duplicate added. Scratch run at head: mutation removes round from the resolve_conflict context; the case goes red at assertIn(\"round\", ctx). No existing case reads the context keys, so nothing else moves; reverted, tree byte-identical."
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_promote.py::MergeConflictTests",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "wrong_change": "an edit regressing an existing MergeConflictTests sensor of the protected set - e.g. resolve_conflict returning the MERGE cursor so the resolved change is forge-merged behind the reviewers' backs instead of re-entering review",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "return self.project_validate(task, m, REVIEW)",
+              "new": "return self.project_validate(task, m, MERGE)"
+            },
+            "evidence": "Existing registered case; no duplicate added. Scratch run at head: mutation makes validate(t) return \"merge\" and the case fails at assertEqual(p.validate(t), \"adversarial-review\"); reverted, tree byte-identical."
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "the profile's check commands drift (lint/types dropped or the suite filtered), so c5 would no longer gate the change",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_carry*.py'\", expect: full-unfiltered-suite-passed }"
+            },
+            "evidence": "Existing registered case pins the three c5 commands in config/process/process.sofa.yaml; mutation filters the suite and the case fails on assertIn(UNIT, text). No duplicate added. Proven in scratch: red, revert green."
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_guard_case_pins_head_content.py::ProtectContractHeadContentGuard::test_d1_protect_tests_contract_states_the_head_preimage_contract",
+            "case": "tests.sofa.test_guard_case_pins_head_content.ProtectContractHeadContentGuard.test_d1_protect_tests_contract_states_the_head_preimage_contract",
+            "wrong_change": "an out-of-allowance edit - a src/sofa/delivery.py drift of the protect-tests contract sentence or of the promised byte-identical EDIT boundary, or any change touching files other than additions inside tests/sofa/test_promote.py - also re-checkable by git diff --stat vs base",
+            "mutation": {
+              "path": "tests/sofa/test_guard_case_pins_head_content.py",
+              "old": "                  \"give a non-empty old that matches that file exactly once; use an empty old \"",
+              "new": "                  \"give a non-empty old that matches that file exactly once; use an empty OLD \""
+            },
+            "evidence": "Existing registered head-content pin; no duplicate added. Scratch run at head: mutation drifts the guard's expected EDIT literal, assertEqual(EDIT, UNCHANGED_EDIT) fails, case red - the same red a delivery.py drift of that boundary produces; reverted, tree byte-identical."
+          },
+          {
+            "criterion": "c7",
+            "path": "tests/sofa/test_promote.py::MergeConflictTests::test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read",
+            "wrong_change": "one of the two key-set cases weakened to a subset read - the exact set(mc) == CONFLICT_RECORD_KEYS assertion replaced by reading only the fields that case happens to check, so a writer or reader drift that keeps those fields passes silently",
+            "mutation": {
+              "path": "tests/sofa/test_promote.py",
+              "old": "        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)\n        self.assertEqual(mc[\"round\"], 2)                       # capped, not incremented again",
+              "new": "        self.assertIn(\"paths\", mc)\n        self.assertEqual(mc[\"round\"], 2)                       # capped, not incremented again"
+            },
+            "evidence": "Prior attempt failed proof: its old paired the exact-set line with the paths line, which are not contiguous in head (the round assertion sits between), so the preimage was stale. Corrected to the contiguous pair as it appears in the park case; the resolver case's exact-set line carries a trailing comment, so the pair matches exactly once. Scratch run at head: mutation weakens the park case to assertIn, its source loses the needle, the meta-guard goes red while the weakened park case itself stays green - exactly the c7 drift; reverted, tree byte-identical. No duplicate of the meta-guard added."
+          }
+        ],
+        "implement_head": "76a3f8fa9a4e1bc1ba579d6c50655d315878eaa6",
+        "guard_proofs": [
+          {
+            "criterion": "c2",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_park_rewrite_keeps_the_exact_record_key_set",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_receives_the_exact_record_key_set",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_guard_case_pins_head_content.ProtectContractHeadContentGuard.test_d1_protect_tests_contract_states_the_head_preimage_contract",
+            "path": "tests/sofa/test_guard_case_pins_head_content.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c7",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read",
+            "path": "tests/sofa/test_promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "corrections": 1,
+        "last_correction": "the proposed edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_promote.py",
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "case added in implement diff (tests/sofa/test_promote.py, MergeConflictTests): seeds m[\"impl\"][\"merge_conflict\"]={paths:[\"src/sofa/x.py\"],base:BASE0,ours:OURS0,theirs:THEIRS0,round:2}, stubs integrate_main->(False,[conflict]), calls p.merge, asserts result \"parked\", set(mc)==CONFLICT_RECORD_KEYS, round==2. Executed: full unfiltered suite at head green 1073/1073 vs baseline 1070/1070 \u2014 delta +3 equals exactly the 3 added methods in this pure-addition diff, so the case was collected and green. Guard proof (runner-executed): mutating src/sofa/promote.py park spread to a fresh {paths,round} record turned this case red at assertEqual(set(mc), CONFLICT_RECORD_KEYS) while test_a_repeated_conflict_parks_at_the_round_cap stayed green; reverted tree byte-identical. Matches expected 'red if park branch stops preserving a key or adds one'."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "case added in implement diff: runs self.conflicted() first-conflict fixture, stubs model_turn/finalize/write/run_checks/push_branch/close_item/merge_pull_request, p.validate(t) -> \"adversarial-review\", asserts set(m[\"impl\"][\"merge_conflict\"])==CONFLICT_RECORD_KEYS and ctx carries base/ours/theirs/round/conflicts with values equal to the record (conflicts==paths). Executed: covered green by the head suite 1073/1073 (+3 delta = the 3 added methods). Guard proof (runner-executed): dropping round=conflict.get(\"round\") from the resolve_conflict context construction (src/sofa/promote.py:466-473) turned this case red at assertIn(\"round\", ctx); no existing case reads the context keys; reverted byte-identical. Resolver turn receives the same 5-key record."
+            },
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "runner executed the configured full unfiltered suite at head, which subsumes the named per-class command: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2192 1073/1073 passed, exit 0, zero failures. Diff to MergeConflictTests is additions-only (no existing case edited, renamed or deleted; new method names collide with none of the 13 pre-existing ones), so every pre-existing case ran unchanged and green. Guard proof (runner-executed): flipping resolve_conflict's return to MERGE made the existing protected case test_resolved_conflict_reenters_review_not_merge fail at assertEqual(p.validate(t), \"adversarial-review\") \u2014 the existing sensor still bites; reverted byte-identical."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "executed at head: lint (python -m ruff check .) exit 0, types (python -m mypy src/sofa src/ottoman src/diwan) exit 0, unit-tests discover 'test_*.py' 1073/1073 passed \u2014 full unfiltered suite. Baseline comparison: same three commands at base 9ef6aa3, all exit 0, both diagnostics arrays empty on both sides \u2014 no new ruff/mypy diagnostic. Build configuration unchanged: diff touches no config file; config/process/process.sofa.yaml project_checks.sofa still declares lint+types+full-unfiltered-suite, pinned by the green guard test_sofa_checks_pin_lint_types_and_full_unfiltered_suite whose mutation (filtering the suite to 'test_carry*.py') was proven red."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "supplied implement diff vs base 9ef6aa3: one file, tests/sofa/test_promote.py, +76/-0 (hunk @@ -386,6 +386,17 @@ and @@ -551,6 +562,71 @@, both additions-only). No src/ change (task invariant 'no src change' holds; src/sofa/promote.py untouched). tests/sofa/test_merge_conflict_contract_guard.py not in the diff. Only additions inside tests/sofa/test_promote.py, as the criterion requires."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "read all three new cases in the diff. test_park_rewrite_keeps_the_exact_record_key_set: comment names writer (park spread, src/sofa/promote.py round cap) and drift (spread replaced by fresh {\"paths\": ...} losing base/ours/theirs/round \u2014 'a dropped base/ours/theirs parks green today'). test_resolver_turn_receives_the_exact_record_key_set: names reader (resolve_conflict context build) and drift (key lost or read under a drifted name before the hand-off). test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read: meta-guard pinning both cases to the exact-set needle via inspect. No assertion weaker than the exact set: assertEqual(set(mc), CONFLICT_RECORD_KEYS) in both; context key/values asserted one-to-one. Suite green confirms meta-guard passes at head; its mutation proof (weakening park case to assertIn) went red."
+            }
+          ],
+          "reproduction": {
+            "before": "n/a \u2014 this change adds sensors only; no defect reproduction named in criteria",
+            "after": "n/a"
+          },
+          "diagnostics": {
+            "before": "lint: exit 0, no diagnostics; types: exit 0, no diagnostics; unit-tests: 1070/1070 (base 9ef6aa3)",
+            "after": "lint: exit 0, no diagnostics; types: exit 0, no diagnostics; unit-tests: 1073/1073 (head 76a3f8fa)",
+            "build_configuration": "identical three commands from config/process/process.sofa.yaml project_checks.sofa on both sides; diff touches no config; pin guard green in suite"
+          },
+          "design_promises": [
+            {
+              "promise": "no src/ change; public behavior of src/sofa/promote.py unchanged",
+              "kept_in_diff": "diff contains no src/ file; only tests/sofa/test_promote.py additions; suite green at same command set"
+            },
+            {
+              "promise": "T1 cases and guard files untouched (tests/sofa/test_merge_conflict_contract_guard.py, process check guard, head-content guard)",
+              "kept_in_diff": "none of these files appear in the implement diff; their guard cases green in head suite and each proven red under its own mutation"
+            }
+          ],
+          "unverified": [],
+          "coverage": {
+            "read": "implement diff (full); src/sofa/promote.py (park spread, resolve_conflict context, integrate_main); config/process/process.sofa.yaml check commands; tests/sofa/test_promote.py new cases and MergeConflictTests surroundings; the three supplied guard test files",
+            "checks_executed": [
+              "lint at head: exit 0",
+              "mypy at head: exit 0",
+              "full unfiltered unit suite at head: 1073/1073",
+              "baseline lint/types/suite at base 9ef6aa3: clean, 1070/1070",
+              "6 guard mutation proofs, each red under mutation then byte-identical on revert"
+            ],
+            "not_reached": "could not independently re-run any command (no shell); runner-recorded results taken as executed evidence"
+          },
+          "handover": {
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "retrospective": {
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "none"
+          }
+        },
+        "prediction": {
+          "probability": 0.78,
+          "checklist": {
+            "review-behavior": "- diff scope tests/sofa/test_promote.py only; src/sofa/promote.py untouched, only pinned (c6)\n- park writer pinned: seed merge_conflict round:2, integrate_main conflict, merge -> parked, round stays 2, exact 5-key set (c2; src/sofa/promote.py:414)\n- reader hand-off pinned: validate(t) resolver turn ctx carries base/ours/theirs/round/conflicts equal to record (c3; src/sofa/promote.py:466-473)\n- no src behavior change; existing MergeConflictTests cases tests/sofa/test_promote.py:348 untouched",
+            "review-test-evidence": "- c4 observed green at f8a4a0a: 10 tests OK 0.067s \u2014 predates 3 new cases; head 76a3f8fa re-run not evidenced\n- new cases reuse proven stubs tests/sofa/test_promote.py:452-459 and park fixture :504\n- c7 meta-guard: needle 'assertEqual(set(mc), CONFLICT_RECORD_KEYS' must appear in both cases; red on weakening to subset read\n- c6: no src change; tests/sofa/test_merge_conflict_contract_guard.py untouched",
+            "review-readability": "- c7 met: each case comment names one writer and the drift caught (park spread :414; resolver hand-off :466-473)\n- CONFLICT_RECORD_KEYS module comment maps cases to c2/c3/c7\n- exact-set assertions, no weaker read\n- paren-free needle justified in meta-guard comment; one needle pins both cases",
+            "review-error-handling": "- conflict outcomes pinned: park on capped round; record survives resolver hand-off into turn ctx\n- meta-guard fails red if either case weakened\n- residual: ctx key 'conflicts' vs criterion wording 'paths' \u2014 resolved by author reading :466-473, not by a run at head"
+          },
+          "retrospective": {
+            "fit": "Right-sized. One file, three cases. Diff read in one pass.",
+            "missing": "No run output at head. c4 cites f8a4a0a, 10 tests; head 76a3f8fa adds 3. No ruff/mypy output supplied.",
+            "wanted": "Fresh c4+c5 run at head sha. Closes verification gap on new cases.",
+            "cost": "Effort: diff reading, stub cross-check :452-459, needle logic check. No execution possible from here.",
+            "friction": "c4 expected text embeds stale observation inside criterion. Head sha mismatch forced inference.",
+            "cheaper": "yes",
+            "notes": "Prediction step, no LGTM issued. Dominant risk: new tests unverified at head; secondary: ctx key name, ruff line-length on long comment lines."
+          },
+          "handover": {
+            "done": "T2 review, head 76a3f8fa vs base 9ef6aa37. Diff read fully. c2/c3/c6/c7 checked from diff. c4/c5 evidence stale (f8a4a0a, 10 tests, pre-new-cases). No src change found. No reject-level finding.",
+            "remains": "1) Run c4 at head: expect 13 tests OK. 2) Run c5: ruff, mypy, full suite at head. 3) Confirm resolver ctx key 'conflicts' at src/sofa/promote.py:466-473.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v \u2014 expect 13 OK.",
+            "decided": "Lean pass: test-only, criteria-aligned. Rejected reject: c6 shows tests-only scope, no unexecuted src surface added; stale c4 is evidence gap, not defect.",
+            "invariants": "No src/ edit. Existing cases at tests/sofa/test_promote.py:348 untouched. tests/sofa/test_merge_conflict_contract_guard.py untouched. CONFLICT_RECORD_KEYS exactly paths/base/ours/theirs/round.",
+            "verified": "Nothing executed this step. Evidence limited to supplied diff and criterion text.",
+            "assumed": "merge parks at round cap with round kept 2. validate resolver ctx uses key 'conflicts' for paths. ruff line-length tolerates new comment lines."
+          }
+        },
+        "review": {
+          "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
+          "head": "76a3f8fa9a4e1bc1ba579d6c50655d315878eaa6",
+          "stat": "tests/sofa/test_promote.py | 76 ++++++++++++++++++++++++++++++++++++++++++++++\n 1 file changed, 76 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1073,
+                  "passed": 1073
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "case added in implement diff (tests/sofa/test_promote.py, MergeConflictTests): seeds m[\"impl\"][\"merge_conflict\"]={paths:[\"src/sofa/x.py\"],base:BASE0,ours:OURS0,theirs:THEIRS0,round:2}, stubs integrate_main->(False,[conflict]), calls p.merge, asserts result \"parked\", set(mc)==CONFLICT_RECORD_KEYS, round==2. Executed: full unfiltered suite at head green 1073/1073 vs baseline 1070/1070 \u2014 delta +3 equals exactly the 3 added methods in this pure-addition diff, so the case was collected and green. Guard proof (runner-executed): mutating src/sofa/promote.py park spread to a fresh {paths,round} record turned this case red at assertEqual(set(mc), CONFLICT_RECORD_KEYS) while test_a_repeated_conflict_parks_at_the_round_cap stayed green; reverted tree byte-identical. Matches expected 'red if park branch stops preserving a key or adds one'."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "case added in implement diff: runs self.conflicted() first-conflict fixture, stubs model_turn/finalize/write/run_checks/push_branch/close_item/merge_pull_request, p.validate(t) -> \"adversarial-review\", asserts set(m[\"impl\"][\"merge_conflict\"])==CONFLICT_RECORD_KEYS and ctx carries base/ours/theirs/round/conflicts with values equal to the record (conflicts==paths). Executed: covered green by the head suite 1073/1073 (+3 delta = the 3 added methods). Guard proof (runner-executed): dropping round=conflict.get(\"round\") from the resolve_conflict context construction (src/sofa/promote.py:466-473) turned this case red at assertIn(\"round\", ctx); no existing case reads the context keys; reverted byte-identical. Resolver turn receives the same 5-key record."
+              },
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "runner executed the configured full unfiltered suite at head, which subsumes the named per-class command: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2192 1073/1073 passed, exit 0, zero failures. Diff to MergeConflictTests is additions-only (no existing case edited, renamed or deleted; new method names collide with none of the 13 pre-existing ones), so every pre-existing case ran unchanged and green. Guard proof (runner-executed): flipping resolve_conflict's return to MERGE made the existing protected case test_resolved_conflict_reenters_review_not_merge fail at assertEqual(p.validate(t), \"adversarial-review\") \u2014 the existing sensor still bites; reverted byte-identical."
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "executed at head: lint (python -m ruff check .) exit 0, types (python -m mypy src/sofa src/ottoman src/diwan) exit 0, unit-tests discover 'test_*.py' 1073/1073 passed \u2014 full unfiltered suite. Baseline comparison: same three commands at base 9ef6aa3, all exit 0, both diagnostics arrays empty on both sides \u2014 no new ruff/mypy diagnostic. Build configuration unchanged: diff touches no config file; config/process/process.sofa.yaml project_checks.sofa still declares lint+types+full-unfiltered-suite, pinned by the green guard test_sofa_checks_pin_lint_types_and_full_unfiltered_suite whose mutation (filtering the suite to 'test_carry*.py') was proven red."
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "supplied implement diff vs base 9ef6aa3: one file, tests/sofa/test_promote.py, +76/-0 (hunk @@ -386,6 +386,17 @@ and @@ -551,6 +562,71 @@, both additions-only). No src/ change (task invariant 'no src change' holds; src/sofa/promote.py untouched). tests/sofa/test_merge_conflict_contract_guard.py not in the diff. Only additions inside tests/sofa/test_promote.py, as the criterion requires."
+              },
+              {
+                "id": "c7",
+                "verdict": "pass",
+                "evidence": "read all three new cases in the diff. test_park_rewrite_keeps_the_exact_record_key_set: comment names writer (park spread, src/sofa/promote.py round cap) and drift (spread replaced by fresh {\"paths\": ...} losing base/ours/theirs/round \u2014 'a dropped base/ours/theirs parks green today'). test_resolver_turn_receives_the_exact_record_key_set: names reader (resolve_conflict context build) and drift (key lost or read under a drifted name before the hand-off). test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read: meta-guard pinning both cases to the exact-set needle via inspect. No assertion weaker than the exact set: assertEqual(set(mc), CONFLICT_RECORD_KEYS) in both; context key/values asserted one-to-one. Suite green confirms meta-guard passes at head; its mutation proof (weakening park case to assertIn) went red."
+              }
+            ],
+            "reproduction": {
+              "before": "n/a \u2014 this change adds sensors only; no defect reproduction named in criteria",
+              "after": "n/a"
+            },
+            "diagnostics": {
+              "before": "lint: exit 0, no diagnostics; types: exit 0, no diagnostics; unit-tests: 1070/1070 (base 9ef6aa3)",
+              "after": "lint: exit 0, no diagnostics; types: exit 0, no diagnostics; unit-tests: 1073/1073 (head 76a3f8fa)",
+              "build_configuration": "identical three commands from config/process/process.sofa.yaml project_checks.sofa on both sides; diff touches no config; pin guard green in suite"
+            },
+            "design_promises": [
+              {
+                "promise": "no src/ change; public behavior of src/sofa/promote.py unchanged",
+                "kept_in_diff": "diff contains no src/ file; only tests/sofa/test_promote.py additions; suite green at same command set"
+              },
+              {
+                "promise": "T1 cases and guard files untouched (tests/sofa/test_merge_conflict_contract_guard.py, process check guard, head-content guard)",
+                "kept_in_diff": "none of these files appear in the implement diff; their guard cases green in head suite and each proven red under its own mutation"
+              }
+            ],
+            "unverified": [],
+            "coverage": {
+              "read": "implement diff (full); src/sofa/promote.py (park spread, resolve_conflict context, integrate_main); config/process/process.sofa.yaml check commands; tests/sofa/test_promote.py new cases and MergeConflictTests surroundings; the three supplied guard test files",
+              "checks_executed": [
+                "lint at head: exit 0",
+                "mypy at head: exit 0",
+                "full unfiltered unit suite at head: 1073/1073",
+                "baseline lint/types/suite at base 9ef6aa3: clean, 1070/1070",
+                "6 guard mutation proofs, each red under mutation then byte-identical on revert"
+              ],
+              "not_reached": "could not independently re-run any command (no shell); runner-recorded results taken as executed evidence"
+            },
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "retrospective": {
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            }
+          },
+          "prediction": {
+            "probability": 0.78,
+            "checklist": {
+              "review-behavior": "- diff scope tests/sofa/test_promote.py only; src/sofa/promote.py untouched, only pinned (c6)\n- park writer pinned: seed merge_conflict round:2, integrate_main conflict, merge -> parked, round stays 2, exact 5-key set (c2; src/sofa/promote.py:414)\n- reader hand-off pinned: validate(t) resolver turn ctx carries base/ours/theirs/round/conflicts equal to record (c3; src/sofa/promote.py:466-473)\n- no src behavior change; existing MergeConflictTests cases tests/sofa/test_promote.py:348 untouched",
+              "review-test-evidence": "- c4 observed green at f8a4a0a: 10 tests OK 0.067s \u2014 predates 3 new cases; head 76a3f8fa re-run not evidenced\n- new cases reuse proven stubs tests/sofa/test_promote.py:452-459 and park fixture :504\n- c7 meta-guard: needle 'assertEqual(set(mc), CONFLICT_RECORD_KEYS' must appear in both cases; red on weakening to subset read\n- c6: no src change; tests/sofa/test_merge_conflict_contract_guard.py untouched",
+              "review-readability": "- c7 met: each case comment names one writer and the drift caught (park spread :414; resolver hand-off :466-473)\n- CONFLICT_RECORD_KEYS module comment maps cases to c2/c3/c7\n- exact-set assertions, no weaker read\n- paren-free needle justified in meta-guard comment; one needle pins both cases",
+              "review-error-handling": "- conflict outcomes pinned: park on capped round; record survives resolver hand-off into turn ctx\n- meta-guard fails red if either case weakened\n- residual: ctx key 'conflicts' vs criterion wording 'paths' \u2014 resolved by author reading :466-473, not by a run at head"
+            },
+            "retrospective": {
+              "fit": "Right-sized. One file, three cases. Diff read in one pass.",
+              "missing": "No run output at head. c4 cites f8a4a0a, 10 tests; head 76a3f8fa adds 3. No ruff/mypy output supplied.",
+              "wanted": "Fresh c4+c5 run at head sha. Closes verification gap on new cases.",
+              "cost": "Effort: diff reading, stub cross-check :452-459, needle logic check. No execution possible from here.",
+              "friction": "c4 expected text embeds stale observation inside criterion. Head sha mismatch forced inference.",
+              "cheaper": "yes",
+              "notes": "Prediction step, no LGTM issued. Dominant risk: new tests unverified at head; secondary: ctx key name, ruff line-length on long comment lines."
+            },
+            "handover": {
+              "done": "T2 review, head 76a3f8fa vs base 9ef6aa37. Diff read fully. c2/c3/c6/c7 checked from diff. c4/c5 evidence stale (f8a4a0a, 10 tests, pre-new-cases). No src change found. No reject-level finding.",
+              "remains": "1) Run c4 at head: expect 13 tests OK. 2) Run c5: ruff, mypy, full suite at head. 3) Confirm resolver ctx key 'conflicts' at src/sofa/promote.py:466-473.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v \u2014 expect 13 OK.",
+              "decided": "Lean pass: test-only, criteria-aligned. Rejected reject: c6 shows tests-only scope, no unexecuted src surface added; stale c4 is evidence gap, not defect.",
+              "invariants": "No src/ edit. Existing cases at tests/sofa/test_promote.py:348 untouched. tests/sofa/test_merge_conflict_contract_guard.py untouched. CONFLICT_RECORD_KEYS exactly paths/base/ours/theirs/round.",
+              "verified": "Nothing executed this step. Evidence limited to supplied diff and criterion text.",
+              "assumed": "merge parks at round cap with round kept 2. validate resolver ctx uses key 'conflicts' for paths. ruff line-length tolerates new comment lines."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, e.g. test_park_rewrite_keeps_the_exact_record_key_set)",
+              "check": "Seed m[\"impl\"][\"merge_conflict\"]={paths,base,ours,theirs,round:2} as tests/sofa/test_promote.py:504; p.integrate_main returns conflict; assertEqual(set(mc), CONFLICT_RECORD_KEYS), round==2, result \"parked\"",
+              "expected": "Park spread preserves the same 5 keys; red if park branch stops preserving a key or adds one",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py::MergeConflictTests (new case, resolver hand-off)",
+              "check": "After first conflict, call p.validate(t) with stubs from tests/sofa/test_promote.py:452-459; capture context; assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS) and context carries base/ours/theirs/round/paths",
+              "expected": "Resolver turn receives the same 5-key record; red if reader-side shape drifts",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py::MergeConflictTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v",
+              "expected": "All existing 10 tests stay green (observed green at f8a4a0a now: 10 tests OK in 0.067s)",
+              "id": "c4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:339-341",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "Exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic",
+              "id": "c5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "change diff (tests/sofa/test_promote.py only)",
+              "check": "git diff --stat vs base",
+              "expected": "Only additions inside tests/sofa/test_promote.py; no src/ change; tests/sofa/test_merge_conflict_contract_guard.py untouched",
+              "id": "c6",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:348 class MergeConflictTests",
+              "check": "Read each new case: it pins a written record, not a read requirement; comment names the failing drift",
+              "expected": "Each case names one writer and the drift it catches; no assertion weaker than exact set",
+              "id": "c7",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-a5049b6ec202196f07e5f0598684d0a1",
+          "head": "76a3f8fa9a4e1bc1ba579d6c50655d315878eaa6",
+          "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
+          "opened": true,
+          "number": 240,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/240"
+        },
+        "adversarial_review": {
+          "head": "e383a6d4cea1af6814e1ec58192186ffa251e8ab",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "d54ec14d375fbcccdcd222054a45e4e760f332b7313fb0ff3327efaf233203ee": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_promote.py::MergeConflictTests::test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read (meta-guard); verification diagnostics tie 1073/1073 to head 76a3f8fa while the review head is e383a6d4",
+              "scenario": "An auditor reads the verification record for this change: it asserts a +3 test delta and +76 diff lines, but the delivered diff adds 4 test methods and +94 lines, so the recorded full-suite count (1073) and the recorded hunk sizes correspond to the pre-meta-guard snapshot, not the delivered head",
+              "expected": "Recorded executed evidence (suite count, hunk sizes, head hash) should describe the delivered head e383a6d4, where the suite should count 1074",
+              "observed": "Recorded 1073/1073 with +76/+3 bookkeeping matches the 3-method snapshot; the delivered 4th method (the meta-guard) is evidenced green only via its mutation-proof scratch run (red under weakening mutation, byte-identical revert), not via a recorded full-suite count at the delivered head",
+              "evidence": "Input head e383a6d4 vs diagnostics 'head 76a3f8fa' and guard evidence 'head aa302b84'; criteria c6 evidence cites hunks (386,17)/(551,71)=+76 while the supplied diff hunks are (386,20)/(551,86)=+94; diff contains 4 'def test_' additions; checks array records unit-tests 1073/1073 with no head hash. Immateriality established: zero '-' lines (no existing case touched), one added method cannot change other modules' collection, the meta-guard ran green at final content in the c7 proof, and a plain inspect-based method adds no ruff/mypy surface under the pinned rule set",
+              "impact": "Indirect only: an auditor recomputing the delta from the record hits a one-test mismatch and must re-derive that the meta-guard was executed; no customer workflow is affected \u2014 the change is tests-only and the guards demonstrably bite",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of sofa-a5049b6ec202196f07e5f0598684d0a1 (record hygiene only; no code action)",
+              "fix": "None required in this change: the delivered diff is correct as written and every added case is green and mutation-proven. For the record only (next verification step on any follow-up): state the head hash beside each executed count and recompute the delta from the delivered diff, so count arithmetic matches the reviewed head. Not merge-blocking because it is an inconsistency in recorded bookkeeping, not in the change, and the underlying execution evidence (green suite, six red-under-mutation proofs with byte-identical reverts) is complete for the delivered content",
+              "signature": "d54ec14d375fbcccdcd222054a45e4e760f332b7313fb0ff3327efaf233203ee"
+            },
+            "27f51ccd5de5bd7f908d605f8a44382e4f13ffd741885d3452d787405f5f051f": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_promote.py::MergeConflictTests::test_first_conflict_writes_the_exact_record_key_set (comment labels it c1; supplied criteria enumerate c2-c7 only)",
+              "scenario": "The task's define-done list is read against the delivered test file: criteria c2-c7 each map to a named case, but the c1-labeled case (fresh first-conflict writer pinned to the exact key set) has no corresponding criterion entry in the supplied criteria list",
+              "expected": "Every guard case the change delivers traces to a numbered done criterion, or is explicitly an extra beyond the done list",
+              "observed": "The c1 case exists, is green in the executed suite, and carries the strongest writer-side pin in the class, but the supplied criteria jump from nothing to c2, so its requirement is evidenced by the case itself and the task title rather than by a numbered criterion",
+              "evidence": "Criteria array in the review input starts at id c2; the diff's constant comment reads 'c1 guard constant' and the case comment reads '# c1: the fresh record writer ... must write exactly {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"}'",
+              "impact": "Indirect: traceability of one already-passing, already-proven guard case is looser than its siblings; no behavior, coverage or execution gap \u2014 the case runs and its drift (writer drops/renames/adds a key) is exactly what it asserts",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of sofa-a5049b6ec202196f07e5f0598684d0a1 (documentation-level only)",
+              "fix": "None required in this change: the case is correct, executed green in the 1073/1073 suite, and its protection is distinct (it is the only case pinning the fresh writer; c2 pins the park rewrite, c3 the reader). For the record only: if a c1 criterion was defined upstream of this review, carry its number in the case comment as c2/c3 do; if none was defined, note the case as a beyond-done extra. Not merge-blocking: a missing criterion label on a green, mutation-proven test weakens bookkeeping, not the change",
+              "signature": "27f51ccd5de5bd7f908d605f8a44382e4f13ffd741885d3452d787405f5f051f"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "b41908d9a296a68634c45cbe3ce39b5121350a77f0d7e18f86130629c01280d7": {
+              "attribution": "pre-existing-unrelated",
+              "location": "tests/sofa/test_promote.py::MergeConflictTests::test_park_rewrite_keeps_the_exact_record_key_set (writer under test: park spread in src/sofa/promote.py merge, CONFLICT_ROUNDS cap branch)",
+              "scenario": "A future edit rewrites the park spread to keep all five record keys but clobbers base/ours/theirs values (e.g. base set to None or a stale value); the new key-set guard and the resolver hand-off case both stay green.",
+              "expected": "The parked merge_conflict record preserves the seeded values BASE0/OURS0/THEIRS0 so the resolver turn reconciles from the recorded three-way inputs.",
+              "observed": "The new c2 case asserts the exact key set, round==2 and paths values but never compares base/ours/theirs to the seeded values; c3 ties context values to whatever the record holds, so a clobbered record passes there too; no supplied case reads those values from the spread record.",
+              "evidence": "Diff read: c2 assertions are set(mc)==CONFLICT_RECORD_KEYS, mc['round']==2, mc['paths']==['src/sofa/x.py'], park_reason contains 'merge conflict'. The c2 guard proof states the surviving cap test reads only round and park_reason. This gap exists at base (no key-set or value guard before T1) and is not caused or widened by this change; c2's criterion scopes the guard to key sets, so it is not a defect of this pull request.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own work item: extend the park case (or add a sibling) with value assertions assertEqual(mc['base'], 'BASE0'), assertEqual(mc['ours'], 'OURS0'), assertEqual(mc['theirs'], 'THEIRS0') so a keys-intact values-clobbering spread goes red.",
+              "signature": "b41908d9a296a68634c45cbe3ce39b5121350a77f0d7e18f86130629c01280d7"
+            },
+            "c257acc3ee03cd407232725e5e66de150a39f3f9511d422320bb769af20799f8": {
+              "attribution": "pre-existing-unrelated",
+              "location": "verification record (diagnostics head 76a3f8fa, unit-tests 1073/1073) vs head e383a6d4 diff tests/sofa/test_promote.py (+4 collected test methods, base count 1070)",
+              "scenario": "A later reader reconciles the recorded verification evidence with the merged diff: base suite 1070 plus four added collected test methods should read 1074, the recorded head count is 1073, and the diagnostics name head 76a3f8fa while the review head is e383a6d4 and guard scratch runs cite aa302b84.",
+              "expected": "Recorded check counts and head identifiers match the reviewed head so the 'all added cases collected and green' inference is directly checkable.",
+              "observed": "Count delta +3 is stated as 'the 3 added methods' although the cumulative diff adds four methods; the diagnostics head hash differs from the review head, so the recorded suite count cannot be tied to the reviewed tree.",
+              "evidence": "Supplied diff (four `def test_` additions in MergeConflictTests); verification diagnostics 'unit-tests: 1073/1073 (head 76a3f8fa)' vs task head e383a6d4; guard scratch runs cited at aa302b84. The park, resolver and meta-guard cases are independently proven to run and bite by the runner-executed mutation proofs, so the substantive coverage claim holds regardless.",
+              "impact": "Indirect: bookkeeping confusion for later audit of this task's verification evidence; no effect on the shipped behavior, since no src/ change is included and the key-set guards are mutation-proven.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa-a5049b6ec202196f07e5f0598684d0a1",
+              "fix": "File a housekeeping item: re-run the three configured checks at the final review head and record the count and head hash from the same snapshot, so recorded suite counts always reconcile with the diff's added collected cases.",
+              "signature": "c257acc3ee03cd407232725e5e66de150a39f3f9511d422320bb769af20799f8"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-6tnj6gb5bgj2n3um",
+              "title": "File a housekeeping item: re-run the three configured checks at the final\u2026"
+            }
+          ]
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_promote.py"
+          ],
+          "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
+          "ours": "e383a6d4cea1af6814e1ec58192186ffa251e8ab",
+          "theirs": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 1,
+              "diagnostics": [
+                "F811 Redefinition of unused `test_first_conflict_writes_the_exact_record_key_set` from line 553",
+                "--> tests/sofa/test_promote.py:583:9",
+                "|",
+                "581 |         self.assertIn(\"sofa:q-failed-work\", store.calls[-1][\"add\"])",
+                "582 |",
+                "583 |     def test_first_conflict_writes_the_exact_record_key_set(self):",
+                "|         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `test_first_conflict_writes_the_exact_record_key_set` redefined here",
+                "584 |         # c1: the fresh record writer (src/sofa/promote.py) must write exactly",
+                "585 |         # {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"}. A writer that drops, renames or adds a",
+                "554 |         # c1: the fresh record writer (src/sofa/promote.py) must write exactly",
+                "555 |         # {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"}. A writer that drops, renames or adds a",
+                "help: Remove definition: `test_first_conflict_writes_the_exact_record_key_set`",
+                "Found 1 error."
+              ],
+              "counts": null,
+              "failures": [],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "referee_rounds": 1,
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a5049b6ec202196f07e5f0598684d0a1",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Correction limit 2 hit on lint F811: redefinition of unused test_first_conflict_writes_the_exact_record_key_set, defined at tests/sofa/test_promote.py:553 and again at :583. Root cause is a mechanical dedupe left over from the previous conflict resolution, not a criteria gap: the task diff already adds this method once with correct exact-set assertions, and all supplied guard proofs (c2 park spread, c3 resolver context, c7 meta-guard) show the case exists once at head. Fixing needs no new path or exception.",
+            "instruction": "Delete the duplicate definition of test_first_conflict_writes_the_exact_record_key_set at tests/sofa/test_promote.py:583, keep the original at :553, keep all other additions unchanged, then re-run python -m ruff check . and the full unfiltered unit suite before handing back.",
+            "allowed_paths": [],
+            "request": "Correction limit 2: checks failed after resolving the conflict: lint: F811 Redefinition of unused `test_first_conflict_writes_the_exact_record_key_set` from line 553 | --> tests/sofa/test_promote.py:583:9 | |",
+            "at": "2026-12-16T00:18:29Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Correction limit 2 hit on lint F811: redefinition of unused test_first_conflict_writes_the_exact_record_key_set, defined at tests/sofa/test_promote.py:553 and again at :583. Root cause is a mechanical dedupe left over from the previous conflict resolution, not a criteria gap: the task diff already adds this method once with correct exact-set assertions, and all supplied guard proofs (c2 park spread, c3 resolver context, c7 meta-guard) show the case exists once at head. Fixing needs no new path or exception.",
+          "instruction": "Delete the duplicate definition of test_first_conflict_writes_the_exact_record_key_set at tests/sofa/test_promote.py:583, keep the original at :553, keep all other additions unchanged, then re-run python -m ruff check . and the full unfiltered unit suite before handing back.",
+          "decision": "retry",
+          "paths": []
+        }
+      },
+      "remediation": {
+        "actions": [
+          "merge",
+          "referee"
+        ],
+        "last": "referee"
+      }
+    }
+  },
+  "acceptance_criteria": "Seed m[\"impl\"][\"merge_conflict\"]={paths,base,ours,theirs,round:2} as tests/sofa/test_promote.py:504; p.integrate_main returns conflict; assertEqual(set(mc), CONFLICT_RECORD_KEYS), round==2, result \"parked\" -> Park spread preserves the same 5 keys; red if park branch stops preserving a key or adds one\nAfter first conflict, call p.validate(t) with stubs from tests/sofa/test_promote.py:452-459; capture context; assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS) and context carries base/ours/theirs/round/paths -> Resolver turn receives the same 5-key record; red if reader-side shape drifts\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v -> All existing 10 tests stay green (observed green at f8a4a0a now: 10 tests OK in 0.067s)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic\ngit diff --stat vs base -> Only additions inside tests/sofa/test_promote.py; no src/ change; tests/sofa/test_merge_conflict_contract_guard.py untouched\nRead each new case: it pins a written record, not a read requirement; comment names the failing drift -> Each case names one writer and the drift it catches; no assertion weaker than exact set",
+  "master_sha256": "09c0f0b790a354e68f773d937d4c38eaf3fe3e5fc99e909d699adef9d9b0f096"
+}
