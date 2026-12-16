@@ -987,6 +987,48 @@ class PullRequestLookupTests(unittest.TestCase):
             impl_mod.local_json = original
 
 
+class AbandonIdempotencyTests(unittest.TestCase):
+    """c6: abandon_pull_request is idempotent through the impl.pull_request.abandoned marker.
+
+    The second abandon, with the marker present, makes zero forge calls, and a missing
+    pull-request number or token is a no-op. Red until implement adds the method.
+    """
+
+    def test_abandon_is_idempotent(self):
+        from sofa.implement import Worker
+
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        import sofa.forge as forge_module
+        import sofa.gateway as gateway_module
+        import sofa.implement as implement_module
+        patches = [patch.object(implement_module, "local_json", side_effect=record),
+                   patch.object(forge_module, "local_json", side_effect=record),
+                   patch.object(gateway_module, "local_json", side_effect=record)]
+        task = {"id": "sofa-1", "title": "T"}
+        pr = {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patches[0], patches[1], patches[2]:
+            before = len(calls)
+            w.abandon_pull_request(task, m)          # first abandon: the marker is stored
+            self.assertTrue(pr.get("abandoned"), "abandon must store impl.pull_request.abandoned")
+            self.assertGreater(len(calls), before, "the first abandon closes the pull request on the forge")
+            w.abandon_pull_request(task, m)          # second abandon: marker present
+            self.assertEqual(len(calls), before, "second abandon with the marker present made forge calls")
+            # No PR number or token: a no-op, never a raised error.
+            m2 = {"impl": {"pull_request": {"opened": True}}}
+            w.forge_token = lambda: None
+            w.abandon_pull_request(task, m2)
+            self.assertEqual(len(calls), before)
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
