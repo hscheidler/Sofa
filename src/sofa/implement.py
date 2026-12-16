@@ -1389,17 +1389,26 @@ class Worker:
         return line_excerpt(content, (guard or {}).get("path") or path)
 
     def merged_upstream(self, tree, base, head):
-        """The tip of the upstream a mid-flight merge brought in, or None.
+        """The tip of the upstream the branch sits on, or None when that is still the recorded base.
 
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
-        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed.
+        edits out of the integrity verdict and review diff. The second parent is read from the graph, so no
+        branch name is assumed for that case.
 
-        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
-        the branch made, so following the first-parent chain names the branch's newest merge with main."""
-        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
-        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        The upstream is found from origin/main rather than from the branch's first merge: once a branch is
+        recreated or restacked on a newer main, main's own PR merge commits are on its first-parent chain too,
+        and reading their second parent names another task's branch tip instead of the main tip. The merge-base
+        with origin/main is the newest main commit the branch contains in both the merged and restacked cases.
+
+        With no origin/main ref (a detached fixture), first-parent merges still name the upstream tip. Missing
+        origin/main on a branch without merges falls back to the recorded base."""
+        try:
+            upstream = self.git(tree, "merge-base", head, "origin/main")
+        except Refused:
+            merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
+            return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        return upstream if upstream and upstream != base else None
 
     def diff_base(self, tree, base, head):
         """The base a branch's own change is diffed against.
@@ -1517,6 +1526,9 @@ class Worker:
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
             ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
+            # A refused guard record carries the head excerpt the re-declared mutation must copy; dropping it
+            # left protection re-declaring a stale preimage blind.
+            ctx["guard_rejections"] = impl.get("guard_rejections", [])
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -2025,7 +2037,8 @@ class Worker:
         # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
         # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
         # not have yet carries no lease, and the push then creates it.
-        remote_refs = self.git(tree, "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
+        remote_refs = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null",
+                               "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
         sha = remote_refs[0] if remote_refs else ""
         # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
         # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected

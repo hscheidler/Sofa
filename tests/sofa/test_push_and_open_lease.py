@@ -80,7 +80,7 @@ class PushAndOpenLeaseBehaviourGuard(unittest.TestCase):
 
         def fake_git(tree, *args):
             calls.append(list(args))
-            return sha + "\trefs/heads/sofa/task-t" if args and args[0] == "ls-remote" else ""
+            return sha + "\trefs/heads/sofa/task-t" if "ls-remote" in args else ""
 
         with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
             info = worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}},
@@ -92,6 +92,23 @@ class PushAndOpenLeaseBehaviourGuard(unittest.TestCase):
         self.assertEqual(push[-3:], ["-u", "origin", "sofa/task-t"])
         self.assertEqual(info["branch"], "sofa/task-t")
 
+    def test_ls_remote_ignores_misowned_system_ssh_config(self):
+        worker = sofa.implement.Worker.__new__(sofa.implement.Worker)
+        worker.remote = lambda: None
+        worker.forge_token = lambda: None
+        calls = []
+
+        def fake_git(tree, *args):
+            calls.append(list(args))
+            return ""
+
+        with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
+            worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}}, ".", "h")
+        lookup = next(c for c in calls if "ls-remote" in c)
+        push = next(c for c in calls if "push" in c)
+        self.assertIn("core.sshCommand=ssh -F /dev/null", lookup)
+        self.assertIn("core.sshCommand=ssh -F /dev/null", push)
+
     def test_a_sha256_remote_head_is_leased_too(self):
         worker = sofa.implement.Worker.__new__(sofa.implement.Worker)
         worker.remote = lambda: None
@@ -101,7 +118,7 @@ class PushAndOpenLeaseBehaviourGuard(unittest.TestCase):
 
         def fake_git(tree, *args):
             calls.append(list(args))
-            return sha + "\trefs/heads/sofa/task-t" if args and args[0] == "ls-remote" else ""
+            return sha + "\trefs/heads/sofa/task-t" if "ls-remote" in args else ""
 
         with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
             worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}}, ".", "h")
@@ -117,7 +134,7 @@ class PushAndOpenLeaseBehaviourGuard(unittest.TestCase):
 
             def fake_git(tree, *args, _answer=answer):
                 calls.append(list(args))
-                return _answer if args and args[0] == "ls-remote" else ""
+                return _answer if "ls-remote" in args else ""
 
             with mock.patch.object(worker, "git", create=True, side_effect=fake_git):
                 worker.push_and_open({"id": "t"}, {"impl": {"branch": "sofa/task-t", "base": "b"}}, ".", "h")

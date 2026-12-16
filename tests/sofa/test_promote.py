@@ -1527,6 +1527,15 @@ class ReviewInventoryRevisionTests(unittest.TestCase):
                                    "test_inventory_revision": None})
         self.assertEqual(ctx.get("test_inventory_revision"), "")
 
+    def test_review_context_forwards_guard_proofs_and_guard_rejections(self):
+        # C8: the review context must carry the executed guard proofs AND the refused guard
+        # rejections beside the guards list; a context that drops either key leaves the reviewer
+        # judging protection from an incomplete packet, so both are pinned here.
+        ctx = self.review_context({"guard_proofs": [{"criterion": "C8", "proof": "pass"}],
+                                   "guard_rejections": [{"case": "stale_case", "reason": "stale-old"}]})
+        self.assertEqual(ctx.get("guard_proofs"), [{"criterion": "C8", "proof": "pass"}])
+        self.assertEqual(ctx.get("guard_rejections"), [{"case": "stale_case", "reason": "stale-old"}])
+
     def test_an_accepted_review_clears_stale_rework_findings(self):
         p = promoter()
         p.perspectives = lambda m: (["p"], 1)
