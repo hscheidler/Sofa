@@ -23,7 +23,7 @@ try:
 except ImportError:  # pre-implementation: only the reused-primitive legs run
     deploy = None
 
-from sofa import project_config
+from sofa import profile, project_config
 
 
 def git(repo, *args):
@@ -192,6 +192,65 @@ class PendingTests(unittest.TestCase):
                                   "no marker beside the installed package must bootstrap")
             finally:
                 deploy.LIB = original_lib
+
+
+def _voc():
+    """The validation vocabulary, read the loader's own way."""
+    voc = {}
+    for name in ("estimate-bands", "risk", "severity", "priority"):
+        path = profile.resource(profile.ROOT, "Project Configuration/" + name + ".yaml")
+        data = profile.load_yaml(path.read_text())
+        voc[name] = data["bands" if name == "estimate-bands" else "levels"]
+    return voc
+
+
+def _real_profile():
+    """The shipped Sofa-native profile, parsed exactly as load_profile parses it."""
+    path = profile.resource(profile.ROOT, "Project Configuration/process.sofa.yaml")
+    return profile.load_yaml(path.read_text())
+
+
+def _with_self_deploy(doc, after_merges):
+    doc = dict(doc)
+    doc["self_deploy"] = {"after_merges": after_merges}
+    return doc
+
+
+class SettingsTests(unittest.TestCase):
+    """C2: self_deploy.after_merges validates as int; 0 disables; junk refuses."""
+
+    def test_profile_loads_and_refuses_bad_after_merges(self):
+        """C2: the real process.sofa.yaml validates with self_deploy, and the
+        validator refuses -1, "x" and True while accepting 0 and positives."""
+        voc = _voc()
+        base = _real_profile()
+        # The whole loader accepts the real shipped profile.
+        profile.validate_profile(base, voc)
+        if "self_deploy" not in base:
+            # Pre-implementation: the shipped profile does not carry the block
+            # yet; the legs below arm once the change adds it.
+            return
+        self.assertEqual(base["self_deploy"]["after_merges"], 1)
+        # 0 disables and a positive value enables: both legal.
+        for value in (0, 2):
+            profile.validate_profile(_with_self_deploy(base, value), voc)
+        # -1, a string and a bool are refused with the module's ValueError.
+        # True is refused even though bool is an int subclass.
+        for value in (-1, "x", True):
+            with self.assertRaises(ValueError, msg=f"after_merges={value!r} must refuse"):
+                profile.validate_profile(_with_self_deploy(base, value), voc)
+        # The block is optional: a profile without it still validates.
+        absent = dict(base)
+        del absent["self_deploy"]
+        profile.validate_profile(absent, voc)
+        # deploy.settings() surfaces after_merges: absent => 1, 0 => 0.
+        if deploy is None or not hasattr(deploy, "settings"):
+            return
+        self.assertEqual(deploy.settings(absent), 1,
+                         "an absent self_deploy block must default to 1")
+        self.assertEqual(deploy.settings(_with_self_deploy(base, 0)), 0,
+                         "0 must read as disabled, not fall back to the default")
+        self.assertEqual(deploy.settings(_with_self_deploy(base, 2)), 2)
 
 
 if __name__ == "__main__":
