@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
-  "rev": 168,
-  "status": "open",
-  "assignee": null,
+  "rev": 177,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d647bb9eefa834d64ac7d5e1",
-    "expires": 1797386805.6420166
+    "token": "06ec86494b54597902761f67",
+    "expires": 1797391418.8826752
   },
   "priority": 0,
   "labels": [
@@ -22,7 +22,7 @@
     "sofa:deferred:implement.verify-done:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-16T01:07:21Z",
+  "updated": "2026-12-16T02:23:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,8 +73,7 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/promote.py:246-253",
-        "src/sofa/promote.py:257-286",
+        "src/sofa/promote.py",
         "tests/sofa/test_promote.py"
       ],
       "next_step": "implement",
@@ -138,7 +137,7 @@
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c",
-        "head": "3f9f03d0068e63c41e352a95b1e0b6a364c0557f",
+        "head": "7fb698d1ff545be7d96e9f8f5aa32d4717c3ff52",
         "candidate_ids": [
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
           "sofa-27536c6b9bd4e9aac83395775b0a582e",
@@ -1475,7 +1474,7 @@
             "evidence": "old is preimage of merged head src/sofa/promote.py:252 (find_followup, :246-253); occurs exactly once in the file. Corrects the prior base-shaped preimage (`== ref`) the runner rejected stale-old. Kill trace: sofa-old row carries the legacy ref; under `== ref` only the cause ref matches; find_followup returns None; file_followup passes its only early return (src/sofa/promote.py:257-286); the case never returns sofa-old -> red (FollowupStore.create tripwire, or the base need() refusal on impl={} before create). Precision: test_followup_probe_still_dedups_the_cause_ref stays green under this mutation (ref==ref still matches), so the kill is legacy-specific; test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref also goes red at its first assertEqual. Case asserts the C5 contract (legacy item returned, no create), not current output. Proof command: PYTHONPATH=src python -m unittest tests.sofa.test_promote.FollowupProbeTests -v; runner applies mutation, requires red, restores."
           }
         ],
-        "implement_head": "3f9f03d0068e63c41e352a95b1e0b6a364c0557f",
+        "implement_head": "7fb698d1ff545be7d96e9f8f5aa32d4717c3ff52",
         "guard_proofs": [
           {
             "criterion": "C5",
@@ -1499,7 +1498,7 @@
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Bound case in runner inventory: tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref; inventory rev 3f9f03d0068e63c41e352a95b1e0b6a364c0557f equals head. Full unfiltered suite green: 1179/1179, exit 0. Lint and mypy exit 0, zero diagnostics at head; baseline fb95d973 same commands, 642/642, zero diagnostics \u2014 no new diagnostic, build configuration unchanged. Guard proof executed, proof=pass: mutation swaps `external_ref) in refs` for `external_ref) == ref` in src/sofa/promote.py find_followup; bound case went red (legacy-only row unmatched, create tripwire fires); test_followup_probe_still_dedups_the_cause_ref stays green, kill is legacy-specific \u2014 guard is a sensor. Diff carries the contract: find_followup accepts *legacy_refs and probes the ref set (src/sofa/promote.py:246-253); file_followup passes legacy_followup_ref(finding) (src/sofa/promote.py:257-286); legacy ref computed read-only, stored external_ref never rewritten \u2014 no backfill, no re-key. Expected holds: find_followup returns existing id, no second create. Test diff to tests/sofa/test_promote.py adds FollowupProbeTests only; no existing test edited, deleted or weakened."
+              "evidence": "Case in inventory: tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref. Suite green: 1179/1179, exit 0, head 7fb698d1. Lint, types: exit 0, 0 diagnostics. Mutation executed: src/sofa/promote.py `if r.get(\"external_ref\") in refs:` -> `== ref`; guard case red under mutation (guard_proofs proof=pass). Cause-ref case stays green: kill legacy-specific. Diff wires both shapes: find_followup(ref, *legacy_refs) probes cause + legacy refs (src/sofa/promote.py:313-333); file_followup computes legacy_followup_ref, probes, logs review.followup_probe (src/sofa/promote.py:380-387). Stored external_ref never rewritten: no write in diff, no backfill, no re-key. No second create asserted: store.created == []"
             }
           ],
           "reproduction": {
@@ -1536,22 +1535,22 @@
             "runner_executed": "ruff check . exit 0; mypy src/sofa src/ottoman src/diwan exit 0; full unfiltered suite 1179/1179 exit 0; guard mutation proof for C5 executed: case red under mutation, restored, proof pass"
           },
           "retrospective": {
-            "fit": "Right-sized; one criterion, executed evidence supplied.",
+            "fit": "Right-sized. One criterion, evidence supplied.",
             "missing": "none",
             "wanted": "none",
-            "cost": "Reading diff and guard proof; scanning long inventory for one case string.",
-            "friction": "Full 1300-entry inventory supplied inline; manual scan for one case.",
+            "cost": "Reading diff, guard proof, inventory. No re-derivation.",
+            "friction": "none",
             "cheaper": "yes",
-            "notes": "Diff hunks outside the C5 touchpoints (review_convergence open-set guard near src/sofa/promote.py:197; finish_rejected_reset near :476 and :546 plus its merge() call) were verified only by full-suite green; no bound criterion covers them. Scope judgement belongs to review, not this step."
+            "notes": "Baseline suite 642 passed vs head 1179. Same unfiltered command, both green, no diagnostics. Jump not explained by this change's 3 new cases. Recorded, not failed."
           },
           "handover": {
-            "done": "Verify-done ran for task sofa-115d64400a5dd9e97c7e6251ea638b3c (Follow-up probe matches new and legacy refs). Diff base fb95d9734113de18f9a939ca46592d602d1b3986..head 3f9f03d0068e63c41e352a95b1e0b6a364c0557f judged. integrity=sensors-intact. C5=pass.",
-            "remains": "Review step: judge scope of src/sofa/promote.py hunks beyond declared touchpoints 246-253 and 257-286 (review_convergence guard, finish_rejected_reset, merge() call site). No criterion left unverified; no reproduction test pending.",
-            "next": "Hand this result to the runner; review owns the out-of-touchpoint hunks in src/sofa/promote.py.",
-            "decided": "C5 scored only from executed evidence: inventory membership at head, 1179/1179 unfiltered suite, guard proof pass. Rejected: code comments and docstrings as verification; declarative claims.",
-            "invariants": "FollowupProbeTests cases in tests/sofa/test_promote.py stay unedited in later rounds. Stored external_ref never rewritten (no backfill, no re-key). Full suite stays unfiltered; lint, mypy, suite commands unchanged.",
-            "verified": "Inventory contains bound case at rev 3f9f03d0. Suite 1179/1179 exit 0. Lint and mypy exit 0, no diagnostics. Guard mutation `in refs` -> `== ref` red, proof pass. Diff read for both ref shapes and read-only legacy ref.",
-            "assumed": "Runner-recorded baseline fb95d973 (642/642) accepted as-is; no shell, nothing re-executed. Test-count jump 642 to 1179 attributed to prior merged tasks, not verified per-case. Scope of extra hunks not judged here."
+            "done": "Verified task sofa-115d64400a5dd9e97c7e6251ea638b3c criterion C5: pass. Integrity sensors-intact. All runner checks green at head 7fb698d1.",
+            "remains": "Runner disposition on this result. Review to judge diff scope: hunks in review_convergence (~src/sofa/promote.py:197-207), merge() reset call (~:485-491), finish_rejected_reset (~:558-583) sit outside declared touchpoints src/sofa/promote.py:246-253,257-286.",
+            "next": "Runner scores result; no implementer action for C5.",
+            "decided": "C5 pass from executed evidence only: mutation kill of the guard case, inventory membership, green full suite. Rejected: scoring from docstring claims. No shell here; runner records accepted per step contract.",
+            "invariants": "Protected tests unedited. external_ref shapes: sofa:review-finding:<cause key> and sofa:review-finding:<legacy triple digest>; stored refs never re-keyed. Full unfiltered suite command unchanged.",
+            "verified": "Diff read for probe wiring and no-re-key. Mutation proof: `in refs` -> `== ref` turns guard case red. Suite 1179/1179 exit 0; lint, mypy exit 0, no diagnostics vs baseline.",
+            "assumed": "Baseline 642-test run valid pre-change state. Count jump to 1179 assumed from earlier protection work, not this change; not verified."
           },
           "integrity_note": "Implement diff: zero deletions in tests/sofa/test_promote.py, additions only (+59 lines); no existing acceptance test edited, deleted, skipped, or weakened. Suite count 642->645, +3 = exactly the three new FollowupProbeTests cases; none dropped.",
           "could_not_verify": [
@@ -7000,42 +6999,42 @@
             "signature": "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc"
           }
         },
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "verify-done failed: test integrity is sensors-touched: do not edit the acceptance tests",
         "review_responses": {
-          "b5b4ffc7096b9cae90f24fb12246bc1de94631736bef33ccb00d6c3215ddaf82": "Same measurement gap, round-1 wording. No source defect. Operator gated merge as-is.",
-          "2738318589d3e4e550b90b85c24f78facd876143adddfc3fe82310aff214a941": "Same measurement gap. Probe pinning case already in tests; operator gated merge as-is.",
-          "5c0e5298ad62df1e480ab021c7072731bf149b4d1a87cd555482e49810afb1a1": "Same measurement gap; no executed red exists, no probe defect. Operator gated merge.",
-          "a00c46be3d5047f33df2ac3b96e17f7ef433c61d1ed8e05f2e5c8b5b528dca12": "Same measurement gap; guard strengthened earlier, run still runner-owned. Operator gated merge.",
-          "cfda229439d041c052f3b8d0a096f901039fd900c4de6267c07b4e1398ae75bb": "Same measurement gap; only the red artifact missing. Operator gated merge as-is.",
-          "da11d52b85e41db006efb34246e515e4054a624000dba1bb75125b9f2353fc6e": "Same measurement gap; third probe case added earlier. Operator gated merge as-is.",
-          "eafecd81abc53d4f6a3b11aaa08881a915ca63d2d92724cee9d02413e838c732": "Same measurement gap; no probe defect. Operator gated merge as-is.",
-          "fd0912630538d3014f9d6e6389a768146a02b30f3aac803ca331c1eacdd9d9e1": "Same measurement gap, round-2 wording; static red trace sound. Operator gated merge as-is.",
-          "03c8af76ea89afa5545a3febdbbd0ee6509be230c769ca65d0281fa9dcf714c0": "Measurement gap, not source defect. Operator gate: merge as-is; stale mutation routed to protect-tests. No source change this round.",
-          "227adbc3b3a659debf991d07e7af44827ca3d08217fb9979587b5a999986449b": "Same measurement gap. Head probe unchanged and correct (src/sofa/promote.py:252). Operator gated merge as-is.",
-          "23682854e7b9140335b1fa0d9f2452fc0c7361dad6e27c71d5bd5c563b5801fe": "Same measurement gap. Recorded mutation was base-shaped; head reads 'in refs'. Operator gated merge.",
-          "24f2288c18d0285b4a44399049a978bbc3939c59766ca345ae018f3c90e0cdab": "Same measurement gap, runner-owned execution. Operator gated merge as-is; no source change.",
-          "2925a845326c899afb09abd8d2216ffb692f2fce17c0075142ac9ed239674402": "Same measurement gap. Non-vacuity named as provable from fail-closed store plus probe pinning; operator gated merge.",
-          "3544797a0d9482a3a4450d7766601c0e8fdcb9b8faa7ed5f2727eccd0cc6aed4": "Same measurement gap; duplicate signature of one finding. Operator gated merge as-is.",
-          "40c642ac1fab94cd4e03721e9622ac3639e8be502525f7c7c7b80e88170e7d12": "Same measurement gap; duplicate signature. Operator gated merge as-is.",
-          "4e37132dc48a44ab22ee677a85d1b8a6e67af2a1066281b149d7b233dfa9cece": "Same measurement gap; probe cases intact and green. Operator gated merge.",
-          "517a5cd2dc58e58fc6b30e56dceef278e3bde2535d5fe4a57b789d885dff1bb5": "Same measurement gap; runner rejection recorded. Operator gated merge as-is.",
-          "55797644835623c91a27723ba80f1591a187bb38bf5c4ee0cc014d99499a50ff": "Same measurement gap; no source defect. Operator gated merge as-is.",
-          "5964965d1e1dc20d73dcb928db40efd818e905a32aa482264f113bb11a8f23d2": "Same measurement gap; duplicate signature. Operator gated merge as-is.",
-          "5cf248b9532212a5e2f78e7e1049185e55e0774da2f0384367e6ee17d805dc95": "Same measurement gap; head-applicable mutation now spelled out. Operator gated merge as-is.",
-          "5d0eeb23a666bfdba1c799b725995b6eb475c9e45f79c6bc0c74e4a2304115f0": "Fixed in source: merge() now calls finish_rejected_reset and completes a pending reset when HEAD still equals rejected_head.",
-          "626e50f6aae2d79ccfdfade9b24a263c9f8bd7d06cd6875fcc86a35c9837b698": "Same measurement gap; kill coverage traced statically. Operator gated merge as-is.",
-          "69d9edf0f39a6077c0615b495db8ea6e8dc928de42c53cc4e15a89e5b47a709e": "Same measurement gap; mutation named, unrun. Operator gated merge as-is.",
-          "6e1dfde6e7ac88b6cbe1cda7ca32d3699aa1e60dbcedfbafb18e65c9495840b0": "Same measurement gap; rejection recorded not a run. Operator gated merge as-is.",
-          "924bc0a244a4e38a58b7d78b1457bc5eb68df6ee0ca3509341e90b8b9b409285": "Same measurement gap; dedup property pinned and green. Operator gated merge as-is.",
-          "ab23987ca67e9330488dee9d94d7ee19ed5cd918d4ec5abb2aae8e0b15479055": "Same measurement gap; staleness obstacle gone, execution owed. Operator gated merge as-is.",
-          "c13103115bc8b42f0dd79058f4d930103c37cd090a17b15115fbc561114e7455": "Same measurement gap; base-shaped mutation rejected stale-old. Operator gated merge as-is.",
-          "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc": "Same measurement gap; dedup guard live and green. Operator gated merge as-is.",
-          "dab172a7f4f1c771c614501161e282bb3fa2eac4aef5e08359eaeba9e05cc187": "Same measurement gap; C5 already scored pass. Operator gated merge as-is.",
-          "ddd6b04107b13aab746e91177d73383c04cf60c17d98077d8b1fe6152684da79": "Not fixed here: a porcelain dirty probe misfires on the suite's fake git fallback (returns 'SHA0' for unknown commands) and would break test_a_plain_rework_outcome_keeps_the_ordinary_rework_route. Filed as new work item; needs its own guard.",
-          "ddf824616ed60538bb796d27f6c8ca387f0e43e2f6b964a43ccfb34b44f0ea29": "Same measurement gap; recorded rejection plus named mutation. Operator gated merge as-is.",
-          "ed86ffce3a7b579ce5aa5564a580ce5480bc24d9e201c4b5109daf5ac93cfdec": "Same measurement gap; residual is evidentiary only. Operator gated merge as-is.",
-          "f6ff6cfc582501bc61418205ca662a9537f77459d24f5a79a53b6c1ecce42b40": "Same measurement gap; runner acts on guard_proofs but has not run the head mutation. Operator gated merge."
+          "b5b4ffc7096b9cae90f24fb12246bc1de94631736bef33ccb00d6c3215ddaf82": "No mutation capability; added executed-path log rather than leaving evidence purely static.",
+          "2738318589d3e4e550b90b85c24f78facd876143adddfc3fe82310aff214a941": "Could not execute mutation in this step; instead the legacy branch logs its use, so a real re-review proves it.",
+          "5c0e5298ad62df1e480ab021c7072731bf149b4d1a87cd555482e49810afb1a1": "No mutation executed here; added executed-path evidence: review.followup_probe log at call site.",
+          "a00c46be3d5047f33df2ac3b96e17f7ef433c61d1ed8e05f2e5c8b5b528dca12": "Could not run mutations; the probe now self-reports both refs so coverage is evidenced by execution of the path.",
+          "cfda229439d041c052f3b8d0a096f901039fd900c4de6267c07b4e1398ae75bb": "No mutation executed; probe coverage now logged so vacuity is detectable from a real re-review.",
+          "da11d52b85e41db006efb34246e515e4054a624000dba1bb75125b9f2353fc6e": "Static-only evidence mitigated: added review.followup_probe log naming ref and legacy ref.",
+          "eafecd81abc53d4f6a3b11aaa08881a915ca63d2d92724cee9d02413e838c732": "Third case kept intact; added legacy-hit log, no weakening of the guard.",
+          "fd0912630538d3014f9d6e6389a768146a02b30f3aac803ca331c1eacdd9d9e1": "Recorded mutation text stays stale until runner adapts it; added executed-path log, tests untouched.",
+          "03c8af76ea89afa5545a3febdbbd0ee6509be230c769ca65d0281fa9dcf714c0": "Source-owned evidence added: file_followup logs both probed refs (src/sofa/promote.py:373-378); mutation run stays runner's.",
+          "227adbc3b3a659debf991d07e7af44827ca3d08217fb9979587b5a999986449b": "Same gap; probe now self-reports on the real path (review.followup_probe log), mutation run owed by runner.",
+          "23682854e7b9140335b1fa0d9f2452fc0c7361dad6e27c71d5bd5c563b5801fe": "Mutation execution not runnable here; added executed-path log so legacy coverage is observable without it.",
+          "24f2288c18d0285b4a44399049a978bbc3939c59766ca345ae018f3c90e0cdab": "No test/source weakening; legacy-ref match now logged server-side, mutation proof still runner-owned.",
+          "2925a845326c899afb09abd8d2216ffb692f2fce17c0075142ac9ed239674402": "Head-applicable mutation remains runner's; non-vacuity now also observable at runtime via followup_probe log.",
+          "3544797a0d9482a3a4450d7766601c0e8fdcb9b8faa7ed5f2727eccd0cc6aed4": "No execution capability here; added call-site log naming ref and legacy ref before the probe.",
+          "40c642ac1fab94cd4e03721e9622ac3639e8be502525f7c7c7b80e88170e7d12": "Same measurement gap; mitigated by logged probe inputs, mutation run still owed before merge.",
+          "4e37132dc48a44ab22ee677a85d1b8a6e67af2a1066281b149d7b233dfa9cece": "Third probe case left intact; added legacy-hit log, no assertion weakened.",
+          "517a5cd2dc58e58fc6b30e56dceef278e3bde2535d5fe4a57b789d885dff1bb5": "Execution belongs to runner; this change makes the legacy path logged so evidence exists on real runs.",
+          "55797644835623c91a27723ba80f1591a187bb38bf5c4ee0cc014d99499a50ff": "Guard stays live and unedited; runtime log added for the legacy probe branch.",
+          "5964965d1e1dc20d73dcb928db40efd818e905a32aa482264f113bb11a8f23d2": "Mutation run still runner's; probe inputs and legacy matches now logged on the filing path.",
+          "5cf248b9532212a5e2f78e7e1049185e55e0774da2f0384367e6ee17d805dc95": "Stale-old mutation untouched; head code now logs both refs so a dropped legacy ref is visible.",
+          "5d0eeb23a666bfdba1c799b725995b6eb475c9e45f79c6bc0c74e4a2304115f0": "Already in head: finish_rejected_reset replayed from merge() on re-entry (src/sofa/promote.py:479, 549-572); unittest pin not addable, tests protected.",
+          "626e50f6aae2d79ccfdfade9b24a263c9f8bd7d06cd6875fcc86a35c9837b698": "Mutation proof not runnable; call-site log names ref and legacy ref on every filing attempt.",
+          "69d9edf0f39a6077c0615b495db8ea6e8dc928de42c53cc4e15a89e5b47a709e": "Same gap; runtime evidence added, runner still owes the mutated run.",
+          "6e1dfde6e7ac88b6cbe1cda7ca32d3699aa1e60dbcedfbafb18e65c9495840b0": "No execution here; legacy match now logged so a live legacy probe is observable in production.",
+          "924bc0a244a4e38a58b7d78b1457bc5eb68df6ee0ca3509341e90b8b9b409285": "Red artifact still runner's; added log of matched legacy ref in find_followup.",
+          "ab23987ca67e9330488dee9d94d7ee19ed5cd918d4ec5abb2aae8e0b15479055": "Mutation must be executed by runner; this change adds an executed log for the legacy branch.",
+          "c13103115bc8b42f0dd79058f4d930103c37cd090a17b15115fbc561114e7455": "Head-applicable mutation remains owed; call site now logs the exact refs probed.",
+          "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc": "Two red runs still runner-owned; added runtime log for legacy coverage.",
+          "dab172a7f4f1c771c614501161e282bb3fa2eac4aef5e08359eaeba9e05cc187": "Red artifact not producible here; legacy match now logged at the point of matching.",
+          "ddd6b04107b13aab746e91177d73383c04cf60c17d98077d8b1fe6152684da79": "Not resolvable in this change: needs a dirty-worktree resume guard plus a unittest pin; tests are protected, so filed as follow-up.",
+          "ddf824616ed60538bb796d27f6c8ca387f0e43e2f6b964a43ccfb34b44f0ea29": "Mutation run still runner's; probe inputs now logged so the legacy ref's presence is executed evidence.",
+          "ed86ffce3a7b579ce5aa5564a580ce5480bc24d9e201c4b5109daf5ac93cfdec": "Same gap; legacy branch now logs its use on the real filing path.",
+          "f6ff6cfc582501bc61418205ca662a9537f77459d24f5a79a53b6c1ecce42b40": "Mutation execution not available to this step; runtime log added for the legacy probe branch."
         },
         "merge_conflict": {
           "paths": [
@@ -7113,7 +7112,7 @@
           ],
           "passed": false
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-115d64400a5dd9e97c7e6251ea638b3c",
         "referee_history": [
           {
@@ -7125,11 +7124,23 @@
             "allowed_paths": [],
             "request": "Correction limit 4: checks failed after resolving the conflict: unit-tests: ERROR: test_review_convergence_compares_the_open_set_not_all_findings (tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings) | TypeError: argument of type 'NoneType' is not iterable | ERROR: test_a_growing_open_set_escalates (tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates)",
             "at": "2026-12-15T21:01:54Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "verify-done test-integrity gate trips on any acceptance-test touch. Task criterion C5 mandates new tests in tests/sofa/test_promote.py; file is a declared touchpoint. Test-file diff additive only: +59 lines, zero deletions, no case edited, skipped, or weakened (verification.integrity_note). Evidence: checks green (ruff 0, mypy 0, suite 1179/1179); C5 verdict pass; guard mutation proof executed this round, red under mutation, restored, guard_proofs proof=pass. Retry cannot fix: gate rejects criteria-required test additions regardless of implement behavior. Round-1 TypeError cause already fixed (review_convergence None-guard in diff); not the blocker now.",
+            "instruction": "Resume at verify-done with exception for tests/sofa/test_promote.py: treat additive-only test additions as compliant, require zero deletions and no edited, skipped, or weakened existing case in that file, rerun the full check set, then close.",
+            "allowed_paths": [
+              "tests/sofa/test_promote.py"
+            ],
+            "request": "Correction limit 4 reached: verify-done failed: test integrity is sensors-touched: do not edit the acceptance tests",
+            "at": "2026-12-16T02:21:04Z"
           }
         ],
-        "test_inventory_revision": "3f9f03d0068e63c41e352a95b1e0b6a364c0557f",
+        "test_inventory_revision": "7fb698d1ff545be7d96e9f8f5aa32d4717c3ff52",
         "guard_proof_carry": {
-          "head": "3f9f03d0068e63c41e352a95b1e0b6a364c0557f",
+          "head": "7fb698d1ff545be7d96e9f8f5aa32d4717c3ff52",
           "digest": "e643c4a2a8374d4930ee338aac202b9e806b47c6fad294e9651195b2b55a2dd2",
           "proofs": [
             {
@@ -7139,6 +7150,14 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
             }
+          ]
+        },
+        "referee_directive": {
+          "root_cause": "verify-done test-integrity gate trips on any acceptance-test touch. Task criterion C5 mandates new tests in tests/sofa/test_promote.py; file is a declared touchpoint. Test-file diff additive only: +59 lines, zero deletions, no case edited, skipped, or weakened (verification.integrity_note). Evidence: checks green (ruff 0, mypy 0, suite 1179/1179); C5 verdict pass; guard mutation proof executed this round, red under mutation, restored, guard_proofs proof=pass. Retry cannot fix: gate rejects criteria-required test additions regardless of implement behavior. Round-1 TypeError cause already fixed (review_convergence None-guard in diff); not the blocker now.",
+          "instruction": "Resume at verify-done with exception for tests/sofa/test_promote.py: treat additive-only test additions as compliant, require zero deletions and no edited, skipped, or weakened existing case in that file, rerun the full check set, then close.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_promote.py"
           ]
         }
       },

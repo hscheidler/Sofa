@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-e038fc3d02808e33910742e2bfcae316",
-  "rev": 86,
-  "status": "open",
-  "assignee": null,
+  "rev": 95,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "82c5b4a6859fd1f37d0d91fe",
-    "expires": 1797387195.866387
+    "token": "48ec7fd2262a01131d681541",
+    "expires": 1797391608.7794461
   },
   "priority": 0,
   "labels": [
@@ -16,10 +16,10 @@
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:implement.implement:2",
     "sofa:deferred:validate-and-merge.adversarial-review:3",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-16T01:51:07Z",
+  "updated": "2026-12-16T02:26:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +131,7 @@
         "src/sofa/promote.py:296 (decide, read only)",
         "tests/sofa/test_promote_resume.py (new)"
       ],
-      "next_step": "implement",
+      "next_step": "referee",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -167,7 +167,7 @@
         "base": "72493183a237c96c33af9bb8222bd977e60a481f",
         "branch": "sofa/task-sofa-e038fc3d02808e33910742e2bfcae316",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e038fc3d02808e33910742e2bfcae316",
-        "head": "632c51a68db386a00327c0d4e2f7235a5166f2bc",
+        "head": "0ff52aabe41fda258024f4f367666e010d0d8b06",
         "candidate_ids": [
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
           "sofa-109f7ddc9d8534d5a0378fa963c3823d",
@@ -277,17 +277,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_a_replayed_escalation_is_not_commented_again (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_replayed_escalation_is_not_commented_again)",
+                "AssertionError: 1 != 2",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 685,
-                "passed": 685
+                "total": 689,
+                "passed": 688,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_a_replayed_escalation_is_not_commented_again"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -1080,9 +1088,9 @@
             "wrong_change": "A partial pass writes its partial verdict set into impl['adversarial_review'] as perspectives complete, instead of only persisting the carry marked complete=false."
           }
         ],
-        "implement_head": "632c51a68db386a00327c0d4e2f7235a5166f2bc",
-        "corrections": 3,
-        "last_correction": "review rejected: minor src/sofa/promote.py:194-197 (`if announce:` gate on the escalated review comment) and tests/sofa/test_promote_resume.py: Add one guard case in tests/sofa/test_promote_resume.py that drives review() to an escalation decision under an announce=false state \u2014 a complete carry at the same head whose recomputed decision reworks with a convergence reason, or a FailingStore complete-save failure whose decision reworks \u2014 stubb | minor src/sofa/promote.py review() announce gate (imp",
+        "implement_head": "0ff52aabe41fda258024f4f367666e010d0d8b06",
+        "corrections": 5,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_a_replayed_escalation_is_not_commented_again (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_replayed_escalation_is_not_commented_again) | AssertionError: 1 != 2 | FAILED (failures=1)",
         "guard_proofs": [
           {
             "criterion": "c4 review resumes at the first unfinished perspective; model_turn called only for the absent perspectives (task sofa-e038fc3d02808e33910742e2bfcae316)",
@@ -2335,12 +2343,15 @@
           }
         },
         "review_responses": {
-          "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740": "cleanup() pops review_posted_head beside review_carry (promote.py cleanup, both pops present); guard test_cleanup_drops_every_review_resume_key asserts both keys absent.",
-          "84bcd3a338351f384bc4b5805388085f2aae04725e08a4b2f7d5d4dde95eb48a": "guard test_a_replayed_complete_review_does_not_comment_or_rerun added: replay of complete carry at same head makes zero model_turn calls, posts zero comments, keeps verdicts.",
-          "ca17d28e18b192a237cbb79bd8d642160775e4742a68faec2826e1c6cc95faf9": "guard split: test_a_check_change_alone_invalidates_carry and test_an_inventory_change_alone_invalidates_carry each move one digest input alone.",
-          "fd3bd2c9dca3be6e1483d5c0178ae8a73d50b0d1113794a269140773220f4692": "save_review_carry returns bool; complete-save failure suppresses comment via announce=persisted and ...; guard test_a_failed_complete_save_never_posts_a_comment with FailingStore asserts zero comments plus failure log. This round also tightens replayed so a short complete carry cannot silence a comment."
+          "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740": "Head cleanup() pops review_carry, review_posted_head and review_pending_head (src/sofa/promote.py:562-570); kept, pinned by test_cleanup_drops_every_review_resume_key and test_cleanup_drops_the_pending_comment_marker.",
+          "84bcd3a338351f384bc4b5805388085f2aae04725e08a4b2f7d5d4dde95eb48a": "Head replays a complete matching carry with zero model turns and no second comment (src/sofa/promote.py:145, :176-181); kept, pinned by test_a_replayed_complete_review_does_not_comment_or_rerun.",
+          "ca17d28e18b192a237cbb79bd8d642160775e4742a68faec2826e1c6cc95faf9": "Head digests checks and test_inventory as separate inputs (src/sofa/promote.py:225-226); kept, pinned by the split cases test_a_check_change_alone_invalidates_carry and test_an_inventory_change_alone_invalidates_carry.",
+          "fd3bd2c9dca3be6e1483d5c0178ae8a73d50b0d1113794a269140773220f4692": "Head save_review_carry returns bool and the complete-save result gates the comment (src/sofa/promote.py:164-170, :208-219); kept, pinned by test_a_failed_complete_save_never_posts_a_comment.",
+          "3082b7491608a7234b2d36b910c22091c0cf8cfa923d19ae26bb47777599b17d": "Head already digests shown={title,description,criteria} via review_carry_key (src/sofa/promote.py:117-120, :222-231); kept, pinned by test_a_criteria_change_alone_invalidates_carry.",
+          "94caa77b46b99185caa276c803f737414f4600cb6621ffaba4ddfc3299a153f6": "test_a_replayed_escalation_is_not_commented_again reached review() but its escalation depended on the model stub's finding surviving delivery keying; the stub now overrides decide() so both attempts escalate deterministically: attempt 1 posts review+escalation comments (2) and 1 gate, replay posts none and opens gate 2. Deleting `if announce:` at src/sofa/promote.py:194-197 now fails it. This is the check that failed last round (1 != 2) and it is what this edit fixes.",
+          "dbc98cbf3f3974cc8b7fe1476ed71b53118c9aace1d6b7d130c7c0fb3b3365a1": "Head writes review_posted_head only after comment() returns (src/sofa/promote.py:181-183), so a comment still owed re-posts; kept, pinned by test_a_comment_lost_before_it_was_sent_is_posted_on_restart."
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -2352,7 +2363,13 @@
             "request": "Correction limit 4 reached: guard proof failed: c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes (tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment, src/sofa/promote.py): mutation rejected (stale-old)",
             "at": "2026-12-15T21:20:14Z"
           }
-        ]
+        ],
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_a_replayed_escalation_is_not_commented_again (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_replayed_escalation_is_not_commented_again) | AssertionError: 1 != 2 | FAILED (failures=1)",
+          "resume": "implement",
+          "round": 2
+        }
       }
     }
   },

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-3lc5k7n7j7gcvo3s",
-  "rev": 6,
-  "status": "open",
-  "assignee": null,
+  "rev": 13,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "779331e3a25773e642026c8f",
-    "expires": 1797387307.2496748
+    "token": "b02ed105404531d77f4aa5a8",
+    "expires": 1797391536.8845136
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-16T01:17:33Z",
+  "updated": "2026-12-16T02:25:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,11 +39,43 @@
       "disposition": "evidence-needed",
       "evidence": "Item asks to add a mutation proof guarding a deadline refusal prong; new test capability, no behavior change requested, so enhancement (not defect: reporter states green, 864/864, and pre-existing-unrelated).\nReporter's observations: guards[C3].evidence says literal old/new not writable until answer body existed; verification.not_verified first entry.\nMy checks at revision 0777bf7 (checkout /source):\n- tests/sofa/test_inbox.py does not exist: `ls tests/sofa` shows no test_inbox.py; grep -rn 'test_inbox_keeps_owner_and_expiry_rules' /source returns nothing.\n- src/sofa/decisions.py has no `answer()` symbol (`grep -rn 'def answer'` empty). Cited pre-check `need(d[\"state\"] != \"waiting\" or now < datetime.fromisoformat(d[\"deadline\"]), ...)` is absent.\n- Closest real code is decide(): src/sofa/decisions.py:69-71 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` -> forces action \"expired\"; tick() expiry at src/sofa/decisions.py:120-122.\n- Mutation-proof machinery exists: src/sofa/implement.py:813 `self.write(scratch, [mutation], allow_ambiguous=True)`; apply_edits mutation semantics documented at src/sofa/implement.py:110-136.\nMissing check: whether PR #182's branch (tests/sofa/test_inbox.py + answer() pre-check) exists as a ref in this sandbox; no sofa/task-* or PR ref was verified present, and the cited test/guard are not at this revision.",
       "step_runs": [
-        "79a6374650a84a4abfc709500df77e1a"
+        "79a6374650a84a4abfc709500df77e1a",
+        "fa7bf3df37ca4cd9be613ed9d22667ff",
+        "4343ff81abe04add85005736bba02f3a",
+        "d7dac6e799d249e2a057ef1157be04fc"
       ],
-      "last_step_run": "5b77b2ea196c4faaa44b2b1876a4a685",
+      "last_step_run": "4302507762e943d29428e3b7da38fcae",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "dedupe"
+      "next_step": "design",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks new sensor: mutation proof for answer() deadline pre-check (tests/sofa/test_inbox.py::test_inbox_keeps_owner_and_expiry_rules).\nQueries run via search_issues: (1) 'test_inbox_keeps_owner_and_expiry_rules deadline prong mutation proof answer pre-check' (2) 'deadline prong mutation proof answer need state waiting now deadline expired' (3) 'file follow-up work item add mutation proof test_inbox answer pre-check'. Returned 8 matches per query, 30-day window, open items only.\nClosest candidate sofa-y7vann6swcbyphg5: same review, same PR #182, same test file/test name.\nRejected: pins different prong. y7vann6swcbyphg5 wants case for second answer on already-decided gate (decide on state!='waiting'). This item wants mutation proof that removing answer's deadline pre-check breaks refusal. Different assertion, different mutation, separate fixes.\nsofa-6soail7ayfjkvuuh and sofa-myis5k7mnyjmsu2v rejected: runner-wide mutation-proof machinery (implement.py prove_guards / runner execution). Broader platform work; neither names test_inbox nor answer().\nOther candidates rejected as unrelated modules (research refusal rewording, project_config pairing, profile prompt defaults, store temp unlink, dispatch ref, guard old-text staleness).\nSource check at /source revision 0777bf7: tests/sofa/test_inbox.py absent; grep for the case name empty; src/sofa/decisions.py has no def answer(); test_decisions.py carries 5 cases (lines 32-80), none about answer() pre-check. Origin branch origin/sofa/task-ef18a0fb01660909b7d97c903fa1aa70 absent (git rev-parse --verify empty).\nUnknown: PR #182 branch content not in sandbox; cited test/guard unverifiable here. Does not affect uniqueness.",
+        "compared": [
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-7kueaaqm4bpan52l",
+          "sofa-a2xfacp4as6lu67h",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nqnxb2doox5y5uwq",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-s77tibyevllszmib",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-v6synokymga3jxen",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-y7vann6swcbyphg5"
+        ]
+      },
+      "problem": "Requested edit: add a one-off mutation proof that removing the deadline pre-check in answer() breaks test_inbox_keeps_owner_and_expiry_rules deadline prong. Real problem: a pinned refusal can be weakened by a future edit while its green case still passes, because no literal old/new mutation drives that prong to failure. Observed: cited test, guard and answer() do not exist at /source revision 0777bf7; tests/sofa/test_inbox.py absent, `def answer` absent, origin/sofa/task-ef18a0fb01660909b7d97c903fa1aa70 absent. Closest real code is decide() overdue branch at src/sofa/decisions.py:69-71 and tick() expiry at src/sofa/decisions.py:120-122. Expected: every prong of a pinned refusal has an executable mutation so a weakening edit fails a sensor. Scenario class: expiry/deadline refusal paths in the decision protocol (decide() gate: owner may not decide before expiry; overdue coerces to expired). Path: decide() and tick() in src/sofa/decisions.py; not a single call site. Requested edit is a partial fix: it adds one mutation for one prong on a branch not present at this revision, and leaves the decide()/tick() expiry prongs unproven. No human question needed; the deciding fact (absence of the cited test and function) is checkable and recorded. Coverage: read decisions.py:1-140, delivery.py:20-60,185-225,560-600, implement.py:100-140; tests/sofa/test_decisions.py:1-100; grep for answer, mutation, guards.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Work hardens a refusal this project owns. Mutation proofs live in project code (delivery.py:30,195) and cover the expiry/deadline decision gates at decisions.py:69-71,120-122. The missing test is an evidence gap, not a scope boundary."
+      }
     }
   },
   "master_sha256": "93805e7fb6842b0ddc5427e82f12c59ff6a335c7ee05dbe75c5adb109679c8a0",
