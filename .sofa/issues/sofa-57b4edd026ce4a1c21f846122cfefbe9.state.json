@@ -1,19 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-57b4edd026ce4a1c21f846122cfefbe9",
-  "rev": 23,
-  "status": "open",
+  "rev": 30,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-57b4edd026ce4a1c21f846122cfefbe9",
     "sofa:retry:implement.verify-done:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-14T18:16:31Z",
-  "closed": null,
+  "updated": "2026-12-15T07:55:20Z",
+  "closed": {
+    "at": "2026-12-15T07:55:20Z",
+    "reason": "Merged pull request #153: Record locality-only network contract and pin it"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -75,14 +77,13 @@
         "docs/design/dashboard-design.md:46-51",
         "tests/sofa/test_dashboard_design_guard.py:9-21"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "d4bd0cc648a641bf98facb098e043856",
       "approval_required": false,
       "impl": {
         "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
         "branch": "sofa/task-sofa-57b4edd026ce4a1c21f846122cfefbe9",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-57b4edd026ce4a1c21f846122cfefbe9",
-        "head": "30b8d89ba3a54474f9ab053ac9de901d0d56d0c6",
+        "head": "1e2c3369099273043d1e682fb1825f9b9ce91735",
         "candidate_ids": [
           "sofa-109f7ddc9d8534d5a0378fa963c3823d",
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
@@ -814,11 +815,141 @@
           "opened": true,
           "number": 153,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/153"
+        },
+        "adversarial_review": {
+          "head": "30b8d89ba3a54474f9ab053ac9de901d0d56d0c6",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "3614e872561f76f33b2b429b0ef1ebaf5ad6004ad535ad9434934b6d39aaca9f": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_dashboard_no_outbound_guard.py:32-40 (_OUTBOUND_CALLS)",
+              "scenario": "A future edit adds an outbound client call to src/sofa/dashboard.py in a from-import form, e.g. \"from requests import get\" or \"from httpx import AsyncClient\" followed by a call. The guard's tokens match \"import requests\"/\"import httpx\" and urlopen/urllib.request/http.client/socket.connect(/socket.create_connection( shapes, but the literal substring \"import requests\" does not occur in \"from requests import get\", so test_dashboard_module_makes_no_outbound_request stays green while the doc's \"flags an added client call\" claim is silently false for that shape.",
+              "expected": "Per the Serving sentence the change adds, an added client call in src/sofa/dashboard.py is flagged by the named guard.",
+              "observed": "The guard enumerates import-statement and call-site substrings; from-import shapes of the third-party HTTP clients (and a variable-named socket connect) are not matched, so those added client calls pass the guard.",
+              "evidence": "Token tuple read in the diff (tests/sofa/test_dashboard_no_outbound_guard.py:32-40): all third-party entries are \"import X\" forms; no \"from X import\" token; static reasoning, no check executed. The urlopen/urllib.request shape itself is mutation-proven to be caught (runner proof pass), so the gap is limited to the other spellings.",
+              "impact": "Indirect: the design-doc contract claim could become false without any sensor noticing \u2014 a maintenance/trust cost for the doc contract, no customer-facing runtime effect (the shipped dashboard makes no outbound call today).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own hardening item: extend _OUTBOUND_CALLS with \"from requests import\", \"from httpx import\", \"from aiohttp import\", \"from urllib3 import\", \"from urllib.request import\" (and a bare \"socket.\" connect note), or replace the substring scan with a small AST walk over dashboard.py imports and attribute calls. Not a merge blocker: the demonstrated shape is caught, the file docstring states the check is static, and the doc bounds the claim.",
+              "signature": "3614e872561f76f33b2b429b0ef1ebaf5ad6004ad535ad9434934b6d39aaca9f"
+            },
+            "eec102b967d2001637ea371ccf3a6614a8caa5b3a1294a8b720ce8da43f1aa38": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_dashboard_no_outbound_guard.py _OUTBOUND_CALLS tuple and test_dashboard_module_makes_no_outbound_request (:55-62 per verify citation)",
+              "scenario": "A later change adds an outbound client call to src/sofa/dashboard.py in a shape the token list misses, e.g. 'from requests import get', 'from httpx import AsyncClient', or 'import socket' plus 's.connect((host, port))'.",
+              "expected": "The Serving sentence's named guard \u2014 'a test guard (tests/sofa/test_dashboard_no_outbound_guard.py) flags an added client call in src/sofa/dashboard.py' \u2014 flags the added client call.",
+              "observed": "The guard matches only nine literal substrings; 'import requests'/'import httpx'/'import aiohttp'/'import urllib3' do not match 'from X import ...' word order, and no token matches a bare-socket attribute call, so those added client-call shapes pass CI silently. The doc bounds the promise ('not a product no-exfiltration guarantee') and the mutation proof demonstrates the canonical direct shape, so this is hardening, not a broken criterion or promise.",
+              "evidence": "Token list read in the supplied new-file diff; Python substring semantics; guard_proofs entry for test_dashboard_module_makes_no_outbound_request exercises only the direct urlopen probe (proof pass); executed suite green on head confirms no current false positive.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Extend _OUTBOUND_CALLS ('from requests import', 'from httpx import', 'from aiohttp import', 'from urllib3 import', bare '.connect(' attribute call) or switch to an AST walk over import/attribute nodes; refresh the mutation-proof probe to cover the new shapes.",
+              "signature": "eec102b967d2001637ea371ccf3a6614a8caa5b3a1294a8b720ce8da43f1aa38"
+            },
+            "13c5cc55fdc1e11bfd54bc470f077916b64ac45dbff8c4b9299fa6097a432fae": {
+              "attribution": "introduced",
+              "location": "criterion C7 file list vs git diff --stat at head 30b8d89: tests/sofa/test_dashboard_no_outbound_guard.py in diff but unlisted; tests/sofa/test_dashboard.py listed but untouched",
+              "scenario": "Verify runs C7 literally: the diff contains the design-guard needle, the doc paragraph, and the new guard file, not the criterion's three paths.",
+              "expected": "git diff --stat lists exactly tests/sofa/test_dashboard.py, tests/sofa/test_dashboard_design_guard.py, docs/design/dashboard-design.md.",
+              "observed": "The diff lists tests/sofa/test_dashboard_design_guard.py, docs/design/dashboard-design.md, and new tests/sofa/test_dashboard_no_outbound_guard.py; test_dashboard.py is absent. C7's invariant substance \u2014 no src/ change, no runtime or route change \u2014 holds, and C4's mandated doc sentence names the new guard path, so the placement is task-description-compliant.",
+              "evidence": "Supplied diff and C7 text compared directly; verify coverage flagged the deviation 'for review; scope is review's call', and this record is that scope call.",
+              "impact": "indirect",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "review",
+              "fix": "None required \u2014 scope call accepted: moving the guard into test_dashboard.py would be churn with no sensor gain and would desync the doc sentence from the code. For the record, correct C7's file list to name tests/sofa/test_dashboard_no_outbound_guard.py instead of tests/sofa/test_dashboard.py.",
+              "signature": "13c5cc55fdc1e11bfd54bc470f077916b64ac45dbff8c4b9299fa6097a432fae"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "7b0ae952076c0a79a5b241e008938002ca2782debefe77b7fa56f0415ac11ffa": {
+              "attribution": "pre-existing-unrelated",
+              "location": "docs/design/dashboard-design.md Contract tests section, pre-existing sentence per verify design_promises ('registered guard protected, this task does not edit it'); exact line not in the supplied diff",
+              "scenario": "A reader of the design doc's Contract tests section concludes the registered design guard file is never edited by tasks, while repo history (this change) edits REQUIRED_NEEDLES under a criterion mandate.",
+              "expected": "The section describes guard-edit policy without a now-false blanket no-edit claim, or scopes the claim to the task that wrote it.",
+              "observed": "The sentence predates this change and is quoted by the verify step as an unkept promise ('criteria mandate supersedes'); the supplied diff edits tests/sofa/test_dashboard_design_guard.py exactly as C4 mandates. The prose was not written or required by this change, so it is filed as its own item and does not hold this pull request.",
+              "evidence": "Verify design_promises entry quotes the promise and marks it unkept with justification; the sentence text is not visible in the supplied diff hunk, so presence rests on the verify read.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Rewrite the Contract-tests sentence to scope the no-edit claim to its authoring task and state that later criteria may extend REQUIRED_NEEDLES (as C4 did), or drop the clause.",
+              "signature": "7b0ae952076c0a79a5b241e008938002ca2782debefe77b7fa56f0415ac11ffa"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-5whtd6a2zavnihaa",
+              "title": "Rewrite the Contract-tests sentence to scope the no-edit claim to its authoring\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 910,
+                "passed": 910
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "`python3 -m unittest tests.sofa.test_dashboard_design_guard` green with \"no outbound\" in REQUIRED_NEEDLES and the sentence present; red if the sentence is removed. -> guard passes with doc sentence; fails when sentence deleted\n`git diff --stat` of the change lists only tests/sofa/test_dashboard.py, tests/sofa/test_dashboard_design_guard.py, docs/design/dashboard-design.md. -> no src/ change; no runtime or route change",
   "master_sha256": "93b7e5f04875536289ad9b9cb829308212bfea0ea7cc691724b63d8e32cc7f1a",
-  "notes": "Sofa step implement.verify-done exited 1; attempt 1/3, queued for retry"
+  "notes": "Sofa step implement.verify-done exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

@@ -153,7 +153,7 @@ permitted value wherever noted, and an absent field is a malformed finding:
 | Field | Values |
 |---|---|
 | `id` | `finding-<n>` within this change |
-| `signature` | `attribution` + `location` + `scenario or criterion` — the dedup key; equal signatures are one finding |
+| `signature` | `attribution` + `location` + `cause` — the dedup key; equal signatures are one finding. `cause` is the reviewer-declared stable token naming the problem: a restated finding copies the previous round's `cause` from `previous_findings`, and a new `cause` is only for a problem the previous round did not report. A previous finding that carries no `cause` is re-stated without one, so its signature falls back to `attribution` + `location` + `scenario` and matches the stored one |
 | `location` | `path` with base and head ranges, or `unchanged` for a defect outside the diff |
 | `attribution` | `introduced` · `newly-exposed` · `pre-existing-unrelated` |
 | `scenario` | input or call sequence that reaches it |
@@ -516,9 +516,11 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: git_host 4; Chufu 1 | declared and validated only |
 | `agent_pool` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: max 4; Chufu 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8; other deployments 1 | enforced by the gateway, not by the controller |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller |
 
-Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, other deployments 1), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, the same 8 carried by glm at `gateway/strata.yaml:34` and by the remaining catalog routes at `gateway/strata.yaml:56`; 1 is only the fallback for an entry that sets no cap), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+
+Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`gateway/strata.yaml` lines 28, 34 and 56 — deepseek, glm and the remaining catalog routes), so the earlier `other deployments 1` claim was wrong: 1 is only the fallback for a deployment entry that sets no cap. The profile's `per_provider` strata value (4) sits below that catalog cap (8), so the profile narrows concurrency and never asks for more than the gateway enforces. Guards: `tests/sofa/test_concurrency_limit_single_source.py` pins this profile-versus-catalog relation, and `tests/sofa/test_concurrency_knob_doc_guard.py` pins this table and paragraph, including a row case that fails if the corrected cap wording is reverted.
 
 `per_queue`, `per_provider`, `per_resource` and `agent_pool` are declared in the profile and validated by `profile.validate_profile`, but the controller does not enforce them today: only `per_project` is read, by `concurrency()`. `concurrency()` falls back to 1 on any exception raised by the profile loader, so a broken profile narrows concurrency instead of widening it.
 
