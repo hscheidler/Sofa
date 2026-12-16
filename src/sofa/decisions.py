@@ -235,6 +235,7 @@ def answer(store, gate_id, action, actor, reply):
     `decide`'s expiry transition: expiry belongs to `tick`, and an offer must not silently turn
     into a different action than the one the caller asked for.
     The sensors are the cases in tests/sofa/test_inbox.py.
+    Main's `supersede_decision` and `_decision_lock` are untouched here; only the gate-id lookup is new.
     """
     # One lookup from the gate id alone: the gate carries metadata.sofa.waiter, so the operator never has to
     # name the waiting item, and decide keeps the only owner check.
