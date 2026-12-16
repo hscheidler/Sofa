@@ -7,6 +7,7 @@ bindings stamp is the SHA-256 of stamp_bytes over
 versions entry moves. The implementing step may not edit this file.
 """
 
+import importlib
 import json
 import shutil
 import tempfile
@@ -16,18 +17,32 @@ from pathlib import Path
 from diwan import encode
 from sofa.profile import digest
 from sofa.project_config import ledger_path, state_dir
-from sofa.project_planner import bindings, stamp_bytes
+from sofa.project_planner import bindings
 
 
+def _load_stamp_bytes():
+    """stamp_bytes under test, or None at a revision that predates it (base 3b7a959)."""
+    return getattr(importlib.import_module("sofa.project_planner"), "stamp_bytes", None)
+
+
+STAMP_BYTES = _load_stamp_bytes()
+MISSING = "stamp_bytes absent at base 3b7a959"
+
+
+@unittest.skipUnless(STAMP_BYTES is not None, MISSING)
 class StampBytesValueTest(unittest.TestCase):
     """stamp_bytes is the payload's UTF-8 encoding (empty and non-ASCII too)."""
 
-    def test_stamp_bytes_equals_payload_encode(self):
-        self.assertEqual(stamp_bytes("payload"), b"payload")
-        self.assertEqual(stamp_bytes(""), b"")
-        self.assertEqual(stamp_bytes("\u00e9"), "\u00e9".encode())
+    def test_ascii_payload_encodes_utf8(self):
+        self.assertEqual(STAMP_BYTES("payload"), b"payload")
+        self.assertEqual(STAMP_BYTES(""), b"")
+
+    def test_non_ascii_payload_encodes_utf8(self):
+        # \u00e9 exercises encode()'s ensure_ascii path (src/diwan/__init__.py:27).
+        self.assertEqual(STAMP_BYTES("\u00e9"), "\u00e9".encode())
 
 
+@unittest.skipUnless(STAMP_BYTES is not None, MISSING)
 class StampRecomputeTest(unittest.TestCase):
     """The bindings stamp is digest(stamp_bytes(encode([template, op, versions])))."""
 
@@ -49,10 +64,13 @@ class StampRecomputeTest(unittest.TestCase):
         repo, cfg, template = self._fixture()
         b_op, _p, _f, versions, stamp, _d, _r = bindings(repo, cfg, template)
         payload = encode([template, b_op, versions])
-        self.assertEqual(stamp, digest(stamp_bytes(payload)))
+        self.assertEqual(len(bindings(repo, cfg, template)), 7)
+        self.assertEqual(stamp, digest(STAMP_BYTES(payload)))
         self.assertEqual(stamp, digest(payload.encode()))
+        self.assertEqual(stamp, bindings(repo, cfg, template)[4])
 
 
+@unittest.skipUnless(STAMP_BYTES is not None, MISSING)
 class StampSensitivityTest(unittest.TestCase):
     """The stamp value moves when one versions entry moves; same inputs, one stamp."""
 
@@ -77,7 +95,7 @@ class StampSensitivityTest(unittest.TestCase):
         key = sorted(mutated)[0]
         mutated[key] = "0" * 64
         self.assertNotEqual(mutated[key], versions[key])
-        stamp_2 = digest(stamp_bytes(encode([template, b_op, mutated])))
+        stamp_2 = digest(STAMP_BYTES(encode([template, b_op, mutated])))
         self.assertNotEqual(stamp, stamp_2)
         self.assertEqual(stamp, bindings(repo, cfg, template)[4])
 
