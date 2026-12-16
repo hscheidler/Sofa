@@ -7,9 +7,12 @@ collector still collects ``tests.sofa.test_promote`` with its
 SequentialFanoutGuardTests case and that no module surfaces as an
 ``unittest.loader._FailedTest`` placeholder.
 """
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from sofa import implement
 from sofa.implement import Worker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +55,34 @@ class InventoryCollectionParityTests(unittest.TestCase):
         self.assertFalse(
             [case_id for case_id in ids if case_id.startswith("unittest.loader._FailedTest")],
             "inventory collection must not report executed modules as failed placeholders")
+
+
+class InventoryInterpreterSelectionTests(unittest.TestCase):
+    def test_collector_uses_path_python_not_controller_interpreter(self):
+        captured = {}
+
+        def fake_run(argv, **kwargs):
+            captured["argv"] = argv
+            return types.SimpleNamespace(returncode=0, stdout="tests.fake.Case.test_sentinel\n")
+
+        with mock.patch.object(implement.shutil, "which", return_value="/toolchain/bin/python"), \
+                mock.patch.object(implement.subprocess, "run", side_effect=fake_run):
+            ids = collector().test_inventory(Path("."))
+        self.assertEqual(captured["argv"][0], "/toolchain/bin/python")
+        self.assertEqual(ids, ["tests.fake.Case.test_sentinel"])
+
+    def test_collector_falls_back_to_current_interpreter_without_path_python(self):
+        captured = {}
+
+        def fake_run(argv, **kwargs):
+            captured["argv"] = argv
+            return types.SimpleNamespace(returncode=0, stdout="")
+
+        with mock.patch.object(implement.shutil, "which", return_value=None), \
+                mock.patch.object(implement.subprocess, "run", side_effect=fake_run):
+            ids = collector().test_inventory(Path("."))
+        self.assertEqual(captured["argv"][0], implement.sys.executable)
+        self.assertEqual(ids, [])
 
 
 if __name__ == "__main__":

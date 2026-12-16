@@ -64,6 +64,7 @@ OUTCOMES = (
     ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
+    ("not-a-defect", ("not-a-defect", "not a defect")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
@@ -111,7 +112,13 @@ def outcome(issue):
         return "superseded"
     if low.startswith("fixed directly"):
         return "fixed-directly"
-    return reason.split(".")[0][:60]
+    # A machine-readable close reason may lead with a short code and colon
+    # ("not-a-defect: ...", "already-fixed: ..."). Report that code as the category rather than
+    # slicing a file extension or sentence fragment out of the explanation.
+    head, sep, tail = low.partition(":")
+    if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
+        return head
+    return reason.split(". ")[0][:60]
 
 
 def _active_log(log_dir):
