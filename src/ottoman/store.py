@@ -29,8 +29,8 @@ FRONT = "---"
 MASTER_KEYS = ("title", "type", "source", "external_ref", "author", "body")
 OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
 # The controller's HOLD literal, repeated rather than imported: the store layer takes no controller dependency,
-# and a parked record must stay out of every later claim without one. The two strings are not pinned by a test;
-# a change to either literal must keep them equal.
+# and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
+# pins the two strings together).
 PARK = "sofa:needs-inspection"
 
 
