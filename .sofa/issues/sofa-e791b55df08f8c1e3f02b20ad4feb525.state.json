@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e791b55df08f8c1e3f02b20ad4feb525",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-15T12:06:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "9c48e61a538f4b3c973cf70588e62e9a",
+      "parent": "sofa-p5tvhau25kfnl2fg",
+      "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Repro status reproduced (impl.last_check: 1 failure/1003, test_update_must_not_persist_unparseable_closed_at). Code check at 22c122d: Store.update src/sofa/storage.py:81-96 forwards set untouched; src/ottoman/store.py:188-199 writes non-master keys verbatim; no write-time refusal. Dedupe: candidate sofa-i2vdj32sxgmb2fos is a planning.py:231 reader guard, different layer.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".sofa/issues/<id>.state.json closed_at after write",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit; no stored format change. Bad row stays bad only if independent task T3 landed, revert removes duplicate check.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Next malformed closed_at write fails at the Store boundary with the item id, field and value, instead of reaching a downstream reader."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_storage_closed_at_write_boundary.py",
+          "check": "Real Store on temp dir; store.update(item, set={'closed_at': 'not-a-timestamp'}); assert StoreError raised and message contains item id, 'closed_at' and 'not-a-timestamp'",
+          "expected": "Write refused; .sofa/issues/<id>.state.json closed_at unchanged by the refused write",
+          "id": "c1-refuse-names-facts",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage_closed_at_write_boundary.py",
+          "check": "store.update(item, set={'closed_at': '2026-01-02T03:04:05'}) on a naive stamp; read back and apply datetime.fromisoformat; assert tzinfo is timezone.utc",
+          "expected": "Persisted closed_at is aware UTC ISO-8601, or the write is refused with the same named-field error; never a naive or unparseable value",
+          "id": "c2-normalize-naive",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage_closed_at_write_boundary.py",
+          "check": "store.update(item, set={'closed_at': '2026-01-02T03:04:05+00:00'}) and set={'closed_at': None}; assert round trip equals input and no error",
+          "expected": "Valid aware stamp and None round-trip unchanged; no false refusal",
+          "id": "c3-valid-and-none-pass",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-p5tvhau25kfnl2fg",
+          "discovered-from"
+        ],
+        [
+          "sofa-e5f2e338bd1717844ad2c592572d8620",
+          "validates"
+        ],
+        [
+          "sofa-e72bda89ad51c352a24d96f7c5807d28",
+          "validates"
+        ],
+        [
+          "sofa-fc25f41ad6009b44b8fefbc727481dfc",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "9c48e61a538f4b3c973cf70588e62e9a",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Real Store on temp dir; store.update(item, set={'closed_at': 'not-a-timestamp'}); assert StoreError raised and message contains item id, 'closed_at' and 'not-a-timestamp' -> Write refused; .sofa/issues/<id>.state.json closed_at unchanged by the refused write\nstore.update(item, set={'closed_at': '2026-01-02T03:04:05'}) on a naive stamp; read back and apply datetime.fromisoformat; assert tzinfo is timezone.utc -> Persisted closed_at is aware UTC ISO-8601, or the write is refused with the same named-field error; never a naive or unparseable value\nstore.update(item, set={'closed_at': '2026-01-02T03:04:05+00:00'}) and set={'closed_at': None}; assert round trip equals input and no error -> Valid aware stamp and None round-trip unchanged; no false refusal",
+  "master_sha256": "95b23c3e0bcc08388a7da37eadc8f96f560503c1581f6cbc0424c5f678e7f4c1"
+}
