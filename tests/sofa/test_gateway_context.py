@@ -430,6 +430,53 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(["r1"], [r["run"] for r in
                                   failed["waste"]["repeated_model_runs"]])
 
+    # Criterion c2-gateway-books-tokens: the ledger books the token estimate of the raw bound, never the raw
+    # byte count, so the window compare and the booked `max_input` are the same number.
+    def test_begin_request_books_the_token_estimate_not_raw_bytes(self):
+        from sofa.gateway import token_estimate
+        from sofa.research import INSPECT
+
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        tools = [INSPECT]
+        raw = (sum(len(json.dumps(m).encode()) + 64
+                   for m in gateway.calls[0]["messages"]) + 64
+               + len(json.dumps(tools).encode()) + 64)
+        booked = ledger.requests[0]["bound"]
+        self.assertEqual(token_estimate(raw), booked)
+        self.assertLess(booked, raw // 2)
+        self.assertEqual(256, ledger.requests[0]["output"])
+
+    def test_compaction_stops_at_the_window_threshold(self):
+        # Pinned contract: compaction finishes as soon as the request fits, never one token short, so a
+        # request that lands exactly on the threshold is sent, not refused. The fixture reuses the round-1
+        # body and sizes the route so the fully compacted request lands exactly on the threshold (the last
+        # blurb line carries the whole one-line surplus), which is what an off-by-one in the trim loop breaks.
+        body = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                "output": "sofa-guard-probe\n"}
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 1
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(4, len(gateway.calls))
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
+        for request in ledger.requests:
+            self.assertLessEqual(request["bound"] + 256, context)
+        last = gateway.calls[2]["messages"]
+        self.assertEqual(original[0], last[0])
+        blurb = [m for m in last if m.get("role") == "user"
+                 and m["content"].startswith("Compacted earlier research:")]
+        self.assertEqual(1, len(blurb))
+        self.assertEqual(1, len(blurb[0]["content"].splitlines()) - 1)
+
+
 class TokenEstimateSeamTests(unittest.TestCase):
     """Criterion c1-token-estimate-seam: one named token seam.
 
@@ -456,38 +503,6 @@ class TokenEstimateSeamTests(unittest.TestCase):
         # recovery guard) reads the divisor the seam uses, never a second one.
         self.assertEqual(BYTES_PER_TOKEN_FLOOR, BYTES_PER_TOKEN)
 
-    # Criterion c2-gateway-books-tokens: the ledger books the token estimate of the raw bound, never the raw
-    # byte count. These helpers keep the ledger-booking case out of GatewayContextContractTests, whose own
-    # names and count the window guard's contract pins; a new case inside that class was what made the guard
-    # proof report a failure on a non-guard case first.
-    def prepare(self, iterations, context_tokens, script):
-        original = [{"role": "user", "content": "grade this work item"}]
-        ledger = LedgerStub(iterations)
-        gateway = GatewayStub(script)
-        events = []
-        route = {"provider": "strata", "context_tokens": context_tokens,
-                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
-        return original, ledger, gateway, events, route
-
-    def start_step(self, original, ledger, gateway, events, route):
-        return _completion(ledger, "run-1", route, gateway,
-                           [dict(message) for message in original], 256,
-                           tempfile.mkdtemp(), recorder(events), {},
-                           time.monotonic() + 600.0)
-
-    def test_ledger_books_the_token_estimate_not_raw_bytes(self):
-        from sofa.gateway import token_estimate
-        from sofa.research import INSPECT
-
-        original, ledger, gateway, events, route = self.prepare(
-            2, 10 ** 9, [tool_round("c1"), final_round()])
-        self.start_step(original, ledger, gateway, events, route)
-        self.assertEqual(2, len(gateway.calls))
-        tools = [INSPECT]
-        raw = (sum(len(json.dumps(m).encode()) + 64
-                   for m in gateway.calls[0]["messages"]) + 64
-               + len(json.dumps(tools).encode()) + 64)
-        booked = ledger.requests[0]["bound"]
-        self.assertEqual(token_estimate(raw), booked)
-        self.assertLess(booked, raw // 2)
-        self.assertEqual(256, ledger.requests[0]["output"])
+    # Criterion c2-gateway-books-tokens lives on GatewayContextContractTests as
+    # test_begin_request_books_the_token_estimate_not_raw_bytes: one class per guarded contract, one case
+    # per criterion, no duplicate of the same assertions in a second class.
