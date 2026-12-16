@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from diwan import Refused
-from sofa.decisions import decide, open_decision
+from sofa.decisions import answer, decide, open_decision
 from sofa.storage import Store
 
 OWNER = "operator"
@@ -41,7 +41,6 @@ class InboxAnswerTests(unittest.TestCase):
         return waiter["id"], waiter["metadata"]["sofa"]["decision"]["id"]
 
     def test_inbox_answer_records_actor_and_time(self):
-        from sofa.decisions import answer
         store = self._store()
         waiter, gate = self._waiting(store)
         record = answer(store, gate, "approved", OWNER, "Approved: proceed")
@@ -69,7 +68,6 @@ class InboxAnswerTests(unittest.TestCase):
         self.assertEqual(store.issue(other_gate)["status"], "closed")
 
     def test_inbox_keeps_owner_and_expiry_rules(self):
-        from sofa.decisions import answer
         store = self._store()
         waiter, gate = self._waiting(store)
         with self.assertRaises(Refused):
@@ -81,7 +79,6 @@ class InboxAnswerTests(unittest.TestCase):
         self._unchanged(store, late, late_gate)
 
     def test_inbox_refuses_a_gate_it_cannot_resolve(self):
-        from sofa.decisions import answer
         store = self._store()
         plain = store.create(title="Not a gate", issue_type="task",
                              metadata={"sofa": {}})
@@ -99,7 +96,6 @@ class InboxAnswerTests(unittest.TestCase):
         self._unchanged(store, other, other_gate)
 
     def test_inbox_refuses_a_malformed_decision_record(self):
-        from sofa.decisions import answer
         store = self._store()
         cases = (
             ({"deadline": "2999-01-01T00:00:00+00:00"},
@@ -131,6 +127,24 @@ class InboxAnswerTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "decision record is not a mapping"):
             answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
         self.assertNotIn("decisions", store.issue(waiter["id"])["metadata"]["sofa"])
+        self.assertEqual(store.issue(gate["id"])["status"], "open")
+        # The same rule covers every hop of the lookup, not just the decision value: a truthy
+        # non-mapping under the gate's or the waiter's metadata.sofa is a named refusal too.
+        waiter = store.create(title="Malformed decision", issue_type="task",
+                              metadata={"sofa": {}})
+        gate = store.manual_gate(waiter["id"], "Malformed gate: gate sofa")
+        store.update(gate["id"], metadata={"sofa": "not-a-mapping"})
+        with self.assertRaisesRegex(Refused, "gate metadata.sofa is not a mapping"):
+            answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
+        self.assertEqual(store.issue(gate["id"])["status"], "open")
+        waiter = store.create(title="Malformed decision", issue_type="task",
+                              metadata={"sofa": {}})
+        gate = store.manual_gate(waiter["id"], "Malformed gate: waiter sofa")
+        store.update(gate["id"], metadata={"sofa": {"waiter": waiter["id"]}})
+        store.update(waiter["id"], metadata={"sofa": "not-a-mapping"})
+        with self.assertRaisesRegex(Refused, "waiter metadata.sofa is not a mapping"):
+            answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
+        self.assertEqual(store.issue(waiter["id"])["metadata"]["sofa"], "not-a-mapping")
         self.assertEqual(store.issue(gate["id"])["status"], "open")
 
     def _unchanged(self, store, waiter, gate):
