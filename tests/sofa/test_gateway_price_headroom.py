@@ -14,6 +14,10 @@ Written from the documented contract, not from current output:
   list price ($0.036/$0.50 per M, decision sofa-ylcpqdhbe7q5nfr2), so a
   reservation covers the list price and the routing cap stays strictly above
   it; cap == rate x1e6 on both sides (Decimal);
+- the price_floors map stays declared (the admin floor guard reads it and early-returns
+  when it is absent, so deleting the map would silence that guard), and every declared
+  floor stays at or below the route's declared rate, with the deepseek entry either
+  removed or re-pinned at the confirmed $0.036/$0.50 list, never the stale 0.045/0.25;
 - the blocks this change must not touch (strata, router_settings,
   litellm_settings) stay pinned to their documented values;
 - the zero-price/`:free` extra-classifier rule in project_config stays intact.
@@ -252,6 +256,46 @@ class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
                       "module docstring must state the confirmed list price the deepseek pins are re-derived above")
         self.assertNotIn("(deepseek, strata", doc,
                          "module docstring must stop listing deepseek among the untouched blocks")
+
+
+class PriceFloorsMapGuardTest(unittest.TestCase):
+    """The price_floors map stays declared so the admin floor guard cannot be silenced.
+
+    Written from the admin contract and the referee directive (sofa-ylcpqdhbe7q5nfr2
+    round), not from current output: build_config ignores the map (it reads
+    model_list/router_settings/litellm_settings only), so the map's whole job is to
+    record the documented list price and keep the admin floor guard non-vacuous.
+    That guard early-returns when the map is absent, so deleting the map would
+    silence it silently; this guard makes that deletion red instead.
+    """
+
+    def test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate(self):
+        catalog = installed_catalog()
+        floors = catalog.get("price_floors")
+        self.assertIsNotNone(
+            floors,
+            "price_floors must stay declared in the catalog: the admin floor guard "
+            "early-returns when it is absent, so deleting the map would silence the "
+            "floor<=rate check instead of guarding anything")
+        self.assertIn(
+            "z-ai/glm-5.3-flash", floors,
+            "the glm verifier's documented list price floor must survive the deepseek "
+            "re-derivation untouched")
+        rows = {r["model_name"]: r["litellm_params"] for r in catalog["model_list"]}
+        for name, floor in floors.items():
+            self.assertIn(name, rows, f"price floor declared for unknown route {name}")
+            self.assertLessEqual(
+                float(floor["prompt"]), float(rows[name]["input_cost_per_token"]) * 1e6,
+                f"{name} prompt floor must stay at or below the declared rate, so the reservation covers the settled cost")
+            self.assertLessEqual(
+                float(floor["completion"]), float(rows[name]["output_cost_per_token"]) * 1e6,
+                f"{name} completion floor must stay at or below the declared rate, so the reservation covers the settled cost")
+        restored = floors.get("deepseek/deepseek-v4.1-flash-1017")
+        if restored is not None:
+            self.assertEqual(
+                restored, {"prompt": 0.036, "completion": 0.50},
+                "a re-pinned deepseek floor must equal the operator-confirmed list price "
+                "(sofa-ylcpqdhbe7q5nfr2); the stale unsourced 0.045/0.25 figure under-covers")
 
 
 class LedgerRateSourceTest(unittest.TestCase):
