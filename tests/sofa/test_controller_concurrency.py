@@ -1,6 +1,8 @@
 """The local classifier (qwen/strata) is single-slot: a controller must not run two classification steps at once,
 or they contend and each runs to its deadline instead of finishing. The classifier has its own worker slot, so a
-classification turn does not consume a delivery slot."""
+classification turn does not consume a delivery slot. The module also covers the caps that profile resolution
+sizes (the declared profile drives them, with no silent default) and the child env a started step receives
+beside SOFA_CONFIG_PIN: its declared and its resolved profile."""
 
 import tempfile
 import unittest
@@ -173,9 +175,13 @@ class WorkerEnvProfileTests(unittest.TestCase):
         def probe(repo, env, steps, name, claim=False):
             return [dict(id="item-" + name, title=name, labels=[])]
 
-        steps = {"p.implement": dict(command=["/usr/bin/true"], timeout_seconds=60, stamp="pin-123",
-                                     declared_profile="mvp", resolved_profile="sofa"),
-                 "p.verify": dict(command=["/usr/bin/true"], timeout_seconds=60, stamp="pin-456")}
+        # A step spec carries the workflow's `type`/`next` fields too: step_selector and the
+        # workflow validator read them, and a spec missing one turns this env assertion into
+        # a KeyError from unrelated code instead of a result about the env.
+        steps = {"p.implement": dict(type="task", command=["/usr/bin/true"], timeout_seconds=60, next=None,
+                                     stamp="pin-123", declared_profile="mvp", resolved_profile="sofa"),
+                 "p.verify": dict(type="task", command=["/usr/bin/true"], timeout_seconds=60, next=None,
+                                  stamp="pin-456")}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp).resolve()
             with ExitStack() as stack:
@@ -183,6 +189,14 @@ class WorkerEnvProfileTests(unittest.TestCase):
                 stack.enter_context(mock.patch("sofa.controller.new_step_log",
                                                return_value=root / "planner.jsonl"))
                 stack.enter_context(mock.patch("sofa.controller.activity"))
+                # Neither the ledger nor the provider budget is this case's subject: a real one
+                # reads project state this fixture does not have, and a fault there would mask
+                # the env dict this case exists to pin.
+                ledger = stack.enter_context(mock.patch("sofa.controller.Ledger"))
+                ledger.return_value.paused_reason.return_value = None
+                ledger.return_value.clear_reconciled_pause.return_value = False
+                stack.enter_context(mock.patch("sofa.provider_budget.from_gateway",
+                                               side_effect=OSError("no gateway in this fixture")))
                 popen = stack.enter_context(mock.patch("sofa.controller.subprocess.Popen"))
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
