@@ -1447,6 +1447,86 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertIn("C2", m["park_reason"])
 
 
+class BookTokensTests(unittest.TestCase):
+    """c4-implement-books-tokens: one Worker.model_turn logs implement.request input_bound
+    as the raw byte sum and books the ledger request in tokens — max_input must equal
+    token_estimate(input_bound) and stay at most input_bound // 2. The pinned call is
+    Worker.model_turn's `self.ledger.begin_request(run, route, token_estimate(bound), cap)`."""
+
+    def test_worker_turn_logs_raw_bytes_and_books_tokens(self):
+        import json
+        from unittest import mock
+
+        import sofa.implement as impl
+        from diwan import token_estimate
+        w = worker()
+        w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
+        recorded, logged = {}, []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                recorded["messages"] = messages
+                reply = {"verdict": "protected", "guards": [], "evidence": "e", "edits": []}
+                return "receipt", route, 1, 1, [{"finish_reason": "stop",
+                                                 "message": {"role": "assistant",
+                                                             "content": json.dumps(reply)}}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                recorded["max_input"] = max_input
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        w.log = lambda event, **fields: logged.append((event, fields)) if event == "implement.request" else None
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "protect-tests",
+                                                   "delivery": True}):
+            w.model_turn(task_, "protect-tests", {})
+        event, fields = logged[0]
+        # Worker.model_turn's assembly: 64 bytes of per-message framing for each message plus 64 for the
+        # request envelope. The log names this raw byte sum; only the ledger converts it to tokens.
+        raw = sum(len(m["content"].encode()) + 64 for m in recorded["messages"]) + 64
+        self.assertEqual(event, "implement.request")
+        self.assertEqual(fields["input_bound"], raw)              # the log keeps raw bytes
+        booked = recorded["max_input"]                            # what begin_request was handed
+        self.assertEqual(booked, token_estimate(fields["input_bound"]))
+        self.assertLessEqual(booked, fields["input_bound"] // 2)  # tokens, not the raw byte sum
+
+    def test_token_estimate_refuses_a_negative_or_non_int_byte_count(self):
+        # The named refusal is pinned by its exact message, per the project convention: a future caller
+        # misuse surfaces the same text instead of a drifted one.
+        from diwan import token_estimate
+        for bad in (-1, 1.5, "12", True, None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(Refused) as caught:
+                    token_estimate(bad)
+                self.assertEqual(str(caught.exception),
+                                 "token estimate needs a non-negative byte count")
+        self.assertEqual(token_estimate(0), 1)   # never zero tokens for an empty prompt
+        self.assertEqual(token_estimate(4), 1)
+        self.assertEqual(token_estimate(5), 2)
+
+
 class CheckBuildGuardGateTests(unittest.TestCase):
     """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
     guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
