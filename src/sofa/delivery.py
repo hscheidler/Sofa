@@ -265,6 +265,22 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
 
 
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+# "unknown" must stay in SEVERITY for validation, but it is a missing rating, not a severity. The
+# worse-findings gate ranks known levels only, so an unrated re-review finding can never outrank a rated
+# previous one and force the adversarial-review human gate (defect sofa-dde4e475).
+SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}
+
+
+def sev_rank(severity):
+    """Known-only rank: an unrated finding sits below every known severity, never above them."""
+    return SEVERITY_RANK.get(severity, -1)
+
+
+def worsened(previous, findings):
+    """True when this round's worst known severity outranks the previous round's worst known severity."""
+    return bool(previous and findings
+                and max(sev_rank(f["severity"]) for f in findings.values())
+                > max(sev_rank(f["severity"]) for f in previous))
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -316,7 +332,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     for key, items in occurrences.items():
         open_items = [f for f in items if finding_status(f) == "open"]
         pool = open_items or items
-        findings[key] = max(pool, key=lambda f: SEVERITY.index(f["severity"]))
+        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -722,8 +738,7 @@ class Delivery:
             required |= limit is not None and (size >= limit or any(s.startswith("-\t") for s in stats))
             d["review"] = dict(head=head, verdict=verdict, reports=reports, findings=findings, approval_required=required)
             d["open_findings"] = findings
-            worse = previous and findings and max(SEVERITY.index(f["severity"]) for f in findings.values()) > max(
-                SEVERITY.index(f["severity"]) for f in previous)
+            worse = worsened(previous, findings)
             if verdict == "blocked" or worse:
                 self.gate(task, "adversarial-review", "Resolve missing review evidence or worsening findings for")
                 return "human-gate"
