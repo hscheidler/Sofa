@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
-  "rev": 21,
+  "rev": 38,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "e24e3282186e4b59655f0c0b",
-    "expires": 1797432738.9097838
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T13:52:55Z",
+  "updated": "2026-12-16T15:20:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -99,14 +94,14 @@
         "tests/sofa/test_profile.py:60-83",
         "tests/sofa/test_quality_schedule.py"
       ],
-      "next_step": "check-build",
+      "next_step": "parked",
       "released_by": "6aba2b93f2e54ad88ea5b01e6c95e53a",
       "approval_required": false,
       "impl": {
         "base": "92f0137dcb2ec3e72c845c0b719e0e71e5513ec2",
         "branch": "sofa/task-sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
-        "head": "ea09434d1b71c1aa8ac671420320e9ad38b2a9e8",
+        "head": "8b3aefb00a02ac83f80ef1cecc15242f45ab0d39",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -280,17 +275,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_every_model_step_has_a_contract (tests.sofa.test_planning.PlanningRules.test_every_model_step_has_a_contract)",
+                "AssertionError: Lists differ: ['rank-quality-areas', 'select-review-skil[75 chars]sue'] != []",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 1043,
-                "passed": 1043
+                "total": 1045,
+                "passed": 1044,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_every_model_step_has_a_contract"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -597,9 +600,9 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 0,
-        "last_correction": "the guard case(s) are not registered tests in the inventory; tests.sofa.test_quality_schedule.QualityScheduleTests.test_planning_order_still_equals_the_served_reversal, tests.sofa.test_quality_schedule.QualityScheduleTests.test_quality_processes_and_steps_are_declared did not collect: the test module failed to import or was never discovered; the task's permitted files are config/process/process.sofa.yaml, src/sofa/profile.py, tests/sofa/test_profile.py, tests/sofa/test_quality_schedule.py; use a supplied case name or add the test in edits",
-        "referee_rounds": 1,
+        "corrections": 4,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_every_model_step_has_a_contract (tests.sofa.test_planning.PlanningRules.test_every_model_step_has_a_contract) | AssertionError: Lists differ: ['rank-quality-areas', 'select-review-skil[75 chars]sue'] != [] | FAILED (failures=1)",
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -610,16 +613,27 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: the guard case(s) are not registered tests in the inventory; tests.sofa.test_quality_schedule.QualityScheduleTests.test_planning_order_still_equals_the_served_reversal, tests.sofa.test_quality_schedule.QualityScheduleTests.test_quality_processes_and_steps_are_declared did not collect: the test module failed to import or was never discovered; the task's permitted files are config/process/process.sofa.yaml, src/sofa/profile.py, tests/sofa/test_profile.py, tests/sofa/test_quality_schedule.py; use a supplied case name or add the test in edits",
             "at": "2026-12-15T23:39:55Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Round-1 fault fixed: tests/sofa/test_quality_schedule.py now written and collects (suite 1045 vs 1043 before; both QualityScheduleTests cases pass). Remaining failure is pre-existing regression guard tests/sofa/test_planning.py::PlanningRules.test_every_model_step_has_a_contract: AssertionError lists exactly the five new model steps (rank-quality-areas, select-review-skill, review-quality-area, monthly-cross-cutting-review, file-quality-issue) as lacking registered output contracts. Guard intent is correct; steps as declared violate it. Diff comment (process.sofa.yaml, before line 176) self-docifies the conflict: contract registry is code outside the task's permitted touchpoints and unnamed in the supplied repo map. Criteria c5 requires all three processes declared; c10 requires full suite green; together unsatisfiable under current permissions. No narrow path can be named without inventing a file; editing the guard would weaken a regression guard, which is forbidden.",
+            "instruction": "Operator: extend this task's permitted touchpoints to include the model-step output-contract registry so the five model steps can receive contracts while the guard stays intact, or split the work so the three processes are declared only once their steps hold registered contracts.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_every_model_step_has_a_contract (tests.sofa.test_planning.PlanningRules.test_every_model_step_has_a_contract) | AssertionError: Lists differ: ['rank-quality-areas', 'select-review-skil[75 chars]sue'] != [] | FAILED (failures=1)",
+            "at": "2026-12-16T14:20:03Z"
           }
         ],
-        "implement_head": "ea09434d1b71c1aa8ac671420320e9ad38b2a9e8"
+        "implement_head": "8b3aefb00a02ac83f80ef1cecc15242f45ab0d39"
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
-      }
+      },
+      "park_reason": "referee: Round-1 fault fixed: tests/sofa/test_quality_schedule.py now written and collects (suite 1045 vs 1043 before; both QualityScheduleTests cases pass). Remaining failure is pre-existing regression guard tests/sofa/test_planning.py::PlanningRules.test_every_model_step_has_a_contract: AssertionError lists exactly the five new model steps (rank-quality-areas, select-review-skill, review-quality-area, monthly-cross-cutting-review, file-quality-issue) as lacking registered output contracts. Guard intent is correct; steps as declared violate it. Diff comment (process.sofa.yaml, before line 176) self-docifies the conflict: contract registry is code outside the task's permitted touchpoints and unnamed in the supplied repo map. Criteria c5 requires all three processes declared; c10 requires full suite green; together unsatisfiable under current permissions. No narrow path can be named without inventing a file; editing the guard would weaken a regression guard, which is forbidden. | Operator: extend this task's permitted touchpoints to include the model-step output-contract registry so the five model steps can receive contracts while the guard stays intact, or split the work so the three processes are declared only once their steps hold registered contracts."
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile passes -> planning_order unchanged, still equals reverse of served emission over 8 planning groups\nload_profile + assert every process named in a schedule entry exists in p['processes'] and every graph step exists in p['steps'] -> code-quality-heatmap, quality-review-scan, cross-cutting-review-scan declared; internal-issues still consumed by internal-intake, no queue validation error\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit-zero and full unfiltered suite pass on candidate revision; no new ruff/mypy diagnostic",
