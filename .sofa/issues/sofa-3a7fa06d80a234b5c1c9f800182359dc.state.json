@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-3a7fa06d80a234b5c1c9f800182359dc",
-  "rev": 57,
-  "status": "open",
+  "rev": 60,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "460078a3f58b4beeb86520df",
-    "expires": 1797449648.2912729
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-3a7fa06d80a234b5c1c9f800182359dc",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:task-sofa-3a7fa06d80a234b5c1c9f800182359dc"
   ],
-  "updated": "2026-12-16T18:34:30Z",
-  "closed": null,
+  "updated": "2026-12-16T18:36:47Z",
+  "closed": {
+    "at": "2026-12-16T18:36:47Z",
+    "reason": "Merged pull request #287: Corrupt-note helper and catch-and-report memory_search"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -115,14 +112,13 @@
         "tests/ottoman/test_store_new_case.py (new, protected)",
         "src/sofa/storage.py:341,346 callers"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "c359f81263b24d8c816fe8a84f8a5dbd",
       "approval_required": false,
       "impl": {
         "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
         "branch": "sofa/task-sofa-3a7fa06d80a234b5c1c9f800182359dc",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-3a7fa06d80a234b5c1c9f800182359dc",
-        "head": "c521c1775c287aa38e1866355877bb69c4c9fb23",
+        "head": "9a90981dadcb62746c329aab1c7e563a963cdd22",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -1944,27 +1940,6 @@
             }
           ]
         },
-        "polish": {
-          "97ef88397512b510e65ca02b412d8871223fa05d8dd54234ac055479c19032fd": {
-            "attribution": "introduced",
-            "location": "src/ottoman/store.py:71-72 (_read_memory_note not-isinstance(front, dict) branch); tests/ottoman/test_store_new_case.py (missing case)",
-            "scenario": "A memory note whose front matter parses to a non-mapping \u2014 an empty front matter '---\\n---\\n' that yaml.safe_load turns into None, or a YAML scalar/list \u2014 reaches the bulk scan",
-            "expected": "Per the promised helper contract, the scan names the note with exactly one 'corrupt memory note <name>: front matter is not a mapping' problem string and continues, and a guard case pins that so the check cannot be silently dropped by a later refactor",
-            "observed": "The branch is present and correct by inspection in the diff, but c1/c2 pin only the IssueError paths (bad-one.md and bad-two.md are missing/unclosed front matter), c3 pins only non-list links, and no case or guard proof writes a non-mapping front matter note \u2014 nothing turns red if the branch is removed; whether _split_master can itself return a non-dict front is unconfirmed because its body was not supplied",
-            "evidence": "Diff ab8c54ba..3ffaed14 and both test modules read; guard_proofs map only c1 (IssueError path), c2 (two IssueError paths), c3 (scalar links), g1 (append drop), g2 (link filter); suite green 1043/1043 does not exercise the branch; reachability of the branch via _split_master's own validation could not be read from the packet",
-            "impact": "If the unpinned branch were later dropped or broken, a non-mapping front matter note would flow to front.get('expires') and crash the bulk scan, hiding every note behind it \u2014 the exact c1 failure the branch exists to prevent on this path",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one guard case to tests/ottoman/test_store_new_case.py: write a note whose front matter parses to a non-mapping (e.g. '---\\n---\\nbody' or a YAML scalar), call memory_search(problems=[]), and assert exactly one string naming the file and containing 'front matter is not a mapping' with the remaining good notes still returned",
-            "cause": "unpinned-non-mapping-front-matter-rejection",
-            "signature": "97ef88397512b510e65ca02b412d8871223fa05d8dd54234ac055479c19032fd"
-          }
-        },
         "review_findings_to_address": {
           "97ef88397512b510e65ca02b412d8871223fa05d8dd54234ac055479c19032fd": {
             "attribution": "introduced",
@@ -1988,6 +1963,41 @@
         },
         "review_responses": {
           "97ef88397512b510e65ca02b412d8871223fa05d8dd54234ac055479c19032fd": "Added guard case test_memory_search_names_a_note_whose_front_matter_is_not_a_mapping in tests/ottoman/test_store_new_case.py: writes a YAML scalar note and a YAML list note, asserts exactly 2 problem strings starting 'corrupt memory note <name>:' containing 'front matter is not a mapping', and the good note still returned. Branch at src/ottoman/store.py:71-72 now pinned; deleting it turns this case red (AttributeError/TypeError from front.get). Reachability confirmed from source: _split_master returns `yaml.safe_load(...) or {}`, so a truthy scalar or list front matter reaches the check as a non-dict. No store.py change needed \u2014 the code was already correct."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1447,
+                "passed": 1447
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "remediation": {

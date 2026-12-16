@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ywhcmgzrs4kc6fju",
-  "rev": 7,
+  "rev": 22,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e7d77711fc79751c66f08847",
+    "expires": 1797452337.1869044
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-16T18:11:49Z",
+  "updated": "2026-12-16T19:22:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -35,13 +38,228 @@
       "disposition": "assessed",
       "evidence": "Reporter's claim checked at revision 0777bf7f9ea4153f0be02ca813470878e5a61318. Two resolver copies exist: src/sofa/profile.py:392 `profile_name(template)` (returns declared `profile` or `planner`, raises ValueError via require, docstring refuses 'mvp' fallback) and src/sofa/controller.py:152-162 `concurrency_limits` inline `template.get(\"profile\") or template.get(\"planner\") or \"mvp\"` at revision 0777bf7f \u2014 no local `profile_name` def exists there yet; `git grep profile_name 0777bf7f -- src` returns only profile.py:392, project_planner.py:16/55, project_config.py:462 (unrelated local var). Semantics diverge: controller silently falls back to \"mvp\", profile.py refuses. Reuse is feasible: controller.py:157 already does `from .profile import load_profile` inside the same function, and src/sofa/profile.py imports only hashlib, re, pathlib, yaml and `.baseline` \u2014 no cycle with controller. Tests pin the shared resolver: tests/sofa/test_profile_declared.py:16 imports `profile_name` from sofa.profile; ProfileNameDeclaredTest cases assert profile key, planner fallback, ValueError on {} and on {\"profile\": \"\"}. Tests read, not run. Not run: the conformance suite; unknown whether concurrency_limits depends on the silent \"mvp\" default in any test (tests/sofa/controller_conformance.py not inspected). No behavior change requested beyond consolidation, so refactoring, not defect: no observed contract violation.",
       "step_runs": [
-        "df833d16df2e425ab17cbcdc880102c4"
+        "df833d16df2e425ab17cbcdc880102c4",
+        "c13d96d89362435f9c78d3b64ea61199",
+        "e2106181a11f4065a94b3587d23c6fb0",
+        "298e72d937004779b2836473218957ae",
+        "32d52b23564f4bf6b8f4fe4f0a0765e2",
+        "15f9f4ea041d44c8807c10951c43cf78"
       ],
-      "last_step_run": "e55ce8f1c1a64a538a5710843de97fe8",
+      "last_step_run": "07c3abb935b746589b5b7e0ca6a0546e",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "./source HEAD 0777bf7f (item revision). `git grep profile_name 0777bf7f -- src tests` returns profile.py:392 def, project_planner.py:16/55, project_config.py:462 unrelated. Controller copy inline: controller.py:159 `template.get(\"profile\") or template.get(\"planner\") or \"mvp\"` \u2014 matches reporter. Reporter missed three more inline copies: project.py:73, :154, :289, promote.py:289. Shared resolver exists: profile.py:392 profile_name, no 'mvp' fallback, raises ValueError. Reuse feasible: controller.py:157 already imports `.profile` in same function. Tests pin shared resolver: tests/sofa/test_profile_declared.py:16, :23-35. Candidates rejected: sofa-ga2ywqyollt3yz3r \u2014 same subsystem (declared profile), different fix (record declared/resolved in bindings, refuse mismatch); fix there leaves resolver copies intact. sofa-x3m5rklnnsix2ohe \u2014 concurrency limit values duplicated models.yaml vs process profile, not resolver code; different fix. sofa-z6pbolyd2alqscfp \u2014 duplicate add_argument blocks in project.py, different code. Remaining runner candidates unrelated modules. No tracker item names controller.py:159 or resolver consolidation.",
+        "compared": [
+          "sofa-7kueaaqm4bpan52l",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-ckot64cxdsmzsvmi",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-hacvhit4wxkt6wne",
+          "sofa-hbtqhnfo2xpbqssz",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jkrzb4cuzxakgqyo",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-mmei4pwrxkir22ea",
+          "sofa-mzbhyjvbvjvakaky",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-omaer24plpef7iga",
+          "sofa-ot22qwcs5cnlbj2y",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wop32zb54sngsuhs",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-z6pbolyd2alqscfp",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "assessment": {
+        "basis": "Operator decision sofa-4bz6jjdxuajjolbo binding: cover all five sites (controller.py:159, project.py:73/154/289, promote.py:289), one shared helper in profile.py, keep silent mvp fallback at callers, profile_name keeps refusal. Checked at 0777bf7f: copies confirmed by grep; profile.py:392 profile_name refuses via require; controller.py:159 inline 'or \"mvp\"'; tests/sofa/test_runner.py:1131-1145 pins concurrency path with patched profiles; test_profile_declared.py pins shared resolver. No threshold statistic named this item: review finding from PR #276, so no duplication-rate/kill-rate threshold to record; unknown. Not read: controller_conformance.py; no test covers keyless-template fallback at project.py/promote.py sites.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of consolidation commit. No on-disk data or ledger written by this path. Consumers in-process only (concurrency_limits, project list/create, promote source). Recovery evidence: test_runner.py concurrency tests plus test_profile_declared pass again. Residual: keyless templates fall back to mvp caps as before. Floor applied: readily-reversible does not lower medium risk.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: 5 inline copies of declared-profile rule at revision 0777bf7f (controller.py:159, project.py:73,154,289, promote.py:289) beside shared profile.py:392 profile_name. One rule, five places. Consolidation shrinks held surface. Worth more. later work cheaper: profile-key rule change touches 5 sites now, 1 after. Review rounds per future fix unmeasured. component share: concurrency caps, project create/list, promote source read it. Open-item naming unknown. confusion cost: divergence already real. controller silent 'mvp', profile.py:402-403 ValueError. One drift already narrowed by PR #276. Probability moderate. spread: 4 silent-fallback copies still exist. Pattern copies easily. fix risk: helper returns name-or-None, fallback stays at caller per operator decision. Pinned tests: test_profile_declared.py:16,23-35 for resolver. project.py/promote.py fallback paths unpinned. Test gaps raise risk, keep value moderate."
+      },
+      "decision": {
+        "id": "sofa-4bz6jjdxuajjolbo",
+        "run": "c4595818b8f049a9aa3c114878253d80",
+        "owner": "vscode",
+        "question": "Does the item cover only controller.py:159, or also project.py:73/154/289 and promote.py:289? And must controller keep the silent 'mvp' fallback (behavior-preserving consolidation) or adopt profile.py's refusal (caller-visible change, enhancement path)? First decides cost band s vs l; second decides whether indirect work applies and risk low vs medium/high.",
+        "deadline": "2026-12-23T18:46:01+00:00",
+        "state": "approved",
+        "queue": "refactoring",
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "Scope: cover all five duplicated declared-profile resolution sites together: controller.py:181 (concurrency_limits), project.py:73/154/289, and promote.py:475; one shared resolver in profile.py should serve them all so the copies cannot drift again. Behavior: this item is behavior-preserving consolidation for existing callers \u2014 keep the silent 'mvp' fallback at those controller/project/promote sites (e.g. a shared helper returning the declared name or None, with the fallback applied at the caller). Do not change them to profile.py's ValueError refusal here; profile_name(template) keeps its pinned refusal for the runner/planner callers. Adopting refusal at the other sites is a separate caller-visible enhancement if desired. Cost is therefore the larger multi-file refactor, with behavior-preserving low-risk treatment (not a new enhancement path).",
+        "at": "2026-12-16T18:47:11.462629+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-4bz6jjdxuajjolbo",
+          "run": "c4595818b8f049a9aa3c114878253d80",
+          "owner": "vscode",
+          "question": "Does the item cover only controller.py:159, or also project.py:73/154/289 and promote.py:289? And must controller keep the silent 'mvp' fallback (behavior-preserving consolidation) or adopt profile.py's refusal (caller-visible change, enhancement path)? First decides cost band s vs l; second decides whether indirect work applies and risk low vs medium/high.",
+          "deadline": "2026-12-23T18:46:01+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "Scope: cover all five duplicated declared-profile resolution sites together: controller.py:181 (concurrency_limits), project.py:73/154/289, and promote.py:475; one shared resolver in profile.py should serve them all so the copies cannot drift again. Behavior: this item is behavior-preserving consolidation for existing callers \u2014 keep the silent 'mvp' fallback at those controller/project/promote sites (e.g. a shared helper returning the declared name or None, with the fallback applied at the caller). Do not change them to profile.py's ValueError refusal here; profile_name(template) keeps its pinned refusal for the runner/planner callers. Adopting refusal at the other sites is a separate caller-visible enhancement if desired. Cost is therefore the larger multi-file refactor, with behavior-preserving low-risk treatment (not a new enhancement path).",
+          "at": "2026-12-16T18:47:11.462629+00:00"
+        }
+      ],
+      "operator_answer": "Scope: cover all five duplicated declared-profile resolution sites together: controller.py:181 (concurrency_limits), project.py:73/154/289, and promote.py:475; one shared resolver in profile.py should serve them all so the copies cannot drift again. Behavior: this item is behavior-preserving consolidation for existing callers \u2014 keep the silent 'mvp' fallback at those controller/project/promote sites (e.g. a shared helper returning the declared name or None, with the fallback applied at the caller). Do not change them to profile.py's ValueError refusal here; profile_name(template) keeps its pinned refusal for the runner/planner callers. Adopting refusal at the other sites is a separate caller-visible enhancement if desired. Cost is therefore the larger multi-file refactor, with behavior-preserving low-risk treatment (not a new enhancement path).",
+      "design": "One shared declared-name resolver in src/sofa/profile.py beside profile_name:392. New helper returns template['profile'] or template['planner'] or None; no 'mvp' fallback, no ValueError. profile_name becomes helper + existing require refusal so its pinned contract (tests/sofa/test_profile_declared.py:23-35) is unchanged. Five call sites import the helper and keep the silent fallback at the caller: src/sofa/controller.py:159, src/sofa/project.py:73, src/sofa/project.py:154, src/sofa/project.py:289, src/sofa/promote.py:289. No import cycle: profile.py imports hashlib, re, pathlib, yaml, .baseline only; controller.py:157 and project.py:68 already import .profile locally. Rejected alternative: adopt profile.py's ValueError at the five sites (caller-visible change, own enhancement item, operator decision sofa-4bz6jjdxuajjolbo). Rejected alternative: import profile_name directly into controller/project/promote (changes keyless-template behaviour from mvp to ValueError, breaks silent fallback the operator ordered kept). Boundaries: profile_name(template) refusal and message unchanged; bindings() declared value unchanged (test_profile_declared.py:56-63); concurrency caps unchanged (test_runner.py:1129-1145); file_issue source path, dashboard project lookup and file_followup source path unchanged. Note: operator decision names promote.py:475; grep at 0777bf7f shows the copy at promote.py:289, so that line is the target. Risk medium: four modules, behavior-preserving, no public API change, existing tests pin controller and profile_name paths; keyless fallback at project/promote unpinned, so dc-6 is the gap guard. Risk effect acceptance_tests_pre_implementation=false, so no pre-implementation acceptance tests written; dc-6 must be added by protect-tests in the implement pipeline, not here. Build rule applies at every level: dc-7. Criteria with no check: none. Tasks with no criterion: plan-and-tasks has not run; bind dc-1/dc-2 to the profile.py helper task, dc-3 to the five-call-site edit task, dc-4 to controller, dc-5 to project/promote, dc-6 to protect-tests, dc-7 to end-state. Not reached: tests/sofa/controller_conformance.py; no test run (source read only).",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/profile.py (new helper beside profile_name:392)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v",
+          "expected": "all ProfileNameDeclaredTest + BindingsDeclaredResolvedTest pass; profile_name still returns profile key, planner fallback, raises ValueError naming profile on {} and {'profile': ''}",
+          "id": "dc-1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py (new case, added by protect-tests)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v (new helper-contract case)",
+          "expected": "helper({'profile':'x'})=='x'; helper({'planner':'y'})=='y'; helper({}) is None; helper({'profile':''}) is None; helper(None) is None",
+          "id": "dc-2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:159, src/sofa/project.py:73, :154, :289, src/sofa/promote.py:289",
+          "check": "git grep -n 'template.get(\"profile\") or template.get(\"planner\")' -- src returns zero matches; git grep -n 'or \"mvp\"' -- src shows only caller-side fallbacks next to helper import; git grep -n 'def *.*profile.*name' -- src/sofa/profile.py returns one resolution helper plus profile_name",
+          "expected": "one declared-name rule in profile.py; five call sites import it and apply 'or \"mvp\"' at the caller; no inline declared-name expression survives",
+          "id": "dc-3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1129-1145 (test_worker_count_comes_from_the_profile_per_project_limit)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner -v (worker_count case) and PYTHONPATH=src python -m unittest tests.sofa.test_runner -v",
+          "expected": "concurrency()==5 for per_project 4, classifier default 1; concurrency()==2 when load_profile/workflow raises; controller caps unchanged; suite green",
+          "id": "dc-4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py, tests/sofa/test_project_file_title.py, tests/sofa/test_filing_dedupe.py, tests/sofa/test_promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_file tests.sofa.test_project_file_title tests.sofa.test_filing_dedupe tests.sofa.test_promote -v",
+          "expected": "file_issue source path, dashboard_context project lookup and file_followup source path unchanged for templates declaring profile/planner; tests green before and after",
+          "id": "dc-5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/ (new case, added by protect-tests; covers project.file_issue:73, dashboard_context:154, report:289, promote:289, controller:159)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v (new keyless-template case, patch load_workflow to return ({}, {}, {}))",
+          "expected": "each of the five call sites resolves name 'mvp' instead of raising; pre-change state: absent (no test covers keyless fallback at project.py/promote.py, tests/sofa/controller_conformance.py not inspected)",
+          "id": "dc-6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:339-341",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit 0 (E4,E9,F per pyproject.toml), mypy exit 0 (untyped defaults, yaml stubs ignored), full unfiltered unit suite passed; no new compiler, analyzer or sanitizer diagnostic on candidate revision",
+          "id": "dc-7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "dc-1",
+            "dc-2"
+          ],
+          "depends_on": [],
+          "description": "Add shared declared-name resolver in src/sofa/profile.py beside profile_name:392. Signature: declared_profile_name(template) -> str | None. Returns template['profile'] or template['planner'] as str when nonempty, else None; no 'mvp' fallback, no ValueError. Accept non-dict/None as {} -> None. Rewrite profile_name to call it, then keep existing require(isinstance(name,str) and name, 'template declares no profile or planner name') refusal and docstring semantics. Invariant: ProfileNameDeclaredTest + BindingsDeclaredResolvedTest stay green; refusal message unchanged.",
+          "key": "t1",
+          "title": "Add shared declared-name helper in profile.py, rewrite profile_name onto it",
+          "touchpoints": [
+            "src/sofa/profile.py:392 (profile_name)",
+            "src/sofa/profile.py (new declared_profile_name)",
+            "tests/sofa/test_profile_declared.py (protected, read-only)"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-4"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "In concurrency_limits (src/sofa/controller.py:152-162) import declared_profile_name from .profile in the existing local-import block at controller.py:157 and delete the inline template.get('profile') or template.get('planner') expression. Apply fallback at caller: name = declared_profile_name(template) or 'mvp'. Keep except Exception -> (1, 1) and limit parsing untouched. Invariant: concurrency()==5 for per_project 4 with default classifier 1; concurrency()==2 when load_profile or load_workflow raises; keyless template still gets mvp caps.",
+          "key": "t2",
+          "title": "Use shared helper in controller.concurrency_limits, keep mvp fallback",
+          "touchpoints": [
+            "src/sofa/controller.py:152-162 (concurrency_limits)",
+            "tests/sofa/test_runner.py:1129-1145 (protected, read-only)"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-5"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Replace three inline declared-name expressions in src/sofa/project.py \u2014 file_issue:73, dashboard_context:154, report:289 \u2014 and one in src/sofa/promote.py:289 (file_followup) with declared_profile_name(template) or 'mvp' imported next to the existing local .profile load_profile import. Docstring at promote.py:275-289 and source-path computation unchanged. Invariant: file_issue source path, dashboard project lookup and file_followup source path identical for templates declaring profile or planner; keyless template still resolves mvp instead of raising.",
+          "key": "t3",
+          "title": "Use shared helper at project.py x3 and promote.py:289 with caller fallback",
+          "touchpoints": [
+            "src/sofa/project.py:73 (file_issue)",
+            "src/sofa/project.py:154 (dashboard_context)",
+            "src/sofa/project.py:289 (report)",
+            "src/sofa/promote.py:289 (file_followup)"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-3",
+            "dc-6",
+            "dc-7"
+          ],
+          "depends_on": [
+            "t2",
+            "t3"
+          ],
+          "description": "End-state gate; no source change expected. Confirm no inline declared-name expression survives and every caller applies 'or \"mvp\"' next to the helper import. Run the protected keyless-template case added by protect-tests across all five call sites, then the full build commands from config/process/process.sofa.yaml:337-341. If a grep or test fails, fix the offending caller inside this task's scope only. Invariant: one declared-name rule in profile.py; five callers fall back to mvp; ruff, mypy and full unfiltered suite exit clean on the candidate revision.",
+          "key": "t4",
+          "title": "Verify single resolver, keyless fallback at five sites, full build",
+          "touchpoints": [
+            "src/sofa/controller.py:159",
+            "src/sofa/project.py:73,154,289",
+            "src/sofa/promote.py:289",
+            "tests/sofa/test_profile_declared.py (protected, read-only)",
+            "config/process/process.sofa.yaml:337-341 (build commands)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-1032b0912605a994c699dbd7b7f0cdfd",
+        "sofa-9decc09621a5d6fc0533265d409fdd75",
+        "sofa-8088de43ba66e63eac1fdbfaca9caabb",
+        "sofa-cb08d29cdf30d1087c0a217d43d30948"
+      ]
     }
   },
-  "master_sha256": "f783507b892b4c7fe3115da21debdc6151648466aaeea0516132dd23e5c5e612",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+  "master_sha256": "759342d49dbce2dc3685aebde0aa3640c97f1cee2b4e00eb66acdc44e53687e0",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

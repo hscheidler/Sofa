@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-76104dd1affb96211e28a35a06ade772",
-  "rev": 55,
+  "rev": 75,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "55a86bda29aca733cb0d9ebc",
+    "expires": 1797454431.4069827
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-76104dd1affb96211e28a35a06ade772",
     "sofa:deferred:implement.protect-tests:4",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done",
+    "sofa:deferred:implement.verify-done:1"
   ],
-  "updated": "2026-12-16T13:38:23Z",
+  "updated": "2026-12-16T19:54:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,7 +95,7 @@
         "src/sofa/promote.py:554-562",
         "tests/sofa/test_promote.py (new RefreshMainTests)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "a8cf7184083e48dc894b5e731750ed36",
       "approval_required": true,
       "decision": {
@@ -126,7 +131,7 @@
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-76104dd1affb96211e28a35a06ade772",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-76104dd1affb96211e28a35a06ade772",
-        "head": "56041ebc2515c97336c1c11440b8e74be3ea1e9b",
+        "head": "acadb24f42ebc7cb309b98b11022c9bc4b978bc0",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -263,8 +268,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 866,
-                "passed": 866
+                "total": 868,
+                "passed": 868
               },
               "failures": [],
               "passed": true
@@ -308,7 +313,7 @@
           "passed": true
         },
         "guard_failure": "lint: F401 [*] `types.SimpleNamespace` imported but unused | --> tests/sofa/test_promote.py:960:27 | |",
-        "protection_head": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "protection_head": "690031f2870ec2eefb751a3800c72b35a5c0bb6d",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -933,6 +938,8 @@
           "tests.sofa.test_promote.PullRequestLookupTests.test_find_pull_request_walks_the_forge_pages",
           "tests.sofa.test_promote.RefreshMainTests.test_a_missing_store_helper_keeps_todays_failure",
           "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync",
+          "tests.sofa.test_promote.RefreshMainTests.test_a_path_that_merely_shares_the_scope_prefix_is_not_store_only",
+          "tests.sofa.test_promote.RefreshMainTests.test_a_second_refusal_logs_and_returns_without_raising",
           "tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded",
           "tests.sofa.test_promote.RefreshMainTests.test_a_sync_conflict_is_logged_not_raised",
           "tests.sofa.test_promote.RefusalBodyTests.test_a_bytes_error_body_never_reaches_the_json_log",
@@ -1181,43 +1188,67 @@
           {
             "criterion": "C7",
             "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.RefreshMainTests.test_store_only_local_commit_syncs_once_and_retries_the_ff_only_merge",
-            "wrong_change": "a store-only local commit ahead of origin/main is not recovered: store_commit.sync is skipped, or the ff-only merge is not retried, or the kept fetch is dropped, or the failure is logged instead of recovered",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded",
+            "wrong_change": "store-only local commit ahead of origin/main is not recovered: helper resolves to None or sync is never called, so the checkout stays stale and merge.main_refresh_failed is logged instead of recovered",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "(\"-c\", \"core.sshCommand=ssh -F /dev/null\", \"fetch\", \"--quiet\", \"origin\", \"main\"),",
-              "new": "(\"status\", \"--short\"),"
+              "old": "        helper = store_commit_helper()",
+              "new": "        helper = None"
             },
-            "evidence": "guard drives refresh_main through a fake git (first ff-only merge refuses, diff --name-only origin/main..HEAD returns src/ottoman/store.jsonl) with store_commit patched to SCOPE=('src/ottoman/',); asserts fetch runs before the first merge, the merge is attempted exactly twice, store_commit.sync called exactly once with self.repo, and merge.main_refresh_failed is never logged. Runs red against the current tree (merges==1) and must pass only after the described change; removing the kept fetch makes the fetch-first assertion fail."
+            "evidence": "Registered inventory case, green at head 690031f2. helper=None forces the helper-is-None branch: log and return, no sync. Case red on calls==[] and on the logged failure. old is the single call site in refresh_main, unique once."
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_promote.py",
-            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_refusal_log_and_does_not_sync",
-            "wrong_change": "a changed path outside store_commit.SCOPE is treated as recoverable: store_commit.sync runs and/or the ff-only merge is blindly retried instead of keeping today's behaviour (log merge.main_refresh_failed and return)",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync",
+            "wrong_change": "a changed path outside store_commit.SCOPE is treated as recoverable: sync runs and the ff-only merge is blindly retried instead of keeping today's log-and-return",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "self.log(\"merge.main_refresh_failed\", error=str(exc))",
-              "new": "self.log(\"merge.main_refresh_failed_ignored\", error=str(exc))"
+              "old": "        return all(any(path == prefix or path.startswith(prefix.rstrip(\"/\") + \"/\") for prefix in prefixes)\n                   for path in paths)",
+              "new": "        return True"
             },
-            "evidence": "guard pins the promised kept behaviour (boundary of the change): with a non-store path (tests/sofa/test_promote.py) ahead of origin/main, exactly one merge attempt, sync never called, and the single logged event is merge.main_refresh_failed. Green against the unchanged baseline already; the mutation (dropping/renaming the documented log event) makes it fail, proving sensitivity."
+            "evidence": "Registered inventory case, green at head. store_only_ahead returning True calls the fake sync for notes.txt; case red on calls==[]. old is head 690031f2 two-line store_only_ahead return, unique once \u2014 corrects the prior stale-old rejection, bare-prefix preimage dropped."
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.RefreshMainTests.test_a_second_refusal_logs_and_returns_without_raising",
-            "wrong_change": "after the store sync the retried ff-only merge refuses again and the code loops, raises, or returns without logging merge.main_refresh_failed instead of keeping today's log-and-return behaviour",
+            "wrong_change": "after the store sync the retried ff-only merge refuses again and the code raises out of the merge step (or loops) instead of logging merge.main_refresh_failed once and returning",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "(\"merge\", \"--ff-only\", \"origin/main\")):",
-              "new": "(\"merge\", \"--ff-only\", \"origin/main\"), (\"merge\", \"--ff-only\", \"origin/main\")):"
+              "old": "        try:\n            self.git(self.repo, \"merge\", \"--ff-only\", \"origin/main\")\n        except Refused as exc:\n            self.log(\"merge.main_refresh_failed\", error=str(exc))",
+              "new": "        try:\n            self.git(self.repo, \"merge\", \"--ff-only\", \"origin/main\")\n        except Refused as exc:\n            raise"
             },
-            "evidence": "guard sets the fake git to refuse both ff-only attempts with a store-only path ahead; asserts the merge is attempted exactly twice (one retry, no loop), sync called exactly once, merge.main_refresh_failed logged once, and refresh_main returns without raising. Red against the current tree (no retry exists, merges==1); the mutation shows an unbounded/blind retry shape fails the exactly-twice assertion."
+            "evidence": "Registered inventory case, green at head. sync runs without rebase, second merge refuses; head logs once, returns None. Under mutation Refused propagates, case errors. old is the retry tail, unique once: the first merge attempt ends with return, so it cannot match."
+          },
+          {
+            "criterion": "C9",
+            "path": "tests/sofa/test_promote.py",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_sync_conflict_is_logged_not_raised",
+            "wrong_change": "a regression in the touched module ships because the suite is filtered or skipped; the full unfiltered unit command must surface it as a new failure",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "        except Exception as exc:\n            # A sync that itself refuses (a rebase conflict) is reported, never raised: refresh_main runs after\n            # the merge succeeded, so an exception here would turn a merged task into a failed step.\n            self.log(\"merge.main_refresh_failed\", error=str(exc))",
+              "new": "        except Exception as exc:\n            # A sync that itself refuses (a rebase conflict) is reported, never raised: refresh_main runs after\n            # the merge succeeded, so an exception here would turn a merged task into a failed step.\n            raise"
+            },
+            "evidence": "Representative registered case of the unfiltered-suite sensor. Under mutation the sync refusal re-raises, the case errors, suite red. old unique via the two comment lines."
+          },
+          {
+            "criterion": "C10",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "a changed file ships a new ruff/mypy diagnostic and check-build still passes because the pinned lint check is dropped or its diagnostic ignored",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "import json",
+              "new": "import json\nimport os"
+            },
+            "evidence": "Unused import triggers pinned F401 (pinned rule set flags F401/F821/syntax errors); ruff exits nonzero; repository-pinned-ruff case red. old matches head exactly once."
           }
         ],
-        "implement_head": "56041ebc2515c97336c1c11440b8e74be3ea1e9b",
-        "corrections": 2,
-        "last_correction": "guard proof failed: C7 (tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_refusal_log_and_does_not_sync, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C9 has no executed guard proof | criterion C10 has no executed guard proof | stale guard proof: C7 (tests.sofa.test_promote.RefreshMainTests.test_store_only_local_commit_syncs_once_and_retries_the_ff_only_merge, src/sofa/promote.py) at head 56041ebc2515c97336c1c11440b8e74be3ea1e9b: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn),  | C7 (tests.sofa.test_promote.RefreshMainTests.test_a_second_refusal_logs_and_returns_without_raising, src/sofa/promote.py) at head 56041ebc2515c97336c1c11440b8e74be3ea1e9b: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), ",
+        "implement_head": "acadb24f42ebc7cb309b98b11022c9bc4b978bc0",
+        "corrections": 4,
+        "last_correction": "stale guard proof: C7 (tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync, src/sofa/promote.py) at head 690031f2870ec2eefb751a3800c72b35a5c0bb6d: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), ",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1231,34 +1262,86 @@
             "at": "2026-12-15T22:32:58Z"
           }
         ],
-        "test_inventory_revision": "56041ebc2515c97336c1c11440b8e74be3ea1e9b",
+        "test_inventory_revision": "acadb24f42ebc7cb309b98b11022c9bc4b978bc0",
         "guard_proofs": [
           {
             "criterion": "C7",
-            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_refusal_log_and_does_not_sync",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded",
             "path": "src/sofa/promote.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
-          }
-        ],
-        "guard_rejections": [
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
           {
             "criterion": "C7",
-            "case": "tests.sofa.test_promote.RefreshMainTests.test_store_only_local_commit_syncs_once_and_retries_the_ff_only_merge",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync",
             "path": "src/sofa/promote.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import importlib\n11: import json\n12: import re\n13: from pathlib import Path\n14: from urllib.error import HTTPError\n15: \n16: from .delivery import review_result\n17: from .decisions import open_decision\n18: from .gateway import local_json\n19: from diwan import PROJECT_ACTOR as ACTOR, Refused\n20: from .planning import cursor_labels, need"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C7",
             "case": "tests.sofa.test_promote.RefreshMainTests.test_a_second_refusal_logs_and_returns_without_raising",
             "path": "src/sofa/promote.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import importlib\n11: import json\n12: import re\n13: from pathlib import Path\n14: from urllib.error import HTTPError\n15: \n16: from .delivery import review_result\n17: from .decisions import open_decision\n18: from .gateway import local_json\n19: from diwan import PROJECT_ACTOR as ACTOR, Refused\n20: from .planning import cursor_labels, need"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C9",
+            "case": "tests.sofa.test_promote.RefreshMainTests.test_a_sync_conflict_is_logged_not_raised",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C10",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "guard_rejections": [],
+        "guard_proof_carry": {
+          "head": "acadb24f42ebc7cb309b98b11022c9bc4b978bc0",
+          "digest": "a59dead4007d66c646885a1c5c0ea71994e628f22f3a67490b6bf32d205259be",
+          "proofs": [
+            {
+              "criterion": "C7",
+              "case": "tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.sofa.test_promote.RefreshMainTests.test_a_second_refusal_logs_and_returns_without_raising",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C9",
+              "case": "tests.sofa.test_promote.RefreshMainTests.test_a_sync_conflict_is_logged_not_raised",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C10",
+              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        }
       },
       "park_reason": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_a_store_only_local_commit_is_synced_once_then_fast_forwarded (tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded) | AssertionError: Lists differ: [] != ['/fast/tmp/tmpd60atdvz/repo'] | FAIL: test_a_sync_conflict_is_logged_not_raised (tests.sofa.test_promote.RefreshMainTests.test_a_sync_conflict_is_logged_not_raised)",
       "remediation": {
@@ -1271,5 +1354,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v -> green before; after: ff-only refusal with store-only local commits triggers one sync/rebase retry and push; non-store local commits keep merge.main_refresh_failed log and return\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes before and after, no new failure, no skipped acceptance test\ncd /source && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> exit zero before and after, no new ruff/mypy diagnostic in changed files",
   "master_sha256": "69d6e662f3f14a4a14f251dcd8f49613fe13768a81cac91f8e0a54e2af312d36",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
 }
