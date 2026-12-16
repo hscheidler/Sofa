@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-2de210c854b5807dc7b2c687cfcab1cf",
-  "rev": 129,
+  "rev": 139,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ee5605cfc29b8fb930e569ac",
-    "expires": 1797400731.3667657
+    "token": "47c959922caba92d452c4cdd",
+    "expires": 1797403280.2170517
   },
   "priority": 0,
   "labels": [
@@ -17,11 +17,10 @@
     "sofa:deferred:validate-and-merge.merge-conflict:1",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:2",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T05:09:31Z",
+  "updated": "2026-12-16T05:41:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,13 +86,13 @@
         "tests/ottoman/test_store.py",
         "src/sofa/storage.py:57-90"
       ],
-      "next_step": "implement",
+      "next_step": "parked",
       "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
       "approval_required": false,
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-2de210c854b5807dc7b2c687cfcab1cf",
-        "head": "e7b9d00f6fd4f9ab03ccd45a2423aa7db7573304",
+        "head": "8527061b0fb496c598a7daaea51fec6127f4cef1",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-16552d871bed4febaee58b1fff18b89a",
@@ -198,17 +197,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_a_damaged_state_file_is_reported_and_never_raises (tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises)",
+                "AssertionError: False is not true : ['Reconcile: unreadable state: sofa-pqst5thoyekl65yv.state.json']",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 1181,
-                "passed": 1181
+                "total": 1221,
+                "passed": 1220,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_a_damaged_state_file_is_reported_and_never_raises"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -1455,7 +1462,7 @@
             "evidence": "corrected revision of the failed attempt: the previous run referenced this case as existing, but it is absent from the head inventory, so the proof ran green against a case that was never collected; this attempt adds the case (edit to tests/ottoman/test_store.py) so the proof can fail. Proof method: mutation applied in a scratch copy, configured suite command run, added case fails: the case writes future_key into the state file, tracker.get() hits the whitelist and raises IssueError before either assertEqual. The two-line old matches exactly once (the only other `state = json.loads(state_path.read_text(...))` in _adopt is followed by `field = _adopt_defect(state)`, not the return). A whitelist that omits master_sha256 instead fails the same case even earlier, at create()'s own read-back. Precision: test_a_state_without_hashes_still_reads stays green under this mutation (a missing key passes the whitelist), so the sensor fires only on rejection of extra keys, which is exactly the c3 promise. Guard pins the c3 tolerance contract (extra top-level keys are read through), not current output; sofa-adapter side (src/sofa/storage.py:57-90) covered by the c3 checklist grep plus static read - _shape copies and adds keys, never validates."
           }
         ],
-        "implement_head": "e7b9d00f6fd4f9ab03ccd45a2423aa7db7573304",
+        "implement_head": "8527061b0fb496c598a7daaea51fec6127f4cef1",
         "guard_proofs": [
           {
             "criterion": "c7-producer-records-hashes",
@@ -1472,8 +1479,8 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 2,
-        "last_correction": "merge checks failed: unit-tests: FAIL: test_a_damaged_state_file_is_reported_and_never_raises (tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises) | AssertionError: False is not true : ['Reconcile: unreadable state: sofa-3vazs7f2kyjlhmrr.state.json'] | FAILED (failures=1)",
+        "corrections": 4,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_a_damaged_state_file_is_reported_and_never_raises (tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises) | AssertionError: False is not true : ['Reconcile: unreadable state: sofa-pqst5thoyekl65yv.state.json'] | FAILED (failures=1)",
         "verification": {
           "integrity": "sensors-intact",
           "integrity_note": "implement diff edits tests/ottoman/test_store.py only by adding two cases; no existing acceptance case edited or deleted; hash guard cases untouched.",
@@ -2247,7 +2254,7 @@
           ]
         }
       },
-      "park_reason": "Correction limit 3: review rejected: minor src/ottoman/store.py _park (except IssueError clause) and reconcile duplicate-id branch (`self._park(iid, path.name)` call): one-line hardening in src/ottoman/store.py _park: catch (IssueError, OSError, ValueError) around get(iid) before routing to _park_state, and capture _park's return in the duplicate-id branch of reconcile (problem = self._park(iid, path.name); if problem: problems.append(problem)), mirroring the stat | minor src/ottoman/store.py _atomic_write_bytes: os.fsync inside the try, _fsync_dir(path.parent) after the except BaseException cleanup block: in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on t",
+      "park_reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_a_damaged_state_file_is_reported_and_never_raises (tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises) | AssertionError: False is not true : ['Reconcile: unreadable state: sofa-pqst5thoyekl65yv.state.json'] | FAILED (failures=1)",
       "remediation": {
         "actions": [
           "referee"
@@ -2258,5 +2265,5 @@
   },
   "acceptance_criteria": "grep -rn 'set(record)\\|keys() ==\\|== {.schema.' src/sofa tests/sofa for exhaustive key assertions on tracker records or state -> no consumer rejects an extra top-level state key, so get() gaining master_sha256 stays compatible\nnew test test_writes_record_content_hashes: after create+update read state JSON and newest history line, compare with hashlib.sha256 of the exact master and state file bytes -> state['master_sha256'] == sha256(master bytes); newest history line has equal master_sha256 and state_sha256 == sha256(state bytes)",
   "master_sha256": "6c062bff3223359eaa765646c4ab8a431a0f8e2468afadbe1c696402646cf47a",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged"
 }

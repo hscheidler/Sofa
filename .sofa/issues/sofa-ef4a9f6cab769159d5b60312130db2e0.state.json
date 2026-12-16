@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-ef4a9f6cab769159d5b60312130db2e0",
-  "rev": 97,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 114,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "af1a9dacae2f478fc6dd995e",
-    "expires": 1797401207.9845767
+    "token": "055d711d2541aff274ed0978",
+    "expires": 1797404521.3516023
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.implement:3",
     "sofa:deferred:implement.verify-done:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:deferred:validate-and-merge.merge-conflict:3",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T05:06:47Z",
+  "updated": "2026-12-16T06:10:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -183,13 +183,12 @@
         "src/sofa/implement.py:702-706",
         "tests/sofa/test_implement.py:180-211"
       ],
-      "next_step": "check-build",
+      "next_step": "parked",
       "released_by": "db568153d92640698789ac27caa3fde7",
       "approval_required": false,
       "impl": {
         "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
         "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0",
         "head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -295,8 +294,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 920,
-                "passed": 920
+                "total": 924,
+                "passed": 924
               },
               "failures": [],
               "passed": true
@@ -674,6 +673,10 @@
           "tests.sofa.test_implement.EditTests.test_apply_edits_treats_a_re_declared_identical_file_as_a_noop",
           "tests.sofa.test_implement.EditTests.test_guard_edits_stay_in_the_test_tree",
           "tests.sofa.test_implement.EditTests.test_safe_path_rejects_traversal_and_absolute",
+          "tests.sofa.test_implement.FileAtRealGitTests.test_a_file_deleted_after_protection_is_an_implement_rewrite",
+          "tests.sofa.test_implement.FileAtRealGitTests.test_a_stale_guard_in_a_really_rewritten_file_is_skipped_by_prove_guards",
+          "tests.sofa.test_implement.FileAtRealGitTests.test_file_at_returns_the_unstripped_text_or_none",
+          "tests.sofa.test_implement.FileAtRealGitTests.test_rewrote_mutation_reads_both_real_boundaries",
           "tests.sofa.test_implement.GuardPendingTests.test_guards_are_deduped_by_case_keeping_the_first",
           "tests.sofa.test_implement.GuardPendingTests.test_only_the_added_guards_own_failures_are_a_pending_guard",
           "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
@@ -1487,143 +1490,124 @@
             {
               "id": "C1-no-api-change",
               "verdict": "pass",
-              "evidence": "head src/sofa/implement.py defines `def prove_guards(self, tree, m):` exactly; no rejected parameter in the merged head, so the promised two-argument signature holds byte-for-byte. The diff line touching the def is the removal of the prior round's rejected=None parameter (the correction this rework was sent to make), not an addition. Executed sensor: guard mutation `two-arg -> rejected=None` made tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments fail (guard_proofs proof=pass, detail 'the guard case failed under the mutation'), so the pin is a real sensor and the head satisfies it."
+              "evidence": "head source `src/sofa/implement.py` def line is byte-identical `    def prove_guards(self, tree, m):` \u2014 no rejected parameter. Guard `GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments` is in inventory (7ed18266), green in full suite (924/924), mutation proof pass (adding `, rejected=None` fails the case). Note: diff-vs-base still shows the `-`/`+` def lines because the base carried `rejected=None`; the change removes it, which is the declared intent, and no rejected parameter was added"
             },
             {
               "id": "C2-rework-filters-unchanged",
               "verdict": "pass",
-              "evidence": "head implement.py proof_needs_protection is `return (proof.get(\"proof\") in (\"fail\", \"weak\") or (proof.get(\"proof\") == \"rejected\" and proof.get(\"reason\") == \"stale-old\"))`; both filters still enumerate only fail/weak (plus rejected stale-old), so a kept record with proof='skipped' cannot route to protect-tests. Executed sensor: mutation adding 'skipped' to the tuple made GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old fail (guard_proofs proof=pass); guard_proofs for this task contain no proof needing protection and check-build advanced past the proof gate to verify-done."
+              "evidence": "head `proof_needs_protection` returns `proof in (\"fail\", \"weak\")` or rejected+stale-old; `proof_failures` delegates to it; neither appears in the diff hunks. Guard `test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old` green in suite, mutation proof pass (adding 'skipped' to the tuple fails assertNotIn and flips the behavioural assertFalse). proof='skipped' cannot route back to protect-tests"
             },
             {
               "id": "C3-consumers-unchanged",
               "verdict": "pass",
-              "evidence": "head call site stores `proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)` with two arguments; promote.py review context still reads `guard_proofs=impl.get(\"guard_proofs\", [])`. No new context key, no signature change. Executed sensor: mutation adding a True third argument at the call site made GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive fail (guard_proofs proof=pass). Note: promote.py is absent at the base revision (citation_gaps), so the promote side is judged on head text plus the guard, not on a base-vs-head diff of that file."
+              "evidence": "head call site unchanged: `proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)` (two args); promote.py:118 still `guard_proofs=impl.get(\"guard_proofs\", [])` (read in supplied sources). Guard `test_the_two_argument_call_site_and_get_reader_survive` green in suite, mutation proof pass (3rd arg fails both pins)"
             },
             {
               "id": "C4-stale-predicate-keeps-pending",
               "verdict": "pass",
-              "evidence": "head stale predicate keeps all three conjuncts: `str(guard.get(\"case\") or \"\").split(\".\")[-1] in pending and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\"))`. Behavioural sensor executed: StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure drives the real prove_guards with pending_guard_cases=[] and asserts proof stays 'fail', no reason key, proof_needs_protection True; its mutation (dropping the `in pending` conjunct) made the case fail (guard_proofs proof=pass). Non-pending 'did not apply' still routes to protect-tests; only pending stale guards become skipped."
+              "evidence": "head stale predicate keeps `split(\".\")[-1] in pending` and `proof == \"fail\"` + `'did not apply' in detail` conjuncts. Guard `StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure` green in suite, mutation proof pass: non-pending 'did not apply' still proof='fail', no reason key, proof_needs_protection True"
             },
             {
               "id": "C5-reported-scenario-no-longer-silent",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_implement.py ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies now asserts proved==all three declared cases in order, len(out)==len(guards)==3, out[0] proof='skipped' reason='stale-old' detail containing 'did not apply', out[1]/out[2] proof='pass'; test_applies/test_green contracts kept. Case is in the runner's collected inventory at head (test_inventory_revision 6d05d2...) and the full suite ran green 920/920 (unit-tests check exit 0), so the case passed unfiltered. Mutation proof executed: dropping the skipped append made this case fail (guard_proofs proof=pass)."
+              "evidence": "executed full suite green (924/924, exit 0) includes `ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies`: 3 records in declared order, out[0] proof='skipped' reason='stale-old' detail 'did not apply'; test_applies/test_green still pass. Guard mutation proof pass: dropping the skipped append yields len(out)=2 vs len(guards)=3 and fails"
             },
             {
               "id": "C6-no-guard-lost",
               "verdict": "pass",
-              "evidence": "count pin executed both ways: the updated test asserts len(out)==len(m['impl']['guards']) with records in declared order, and the new StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason repeats it (2 declared -> 2 records). Guard mutation `return proofs[:-1]` (truncated return) made that case fail (guard_proofs proof=pass), so a lost record can no longer pass silently. Head code appends one record per declared guard on every branch."
+              "evidence": "head tests assert len(out)==len(guards) (ProveGuardsTests len==3; StaleGuardRecordPinTests len==2 in declared order). Guard `test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason` green in suite, mutation proof pass (truncated return breaks the count pin)"
             },
             {
               "id": "C7-docstring-honest",
               "verdict": "pass",
-              "evidence": "head prove_guards docstring states a non-applying mutation is expected and 'recorded with reason stale-old as a skipped proof, never dropped silently: the feature passing the case proves it'; the old 'expected and skipped' wording is gone. Executed sensor: mutation reverting the docstring to 'expected and skipped' made GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason fail (guard_proofs proof=pass)."
+              "evidence": "head docstring: pending guard's non-applying mutation 'recorded with reason stale-old as a skipped proof, never dropped silently'; 'expected and skipped' wording gone. Guard `test_the_docstring_records_the_stale_mutation_with_a_reason` green in suite, mutation proof pass (reverting to silent-skip wording fails assertIn('never dropped')/assertNotIn)"
             },
             {
               "id": "C8-full-suite-green",
               "verdict": "pass",
-              "evidence": "runner-executed full unfiltered suite on the head revision: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts 920/920 passed, no diagnostics (baseline 749/749 at the recorded baseline revision; count rose with the added sensor cases, no failures). Stale-predicate shape additionally pinned by GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate, whose mutation made it fail (guard_proofs proof=pass)."
+              "evidence": "executed at head: lint exit 0, mypy exit 0, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 924/924 passed exit 0, unfiltered. Baseline green (749/749) \u2014 no new diagnostic; build configuration unchanged (same three pinned commands). Note: criterion cites baseline 646 cases at a20ad68a but the recorded baseline block shows 749 at the task base; the executed green unfiltered run at head satisfies the criterion either way"
             },
             {
               "id": "C9-lint-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "runner-executed `python -m ruff check .` on head: exit 0, diagnostics [] \u2014 no new lint diagnostic against the green baseline (same command, exit 0, empty diagnostics). Executed sensor: mutation injecting an unused `import statistics` made tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check fail (guard_proofs proof=pass)."
+              "evidence": "executed: `python -m ruff check .` exit 0, zero diagnostics at head; baseline exit 0 zero diagnostics; no flag or suppression changed (same pinned rule set, guard `test_the_repository_passes_the_pinned_ruff_check` green with mutation proof pass: unused-import probe makes it exit nonzero)"
             },
             {
               "id": "C10-types-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "runner-executed `python -m mypy src/sofa src/ottoman src/diwan` on head: exit 0, diagnostics [] \u2014 no new type diagnostic against the green baseline. Executed sensor: mutation adding `TYPE_PROBE: int = \"not an int\"` made tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check fail (guard_proofs proof=pass)."
+              "evidence": "executed: `python -m mypy src/sofa src/ottoman src/diwan` exit 0, zero diagnostics at head; baseline exit 0; mypy config untouched (guard `MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check` green with mutation proof pass: annotation-incompatible probe makes it exit nonzero)"
             },
             {
               "id": "C11-metadata-compat",
               "verdict": "pass",
-              "evidence": "head stores impl['guard_proofs'] as the list returned by prove_guards; every branch appends a plain dict, and skipped records only add optional keys proof='skipped' and reason='stale-old' via dict(proof, ...); promote reads with a default so metadata without the key stays readable. Executed sensor: mutation wrapping the appended dict in a list made GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries fail (guard_proofs proof=pass); promote.py:118 reader unchanged at head."
+              "evidence": "diff keeps guard_proofs a list of dicts: `proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; only optional keys reason/proof='skipped' added; promote reader uses .get with default so older metadata without the key stays readable; no migration or new stored key beyond protection_head/implement_head reads. Guard `test_stale_old_records_stay_optional_dict_entries` green in suite, mutation proof pass"
             }
           ],
           "retrospective": {
-            "fit": "right-sized; one sitting sufficed",
-            "missing": "delivery.py body absent, so one consumer checked by contract only; per-criterion executed check records not packaged individually, so some executable criteria judged from diff text plus guard proofs",
-            "wanted": "runner-supplied per-criterion grep outputs with exit status; delivery.py in the source bundle",
-            "cost": "most effort disentangling base lineage: base carries the prior rejected-list attempt, diff direction and line offsets needed re-derivation; rest was light reading",
-            "friction": "criteria cite base-era line numbers (:684/:702) that sit at ~:778 in the head file, so every artifact pointer had to be re-resolved by content",
-            "cheaper": "unsure",
-            "notes": "guard_proofs all proof=pass made sensor verification direct; citation_gaps flag for promote.py was the only base-revision gap and it is disclosed."
+            "fit": "right-sized: 11 criteria, all bound to executed guards plus diff reading, done in one sitting",
+            "missing": "the diff-vs-base mixes protection-commit additions with the implement commit, so the C1 diff-grep as literally written (expect no output on def prove_guards) cannot hold against it; only head state and guard proofs settle it. Baseline count in criterion text (646 at a20ad68a) disagrees with the recorded baseline block (749); promote.py flagged absent at base revision though present at head \u2014 had to rely on head sources",
+            "wanted": "per-criterion executable check results (the git greps, the ProveGuardsTests run) recorded next to the guard proofs, and the baseline keyed to its own revision",
+            "cost": "most effort reconciling revision bookkeeping (base vs a20ad68a vs head, 646/749/924 counts) rather than judging criteria; criteria judgement itself was quick",
+            "friction": "criteria written against an expected minimal diff ('no output') are ambiguous once earlier rounds moved the boundary; the checklist criteria and guards carried the real contract",
+            "cheaper": "no",
+            "notes": "no criterion left unverifiable; inventory at head matches every guard case; the 175-case suite growth over baseline is consistent with protection-added sensors across rounds plus the 16 cases in this diff, none of it a diagnostic regression"
           },
           "handover": {
-            "done": "verified change sofa-ef4a9f6cab769159d5b60312130db2e0 'Record stale guard as proof=skipped instead of dropping it' against all 11 done criteria at head 6d05d220ad1f46b83308221bf51b038d1be35373: 11 pass, 0 fail, 0 unverifiable; integrity sensors-intact.",
-            "remains": "nothing for verification; downstream steps: verify-quality, review-prepare, adversarial review and merge per the implement process graph.",
-            "next": "runner proceeds to verify-quality on the same head revision; no corrective round needed.",
-            "decided": "judged C1 on head signature substance (two-arg, no rejected) rather than failing on the diff hunk that removes the prior round's rejected=None parameter, because that removal is the rework this task was sent to make and the parent operator answer confirmed main's two-arg shape as the target; rejected the alternative of failing C1 on the literal grep since the forbidden direction (adding rejected) did not occur.",
-            "invariants": "prove_guards stays two-argument `def prove_guards(self, tree, m)`; proof_needs_protection enumerates only fail/weak plus rejected stale-old; impl['guard_proofs'] stays a list of dicts written by the two-arg call site; promote reads it with a default; tests/sofa/test_implement.py remains a declared touchpoint of this task only.",
-            "verified": "all three project checks executed green at head (ruff exit 0, mypy exit 0, unittest 920/920 exit 0); all 11 guard mutation proofs executed with each guard's own case failing under its mutation.",
-            "assumed": "guard proof execution occurred at head revision 6d05d2 as the guard evidence states; baseline 749/749 green recorded at the supplied baseline revision; delivery.py consumer unchanged inferred from the unchanged two-argument contract."
+            "done": "verified sofa-ef4a9f6cab769159d5b60312130db2e0 at head fa5490008c1664b98741385b4fafa9d66cc344ff: all 11 criteria pass; integrity sensors-intact; lint/mypy exit 0, full unfiltered suite 924/924",
+            "remains": "nothing for implementation; next runner steps are verify-quality then review-prepare per the implement graph",
+            "next": "runner advances the cursor to verify-quality using this verification record",
+            "decided": "scored C1 from head signature plus guard proof, not from the literal diff-grep expectation, because the supplied diff-vs-base necessarily contains the def-line removal of rejected=None (the base carried it; removing it is the declared change); rejected the literal-grep reading as a stale criterion artifact",
+            "invariants": "prove_guards(self, tree, m) two-arg signature; rework filters enumerate only fail/weak (+rejected stale-old); impl['guard_proofs'] stored two-arg at implement.py:1009; promote.py:118 .get reader; stale predicate keeps the in-pending conjunct; guard_proofs stays a list of dicts",
+            "verified": "all 11 guard cases present in inventory 7ed18266 at head and green in the 924/924 suite; each guard's mutation proof pass; lint and mypy executed exit 0 with zero diagnostics at head and baseline",
+            "assumed": "the recorded baseline block (749 green) represents the pre-change tree; protection-commit boundaries for the new test classes are the protection step's additions, so the implement diff touched only the declared files"
           },
-          "remains": "None for verify. Next: verify-quality, then review-prepare per ORDER. Unreached by me: src/sofa/delivery.py body (cited delivery.py:189 as do-not-touch; diff shows file untouched, promise holds by diff); base-revision body of src/sofa/promote.py (citation gap recorded; head body verified). No unverifiable criteria.",
-          "next": "Runner advances cursor to verify-quality; no corrective action needed. If review wants the C1 nuance: diff removed base's stray `rejected=None`, head signature byte-identical two-arg \u2014 that is the contract satisfied, not an API change.",
-          "decided": "C1 scored pass on head state, not literal grep: grep over diff would print the def-line pair because base carried `rejected=None`; change deletes it, head line matches expected two-arg byte-for-byte and executed guard confirms. Rejected alternative: fail C1 \u2014 would demand an end state already achieved. Test edits in tests/sofa/test_implement.py:180-211 judged intact: path is a declared touchpoint, edits are the task-mandated contract update, sensor set extended not weakened.",
-          "invariants": "Do not touch: two-arg prove_guards signature (implement.py:684), call site implement.py:1009, fail/weak filters (:752,:1010), stale predicate pending conjunct (:702-703), promote.py:118 reader, delivery.prove_guards delivery.py:189. Commands pinned in config/process/process.sofa.yaml:331-333.",
-          "verified": "Criteria scored only from runner-executed evidence: recorded checks (exit statuses, counts), mutation proofs, inventory membership. No shell of my own; no declarative claim accepted.",
-          "assumed": "Diff supplied is the complete base..head change; files not in it are untouched. Guard mutation proofs ran at head 0c68a15 against the guards as declared.",
           "coverage": {
             "read": [
-              "supplied change diff vs base (src/sofa/implement.py, tests/sofa/test_implement.py)",
-              "head text of src/sofa/implement.py (prove_guards, rewrote_mutation, file_at, proof_needs_protection, call site)",
-              "head text of src/sofa/promote.py (guard_proofs reader)",
-              "head text of tests/sofa/test_implement.py (updated ProveGuardsTests, new GuardSignatureStabilityTests and StaleGuardRecordPinTests)",
-              "config/process/process.sofa.yaml check commands and sensor sets",
-              "guard declarations and all 11 executed mutation proofs",
-              "test inventory at head revision",
-              "baseline vs head check results",
-              "parent operator answer on a20ad68a vs main signature"
+              "supplied diff vs base (src/sofa/implement.py, tests/sofa/test_implement.py)",
+              "head src/sofa/implement.py (prove_guards, rewrote_mutation, file_at, proof_needs_protection, proof_failures, call site)",
+              "head src/sofa/promote.py (guard_proofs reader)",
+              "tests/sofa/test_implement.py (ProveGuardsTests, GuardSignatureStabilityTests, StaleGuardRecordPinTests, FileAtRealGitTests)",
+              "process.sofa.yaml project_checks block"
             ],
-            "checks": [
-              "lint: exit 0, no diagnostics (head)",
-              "types: exit 0, no diagnostics (head)",
-              "unit-tests: 920/920 exit 0 unfiltered (head)",
-              "baseline lint/types/unit-tests: 749/749 exit 0",
-              "11 guard mutation proofs executed, each failing its own case (proof=pass)",
-              "test inventory collected at head revision"
+            "not_read": [
+              "files outside the diff and cited sources (ottoman, diwan internals)",
+              "runner check-build execution logs beyond the recorded check results"
             ],
-            "unreachable": [
-              "did not execute the C1/C2/C3 grep forms myself (no shell); judged from the supplied diff text and head sources plus the executed static-pin guards",
-              "promote.py not present at the base revision, so its guard_proofs line could not be diff-checked against base; judged from head text and the C3 guard proof",
-              "delivery.prove_guards (delivery.py:189) not supplied; consumer compatibility judged from the unchanged two-argument call contract, not from that file",
-              "did not re-read every one of the 920 suite cases; suite composition judged via the executed unfiltered run and the diff",
-              "could not confirm the protection commit hash; integrity judged against the declared touchpoints which include tests/sofa/test_implement.py"
-            ]
-          }
+            "notes": "scope: both changed files are declared touchpoints; new test classes are the protection step's acceptance additions and are intact"
+          },
+          "unverifiable": []
         },
         "prediction": {
-          "probability": 0.6,
+          "probability": 0.3,
           "checklist": {
-            "review-behavior": "Head state meets pinned boundaries: plus line is 'def prove_guards(self, tree, m):' (hunk @@ -775,19 +775,24) \u2014 required two-arg form, no rejected param (C1); minus line is the round-1 rejected=None deviation being removed, so literal diff-grep is non-empty but final-state requirement holds. Stale predicate kept as context lines: 'in pending' + proof=='fail' + 'did not apply' conjuncts intact, only pending guards skip (C4). Fail/weak filters (:752, :1010), storing call site (:1009), consumers (:943, promote.py:118), delivery.py:189 absent from delta \u2014 untouched (C2, C3). New policy: pending stale apply-fail \u2192 dict(proof, proof='skipped', reason='stale-old'); pending rejected/stale-old \u2192 same; non-pending rejected/stale-old when rewrote_mutation true \u2192 same; all other records unchanged and still in returned proofs. skipped not in fail/weak filters \u2192 no protect-tests re-route; pin test asserts proof_needs_protection False for skipped, True for rejected/stale-old. impl['guard_proofs'] stays list of dicts; skipped adds only optional reason key (C11). Scope note: branches 2-3 + rewrote_mutation + file_at exceed the bullet edits \u2014 additive only, no do-not-touch violation.",
-            "review-test-evidence": "Updated test (hunk @@ -203,30 +203,34): 3 records in declared order; out[0] test_stale proof='skipped' reason='stale-old', detail contains 'did not apply'; len(out)==len(guards) (C5, C6 statically consistent with head branch code). New StaleGuardRecordPinTests: pending\u2192skipped; non-pending stays proof='fail', no reason key, routes to protection (C4); rewritten-file preimage \u2192 skipped with both boundary revs probed; never-present and untouched-file stay rejected. New GuardSignatureStabilityTests pin head source text: signature line, filter 'in (\"fail\", \"weak\")', call-site string, promote reader default, docstring wording, predicate shape, dict shape (C1/C2/C3/C7/C11). GAP: file_at body (head ~:882) never executes in any supplied check \u2014 every rewrote_mutation test fakes w.file_at; pending-preimage-gone test exits at branch 2 before rewrote_mutation; test_stale_mutation_old impl lacks boundary heads. Suite green cannot detect a wrong 'git show rev:path' invocation. Review rule: never-run new surface is reject-grade unknown. Not run here (no repo): C5 unittest, C8 discover, C9 ruff, C10 mypy \u2014 static evaluation only.",
-            "review-readability": "Docstring delivers C7 substance: 'recorded with reason stale-old ... never dropped silently'; old 'expected and skipped' wording gone (pin test asserts absence). DEFECT: head docstring sentence 'For a pending guard that is expected \u2014 ... \u2014 and it is recorded with reason...' is grammatically broken; first paragraph still says an 'apply that failed ambiguously' is 'recorded as rejected' while a non-pending ambiguous failure stays proof='fail'. Minor wording fix owed. New helpers well documented. Branch 1 and branch 2 duplicate the pending-membership expression \u2014 acceptable. Test comments mislabel criteria: predicate test cites C8, criteria list it as C4; GuardSignatureStabilityTests docstring omits C11 \u2014 trivial.",
-            "review-error-handling": "rewrote_mutation is conservative: missing protection_head/implement_head, empty path, non-str or empty old \u2192 False \u2192 rejection stands; pinned line surviving the change \u2192 False. Fail-safe on bad metadata. file_at: nonzero returncode \u2192 None; errors='replace' on undecodable bytes; no timeout \u2014 local git show, acceptable. Unverified imports: delta adds no 'import subprocess' though file_at calls subprocess.run, and uses touchpoint_path; C9 ruff and C10 mypy on src/sofa must confirm both resolve. New test classes need Worker/Path/tempfile imports in the test module \u2014 C8/C9 must confirm. file_at exceptions propagate out of prove_guards unguarded \u2014 reachable only on the never-executed path."
+            "review-behavior": "core change present: pending stale guard appends dict(proof, proof='skipped', reason='stale-old') to proofs \u2014 diff implement.py 2nd hunk; no guard lost, count pinned tests/sofa/test_implement.py:210 (C6)\nstale predicate untouched, context lines \u2014 C4 ok\nfilters implement.py:752, implement.py:1010 untouched \u2014 C2 ok\ncall site implement.py:1009, promote.py:118 untouched \u2014 C3 ok\nconflict: diff rewrites def prove_guards, drops rejected=None + unproven plumbing \u2014 C1 grep expects no output, task do-not-touch forbids signature edit; diff's own pin-test comment claims def-line grep empty \u2014 diff shows otherwise\nout-of-scope: two extra skip routes (pending rejected+stale-old; rewrote_mutation/file_at rewrite path) not in task description",
+            "review-test-evidence": "C5 encoded: 3 records declared order, out[0] proof='skipped' reason='stale-old' detail 'did not apply' \u2014 diff tests/sofa/test_implement.py:203-224\nC6: assertEqual(len(out), len(guards))\nstatic pins for signature, filters, call site, promote reader, docstring, predicate \u2014 GuardSignatureStabilityTests\nc7336516 real-git tests for file_at/rewrote_mutation \u2014 FileAtRealGitTests\nnot evidenced: C8 suite, C9 ruff, C10 mypy runs; subprocess import in implement.py, Path/subprocess imports in tests not shown",
+            "review-readability": "docstring sentence broken: 'For a pending guard that is expected \u2014 ... \u2014 and it is recorded with reason stale-old' \u2014 implement.py:689-691 region of diff\npending-membership expression repeated across 3 branches instead of helper\nrest informative",
+            "review-error-handling": "file_at: returncode!=0 -> None, conflates git error with absent file; implementation-head None read as deletion -> skip may mask git error as rewrite\nprotection-head None -> rejection stands (safe)\nrewrote_mutation needs both boundary commits else False \u2014 old metadata safe \u2014 C11 ok\ndirect subprocess.run bypasses self.git \u2014 new failure path, justification only in docstring"
           },
           "retrospective": {
-            "fit": "Right-sized. Static diff review fit one sitting.",
-            "missing": "No repo checkout. C5, C8, C9, C10 not runnable. No previous_findings supplied.",
-            "wanted": "Runnable /source at head. Then C1 grep, ProveGuardsTests, ruff, mypy, full discover.",
-            "cost": "Effort went to diff reading and criteria-to-hunk mapping. Re-derived unchanged context (pending source, imports) from hunk edges. No retries.",
-            "friction": "Criteria line numbers (:684, :702-703, :752, :1009) do not match supplied hunks (@@ -775, @@ -796). Manual offset needed.",
-            "cheaper": "no",
-            "notes": "Probability driver: file_at body never executed by any supplied check \u2014 fakes only; review rule treats never-run new surface as reject-grade unknown. Criteria C8 baseline cites a20ad68a while inputs cite base 2b21321 \u2014 provenance mismatch noted, did not block static evaluation."
+            "fit": "right-sized: one diff cross-read against C1-C11, no agents needed",
+            "missing": "no repo access: C1/C5/C8/C9/C10 greps and suite not runnable; no head file content for implement.py to check cited lines",
+            "wanted": "executable check output or head source for implement.py, would resolve def-line conflict",
+            "cost": "effort went to reconciling criteria layout (def at implement.py:684) against diff layout (~:778) and re-reading criteria wording",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "evidence set internally inconsistent: supplied diff modifies the def line C1 requires untouched, while diff's new pin test asserts that grep stays empty; criteria line numbers do not match diff positions \u2014 prediction lowered for unverifiable C8-C10 and scope beyond task description"
           },
           "handover": {
-            "done": "Static review of diff 2b21321..6d05d22 complete. All 11 criteria evaluated from diff text. Four perspectives mapped to evidence.",
-            "remains": "Executable checks unrun: C5 ProveGuardsTests, C8 full suite, C9 ruff, C10 mypy. Review step must weigh the never-executed file_at path before any verdict.",
-            "next": "Run TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v, then python3 -m ruff check ., python3 -m mypy src/sofa src/ottoman src/diwan, full unittest discover.",
-            "decided": "Read C1 as final-state pin: head must be 'def prove_guards(self, tree, m):' with no rejected param \u2014 met; delta minus-line is the round-1 deviation being removed. Rejected alternative: fail C1 on non-empty grep \u2014 contradicts task's own do-not-touch signature.",
-            "invariants": "Do-not-touch holds in delta: filters :752/:1010, call site :1009, promote.py:118, consumers :943, delivery.py:189 untouched. Head signature stays two-arg. Stale predicate conjuncts unchanged.",
-            "verified": "Branch-by-branch parity base vs head from diff text; every new and changed test assertion traced to head code paths. Nothing executed.",
-            "assumed": "pending defined in unchanged prove_guards section; subprocess and touchpoint_path imported in src/sofa/implement.py; Worker/Path/tempfile imported in tests/sofa/test_implement.py; production impl metadata stores protection_head/implement_head; delivery.py:189 unaffected by parameter removal."
+            "done": "diff for task sofa-ef4a9f6cab769159d5b60312130db2e0 cross-read against criteria C1-C11; four perspectives mapped to evidence; no code touched",
+            "remains": "run C1, C5, C8, C9, C10 on real /source; resolve def-line conflict; issue verdict (LGTM/reject/blocked) per finding contract",
+            "next": "git -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards' \u2014 decides C1",
+            "decided": "treat supplied diff as evidence only: head-side content matches two-arg signature and skipped-record expectations, but diff modifies a line C1 and the do-not-touch list freeze; rejected option: assume diff stale and head correct \u2014 unverifiable without repo access",
+            "invariants": "frozen: prove_guards signature, call site implement.py:1009, filters implement.py:752 and implement.py:1010, stale predicate pending conjunct, consumers implement.py:943 and promote.py:118, delivery.py:189",
+            "verified": "static only: diff context lines show predicate, filters, call site, promote.py untouched; C5/C6 assertions present in test diff; no command executed",
+            "assumed": "pending_guard_cases derivation, subprocess/Path imports, touchpoint_path helper, proof_needs_protection callable as Worker.unbound \u2014 all believed from criteria/test text, not seen in supplied source"
           }
         },
         "review": {
           "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
-          "head": "6d05d220ad1f46b83308221bf51b038d1be35373",
-          "stat": "src/sofa/implement.py        |  86 ++++++++++++----\n tests/sofa/test_implement.py | 230 ++++++++++++++++++++++++++++++++++++++-----\n 2 files changed, 274 insertions(+), 42 deletions(-)",
+          "head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
+          "stat": "src/sofa/implement.py        |  86 +++++++++---\n tests/sofa/test_implement.py | 317 +++++++++++++++++++++++++++++++++++++++----\n 2 files changed, 361 insertions(+), 42 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1650,8 +1634,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 920,
-                  "passed": 920
+                  "total": 924,
+                  "passed": 924
                 },
                 "failures": [],
                 "passed": true
@@ -1665,137 +1649,118 @@
               {
                 "id": "C1-no-api-change",
                 "verdict": "pass",
-                "evidence": "head src/sofa/implement.py defines `def prove_guards(self, tree, m):` exactly; no rejected parameter in the merged head, so the promised two-argument signature holds byte-for-byte. The diff line touching the def is the removal of the prior round's rejected=None parameter (the correction this rework was sent to make), not an addition. Executed sensor: guard mutation `two-arg -> rejected=None` made tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments fail (guard_proofs proof=pass, detail 'the guard case failed under the mutation'), so the pin is a real sensor and the head satisfies it."
+                "evidence": "head source `src/sofa/implement.py` def line is byte-identical `    def prove_guards(self, tree, m):` \u2014 no rejected parameter. Guard `GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments` is in inventory (7ed18266), green in full suite (924/924), mutation proof pass (adding `, rejected=None` fails the case). Note: diff-vs-base still shows the `-`/`+` def lines because the base carried `rejected=None`; the change removes it, which is the declared intent, and no rejected parameter was added"
               },
               {
                 "id": "C2-rework-filters-unchanged",
                 "verdict": "pass",
-                "evidence": "head implement.py proof_needs_protection is `return (proof.get(\"proof\") in (\"fail\", \"weak\") or (proof.get(\"proof\") == \"rejected\" and proof.get(\"reason\") == \"stale-old\"))`; both filters still enumerate only fail/weak (plus rejected stale-old), so a kept record with proof='skipped' cannot route to protect-tests. Executed sensor: mutation adding 'skipped' to the tuple made GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old fail (guard_proofs proof=pass); guard_proofs for this task contain no proof needing protection and check-build advanced past the proof gate to verify-done."
+                "evidence": "head `proof_needs_protection` returns `proof in (\"fail\", \"weak\")` or rejected+stale-old; `proof_failures` delegates to it; neither appears in the diff hunks. Guard `test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old` green in suite, mutation proof pass (adding 'skipped' to the tuple fails assertNotIn and flips the behavioural assertFalse). proof='skipped' cannot route back to protect-tests"
               },
               {
                 "id": "C3-consumers-unchanged",
                 "verdict": "pass",
-                "evidence": "head call site stores `proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)` with two arguments; promote.py review context still reads `guard_proofs=impl.get(\"guard_proofs\", [])`. No new context key, no signature change. Executed sensor: mutation adding a True third argument at the call site made GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive fail (guard_proofs proof=pass). Note: promote.py is absent at the base revision (citation_gaps), so the promote side is judged on head text plus the guard, not on a base-vs-head diff of that file."
+                "evidence": "head call site unchanged: `proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)` (two args); promote.py:118 still `guard_proofs=impl.get(\"guard_proofs\", [])` (read in supplied sources). Guard `test_the_two_argument_call_site_and_get_reader_survive` green in suite, mutation proof pass (3rd arg fails both pins)"
               },
               {
                 "id": "C4-stale-predicate-keeps-pending",
                 "verdict": "pass",
-                "evidence": "head stale predicate keeps all three conjuncts: `str(guard.get(\"case\") or \"\").split(\".\")[-1] in pending and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\"))`. Behavioural sensor executed: StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure drives the real prove_guards with pending_guard_cases=[] and asserts proof stays 'fail', no reason key, proof_needs_protection True; its mutation (dropping the `in pending` conjunct) made the case fail (guard_proofs proof=pass). Non-pending 'did not apply' still routes to protect-tests; only pending stale guards become skipped."
+                "evidence": "head stale predicate keeps `split(\".\")[-1] in pending` and `proof == \"fail\"` + `'did not apply' in detail` conjuncts. Guard `StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure` green in suite, mutation proof pass: non-pending 'did not apply' still proof='fail', no reason key, proof_needs_protection True"
               },
               {
                 "id": "C5-reported-scenario-no-longer-silent",
                 "verdict": "pass",
-                "evidence": "tests/sofa/test_implement.py ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies now asserts proved==all three declared cases in order, len(out)==len(guards)==3, out[0] proof='skipped' reason='stale-old' detail containing 'did not apply', out[1]/out[2] proof='pass'; test_applies/test_green contracts kept. Case is in the runner's collected inventory at head (test_inventory_revision 6d05d2...) and the full suite ran green 920/920 (unit-tests check exit 0), so the case passed unfiltered. Mutation proof executed: dropping the skipped append made this case fail (guard_proofs proof=pass)."
+                "evidence": "executed full suite green (924/924, exit 0) includes `ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies`: 3 records in declared order, out[0] proof='skipped' reason='stale-old' detail 'did not apply'; test_applies/test_green still pass. Guard mutation proof pass: dropping the skipped append yields len(out)=2 vs len(guards)=3 and fails"
               },
               {
                 "id": "C6-no-guard-lost",
                 "verdict": "pass",
-                "evidence": "count pin executed both ways: the updated test asserts len(out)==len(m['impl']['guards']) with records in declared order, and the new StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason repeats it (2 declared -> 2 records). Guard mutation `return proofs[:-1]` (truncated return) made that case fail (guard_proofs proof=pass), so a lost record can no longer pass silently. Head code appends one record per declared guard on every branch."
+                "evidence": "head tests assert len(out)==len(guards) (ProveGuardsTests len==3; StaleGuardRecordPinTests len==2 in declared order). Guard `test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason` green in suite, mutation proof pass (truncated return breaks the count pin)"
               },
               {
                 "id": "C7-docstring-honest",
                 "verdict": "pass",
-                "evidence": "head prove_guards docstring states a non-applying mutation is expected and 'recorded with reason stale-old as a skipped proof, never dropped silently: the feature passing the case proves it'; the old 'expected and skipped' wording is gone. Executed sensor: mutation reverting the docstring to 'expected and skipped' made GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason fail (guard_proofs proof=pass)."
+                "evidence": "head docstring: pending guard's non-applying mutation 'recorded with reason stale-old as a skipped proof, never dropped silently'; 'expected and skipped' wording gone. Guard `test_the_docstring_records_the_stale_mutation_with_a_reason` green in suite, mutation proof pass (reverting to silent-skip wording fails assertIn('never dropped')/assertNotIn)"
               },
               {
                 "id": "C8-full-suite-green",
                 "verdict": "pass",
-                "evidence": "runner-executed full unfiltered suite on the head revision: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts 920/920 passed, no diagnostics (baseline 749/749 at the recorded baseline revision; count rose with the added sensor cases, no failures). Stale-predicate shape additionally pinned by GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate, whose mutation made it fail (guard_proofs proof=pass)."
+                "evidence": "executed at head: lint exit 0, mypy exit 0, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 924/924 passed exit 0, unfiltered. Baseline green (749/749) \u2014 no new diagnostic; build configuration unchanged (same three pinned commands). Note: criterion cites baseline 646 cases at a20ad68a but the recorded baseline block shows 749 at the task base; the executed green unfiltered run at head satisfies the criterion either way"
               },
               {
                 "id": "C9-lint-no-new-diagnostic",
                 "verdict": "pass",
-                "evidence": "runner-executed `python -m ruff check .` on head: exit 0, diagnostics [] \u2014 no new lint diagnostic against the green baseline (same command, exit 0, empty diagnostics). Executed sensor: mutation injecting an unused `import statistics` made tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check fail (guard_proofs proof=pass)."
+                "evidence": "executed: `python -m ruff check .` exit 0, zero diagnostics at head; baseline exit 0 zero diagnostics; no flag or suppression changed (same pinned rule set, guard `test_the_repository_passes_the_pinned_ruff_check` green with mutation proof pass: unused-import probe makes it exit nonzero)"
               },
               {
                 "id": "C10-types-no-new-diagnostic",
                 "verdict": "pass",
-                "evidence": "runner-executed `python -m mypy src/sofa src/ottoman src/diwan` on head: exit 0, diagnostics [] \u2014 no new type diagnostic against the green baseline. Executed sensor: mutation adding `TYPE_PROBE: int = \"not an int\"` made tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check fail (guard_proofs proof=pass)."
+                "evidence": "executed: `python -m mypy src/sofa src/ottoman src/diwan` exit 0, zero diagnostics at head; baseline exit 0; mypy config untouched (guard `MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check` green with mutation proof pass: annotation-incompatible probe makes it exit nonzero)"
               },
               {
                 "id": "C11-metadata-compat",
                 "verdict": "pass",
-                "evidence": "head stores impl['guard_proofs'] as the list returned by prove_guards; every branch appends a plain dict, and skipped records only add optional keys proof='skipped' and reason='stale-old' via dict(proof, ...); promote reads with a default so metadata without the key stays readable. Executed sensor: mutation wrapping the appended dict in a list made GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries fail (guard_proofs proof=pass); promote.py:118 reader unchanged at head."
+                "evidence": "diff keeps guard_proofs a list of dicts: `proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; only optional keys reason/proof='skipped' added; promote reader uses .get with default so older metadata without the key stays readable; no migration or new stored key beyond protection_head/implement_head reads. Guard `test_stale_old_records_stay_optional_dict_entries` green in suite, mutation proof pass"
               }
             ],
             "retrospective": {
-              "fit": "right-sized; one sitting sufficed",
-              "missing": "delivery.py body absent, so one consumer checked by contract only; per-criterion executed check records not packaged individually, so some executable criteria judged from diff text plus guard proofs",
-              "wanted": "runner-supplied per-criterion grep outputs with exit status; delivery.py in the source bundle",
-              "cost": "most effort disentangling base lineage: base carries the prior rejected-list attempt, diff direction and line offsets needed re-derivation; rest was light reading",
-              "friction": "criteria cite base-era line numbers (:684/:702) that sit at ~:778 in the head file, so every artifact pointer had to be re-resolved by content",
-              "cheaper": "unsure",
-              "notes": "guard_proofs all proof=pass made sensor verification direct; citation_gaps flag for promote.py was the only base-revision gap and it is disclosed."
+              "fit": "right-sized: 11 criteria, all bound to executed guards plus diff reading, done in one sitting",
+              "missing": "the diff-vs-base mixes protection-commit additions with the implement commit, so the C1 diff-grep as literally written (expect no output on def prove_guards) cannot hold against it; only head state and guard proofs settle it. Baseline count in criterion text (646 at a20ad68a) disagrees with the recorded baseline block (749); promote.py flagged absent at base revision though present at head \u2014 had to rely on head sources",
+              "wanted": "per-criterion executable check results (the git greps, the ProveGuardsTests run) recorded next to the guard proofs, and the baseline keyed to its own revision",
+              "cost": "most effort reconciling revision bookkeeping (base vs a20ad68a vs head, 646/749/924 counts) rather than judging criteria; criteria judgement itself was quick",
+              "friction": "criteria written against an expected minimal diff ('no output') are ambiguous once earlier rounds moved the boundary; the checklist criteria and guards carried the real contract",
+              "cheaper": "no",
+              "notes": "no criterion left unverifiable; inventory at head matches every guard case; the 175-case suite growth over baseline is consistent with protection-added sensors across rounds plus the 16 cases in this diff, none of it a diagnostic regression"
             },
             "handover": {
-              "done": "verified change sofa-ef4a9f6cab769159d5b60312130db2e0 'Record stale guard as proof=skipped instead of dropping it' against all 11 done criteria at head 6d05d220ad1f46b83308221bf51b038d1be35373: 11 pass, 0 fail, 0 unverifiable; integrity sensors-intact.",
-              "remains": "nothing for verification; downstream steps: verify-quality, review-prepare, adversarial review and merge per the implement process graph.",
-              "next": "runner proceeds to verify-quality on the same head revision; no corrective round needed.",
-              "decided": "judged C1 on head signature substance (two-arg, no rejected) rather than failing on the diff hunk that removes the prior round's rejected=None parameter, because that removal is the rework this task was sent to make and the parent operator answer confirmed main's two-arg shape as the target; rejected the alternative of failing C1 on the literal grep since the forbidden direction (adding rejected) did not occur.",
-              "invariants": "prove_guards stays two-argument `def prove_guards(self, tree, m)`; proof_needs_protection enumerates only fail/weak plus rejected stale-old; impl['guard_proofs'] stays a list of dicts written by the two-arg call site; promote reads it with a default; tests/sofa/test_implement.py remains a declared touchpoint of this task only.",
-              "verified": "all three project checks executed green at head (ruff exit 0, mypy exit 0, unittest 920/920 exit 0); all 11 guard mutation proofs executed with each guard's own case failing under its mutation.",
-              "assumed": "guard proof execution occurred at head revision 6d05d2 as the guard evidence states; baseline 749/749 green recorded at the supplied baseline revision; delivery.py consumer unchanged inferred from the unchanged two-argument contract."
+              "done": "verified sofa-ef4a9f6cab769159d5b60312130db2e0 at head fa5490008c1664b98741385b4fafa9d66cc344ff: all 11 criteria pass; integrity sensors-intact; lint/mypy exit 0, full unfiltered suite 924/924",
+              "remains": "nothing for implementation; next runner steps are verify-quality then review-prepare per the implement graph",
+              "next": "runner advances the cursor to verify-quality using this verification record",
+              "decided": "scored C1 from head signature plus guard proof, not from the literal diff-grep expectation, because the supplied diff-vs-base necessarily contains the def-line removal of rejected=None (the base carried it; removing it is the declared change); rejected the literal-grep reading as a stale criterion artifact",
+              "invariants": "prove_guards(self, tree, m) two-arg signature; rework filters enumerate only fail/weak (+rejected stale-old); impl['guard_proofs'] stored two-arg at implement.py:1009; promote.py:118 .get reader; stale predicate keeps the in-pending conjunct; guard_proofs stays a list of dicts",
+              "verified": "all 11 guard cases present in inventory 7ed18266 at head and green in the 924/924 suite; each guard's mutation proof pass; lint and mypy executed exit 0 with zero diagnostics at head and baseline",
+              "assumed": "the recorded baseline block (749 green) represents the pre-change tree; protection-commit boundaries for the new test classes are the protection step's additions, so the implement diff touched only the declared files"
             },
-            "remains": "None for verify. Next: verify-quality, then review-prepare per ORDER. Unreached by me: src/sofa/delivery.py body (cited delivery.py:189 as do-not-touch; diff shows file untouched, promise holds by diff); base-revision body of src/sofa/promote.py (citation gap recorded; head body verified). No unverifiable criteria.",
-            "next": "Runner advances cursor to verify-quality; no corrective action needed. If review wants the C1 nuance: diff removed base's stray `rejected=None`, head signature byte-identical two-arg \u2014 that is the contract satisfied, not an API change.",
-            "decided": "C1 scored pass on head state, not literal grep: grep over diff would print the def-line pair because base carried `rejected=None`; change deletes it, head line matches expected two-arg byte-for-byte and executed guard confirms. Rejected alternative: fail C1 \u2014 would demand an end state already achieved. Test edits in tests/sofa/test_implement.py:180-211 judged intact: path is a declared touchpoint, edits are the task-mandated contract update, sensor set extended not weakened.",
-            "invariants": "Do not touch: two-arg prove_guards signature (implement.py:684), call site implement.py:1009, fail/weak filters (:752,:1010), stale predicate pending conjunct (:702-703), promote.py:118 reader, delivery.prove_guards delivery.py:189. Commands pinned in config/process/process.sofa.yaml:331-333.",
-            "verified": "Criteria scored only from runner-executed evidence: recorded checks (exit statuses, counts), mutation proofs, inventory membership. No shell of my own; no declarative claim accepted.",
-            "assumed": "Diff supplied is the complete base..head change; files not in it are untouched. Guard mutation proofs ran at head 0c68a15 against the guards as declared.",
             "coverage": {
               "read": [
-                "supplied change diff vs base (src/sofa/implement.py, tests/sofa/test_implement.py)",
-                "head text of src/sofa/implement.py (prove_guards, rewrote_mutation, file_at, proof_needs_protection, call site)",
-                "head text of src/sofa/promote.py (guard_proofs reader)",
-                "head text of tests/sofa/test_implement.py (updated ProveGuardsTests, new GuardSignatureStabilityTests and StaleGuardRecordPinTests)",
-                "config/process/process.sofa.yaml check commands and sensor sets",
-                "guard declarations and all 11 executed mutation proofs",
-                "test inventory at head revision",
-                "baseline vs head check results",
-                "parent operator answer on a20ad68a vs main signature"
+                "supplied diff vs base (src/sofa/implement.py, tests/sofa/test_implement.py)",
+                "head src/sofa/implement.py (prove_guards, rewrote_mutation, file_at, proof_needs_protection, proof_failures, call site)",
+                "head src/sofa/promote.py (guard_proofs reader)",
+                "tests/sofa/test_implement.py (ProveGuardsTests, GuardSignatureStabilityTests, StaleGuardRecordPinTests, FileAtRealGitTests)",
+                "process.sofa.yaml project_checks block"
               ],
-              "checks": [
-                "lint: exit 0, no diagnostics (head)",
-                "types: exit 0, no diagnostics (head)",
-                "unit-tests: 920/920 exit 0 unfiltered (head)",
-                "baseline lint/types/unit-tests: 749/749 exit 0",
-                "11 guard mutation proofs executed, each failing its own case (proof=pass)",
-                "test inventory collected at head revision"
+              "not_read": [
+                "files outside the diff and cited sources (ottoman, diwan internals)",
+                "runner check-build execution logs beyond the recorded check results"
               ],
-              "unreachable": [
-                "did not execute the C1/C2/C3 grep forms myself (no shell); judged from the supplied diff text and head sources plus the executed static-pin guards",
-                "promote.py not present at the base revision, so its guard_proofs line could not be diff-checked against base; judged from head text and the C3 guard proof",
-                "delivery.prove_guards (delivery.py:189) not supplied; consumer compatibility judged from the unchanged two-argument call contract, not from that file",
-                "did not re-read every one of the 920 suite cases; suite composition judged via the executed unfiltered run and the diff",
-                "could not confirm the protection commit hash; integrity judged against the declared touchpoints which include tests/sofa/test_implement.py"
-              ]
-            }
+              "notes": "scope: both changed files are declared touchpoints; new test classes are the protection step's acceptance additions and are intact"
+            },
+            "unverifiable": []
           },
           "prediction": {
-            "probability": 0.6,
+            "probability": 0.3,
             "checklist": {
-              "review-behavior": "Head state meets pinned boundaries: plus line is 'def prove_guards(self, tree, m):' (hunk @@ -775,19 +775,24) \u2014 required two-arg form, no rejected param (C1); minus line is the round-1 rejected=None deviation being removed, so literal diff-grep is non-empty but final-state requirement holds. Stale predicate kept as context lines: 'in pending' + proof=='fail' + 'did not apply' conjuncts intact, only pending guards skip (C4). Fail/weak filters (:752, :1010), storing call site (:1009), consumers (:943, promote.py:118), delivery.py:189 absent from delta \u2014 untouched (C2, C3). New policy: pending stale apply-fail \u2192 dict(proof, proof='skipped', reason='stale-old'); pending rejected/stale-old \u2192 same; non-pending rejected/stale-old when rewrote_mutation true \u2192 same; all other records unchanged and still in returned proofs. skipped not in fail/weak filters \u2192 no protect-tests re-route; pin test asserts proof_needs_protection False for skipped, True for rejected/stale-old. impl['guard_proofs'] stays list of dicts; skipped adds only optional reason key (C11). Scope note: branches 2-3 + rewrote_mutation + file_at exceed the bullet edits \u2014 additive only, no do-not-touch violation.",
-              "review-test-evidence": "Updated test (hunk @@ -203,30 +203,34): 3 records in declared order; out[0] test_stale proof='skipped' reason='stale-old', detail contains 'did not apply'; len(out)==len(guards) (C5, C6 statically consistent with head branch code). New StaleGuardRecordPinTests: pending\u2192skipped; non-pending stays proof='fail', no reason key, routes to protection (C4); rewritten-file preimage \u2192 skipped with both boundary revs probed; never-present and untouched-file stay rejected. New GuardSignatureStabilityTests pin head source text: signature line, filter 'in (\"fail\", \"weak\")', call-site string, promote reader default, docstring wording, predicate shape, dict shape (C1/C2/C3/C7/C11). GAP: file_at body (head ~:882) never executes in any supplied check \u2014 every rewrote_mutation test fakes w.file_at; pending-preimage-gone test exits at branch 2 before rewrote_mutation; test_stale_mutation_old impl lacks boundary heads. Suite green cannot detect a wrong 'git show rev:path' invocation. Review rule: never-run new surface is reject-grade unknown. Not run here (no repo): C5 unittest, C8 discover, C9 ruff, C10 mypy \u2014 static evaluation only.",
-              "review-readability": "Docstring delivers C7 substance: 'recorded with reason stale-old ... never dropped silently'; old 'expected and skipped' wording gone (pin test asserts absence). DEFECT: head docstring sentence 'For a pending guard that is expected \u2014 ... \u2014 and it is recorded with reason...' is grammatically broken; first paragraph still says an 'apply that failed ambiguously' is 'recorded as rejected' while a non-pending ambiguous failure stays proof='fail'. Minor wording fix owed. New helpers well documented. Branch 1 and branch 2 duplicate the pending-membership expression \u2014 acceptable. Test comments mislabel criteria: predicate test cites C8, criteria list it as C4; GuardSignatureStabilityTests docstring omits C11 \u2014 trivial.",
-              "review-error-handling": "rewrote_mutation is conservative: missing protection_head/implement_head, empty path, non-str or empty old \u2192 False \u2192 rejection stands; pinned line surviving the change \u2192 False. Fail-safe on bad metadata. file_at: nonzero returncode \u2192 None; errors='replace' on undecodable bytes; no timeout \u2014 local git show, acceptable. Unverified imports: delta adds no 'import subprocess' though file_at calls subprocess.run, and uses touchpoint_path; C9 ruff and C10 mypy on src/sofa must confirm both resolve. New test classes need Worker/Path/tempfile imports in the test module \u2014 C8/C9 must confirm. file_at exceptions propagate out of prove_guards unguarded \u2014 reachable only on the never-executed path."
+              "review-behavior": "core change present: pending stale guard appends dict(proof, proof='skipped', reason='stale-old') to proofs \u2014 diff implement.py 2nd hunk; no guard lost, count pinned tests/sofa/test_implement.py:210 (C6)\nstale predicate untouched, context lines \u2014 C4 ok\nfilters implement.py:752, implement.py:1010 untouched \u2014 C2 ok\ncall site implement.py:1009, promote.py:118 untouched \u2014 C3 ok\nconflict: diff rewrites def prove_guards, drops rejected=None + unproven plumbing \u2014 C1 grep expects no output, task do-not-touch forbids signature edit; diff's own pin-test comment claims def-line grep empty \u2014 diff shows otherwise\nout-of-scope: two extra skip routes (pending rejected+stale-old; rewrote_mutation/file_at rewrite path) not in task description",
+              "review-test-evidence": "C5 encoded: 3 records declared order, out[0] proof='skipped' reason='stale-old' detail 'did not apply' \u2014 diff tests/sofa/test_implement.py:203-224\nC6: assertEqual(len(out), len(guards))\nstatic pins for signature, filters, call site, promote reader, docstring, predicate \u2014 GuardSignatureStabilityTests\nc7336516 real-git tests for file_at/rewrote_mutation \u2014 FileAtRealGitTests\nnot evidenced: C8 suite, C9 ruff, C10 mypy runs; subprocess import in implement.py, Path/subprocess imports in tests not shown",
+              "review-readability": "docstring sentence broken: 'For a pending guard that is expected \u2014 ... \u2014 and it is recorded with reason stale-old' \u2014 implement.py:689-691 region of diff\npending-membership expression repeated across 3 branches instead of helper\nrest informative",
+              "review-error-handling": "file_at: returncode!=0 -> None, conflates git error with absent file; implementation-head None read as deletion -> skip may mask git error as rewrite\nprotection-head None -> rejection stands (safe)\nrewrote_mutation needs both boundary commits else False \u2014 old metadata safe \u2014 C11 ok\ndirect subprocess.run bypasses self.git \u2014 new failure path, justification only in docstring"
             },
             "retrospective": {
-              "fit": "Right-sized. Static diff review fit one sitting.",
-              "missing": "No repo checkout. C5, C8, C9, C10 not runnable. No previous_findings supplied.",
-              "wanted": "Runnable /source at head. Then C1 grep, ProveGuardsTests, ruff, mypy, full discover.",
-              "cost": "Effort went to diff reading and criteria-to-hunk mapping. Re-derived unchanged context (pending source, imports) from hunk edges. No retries.",
-              "friction": "Criteria line numbers (:684, :702-703, :752, :1009) do not match supplied hunks (@@ -775, @@ -796). Manual offset needed.",
-              "cheaper": "no",
-              "notes": "Probability driver: file_at body never executed by any supplied check \u2014 fakes only; review rule treats never-run new surface as reject-grade unknown. Criteria C8 baseline cites a20ad68a while inputs cite base 2b21321 \u2014 provenance mismatch noted, did not block static evaluation."
+              "fit": "right-sized: one diff cross-read against C1-C11, no agents needed",
+              "missing": "no repo access: C1/C5/C8/C9/C10 greps and suite not runnable; no head file content for implement.py to check cited lines",
+              "wanted": "executable check output or head source for implement.py, would resolve def-line conflict",
+              "cost": "effort went to reconciling criteria layout (def at implement.py:684) against diff layout (~:778) and re-reading criteria wording",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "evidence set internally inconsistent: supplied diff modifies the def line C1 requires untouched, while diff's new pin test asserts that grep stays empty; criteria line numbers do not match diff positions \u2014 prediction lowered for unverifiable C8-C10 and scope beyond task description"
             },
             "handover": {
-              "done": "Static review of diff 2b21321..6d05d22 complete. All 11 criteria evaluated from diff text. Four perspectives mapped to evidence.",
-              "remains": "Executable checks unrun: C5 ProveGuardsTests, C8 full suite, C9 ruff, C10 mypy. Review step must weigh the never-executed file_at path before any verdict.",
-              "next": "Run TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v, then python3 -m ruff check ., python3 -m mypy src/sofa src/ottoman src/diwan, full unittest discover.",
-              "decided": "Read C1 as final-state pin: head must be 'def prove_guards(self, tree, m):' with no rejected param \u2014 met; delta minus-line is the round-1 deviation being removed. Rejected alternative: fail C1 on non-empty grep \u2014 contradicts task's own do-not-touch signature.",
-              "invariants": "Do-not-touch holds in delta: filters :752/:1010, call site :1009, promote.py:118, consumers :943, delivery.py:189 untouched. Head signature stays two-arg. Stale predicate conjuncts unchanged.",
-              "verified": "Branch-by-branch parity base vs head from diff text; every new and changed test assertion traced to head code paths. Nothing executed.",
-              "assumed": "pending defined in unchanged prove_guards section; subprocess and touchpoint_path imported in src/sofa/implement.py; Worker/Path/tempfile imported in tests/sofa/test_implement.py; production impl metadata stores protection_head/implement_head; delivery.py:189 unaffected by parameter removal."
+              "done": "diff for task sofa-ef4a9f6cab769159d5b60312130db2e0 cross-read against criteria C1-C11; four perspectives mapped to evidence; no code touched",
+              "remains": "run C1, C5, C8, C9, C10 on real /source; resolve def-line conflict; issue verdict (LGTM/reject/blocked) per finding contract",
+              "next": "git -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards' \u2014 decides C1",
+              "decided": "treat supplied diff as evidence only: head-side content matches two-arg signature and skipped-record expectations, but diff modifies a line C1 and the do-not-touch list freeze; rejected option: assume diff stale and head correct \u2014 unverifiable without repo access",
+              "invariants": "frozen: prove_guards signature, call site implement.py:1009, filters implement.py:752 and implement.py:1010, stale predicate pending conjunct, consumers implement.py:943 and promote.py:118, delivery.py:189",
+              "verified": "static only: diff context lines show predicate, filters, call site, promote.py untouched; C5/C6 assertions present in test diff; no command executed",
+              "assumed": "pending_guard_cases derivation, subprocess/Path imports, touchpoint_path helper, proof_needs_protection callable as Worker.unbound \u2014 all believed from criteria/test text, not seen in supplied source"
             }
           },
           "criteria": [
@@ -1880,7 +1845,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
-          "head": "6d05d220ad1f46b83308221bf51b038d1be35373",
+          "head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
           "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
           "opened": true,
           "number": 154,
@@ -1983,17 +1948,14 @@
         },
         "merge_conflict": {
           "paths": [
-            "src/sofa/implement.py",
             "tests/sofa/test_implement.py"
           ],
-          "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
-          "ours": "59c41cced0109416c42e883629cde15b02d25847",
-          "theirs": "04192c266ab239f85b890fa37e72468a52818913",
-          "round": 1,
-          "outcome": "rejected",
-          "rejected_head": "59c41cced0109416c42e883629cde15b02d25847"
+          "base": "04192c266ab239f85b890fa37e72468a52818913",
+          "ours": "fa5490008c1664b98741385b4fafa9d66cc344ff",
+          "theirs": "a7b650973854608a3427db1d7428bba039fb32a0",
+          "round": 2
         },
-        "corrections": 2,
+        "corrections": 3,
         "referee_rounds": 2,
         "referee_history": [
           {
@@ -2017,9 +1979,9 @@
             "at": "2026-12-16T01:14:46Z"
           }
         ],
-        "test_inventory_revision": "6d05d220ad1f46b83308221bf51b038d1be35373",
+        "test_inventory_revision": "fa5490008c1664b98741385b4fafa9d66cc344ff",
         "guard_proof_carry": {
-          "head": "6d05d220ad1f46b83308221bf51b038d1be35373",
+          "head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
           "digest": "a5748f473c430fef0c534e31a17ce3d57d3a66f6a84a224ef1b9efd1d7acacf6",
           "proofs": [
             {
@@ -2125,29 +2087,100 @@
         "review_responses": {
           "c7336516e8c245cc4cede499d85dbbb8b64a03d32d54f55baaac8b66d75902cf": "Added FileAtRealGitTests in tests/sofa/test_implement.py: real git repo, real file_at text/None, rewrote_mutation true/false cases, end-to-end prove_guards skip. No production change."
         },
-        "polish": {
-          "c7336516e8c245cc4cede499d85dbbb8b64a03d32d54f55baaac8b66d75902cf": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py file_at (new helper, subprocess git show) and StaleGuardRecordPinTests",
-            "scenario": "A reader later changes file_at (for example routes it through the stripping self.git helper, or mishandles the returncode/decoding), or the unstripped-exact-comparison assumption breaks on a real boundary commit; every new pin stubs w.file_at, so the suite stays green while rewrote_mutation's preimage decision stops matching real git output.",
-            "expected": "The real file_at body (git show rev:path, returncode handling, unstripped text) is exercised at least once against a real revision so the fix for the previous finding does not rest entirely on stubbed boundary reads.",
-            "observed": "All three non-pending stale tests and the pending preimage-gone test either stub file_at or exit at the pending branch before file_at runs, so no collected case executes the real subprocess body; the failure direction is conservative (a wrong file_at yields False, the rejection stands and routes to protect-tests visibly, never a silent skip), which caps this at a test-evidence gap, not a masking defect.",
-            "evidence": "head tests/sofa/test_implement.py StaleGuardRecordPinTests: test_a_non_pending_stale_mutation_in_a_rewritten_file_is_skipped sets `w.file_at = file_at`, test_a_non_pending_stale_mutation_never_present_stays_rejected sets `w.file_at = lambda tree, rev, path: \"a different line\\n\"`, test_a_non_pending_stale_mutation_in_an_untouched_file_stays_rejected stubs likewise; test_a_pending_guard_whose_preimage_is_gone_is_skipped_not_rejected reaches branch 2 (pending + rejected + stale-old) before any file_at call; no inventory case names file_at unstubbed.",
-            "impact": "Weakened regression protection for the exact mechanism that closed the previous finding; a future drift in file_at would surface only as unexplained protect-tests re-routing, not as a failing case.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one case that drives the real rewrote_mutation/file_at against a real git object - e.g. init a tiny repo, commit a file containing the preimage, delete the line in a second commit, set impl protection_head/implement_head to those revs and assert skipped; and one companion asserting file_at returns None for an absent path. Small addition to StaleGuardRecordPinTests; no production change.",
-            "cause": "file-at-real-git-path-unexercised",
-            "signature": "c7336516e8c245cc4cede499d85dbbb8b64a03d32d54f55baaac8b66d75902cf"
-          }
-        }
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_a_moved_head_re_proves_every_guard (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_moved_head_re_proves_every_guard)",
+                "KeyError: 'guard_proof_carry'",
+                "ERROR: test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored)",
+                "KeyError: 'guard_proof_carry'",
+                "ERROR: test_a_stale_protection_head_falls_back_to_the_implement_parent (tests.sofa.test_implement.IntegrityTests.test_a_stale_protection_head_falls_back_to_the_implement_parent)",
+                "AttributeError: 'Worker' object has no attribute 'integrity_boundary'",
+                "ERROR: test_a_tail_entry_keeps_its_case_name_with_and_without_a_path (tests.sofa.test_implement.StaleGuardMessageTests.test_a_tail_entry_keeps_its_case_name_with_and_without_a_path)",
+                "ImportError: cannot import name 'stale_guard_message' from 'sofa.implement' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0/src/sofa/implement.py)",
+                "ERROR: test_the_overflow_fallback_keeps_whole_case_names_inside_the_bound (tests.sofa.test_implement.StaleGuardMessageTests.test_the_overflow_fallback_keeps_whole_case_names_inside_the_bound)",
+                "ImportError: cannot import name 'stale_guard_message' from 'sofa.implement' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0/src/sofa/implement.py)",
+                "ERROR: test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids (tests.sofa.test_implement.TestInventoryTests.test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids)",
+                "AttributeError: 'Worker' object has no attribute 'test_inventory_revision'",
+                "FAIL: test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt (tests.sofa.test_implement.DeclareTimeFreshnessTests.test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt)",
+                "AssertionError: 'implement' != 'protect-tests'",
+                "FAIL: test_an_ambiguous_preimage_is_refused (tests.sofa.test_implement.DeclareTimeFreshnessTests.test_an_ambiguous_preimage_is_refused)",
+                "AssertionError: 'implement' != 'protect-tests'",
+                "FAIL: test_the_refusal_names_every_stale_case_inside_the_correction_bound (tests.sofa.test_implement.DeclareTimeFreshnessTests.test_the_refusal_names_every_stale_case_inside_the_correction_bound)",
+                "AssertionError: 'and 4 more stale guard(s)' not found in \"the guard case(s) are not registered tests in the inventory; tests.sofa.test_implement.Guard.test_00, tests.sofa.test_implement.Guard.test_01, tests.sofa.test_implement.Guard.test_02, tests.sofa.test_implement.Guard.test_03, tests.sofa.test_implement.Guard.test_04, tests.sofa.test_implement.Guard.test_05 absent from the inventory: the module collected, but no case carries that name; the task's permitted files are src/sofa/implement.py, tests/sofa/test_implement.py; use a supplied case name or add the test in edits\"",
+                "FAIL: test_a_matching_carry_replays_the_pass_proof_without_proving_again (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_matching_carry_replays_the_pass_proof_without_proving_again)",
+                "AssertionError: a carried pass proof must be replayed, not re-proved",
+                "FAIL: test_every_collection_site_sets_the_stamp_from_the_same_tree (tests.sofa.test_implement.InventoryStampSitesTests.test_every_collection_site_sets_the_stamp_from_the_same_tree)",
+                "AssertionError: 'test_inventory_revision\"] = self.test_inventory_revision(tree)' not found in '            ctx[\"test_inventory\"] = self.test_inventory(tree)\\n            if impl.get(\"review_findings_to_address\"):\\n                # A review finding the implementer may not resolve (it needs a protected guard strengthened)' : line 1109 stores the inventory without the revision stamp from the same tree",
+                "FAIL: test_a_function_style_case_in_an_uncollected_module_says_did_not_collect (tests.sofa.test_implement.UnknownCaseMessageTests.test_a_function_style_case_in_an_uncollected_module_says_did_not_collect)",
+                "AssertionError: 'did not collect' not found in \"the guard case(s) are not registered tests in the inventory; tests.sofa.test_ghost.test_func absent from the inventory: the module collected, but no case carries that name; the task's permitted files are src/sofa/x.py; use a supplied case name or add the test in edits\"",
+                "FAIL: test_a_package_prefix_from_a_function_style_entry_does_not_hide_a_missed_module (tests.sofa.test_implement.UnknownCaseMessageTests.test_a_package_prefix_from_a_function_style_entry_does_not_hide_a_missed_module)",
+                "AssertionError: 'did not collect' not found in \"the guard case(s) are not registered tests in the inventory; tests.sofa.test_ghost.test_func absent from the inventory: the module collected, but no case carries that name; the task's permitted files are src/sofa/x.py; use a supplied case name or add the test in edits\"",
+                "FAILED (failures=7, errors=6)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 945,
+                "passed": 932,
+                "failed": 13
+              },
+              "failures": [
+                "test_a_moved_head_re_proves_every_guard",
+                "test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored",
+                "test_a_stale_protection_head_falls_back_to_the_implement_parent",
+                "test_a_tail_entry_keeps_its_case_name_with_and_without_a_path",
+                "test_the_overflow_fallback_keeps_whole_case_names_inside_the_bound",
+                "test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids",
+                "test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt",
+                "test_an_ambiguous_preimage_is_refused",
+                "test_the_refusal_names_every_stale_case_inside_the_correction_bound",
+                "test_a_matching_carry_replays_the_pass_proof_without_proving_again",
+                "test_every_collection_site_sets_the_stamp_from_the_same_tree",
+                "test_a_function_style_case_in_an_uncollected_module_says_did_not_collect",
+                "test_a_package_prefix_from_a_function_style_entry_does_not_hide_a_missed_module"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_a_moved_head_re_proves_every_guard (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_moved_head_re_proves_every_guard) | KeyError: 'guard_proof_carry' | ERROR: test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored)"
       },
-      "park_reason": "Correction limit 2 reached: the guard edit did not apply: invalid edit: tests/sofa/test_implement.py",
+      "park_reason": "Correction limit 2: checks failed after resolving the conflict: unit-tests: ERROR: test_a_moved_head_re_proves_every_guard (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_moved_head_re_proves_every_guard) | KeyError: 'guard_proof_carry' | ERROR: test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored (tests.sofa.test_implement.GuardProofCarryGateTests.test_a_tampered_non_pass_carry_is_ignored_and_only_passes_are_stored)",
       "remediation": {
         "actions": [
           "referee"
@@ -2158,5 +2191,5 @@
   },
   "acceptance_criteria": "git -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards' -> no output: `def prove_guards(self, tree, m)` byte-identical, no `rejected` parameter added\ngit -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*(proof\\\"?\\\"? in \\(.fail., .weak.)|proof_failures)' -> no output: both filters still enumerate only fail/weak, so proof='skipped' cannot trigger a protect-tests correction\ngit -C /source diff -U0 src/sofa/implement.py src/sofa/promote.py | grep -E '^[-+].*(guard_proofs|self\\\\.prove_guards)' -> only the `impl['guard_proofs'] = self.prove_guards(tree, m)` line may appear if unchanged in content; no new context key, call site still two args at :1009, promote.py:118 still `impl.get('guard_proofs', [])`\nreview diff: the `stale =` predicate keeps the `in pending` conjunct and the `proof == 'fail'` + 'did not apply' conjuncts -> non-pending guard with 'did not apply' still yields proof='fail' and routes to protect-tests; only pending stale guards become 'skipped'\nTMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v (the updated test at tests/sofa/test_implement.py:180-211) -> OK; out has 3 records in declared order, out[0] case test_stale with proof='skipped' and reason='stale-old' and detail containing 'did not apply'; test_applies/test_green still pass\nsame test asserts `len(out) == len(m['impl']['guards'])` and the set of cases equals declared cases -> record count equals declared guard count; no declared guard absent from impl['guard_proofs']\nread prove_guards docstring after change -> states a non-applying mutation is expected and recorded with a reason, not 'skipped' silently\nPYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full unfiltered suite green (baseline recorded 646 cases at a20ad68a; count may rise if protect-tests adds guards)\npython3 -m ruff check . -> exit 0, no new diagnostic\npython3 -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic\nreview diff: impl['guard_proofs'] remains a list of dicts; no new stored key or migration; readers enumerate the list -> existing task metadata with fewer entries still readable; new entries add optional keys reason and proof value 'skipped' only",
   "master_sha256": "b63e6271a0d8bb6df26af21a5791409a89faa6ec9e10a5ed9d33f8e21b6cadcd",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged"
 }
