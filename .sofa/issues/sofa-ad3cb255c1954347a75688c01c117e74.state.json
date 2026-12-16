@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ad3cb255c1954347a75688c01c117e74",
-  "rev": 63,
+  "rev": 79,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "03276eb0be94b9dff10fb0b5",
-    "expires": 1797405030.4872828
+    "token": "74c13fbe7ccaf5b0bb529e28",
+    "expires": 1797408384.292094
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ad3cb255c1954347a75688c01c117e74",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T06:10:30Z",
+  "updated": "2026-12-16T07:06:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +68,7 @@
         "src/sofa/project_config.py:83-103 (read-only)",
         "tests/sofa/test_project_config_route_caps.py (new)"
       ],
-      "next_step": "check-build",
+      "next_step": "implement",
       "released_by": "83682b73502a40a6b01f1cd2f42ff103",
       "approval_required": true,
       "decision": {
@@ -104,7 +104,7 @@
         "base": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
         "branch": "sofa/task-sofa-ad3cb255c1954347a75688c01c117e74",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ad3cb255c1954347a75688c01c117e74",
-        "head": "009555b499eef97c659b6660d7b9167171711401",
+        "head": "e15324eafefc84899218782646071cc6562dc027",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -304,7 +304,7 @@
           "test_row_without_the_cap_key_defaults_to_one",
           "test_unreadable_catalog_returns_an_empty_map"
         ],
-        "protection_head": "fa488c264106984096fc7be18921a3a79433bb31",
+        "protection_head": "e15324eafefc84899218782646071cc6562dc027",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1194,98 +1194,123 @@
         ],
         "guards": [
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
-            "criterion": "C3",
-            "evidence": "Case at tests/sofa/test_project_config_route_caps.py:32-36 patches gateway_rows with one row advertising cap 8 and asserts {'alpha': 8}. Mutation forces cap 1 for every row, so {'alpha': 1} != {'alpha': 8} and the case fails. Preimage transcribed verbatim from head sources (inner try body, unique in file).",
+            "wrong_change": "cap lookup ignores litellm_params.max_parallel_requests and hardcodes the floor 1 for every alias",
             "mutation": {
-              "new": "            cap = 1",
-              "old": "            cap = int(params[\"max_parallel_requests\"])",
-              "path": "src/sofa/project_config.py"
+              "path": "src/sofa/project_config.py",
+              "old": "                caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 1)))",
+              "new": "                caps[alias] = 1"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "cap lookup ignores litellm_params.max_parallel_requests and hardcodes the floor 1 for every alias"
+            "evidence": "Case tests/sofa/test_project_config_route_caps.py:32-36 asserts {'alpha': 8} over patched gateway_rows. Mutation hardcodes the floor: map becomes {'alpha': 1} != {'alpha': 8}, case fails. old is the full 16-space-indent assignment line, unique in head e15324ea."
           },
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_row_without_the_cap_key_defaults_to_one",
-            "criterion": "C3",
-            "evidence": "Re-transcribed verbatim from head fa488c26 per referee directive: inner tuple now names OverflowError (added by the 536c22de fix), replacing the prior stale preimage that lacked it. Two-line old unique in head: the outer clause names Exception, not this tuple. Mutation: beta row lacks max_parallel_requests, KeyError caught, cap=8, map {'beta': 8} != {'beta': 1}, case fails; orphan row without model_name still skipped (alias None -> continue). Case registered at tests/sofa/test_project_config_route_caps.py:37-41.",
+            "wrong_change": "a listed alias without max_parallel_requests defaults to 8 instead of the floor 1",
             "mutation": {
-              "new": "            except (KeyError, TypeError, ValueError, OverflowError):\n                cap = 8",
-              "old": "            except (KeyError, TypeError, ValueError, OverflowError):\n                cap = 1",
-              "path": "src/sofa/project_config.py"
+              "path": "src/sofa/project_config.py",
+              "old": "                caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 1)))",
+              "new": "                caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 8)))"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "a listed alias without max_parallel_requests defaults to 8 instead of the floor 1"
+            "evidence": "Corrected stale-old per referee against supplied head e15324ea: the head folds lookup+floor into one expression `caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 1)))`; no `cap = 1` fallback line exists, so the previous preimage was stale. New old is that single line, unique. Case tests/sofa/test_project_config_route_caps.py:38-42: beta row lacks the key, mutation flips the .get default to 8, map {'beta': 8} != {'beta': 1}, case fails; the orphan row without model_name is still skipped so no extra entry masks it."
           },
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_alias_absent_from_the_catalog_falls_back_to_one",
-            "criterion": "C3",
-            "evidence": "Case at tests/sofa/test_project_config_route_caps.py:44-49 asserts 'gamma' not in caps and caps.get('gamma', 1) == 1. Mutation injects gamma: 0 so both assertions fail. '    return caps' appears exactly once in head (openrouter_rates returns rates, gateway_providers returns providers).",
+            "wrong_change": "an alias the catalog does not list is fabricated into the map, so the caller's caps.get(alias, 1) fallback never applies",
             "mutation": {
-              "new": "    return {**caps, \"gamma\": 0}",
+              "path": "src/sofa/project_config.py",
               "old": "    return caps",
-              "path": "src/sofa/project_config.py"
+              "new": "    return {**caps, \"gamma\": 0}"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "an alias the catalog does not list is fabricated into the map, so the caller's caps.get(alias, 1) fallback never applies"
+            "evidence": "Case tests/sofa/test_project_config_route_caps.py:44-49 asserts 'gamma' not in caps and caps.get('gamma', 1) == 1. Mutation injects gamma: 0, assertNotIn fails. '    return caps' occurs once in head e15324ea (openrouter_rates returns rates, gateway_providers returns providers, gateway_binding returns load_binding())."
           },
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_unreadable_catalog_returns_an_empty_map",
-            "criterion": "C3",
-            "evidence": "Preimage re-checked against head: clause widened to 'except Exception' (review 36d422de). Three-line old includes the preceding comment line, unique in head (gateway_binding()'s own except Exception: return {} lacks it). Mutation re-raises the patched ValueError and the case errors; the raise fires before any loop statement, so no other path can mask it.",
+            "wrong_change": "a catalog read failure propagates out of route_parallel_caps() instead of degrading to {}",
             "mutation": {
-              "new": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        raise",
+              "path": "src/sofa/project_config.py",
               "old": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}",
-              "path": "src/sofa/project_config.py"
+              "new": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except OSError:\n        return {}"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "a catalog read failure propagates out of route_parallel_caps() instead of degrading to {}"
+            "evidence": "Case tests/sofa/test_project_config_route_caps.py:51-55 patches gateway_rows side_effect ValueError. Mutation narrows the outer clause to OSError, ValueError escapes and the case errors; the raise fires before the isinstance check or loop, so no path masks it. old carries the preceding unique comment line because bare '    except Exception:' + '        return {}' also appears in gateway_binding() at head e15324ea."
           },
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_positive_or_non_numeric_cap_sits_at_the_floor",
-            "criterion": "C3",
-            "evidence": "Guard closes review findings 11d19acc/64037694: case at tests/sofa/test_project_config_route_caps.py:52-58 pins cap 0, -3 and 'n/a' at the floor with one positive control (delta 8). Mutation removes the clamp: alpha 0 -> 0 and beta -3 -> -3, both != 1, case fails; delta stays 8. Preimage 'max(1, cap)' occurs once in head.",
+            "wrong_change": "the max(1, cap) clamp is dropped, so a zero or negative catalog cap reaches the caller's admission arithmetic (silent stall 0 / over-admission)",
             "mutation": {
-              "new": "            caps[alias] = cap",
-              "old": "            caps[alias] = max(1, cap)",
-              "path": "src/sofa/project_config.py"
+              "path": "src/sofa/project_config.py",
+              "old": "                caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 1)))",
+              "new": "                caps[alias] = int(params.get(\"max_parallel_requests\", 1))"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "the max(1, cap) clamp is dropped, so a zero or negative catalog cap reaches the caller's admission arithmetic (silent stall 0 / over-admission)"
+            "evidence": "Guard closes findings 11d19acc/64037694. Case tests/sofa/test_project_config_route_caps.py:57-63 pins cap 0, -3, 'n/a' at the floor with positive control delta 8. Mutation removes the clamp: alpha 0 and beta -3 reach the map != 1, case fails; gamma 'n/a' still hits the inner except -> 1 and delta stays 8. old is the full assignment line, unique in head e15324ea (head folds clamp+lookup into one line; previous `caps[alias] = max(1, cap)` preimage was stale)."
           },
           {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
+            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_representable_cap_sits_at_the_floor_per_row",
+            "wrong_change": "OverflowError is dropped from the per-row clause, so an .inf cap escapes to the total-degrade boundary and discards every other alias's cap",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "            except (TypeError, ValueError, OverflowError):",
+              "new": "            except (TypeError, ValueError):"
+            },
+            "evidence": "Corrected stale-old per referee against head e15324ea: the head's inner tuple is exactly (TypeError, ValueError, OverflowError) at 12-space indent; the previously assumed (KeyError, TypeError, ValueError, OverflowError) shape does not exist, so the old preimage was stale. Case tests/sofa/test_project_config_route_caps.py:65-70 supplies cap float('inf') and -inf plus delta 8 and asserts the per-row floor: with OverflowError removed, int(inf) raises OverflowError, escapes the inner clause to the outer except Exception and returns {}, map {} != {'alpha': 1, 'beta': 1, 'delta': 8}, case fails - the exact regression shape finding 536c22de described. The tuple line occurs once in head."
+          },
+          {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_catalog_payload_that_is_not_a_list_degrades_to_an_empty_map",
-            "criterion": "C3",
-            "evidence": "Guard closes review findings 707e74ca/7566a5b0: case at tests/sofa/test_project_config_route_caps.py:60-66 iterates payloads (None, 3, 'model_list', dict) under subTest. Mutation makes the early return non-empty, so the None payload yields {'model_list': 1} != {} and the case fails. Preimage unique in head: model_inventory()'s same condition sits at 4-space indent with a raise body.",
+            "wrong_change": "a degenerate but parseable catalog payload (null/scalar model_list) is surfaced as a non-empty cap map instead of degrading to {}",
             "mutation": {
-              "new": "        if not isinstance(rows, list):\n            return {\"model_list\": 1}",
+              "path": "src/sofa/project_config.py",
               "old": "        if not isinstance(rows, list):\n            return {}",
-              "path": "src/sofa/project_config.py"
+              "new": "        if not isinstance(rows, list):\n            return {\"model_list\": 1}"
             },
-            "path": "src/sofa/project_config.py",
-            "wrong_change": "a degenerate but parseable catalog payload (null/scalar model_list) is surfaced as a non-empty cap map instead of degrading to {}"
+            "evidence": "Guard closes findings 707e74ca/7566a5b0. Case tests/sofa/test_project_config_route_caps.py:72-79 iterates payloads (None, 3, 'model_list', mapping) under subTest. Mutation makes the early return non-empty, the None payload yields {'model_list': 1} != {}, case fails. Two-line old unique in head e15324ea: model_inventory()'s isinstance(rows, list) check sits at the same indent but its body raises ValueError, so the pair matches only route_parallel_caps()."
           },
           {
-            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty",
             "criterion": "C3",
-            "evidence": "Guard closes review 36d422de: case at tests/sofa/test_project_config_route_caps.py:68-75 raises a plain-Exception subclass standing in for the YAML parser's error type behind gateway_rows(). Under the narrowed tuple it is not caught and the case errors. The isinstance guard cannot mask the mutation: it returns only for non-list payloads, while the patched gateway_rows here raises before returning.",
-            "mutation": {
-              "new": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except (OSError, ValueError):\n        return {}",
-              "old": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}",
-              "path": "src/sofa/project_config.py"
-            },
             "path": "src/sofa/project_config.py",
-            "wrong_change": "the degrade boundary is narrowed back to (OSError, ValueError, KeyError, TypeError), so the reader's own parser error type escapes and fails the tick"
+            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty",
+            "wrong_change": "the degrade boundary is narrowed back to the OSError/ValueError family, so the reader's own parser error type escapes and fails the tick",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}",
+              "new": "    # gateway_binding() widens the same way for the same fail-soft reason.\n    except (OSError, ValueError):\n        return {}"
+            },
+            "evidence": "Guard closes finding 36d422de. Case tests/sofa/test_project_config_route_caps.py:81-88 raises a plain-Exception subclass standing in for load_yaml's parser error type behind gateway_rows(). Mutation narrows the boundary to (OSError, ValueError): the plain Exception escapes and the case errors, while the ValueError case of the unreadable-catalog guard still passes - the two degrade clauses are proved independently. old carries the unique comment line for disambiguation from gateway_binding() in head e15324ea."
+          },
+          {
+            "criterion": "C3",
+            "path": "src/sofa/project_config.py",
+            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_rows_without_a_mapping_or_params_are_skipped",
+            "wrong_change": "rows that are not mappings are no longer skipped, so a malformed row raises out of the loop",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "            params = row.get(\"litellm_params\") if isinstance(row, dict) else None",
+              "new": "            params = row.get(\"litellm_params\")"
+            },
+            "evidence": "Pins the task promise 'row without litellm_params.model_name -> skip'. Case tests/sofa/test_project_config_route_caps.py:90-95 feeds a str row, a str litellm_params and a good row, asserts {'alpha': 8}. Mutation drops the isinstance guard: 'not-a-row'.get raises AttributeError, the outer except Exception returns {} != {'alpha': 8}, case fails. Line occurs once in head e15324ea."
           }
         ],
-        "implement_head": "009555b499eef97c659b6660d7b9167171711401",
+        "implement_head": "e15324eafefc84899218782646071cc6562dc027",
         "guard_proofs": [
           {
             "criterion": "C3",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
             "path": "src/sofa/project_config.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\"\n2: \n3: import getpass\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import shutil\n9: import tempfile\n10: from http.client import HTTPException\n11: from pathlib import Path\n12: from urllib.error import HTTPError\n13: from urllib.parse import urlsplit\n14: \n15: from diwan import Refused\n16: \n17: from .gateway import local_json\n18: \n19: \n20: LIB = Path(__file__).resolve().parents[1]"
           },
           {
             "criterion": "C3",
@@ -1313,8 +1338,17 @@
             "criterion": "C3",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_positive_or_non_numeric_cap_sits_at_the_floor",
             "path": "src/sofa/project_config.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\"\n2: \n3: import getpass\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import shutil\n9: import tempfile\n10: from http.client import HTTPException\n11: from pathlib import Path\n12: from urllib.error import HTTPError\n13: from urllib.parse import urlsplit\n14: \n15: from diwan import Refused\n16: \n17: from .gateway import local_json\n18: \n19: \n20: LIB = Path(__file__).resolve().parents[1]"
+          },
+          {
+            "criterion": "C3",
+            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_representable_cap_sits_at_the_floor_per_row",
+            "path": "src/sofa/project_config.py",
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\"\n2: \n3: import getpass\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import shutil\n9: import tempfile\n10: from http.client import HTTPException\n11: from pathlib import Path\n12: from urllib.error import HTTPError\n13: from urllib.parse import urlsplit\n14: \n15: from diwan import Refused\n16: \n17: from .gateway import local_json\n18: \n19: \n20: LIB = Path(__file__).resolve().parents[1]"
           },
           {
             "criterion": "C3",
@@ -1329,10 +1363,17 @@
             "path": "src/sofa/project_config.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C3",
+            "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_rows_without_a_mapping_or_params_are_skipped",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 0,
-        "last_correction": "guard proof failed: C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_row_without_the_cap_key_defaults_to_one, src/sofa/project_config.py): mutation rejected (stale-old)",
+        "corrections": 3,
+        "last_correction": "guard proof failed: C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params, src/sofa/project_config.py): mutation rejected (stale-old) | C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_row_without_the_cap_key_defaults_to_one, src/sofa/project_config.py): mutation rejected (stale-old) | C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_positive_or_non_numeric_cap_sits_at_the_floor, src/sofa/project_config.py): mutation rejected (stale-old) | C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_non_representable_cap_sits_at_the_floor_per_row, src/sofa/project_config.py): mutation rejected (stale-old)",
         "verification": {
           "integrity": "sensors-intact",
           "scope": {
@@ -2848,13 +2889,12 @@
           }
         },
         "review_responses": {
-          "11d19acc3318b0bec8bd98ae4b92ae2ad7f339f3542f2b7ada71c6892212f6ee": "Floor clause pinned: tests/sofa/test_project_config_route_caps.py:57-64 asserts cap 0, -3 and 'n/a' land at 1 while 8 stays 8.",
-          "6403769494faa51a7a676450318afc8d1bb78181ddad548d917f4c5e69c60838": "Floor case cap 0 and -3 -> 1 (tests/sofa/test_project_config_route_caps.py:57-64) fails when max(1, cap) is dropped; clamp kept at src/sofa/project_config.py:106.",
-          "36d422decc6d24849fb3e38ef7fb45901eaca8b89e8c4aa746bda4c8a87519f8": "Outer boundary at src/sofa/project_config.py:107-113 is `except Exception: return {}`; guard tests/sofa/test_project_config_route_caps.py:76-83 raises a type outside (OSError, ValueError) and gets {} \u2014 real parser family covered without naming it.",
-          "707e74ca476047fe164c914722ba6e5a0c6244e539425492537349bc092542bd": "`if not isinstance(rows, list): return {}` at src/sofa/project_config.py:88-91; pinned by tests/sofa/test_project_config_route_caps.py:74-80 over None, 3, string, mapping.",
-          "7566a5b05f584394b5429529ae7aca96de978ddbf8809db295373faf258140e0": "Same isinstance guard inside the read boundary plus iteration inside the try: null/scalar model_list degrades to {} instead of raising TypeError.",
-          "536c22de87abab86fe47bf4f9dad0e9e702f6b36927bc99a584a0afce900aeb4": "`int(.inf)` OverflowError gets its own `except ArithmeticError` clause at src/sofa/project_config.py:99-105: floors that alias at 1, other aliases intact; pinned by tests/sofa/test_project_config_route_caps.py:66-72.",
-          "stale-old-guard-proof": "src/sofa/project_config.py:94-106 re-anchored around the four-name tuple the rejected mutation targeted; the three-name tuple + `cap = 1` adjacency is restored, OverflowError moved to its own clause below."
+          "11d19acc3318b0bec8bd98ae4b92ae2ad7f339f3542f2b7ada71c6892212f6ee": "Floor clause is now one expression at src/sofa/project_config.py: `caps[alias] = max(1, int(params.get(\"max_parallel_requests\", 1)))`; pinned by test_non_positive_or_non_numeric_cap_sits_at_the_floor (0, -3, 'n/a' -> 1); the `max(1, X)` -> `X` mutation now reds that case on a unique line.",
+          "6403769494faa51a7a676450318afc8d1bb78181ddad548d917f4c5e69c60838": "Same floor expression, single-sourced; the 0/-3 case is the clamp guard and `max(1, cap)` -> `cap` now targets one unique line.",
+          "36d422decc6d24849fb3e38ef7fb45901eaca8b89e8c4aa746bda4c8a87519f8": "Outer boundary stays `except Exception: return {}` with the family comment; pinned by test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty using a non-ValueError parser type.",
+          "707e74ca476047fe164c914722ba6e5a0c6244e539425492537349bc092542bd": "`if not isinstance(rows, list): return {}` before the loop and the loop inside the try, so a bad payload degrades; pinned by test_catalog_payload_that_is_not_a_list_degrades_to_an_empty_map (None, 3, str, dict).",
+          "7566a5b05f584394b5429529ae7aca96de978ddbf8809db295373faf258140e0": "Iteration stays inside the read boundary, plus the isinstance list guard, so a null/scalar model_list returns {} instead of TypeError; same guard case as above.",
+          "536c22de87abab86fe47bf4f9dad0e9e702f6b36927bc99a584a0afce900aeb4": "OverflowError named in the inner tuple (`except (TypeError, ValueError, OverflowError)`), so `.inf`/`-.inf` floors that alias only and leaves the map intact; pinned by test_non_representable_cap_sits_at_the_floor_per_row."
         },
         "referee_rounds": 1,
         "referee_history": [
@@ -2869,7 +2909,48 @@
             "at": "2026-12-15T21:24:33Z"
           }
         ],
-        "test_inventory_revision": "fa488c264106984096fc7be18921a3a79433bb31"
+        "test_inventory_revision": "e15324eafefc84899218782646071cc6562dc027",
+        "guard_proof_carry": {
+          "head": "e15324eafefc84899218782646071cc6562dc027",
+          "digest": "11d471d201dc64721a1be611d478eca4bff2337a0b4a7914779911cba4186212",
+          "proofs": [
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_alias_absent_from_the_catalog_falls_back_to_one",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_unreadable_catalog_returns_an_empty_map",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_catalog_payload_that_is_not_a_list_degrades_to_an_empty_map",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_rows_without_a_mapping_or_params_are_skipped",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        }
       },
       "park_reason": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_row_without_the_cap_key_defaults_to_one, src/sofa/project_config.py): mutation rejected (stale-old)",
       "remediation": {
