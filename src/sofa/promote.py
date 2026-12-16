@@ -632,7 +632,9 @@ class Promoter(Worker):
 
     @staticmethod
     def finding_symbol(finding):
-        return str((finding or {}).get("symbol") or "").strip() or "none"
+        """The symbol a finding cites, trimmed like finding_path: a backtick-wrapped token is never a
+        substring of the base text, so the probe said 'absent' and reworked a pre-existing defect."""
+        return str((finding or {}).get("symbol") or "").strip().strip("`").strip() or "none"
 
     def probe_base(self, finding, base):
         """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
@@ -672,10 +674,12 @@ class Promoter(Worker):
         `git show base:<head path>` refuse; mapping that refusal to 'absent' blamed the rename for a defect that
         already existed and reworked the pull request. With the head known, the base..head diff says whether the
         path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
+        Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
         """
         if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
-            # Older two-argument callers have no head; keep the established answer for a missing path.
-            return "absent"
+            # Missing evidence must not take the blame-the-change direction: without a head a new path and a
+            # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
+            return "unprobed"
         try:
             # No pathspec here: git limits the diff by pathspec *before* rename detection, so asking for
             # `-- <head path>` turns the rename into a plain add of the new path and the base path it came

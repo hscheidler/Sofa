@@ -2169,10 +2169,14 @@ class BaseProbeTests(unittest.TestCase):
         w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
         raw = {**finding("minor", "pre-existing-unrelated"),
                "location": "src/sofa/x.py:1", "symbol": "target"}
+        # x.py is already deleted in the worktree, so 'present' at base proves the probe reads the reviewed
+        # revision and not the working tree.
         self.assertEqual(w.probe_base(raw, base), "present")
-        self.assertEqual(w.probe_base(raw, head), "absent")
         self.assertEqual(w.probe_base({**raw, "symbol": "missing"}, base), "absent")
-        self.assertEqual(w.probe_base({**raw, "location": "src/sofa/nope.py"}, base), "absent")
+        # No head on this worker, so a refused base lookup proves neither a rename nor a new file: both a
+        # path deleted at the probed revision and one that never existed there answer 'unprobed'.
+        self.assertEqual(w.probe_base(raw, head), "unprobed")
+        self.assertEqual(w.probe_base({**raw, "location": "src/sofa/nope.py"}, base), "unprobed")
         self.assertEqual(w.probe_base(raw, "not-a-sha"), "unprobed")
 
     def test_review_records_the_base_and_probe_result(self):
@@ -2283,7 +2287,7 @@ class RenamedPathProbeTests(unittest.TestCase):
         w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
         raw = {**finding("minor", "pre-existing-unrelated"),
                "location": "src/sofa/new.py:1", "symbol": "target"}
-        self.assertEqual(w.probe_base(raw, base), "absent")   # no head: existing contract
+        self.assertEqual(w.probe_base(raw, base), "unprobed")  # no head: uncertainty stays out of scope
         w._review_head = head
         self.assertEqual(w.probe_base(raw, base), "present")
         self.assertEqual(w.probe_base({**raw, "symbol": "missing"}, base), "absent")
@@ -2332,6 +2336,42 @@ class EmptyBlobProbeTests(unittest.TestCase):
                "location": "src/sofa/empty.py:1", "symbol": "target"}
         self.assertEqual(w.probe_base(raw, base), "unprobed")
         self.assertEqual(w.probe_base({**raw, "location": "line 12 of promote"}, base), "unprobed")
+
+
+class ProbeRefusalTests(unittest.TestCase):
+    def test_a_refused_base_object_probe_is_unprobed(self):
+        # A valid 40-hex base the review repository cannot read proves nothing: the Refused handling degrades
+        # to 'unprobed' so the finding stays out_of_scope and is filed once, never moved in scope.
+        w = promoter()
+
+        def git(tree, *args):
+            raise Refused("cat-file refused")
+
+        w.git = git
+        raw = {**finding("major", "pre-existing-unrelated"),
+               "location": "src/sofa/x.py:1", "symbol": "target"}
+        self.assertEqual(w.probe_base(raw, "a" * 40), "unprobed")
+
+    def test_a_wrapped_symbol_is_trimmed_before_the_probe(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        (repo / "src" / "sofa").mkdir(parents=True)
+        (repo / "src" / "sofa" / "x.py").write_text("def target():\n    pass\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/x.py:1", "symbol": "`target`"}
+        self.assertEqual(w.finding_symbol(raw), "target")
+        self.assertEqual(w.probe_base(raw, base), "present")   # a wrapped token stays out_of_scope
 
 
 class RouteMappingTests(unittest.TestCase):
