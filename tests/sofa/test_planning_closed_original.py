@@ -86,8 +86,8 @@ class ClosedOriginalTest(unittest.TestCase):
         self.workspace = Path(tempfile.mkdtemp(prefix="sofa-closed-original-"))
         self.addCleanup(shutil.rmtree, self.workspace, True)
 
-    def _project(self, store, original):
-        project(store, "D", RUN, ACTOR, TRACE, PIN,
+    def _project(self, store, original, item="D"):
+        project(store, item, RUN, ACTOR, TRACE, PIN,
                 {"decision": "duplicate", "original": original, "compared": [original],
                  "evidence": "same collector, same failure"})
 
@@ -116,6 +116,27 @@ class ClosedOriginalTest(unittest.TestCase):
         self.assertEqual(d["status"], "closed")
         self.assertEqual(sofa(d).get("duplicate_of"), "O")
         self.assertEqual(sofa(store.item("O"))["duplicate_sources"], {"D": "same collector defect again"})
+
+    def test_naming_a_sibling_already_marked_this_items_duplicate_keeps_item_routed(self):
+        # Two sibling items are deduped concurrently: the sibling is closed as a duplicate of this item after
+        # this item's candidate list was built, and the model still names that sibling as its original. The
+        # projection must recognise this item as the canonical original and route it as unique, not raise and
+        # interrupt the controller.
+        store = Store(self.workspace)
+        store.add_item("Z", description="the canonical defect", status="in_progress",
+                       assignee=ACTOR, work_class="defect")
+        store.add_item("F", description="the sibling duplicate", status="closed")
+        sofa(store.item("F"))["duplicate_of"] = "Z"
+        store.link("F", "Z")
+        sofa(store.item("Z"))["duplicate_sources"] = {"F": "the sibling duplicate"}
+        self._project(store, "F", item="Z")
+        z = store.item("Z")
+        self.assertNotEqual(z["status"], "closed")
+        self.assertIsNone(sofa(z).get("duplicate_of"))
+        self.assertEqual(sofa(z)["dedupe"]["kept_for_own_duplicate"], "F")
+        self.assertEqual(sofa(z)["next_step"], "reproduce")
+        self.assertIn(("F", "duplicates", "Z"), store._links)
+        self.assertEqual(sofa(z)["duplicate_sources"], {"F": "the sibling duplicate"})
 
 
 if __name__ == "__main__":

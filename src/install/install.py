@@ -172,7 +172,14 @@ GATEWAY_REQUIREMENT = "litellm[proxy]>=1.113,<2"
 
 
 def install_gateway(prefix):
-    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix."""
+    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix.
+
+    Every failure path - venv create, the import probe, or the pip install - is logged and
+    returns None, so a host without network or with a damaged venv python never aborts the
+    otherwise offline install. A probe that cannot even be executed degrades the same way.
+    A failed create also removes the half-built venv, so a later run recreates it instead of
+    the guard skipping creation forever.
+    """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
     if not python.is_file():
@@ -182,11 +189,20 @@ def install_gateway(prefix):
             venv.EnvBuilder(with_pip=True).create(target)
         except OSError as exc:
             _log(f"gateway venv could not be created ({exc})")
+            # Drop the half-built venv, else the guard above skips creation forever.
+            shutil.rmtree(target, ignore_errors=True)
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
-    if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
-                      capture_output=True).returncode == 0:
+    try:
+        probe = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
+                               capture_output=True)
+    except OSError as exc:
+        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a
+        # failed venv create, never reroute to a pip repair, and never abort the whole install.
+        _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
+        return None
+    if probe.returncode == 0:
         _log(f"gateway present: {binary}")
         return target
     _log(f"installing the LiteLLM gateway (needs network): {target}")
