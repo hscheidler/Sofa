@@ -69,11 +69,12 @@ so the dashboard cannot be reached from another machine. A port already in
 use is a startup error, not a reason to bind elsewhere.
 
 Network contract: locality only. This is a loopback listener, not a client:
-the server makes no outbound request to any remote host, and a test guard
-(`tests/sofa/test_dashboard_no_outbound_guard.py`) flags an added client call
-in `src/sofa/dashboard.py`. The claim is bounded on purpose: it is not a
-product no-exfiltration guarantee, only a statement about this server's own
-code path.
+the server makes no outbound request to any remote host, and a guard
+(`tests/sofa/test_dashboard_sensor_retarget_guard.py`,
+`DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically`)
+flags an added client call in `src/sofa/dashboard.py`. The claim is bounded on
+purpose: it is not a product no-exfiltration guarantee, only a statement about
+this server's own code path.
 
 ## Threat limits
 
