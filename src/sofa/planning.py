@@ -453,8 +453,7 @@ def refuse_unresolved(tree, texts):
     """
     for value in texts:
         refusal = resolve(tree, value)
-        if refusal:
-            raise Refused(refusal)
+        need(not refusal, refusal)
 
 
 def citation_gate(tree, texts):
