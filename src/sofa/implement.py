@@ -860,14 +860,16 @@ class Worker:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
 
-    def publish_branch(self, tree, branch):
+    def publish_branch(self, tree, branch, *, tracking=False):
         """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
 
         A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
         have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
         overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
         that one: the push is accepted over a stale local view and still refused if the branch moves between the
-        two calls. A branch the remote does not have yet is pushed without an expect clause.
+        two calls. A branch the remote does not have yet is pushed without an expect clause. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
+        keeps the argv identical for existing callers.
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
@@ -876,6 +878,9 @@ class Worker:
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
         if held:
             args.append("--force-with-lease=" + ref + ":" + held)
+        if tracking:
+            # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
+            args.append("-u")
         args += ["origin", "HEAD:" + ref]
         self.git(tree, *args)
 
@@ -2009,10 +2014,10 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease (never a
-        # blind force: it refuses if someone else moved the branch).
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "-u", "origin", branch)
+        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
+        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
+        # never a blind force.
+        self.publish_branch(tree, branch, tracking=True)
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):

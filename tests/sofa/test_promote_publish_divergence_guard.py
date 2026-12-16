@@ -86,6 +86,20 @@ class AbsentRemoteBranchTests(unittest.TestCase):
         self.assertEqual(argv[-1], "HEAD:" + REF)
         self.assertFalse(any(a.startswith("--force-with-lease") for a in argv))
 
+    def test_absent_remote_branch_with_tracking_keeps_upstream_link(self):
+        # The production call for a brand-new task branch is tracking=True with no remote head yet. Condition
+        # the -u append on a held branch and this case, not the lease case, is the one that goes red.
+        fake = FakeGit(remote_sha="")
+        worker = Worker.__new__(Worker)
+        worker.git = fake
+        worker.publish_branch("/tmp/tree", BRANCH, tracking=True)
+        argv = fake.push_argv()
+        self.assertEqual(argv[-1], "HEAD:" + REF)
+        self.assertIn("-u", argv)
+        self.assertIn("core.sshCommand=ssh -F /dev/null", argv)
+        self.assertFalse(any(a.startswith("--force-with-lease") for a in argv))
+        self.assertNotIn("--force", argv)
+
 
 class NoForge:
     """Stub lookup: no remote, no token, so push_and_open stops before any HTTP call."""
@@ -104,8 +118,8 @@ class PushAndOpenLeaseTests(unittest.TestCase):
 
     push_and_open must not keep a private blind ``--force-with-lease``: its push argv carries the
     explicit ``--force-with-lease=refs/heads/<branch>:<old-sha>`` expect, never a bare lease or a
-    blind force, and keeps ``-u`` plus the sshCommand isolation. The plain-push boundary for a
-    branch the remote does not hold yet stays with AbsentRemoteBranchTests on the shared helper.
+    blind force, and keeps ``-u`` plus the sshCommand isolation. The first push of a branch the
+    remote does not hold yet is pinned here and at helper level in AbsentRemoteBranchTests.
     """
 
     def pushed(self, fake):
@@ -124,6 +138,17 @@ class PushAndOpenLeaseTests(unittest.TestCase):
         self.assertNotIn("--force", argv)
         self.assertIn("-u", argv)
         self.assertIn("core.sshCommand=ssh -F /dev/null", argv)
+        self.assertFalse(info["opened"])
+
+    def test_push_and_open_first_push_absent_branch_keeps_upstream_link(self):
+        # The first ad-hoc open of a new branch: ls-remote holds nothing, so the shared helper takes the
+        # plain-push leg. This pins the -u link on that leg through push_and_open itself.
+        info, argv = self.pushed(FakeGit(remote_sha=""))
+        self.assertEqual(argv[-1], "HEAD:" + REF)
+        self.assertIn("-u", argv)
+        self.assertIn("core.sshCommand=ssh -F /dev/null", argv)
+        self.assertFalse(any(a.startswith("--force-with-lease") for a in argv))
+        self.assertNotIn("--force", argv)
         self.assertFalse(info["opened"])
 
 
