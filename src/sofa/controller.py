@@ -1040,8 +1040,10 @@ class Controller:
                 pin = {}
             if not isinstance(pin, dict):
                 pin = {}
+            member, family = pin.get("item"), pin.get("family")
             if (run["id"] in self.workers or run.get("item") in self.workers
-                    or pin.get("item") in self.workers or pin.get("family") in self.workers):
+                    or (isinstance(member, str) and member in self.workers)
+                    or (isinstance(family, str) and family in self.workers)):
                 continue
             try:
                 ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
@@ -1052,12 +1054,43 @@ class Controller:
                 continue
             retired = True
             activity("step.reservation_reconciled", issue=run.get("item"), run=run["id"])
+            # C9: freeing the ledger slot is not enough; a dead worker's Store claim must also be released
+            # or the item is never offered again and no later delivery claim can admit it.
+            self.release_orphaned_claim(run.get("item"))
         if retired:
             # Retiring the run's own request usually lifts the pause inside the ledger itself, so report the
             # recovery here: a sweep that cleared the pause must still log exactly one `ledger.recovered`.
             # A pause held by another live run's pending request is left alone.
             if ledger.paused_reason() is None or ledger.clear_reconciled_pause():
                 activity("ledger.recovered", reason="retired a worker-less reservation")
+
+    def release_orphaned_claim(self, item):
+        """Hand a dead worker's item back to its queue after the sweep retired its run.
+
+        A delivery worker that dies mid-request leaves the item `in_progress` under this controller's actor.
+        Retiring the run frees the ledger slot but not the Store claim, so the item cannot be claimed again
+        without an operator or a relaunch. Release it exactly the way launch does for an orphaned claim, and
+        only when this actor still owns it: a foreign or already-released item is left untouched.
+        """
+        if not item:
+            return False
+        try:
+            store = _store(self.repo)
+            row = store.issue(item)
+            if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
+                return False
+            note = "Orphaned controller step; inspect partial effects before retrying"
+            current = row.get("notes") or ""
+            store.update(item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
+                         set={"assignee": None, "status": "open",
+                              "notes": (current + "\n" + note).strip("\n") if current else note})
+        except ERRORS as exc:
+            # No readable store here is not a reason to keep the factory paused: the run is already retired,
+            # but name the failed release so the operator can find the item still claimed.
+            activity("issue.release_blocked", issue=item, reason=str(exc))
+            return False
+        activity("issue.released", issue=item, reason="reserved run retired; no live worker")
+        return True
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only

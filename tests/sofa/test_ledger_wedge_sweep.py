@@ -37,6 +37,7 @@ from diwan import Ledger, PROJECT_ACTOR
 
 from sofa import controller
 from sofa.controller import Controller
+from sofa.storage import Store
 
 
 FREE_ROUTE = {"provider": "strata", "model": "local-fixture", "version": "fixture", "options": {},
@@ -93,6 +94,62 @@ class WedgeSweepTests(unittest.TestCase):
         self.assertEqual(row["state"], "failed")
         self.assertEqual(self.ledger.usage(run)[0]["state"], "interrupted")
         self.assertIn("ledger.recovered", [event for event, _fields in events])
+        self.assertIn("step.reservation_reconciled", [event for event, _fields in events])
+
+    def test_the_claim_release_hands_an_owned_item_back(self):
+        _run, _request = self.reserve_with_pending("owned-item")
+        store = Store(self.path.parent)
+        store.create(id="owned-item", title="owned item", issue_type="task")
+        store.update("owned-item", set={"assignee": PROJECT_ACTOR, "status": "in_progress", "notes": "prior note"})
+        c = self.controller()
+        _allowed, events = self.gate(c)
+        row = store.issue("owned-item")
+        self.assertEqual((row["status"], row["assignee"]), ("open", None))
+        self.assertIn("prior note", row["notes"])
+        self.assertIn("Orphaned controller step", row["notes"])
+        self.assertIn("issue.released", [event for event, _fields in events])
+
+    def test_the_claim_release_leaves_foreign_and_released_items_untouched(self):
+        for assignee, status, item in (("other-actor", "in_progress", "foreign-item"),
+                                       (None, "open", "released-item")):
+            with self.subTest(assignee=assignee, status=status):
+                self.fresh_ledger()
+                self.reserve_with_pending(item)
+                store = Store(self.path.parent)
+                store.create(id=item, title=item, issue_type="task")
+                store.update(item, set={"assignee": assignee, "status": status, "notes": "keep"})
+                c = self.controller()
+                _allowed, events = self.gate(c)
+                row = store.issue(item)
+                self.assertEqual((row["status"], row["assignee"], row["notes"]), (status, assignee, "keep"))
+                self.assertNotIn("issue.released", [event for event, _fields in events])
+
+    def test_a_failed_claim_release_is_named(self):
+        self.reserve_with_pending("unreadable-item")
+        c = self.controller()
+        _allowed, events = self.gate(c)
+        blocked = [fields for event, fields in events if event == "issue.release_blocked"]
+        self.assertTrue(any("unreadable-item" in json.dumps(fields, default=str) for fields in blocked))
+
+    def test_the_claim_release_guards_the_notes_baseline(self):
+        class RacingStore:
+            def __init__(self):
+                self.update = None
+
+            def issue(self, item):
+                return {"status": "in_progress", "assignee": PROJECT_ACTOR, "notes": "old note"}
+
+            def update(self, item, *, guard, set):
+                self.update = (item, guard, set)
+                raise controller.Refused("notes changed")
+
+        fake = RacingStore()
+        c = self.controller()
+        with patch.object(controller, "_store", lambda repo: fake), \
+                patch.object(controller, "activity") as log:
+            self.assertFalse(c.release_orphaned_claim("racy-item"))
+        self.assertEqual(fake.update[1]["notes"], "old note")
+        self.assertEqual(log.call_args.args[0], "issue.release_blocked")
 
     def test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id(self):
         # C2: a live run is untouched whether the worker map keys run ids or issue ids.
