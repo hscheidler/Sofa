@@ -292,6 +292,9 @@ class Promoter(Worker):
         # scope_by_base keeps its two-argument contract.
         self._review_head = head
         in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
+        # The probe results travel to file_followup so a filed item states the result that was actually
+        # measured; re-probing after scoping could disagree with the review record it belongs to.
+        self._review_probes = base_probes
         if any(result == "absent" for result in base_probes.values()):
             # Only a finding the base actually moved in scope may change the route. Re-routing on every review
             # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
@@ -541,20 +544,29 @@ class Promoter(Worker):
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
+        # The head the review was taken at, recorded beside the reviewed base: a follow-up that named only
+        # the base could not say which revision the cited problem was observed on. It is the review turn's
+        # own head (kept on the worker by review), never a fresh git read, which a rework would have moved.
+        head_revision = str(getattr(self, "_review_head", None) or "")
+        # The probe result scope_by_base measured for this signature; a filing outside review measured none,
+        # so it says so instead of claiming a presence no probe established.
+        probe = str((getattr(self, "_review_probes", None) or {}).get(key) or "unprobed")
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
-                "evidence: %s\nsuggested fix: %s"
+                "evidence: %s\nsuggested fix: %s\nbase revision: %s\nbase probe: %s"
                 % (task["id"], (" (pull request #%s)" % number) if number else "", finding.get("severity"),
                    finding.get("attribution"), finding.get("location"), finding.get("scenario"),
-                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
+                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix"),
+                   revision, probe))
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
                        "attribution": finding.get("attribution"),
-                       "location": finding.get("location")}}}
+                       "location": finding.get("location"),
+                       "base_revision": revision, "head_revision": head_revision}}}
         title = self.followup_title(finding, task)
         # Same finding signature -> the exact item a re-review filed. A different signature describing the same
         # problem at the same place, or the same problem in the same words (a review across several pull requests
