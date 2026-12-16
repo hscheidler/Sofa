@@ -383,6 +383,11 @@ class AddressedFindingTests(unittest.TestCase):
         f = {**finding("major"), "status": "open"}
         self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "rework")
 
+    def test_an_empty_placeholder_finding_does_not_block_accept(self):
+        f = {**{k: "none" for k in FINDING_KEYS}, "attribution": "newly-exposed",
+             "severity": "major", "evidence": "some prose without an actionable location or scenario"}
+        self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "accept")
+
     def test_review_convergence_compares_the_open_set_not_all_findings(self):
         # The previous round reported three findings but only one was open; the new open set of two has grown
         # with a major newcomer, so it escalates and the operand stays the previous `open` set.

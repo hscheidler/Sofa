@@ -390,7 +390,18 @@ class Promoter(Worker):
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
-            report["findings"] = [self.finding(f) for f in raw if isinstance(f, dict)]
+            normalized = []
+            for f in raw:
+                if not isinstance(f, dict):
+                    continue
+                item = self.finding(f)
+                # A finding with no location, scenario, expectation, observation or fix is an empty placeholder
+                # (some reviewers emit {attribution, severity, evidence:'...'} or an all-"none" object). It cannot
+                # be acted on and must not force rework or exhaust the correction budget.
+                if any(item.get(k) not in ("", "none") for k in
+                       ("location", "scenario", "expected", "observed", "fix")):
+                    normalized.append(item)
+            report["findings"] = normalized
             if report.get("change_risk") not in ("low", "medium", "high", "extreme"):
                 report["change_risk"] = "medium"
             if report.get("verdict") not in ("LGTM", "reject", "blocked"):
