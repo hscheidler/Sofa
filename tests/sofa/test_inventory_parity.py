@@ -11,6 +11,7 @@ meaningless, so this module pins the contract instead of the current output.
 
 import importlib
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -18,6 +19,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FAILED_PLACEHOLDER = "unittest.loader._FailedTest."
+
+# The reference collection: the discover call the builder is expected to make,
+# run by this test itself, so a builder that returns a different inventory is
+# caught here and not only in some other module's assertion.
+REFERENCE = """import unittest
+def ids(s):
+    for t in s:
+        yield from (ids(t) if isinstance(t, unittest.TestSuite) else [t.id()])
+print('\\n'.join(ids(unittest.defaultTestLoader.discover(
+    'tests', 'test_*.py', top_level_dir='.'))))"""
 
 
 def _worker():
@@ -71,6 +82,31 @@ class InventoryParitySensor(unittest.TestCase):
             os.environ["PYTHONPATH"] = self._saved_env
         sys.path[:] = self._saved_path
 
+    def _reference(self):
+        """The inventory an independent collection of this same tree produces.
+
+        The builder is not trusted to describe its own success: a change that
+        drops rows, or that keeps the placeholder list empty while collecting a
+        different tree, must fail this case rather than some other module's. The
+        collection runs in a subprocess, so neither this process's sys.path nor
+        its PYTHONPATH can make a builder that injects nothing look correct.
+        """
+        env = dict(os.environ)
+        # The reference collection must import the tree's own package: name the path here instead of a
+        # module-level name that does not exist (F821 at this line was the previous round's only failure).
+        env["PYTHONPATH"] = str(ROOT / "src")
+        try:
+            proc = subprocess.run([sys.executable, "-c", REFERENCE], cwd=ROOT, capture_output=True,
+                                  text=True, errors="replace", timeout=120, env=env)
+        except subprocess.TimeoutExpired:
+            # A slow or wedged reference collection fails as this case's own assertion: unittest records an
+            # uncaught TimeoutExpired as an ERROR, and the mutation proof credits only a case in the FAIL rows.
+            self.fail("the reference collection timed out after 120s")
+        if proc.returncode != 0:
+            self.fail("the reference collection failed (exit %s): %s"
+                      % (proc.returncode, (proc.stderr or "").strip()[:300]))
+        return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+
     def _rows(self):
         """The builder's rows, or this case's own assertion failure.
 
@@ -106,9 +142,6 @@ class InventoryParitySensor(unittest.TestCase):
         # The builder returns collected case ids, not module names, so a module is
         # present when some row is its id or starts with it (module.Class.method).
         # An exact-equality check here made the sensor red for the wrong reason.
-        # The builder returns collected case ids, not module names, so a module is
-        # present when some row is its id or starts with it (module.Class.method).
-        # An exact-equality check here made the sensor red for the wrong reason.
         # Every module listed is real and collected at the revision this sensor was
         # written against: a builder whose return drops collected rows (any of
         # them) must fail this case in-process, on its own assertion, not merely
@@ -122,6 +155,20 @@ class InventoryParitySensor(unittest.TestCase):
                 collected,
                 "the builder must collect %s; the suite it returned held %s rows"
                 % (module, len(rows)))
+        # Parity, and the reason this module is named after it: the builder is not
+        # trusted to describe its own success. A change that drops a row, or that
+        # returns rows from a different tree, must fail this case on its own
+        # assertion; a proof run otherwise reports "the suite failed, but not on
+        # the guard's own case" and the red run is never attributed here.
+        self.assertNotIn("PYTHONPATH", os.environ)
+        reference = self._reference()
+        self.assertTrue(reference, "the reference collection returned no inventory")
+        gathered = set(rows)
+        extra = sorted(gathered - reference)
+        dropped = sorted(reference - gathered)
+        self.assertEqual(extra, [], "the builder returned rows no collection of this tree has: "
+                                    + ", ".join(extra[:5]))
+        self.assertEqual(dropped, [], "the builder dropped collected rows: " + ", ".join(dropped[:5]))
 
     def test_row_shape_is_plain_strings_not_row_objects(self):
         rows = self._rows()
