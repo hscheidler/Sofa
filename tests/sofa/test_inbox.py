@@ -10,11 +10,11 @@ comparison cannot disagree.
 
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from diwan import Refused
-from sofa.decisions import answer, decide, open_decision
+from sofa.decisions import answer, decide, open_decision, tick
 from sofa.storage import Store
 
 OWNER = "operator"
@@ -146,6 +146,88 @@ class InboxAnswerTests(unittest.TestCase):
             answer(store, gate["id"], "approved", OWNER, "Approved: malformed")
         self.assertEqual(store.issue(waiter["id"])["metadata"]["sofa"], "not-a-mapping")
         self.assertEqual(store.issue(gate["id"])["status"], "open")
+
+    def test_reminder_and_escalation_are_additive(self):
+        """Criterion C4: additive, once-only, legacy-preserving gate fields.
+
+        The test does not choose reminder count or escalation timing: it pins
+        that absent fields keep the computed deadline, that a due reminder is
+        recorded once at metadata.sofa.reminder without expiring before the
+        deadline, and that escalation reassigns the owner only once the
+        configured point has passed, recording who and when.
+        """
+        store = self._store()
+        # Legacy leg: a gate opened without remind_at/escalate_to expires and
+        # parks exactly as today, including the notification record.
+        waiter, gate = self._waiting(store)
+        record = store.issue(waiter)["metadata"]["sofa"]["decision"]
+        deadline = datetime.fromisoformat(record["deadline"])
+        created = datetime.fromisoformat(store.issue(waiter)["created_at"])
+        self.assertEqual(
+            deadline,
+            created + timedelta(seconds=POLICY["gate_seconds"]),
+            "absent fields must keep the computed deadline",
+        )
+        self.assertIsNone(record.get("remind_at"))
+        self.assertIsNone(record.get("escalate_to"))
+        self.assertIsNone(record.get("escalated_at"))
+        results = tick(store, now=deadline + timedelta(hours=1))
+        self.assertEqual(len(results), 1)
+        parked = store.issue(waiter)["metadata"]["sofa"]["decision"]
+        self.assertEqual(parked["state"], "expired")
+        self.assertEqual(parked["actor"], "sofa-deadline")
+        self.assertEqual(parked["answer"], "Decision deadline elapsed")
+        notification = store.issue(waiter)["metadata"]["sofa"]["notification"]
+        self.assertEqual(notification["recipient"], OWNER)
+        self.assertEqual(notification["gate"], gate)
+        self.assertEqual(notification["reason"], "Decision deadline elapsed")
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "parked")
+        self.assertIn("sofa:q-failed-work", after["labels"])
+        self.assertIn("sofa:notify", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertEqual(store.issue(gate)["status"], "closed")
+        self.assertNotIn("reminder", after["metadata"]["sofa"])
+        # Reminder leg: a gate carrying remind_at before the deadline records
+        # the reminder once and does not expire before the deadline.
+        reminded, reminded_gate = self._waiting(store)
+        rrecord = store.issue(reminded)["metadata"]["sofa"]["decision"]
+        rdeadline = datetime.fromisoformat(rrecord["deadline"])
+        remind_at = (rdeadline - timedelta(minutes=30)).isoformat()
+        record_sofa = store.issue(reminded)["metadata"]["sofa"]
+        store.update(reminded, metadata={"sofa": dict(
+            record_sofa,
+            decision=dict(rrecord, remind_at=remind_at, escalate_to="reviewer"),
+        )})
+        early = (rdeadline - timedelta(hours=1)).astimezone(timezone.utc)
+        self.assertEqual(tick(store, now=early), [])
+        early_sofa = store.issue(reminded)["metadata"]["sofa"]
+        self.assertNotIn("reminder", early_sofa)
+        self.assertEqual(early_sofa["decision"]["state"], "waiting")
+        self.assertEqual(early_sofa["decision"]["owner"], OWNER)
+        self.assertIsNone(early_sofa["decision"].get("escalated_at"))
+        self.assertIn("sofa:waiting", store.issue(reminded)["labels"])
+        middle = (rdeadline - timedelta(minutes=15)).astimezone(timezone.utc)
+        self.assertEqual(tick(store, now=middle), [])
+        mid_sofa = store.issue(reminded)["metadata"]["sofa"]
+        self.assertIn("reminder", mid_sofa)
+        self.assertEqual(mid_sofa["decision"]["state"], "waiting")
+        self.assertEqual(mid_sofa["decision"]["deadline"], rrecord["deadline"])
+        self.assertIn("sofa:waiting", store.issue(reminded)["labels"])
+        self.assertEqual(store.issue(reminded_gate)["status"], "open")
+        # Once-only: a second due pass must not duplicate the reminder.
+        tick(store, now=(rdeadline - timedelta(minutes=5)).astimezone(timezone.utc))
+        again = store.issue(reminded)["metadata"]["sofa"]
+        self.assertEqual(again["reminder"], mid_sofa["reminder"])
+        self.assertEqual(again["decision"]["state"], "waiting")
+        # Escalation leg: past the configured point the owner is reassigned to
+        # the named operator and the record carries who and when.
+        tick(store, now=rdeadline + timedelta(hours=1))
+        escalated = store.issue(reminded)["metadata"]["sofa"]["decision"]
+        self.assertEqual(escalated["owner"], "reviewer")
+        escalated_at = datetime.fromisoformat(escalated["escalated_at"])
+        self.assertIsNotNone(escalated_at.utcoffset())
+        self.assertIn("reminder", store.issue(reminded)["metadata"]["sofa"])
 
     def _unchanged(self, store, waiter, gate):
         held = store.issue(waiter)
