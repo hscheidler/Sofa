@@ -1,0 +1,332 @@
+{
+  "schema": 1,
+  "id": "sofa-3myw6zsxzpgq56zp",
+  "rev": 32,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:4",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-15T17:07:57Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "entry_sha256": "76f1347225febdc1187bcd48cd447b3a66b8f3fc644f90cb4743323704af63d1"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-1e213293e390433cc166df3070a46ab6",
+        "pull_request": 156,
+        "signature": "03d2be2be47b7c3d83248d142354cd77648bff7da6bfa24a95b336fff3f586c0",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/ottoman/store.py reconcile() first loop, top of body: `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))` \u2014 context line, identical in base b3cda375 and head 97d5e95c"
+      },
+      "research_carry": "- `cd /source && grep -n \"def reconcile\\|_split_master\\|read_text\" src/ottoman/store.py | head -40; echo ---; ls src/ottoman; echo ---; grep -rn \"reconcile\\|_split_master\" tests/ 2>/dev/null | head -20\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\narchitecture` -> 41:def _split_master(text): 105: data = json.loads(self.config_path.read_text(encoding=\"utf-8\")) 136: front, body = _split_master(master_path.read_text(encoding=\"utf-8\")) 137: state = json.loads(state_path.read_text(encoding=\"utf-8\")) 238: return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line] 242: front, body = _split_master(path.read_text(encoding=\"utf-8\")) 2",
+      "duplicate_sources": {
+        "sofa-a3bps4wepukbyewg": "Independently found by the review of sofa-1e213293e390433cc166df3070a46ab6 (pull request #156) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py, reconcile() loop head \u2014 `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))` \u2014 unchanged context line in diff hunk @@ -411,21 +454,183 @@, present at base b3cda375f23275beb2450f05008e44f0ff2690ce\nscenario: An issues/<id>.md master file holds bytes that are invalid UTF-8 (partial non-atomic write ending mid-multibyte character, or binary garbage); operator runs reconcile and the loop-head read_text(encoding='utf-8') raises UnicodeDecodeError before any id is extracted, aborting the whole scan including the state-file guard this change added.\nexpected: Consistent with the guarantee this change establishes for state files, a corrupt master would be named ('unreadable master: <name>' or similar) and the scan would continue, so one corrupt file cannot hide the drift report for every later pair.\nobserved: The loop head reads and splits every master with no guard; invalid UTF-8 (ValueError family) or an OSError on read propagates out of reconcile and the report collected so far is lost. This line is byte-identical at base and head \u2014 the change did not cause it and did not make it more reachable, and the new docstring/oracle scope the guarantee to issues/<id>.state.json, so it is not a defect of this change; it is the same abort-on-corrupt-file class on the master half, left for its own work item.\nevidence: Diff context lines (unchanged) around the reconcile loop head; the change's own comment 'the exposure this scan exists to close' describing the state-file guard, with no equivalent guard above it; base-vs-head: the line appears only as context, no hunk touches it.\nsuggested fix: Filed as its own work item, not this PR: wrap the loop-head master read in try/except (ValueError, OSError), append f\"unreadable master: {path.name}\" and continue, mirroring the state-file guard this change added; pin with an oracle case writing invalid UTF-8 bytes to a master .md and asserting the scan still returns the other pairs' entries.",
+        "sofa-p3od3uuz7sp4pcli": "Independently found by the review of sofa-27536c6b9bd4e9aac83395775b0a582e (pull request #202) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py reconcile() (unchanged by this diff), as reached from src/sofa/controller.py:1400-1404 launch\nscenario: Launch starts on a repo whose tracker store contains an unreadable or corrupt master record (e.g., a truncated or non-UTF-8 .md left by an interrupted write). reconcile() raises instead of returning a problem string; the exception propagates out of the new launch loop and launch ends via the pre-existing ERRORS path instead of reporting a problem and continuing.\nexpected: Per the task's no-abort promise one could expect every reconcile outcome to surface as a progress line with launch continuing; at minimum the store's behavior on unreadable masters should be pinned by a test so callers know whether store failures abort or report.\nobserved: The change wires reconcile() into launch with no exception handling (hunk @@ -1393). The implementer's verification discloses 'reconcile raising on an unreadable master would abort launch via ERRORS \u2014 pre-existing store behavior, unchanged by this diff'; no test covers that input class \u2014 the new guard seeds only a well-formed foreign copy. Before this change a corrupt master could not abort launch; the wiring makes the raise reachable at launch time, but the resulting abort is fail-closed and the raise behavior itself lives in unchanged store code.\nevidence: Diff: bare `for problem in _store(repo).tracker.reconcile(): progress(f\"Reconcile: {problem}\")` with no try/except, confirmed in the diff; tests/sofa/test_launch_reconcile.py writes only a parseable front-matter copy; verification coverage line quoted above; reconcile() source not supplied, so the raise claim rests on the implementer's statement (reported-only) while the absence of launch-side handling is confirmed in code.\nsuggested fix: File a store-contract work item: pin reconcile()'s behavior on an unreadable/corrupt master record with a store-level test, and either pin launch's abort-via-ERRORS as the intended fail-closed outcome for store failures, or make reconcile report unreadable masters as returned problem strings so the launch no-abort promise covers the store-failure input class too.",
+        "sofa-imtcwf5n2acfol7x": "Independently found by the review of sofa-27536c6b9bd4e9aac83395775b0a582e (pull request #202) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py reconcile (unchanged pre-existing code; newly reachable from launch via src/sofa/controller.py hunk @@ -1393)\nscenario: A master file in .sofa/issues is content-damaged rather than unreadable (truncated or hand-mangled front matter, invalid encoding); the operator runs launch; reconcile encounters it.\nexpected: For the launch wiring's report-and-continue contract to hold for every damage class, reconcile's raise surface must be limited to StoreError/OSError, or the launch guard must be widened to match reconcile's real raise types.\nobserved: The launch guard catches (StoreError, OSError) and is pinned for StoreError. Whether reconcile normalizes malformed-content read/parse failures into StoreError, or can leak a raw exception class (e.g. UnicodeDecodeError, a YAML parse error) that would escape the guard and abort launch, is not establishable from the material supplied to this reviewer: the reconcile implementation was not provided, only its return contract. This is a hypothesis about pre-existing store code, not a demonstrated defect of this diff; on the tested class the promise holds.\nevidence: Diff hunk @@ -1393 (except tuple limited to StoreError, OSError); comment claiming 'a damaged or unreadable file raises instead' with the raise reported; test exercises only the StoreError class; src/ottoman/store.py source absent from the review inputs, so the raise-type contract cannot be confirmed or refuted here.\nsuggested fix: File a small item: read src/ottoman/store.py reconcile and name its complete raise surface on damaged persistent content; if any non-StoreError/OSError class can escape (raw parse/decode errors), either normalize it to StoreError in the store or widen the launch guard to the real contract, and pin the damaged-content case with a master file carrying malformed front matter. This item is pre-existing store behavior and must not hold this pull request.",
+        "sofa-ydtq6jpecmywfhcx": "Independently found by the review of sofa-ba2989c5f87297abe3e4eb7f7a483d6c (pull request #235) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py:464-466 (master collection loop in reconcile: front, _ = _split_master(path.read_text(encoding=\"utf-8\")))\nscenario: An operator copies a hand-edited master into issues/ \u2014 exactly the foreign-writer scenario this store serves, per the test module's own 'as after a copy that carried the master alone' \u2014 whose bytes are not valid UTF-8; the next reconcile calls read_text on it.\nexpected: Consistent with the sweep's own stated standard for notes ('one damaged note must not cost the operator every other problem it can see'), the unreadable master is named as a problem string and the sweep continues to report every other health problem.\nobserved: path.read_text(encoding=\"utf-8\") in the collection loop raises UnicodeDecodeError, which nothing in reconcile catches: the whole health sweep aborts with a traceback and hides every other problem. Base behaved identically (the read was inline in the single loop), so this change neither introduced nor newly exposed it \u2014 on abort head leaves the tree fully untouched where base left partial side effects, which is no worse.\nevidence: Diff hunk of the collection loop shows the unguarded read; no try/except wraps it or reconcile; the 1008-case head suite is green, so no check exercises an undecodable master and none contradicts this; the same file's history-log handling demonstrates the continuation standard the codebase already applies to logs and notes.\nsuggested fix: As its own work item: wrap the collection-loop read in try/except (OSError, UnicodeDecodeError) and append an 'unreadable master: {path.name}' problem string, extending the sweep-continuity standard from notes and history logs to masters."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified at revision b3cda375 (checkout HEAD equals item base). src/ottoman/store.py:413-427 reconcile(): first loop reads master unguarded \u2014 store.py:417 `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))`; raise exits before store.py:427 `return problems`, so collected drift rows lost. _split_master (store.py:41-51) raises IssueError for missing/unterminated front matter; src/ottoman/model.py:6 `class IssueError(ValueError)` \u2014 IssueError is a ValueError, so ValueError catch covers parse refusal. Bad-UTF-8 leg is reporter's static reasoning on read_text; UnicodeDecodeError is a ValueError subclass, not executed here. Same unguarded pattern elsewhere: store.py:136 (_read), store.py:242 (_records). Tests: tests/ottoman/test_store.py:161-170 covers missing-state report and list-of-strings return only; no bad-encoding master case cited. PR #156 head 97d5e95c not in sandbox; base b3cda375 only.",
+      "step_runs": [
+        "34f79f3a4e804d7ea67586b8381baec9",
+        "5173f733eba642adb51a63eef49bbe12",
+        "0bc3256a045c408c9cb356f0473abff1",
+        "bac09c4785e645c39ce826ca8d93d612",
+        "1a50a75843044745b2f919c156a24572",
+        "6c66860c48714f6991723912b742aafa",
+        "495683262c5d4bac82ddb61baac7e96f"
+      ],
+      "last_step_run": "e0a0f283fa41402c89467142d9f3ad91",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item: reconcile() loop-head master read unguarded. src/ottoman/store.py:417 `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))` \u2014 first statement in loop, no try. Raise exits before store.py:427 `return problems`, so earlier rows lost. `_split_master` store.py:41-51 raises IssueError (missing/unterminated front matter). src/ottoman/model.py:6 `class IssueError(ValueError)` \u2014 ValueError guard would cover parse refusal. Bad-UTF-8 leg static only: UnicodeDecodeError \u2282 ValueError, not executed. Revised HEAD b3cda37 (item base). No path/state sweep or guard exists at :414-428.\n\nCandidates checked, none same work:\n- sofa-bd2tlm5okf3al2sp: guards canonical-state `json.loads` at store.py:424. Different line, different input (state bytes vs master bytes). Same function, same abort class. Fix for that item leaves :417 unguarded, so it does not resolve this one. Related, not duplicate.\n- sofa-aqbi2vqwqaqvsdn5: `_split_master` parse-or-raise policy in memory notes + non-list links. Different readers, different fix (uniform bulk-reader policy), not reconcile master loop. Related.\n- sofa-ey6b3b3oqd6i3ywh: corrupt history log in issues loop (store.py:242). Different input file, different guard. Related.\n- sofa-whop2bvmzs6loc4e: missing state-keyed sweep. Different gap (missing master half pair). Related.\n- sofa-6hb6y7mfqkhnm4wq: stdin/stdout encoding. Unrelated.\n\nSearch coverage: search_issues text queries (`_split_master`, `inspect path src/ottoman/store.py`, `unreadable master`, `invalid UTF-8`, `partial non-atomic write`, `front, _ = _split_master(path.read_text`) over open + 30-day closed window. Matches 8/8/8/8/8/48. Unknowns: tool has no path/label filter (see sofa-7yxswncpy6ufu2ft), so candidate set not exhaustive by location. `sofa-a3bps4wepukbyewg` (metadata.duplicate_sources) is not a retrievable item \u2014 no hit by ID \u2014 so treated as same-source duplicate text against the item itself. PR #156 head 97d5e95c absent; base only. Nothing executed for bad UTF-8.\n\nLinks proposed: related-to sofa-bd2tlm5okf3al2sp, sofa-aqbi2vqwqaqvsdn5, sofa-ey6b3b3oqd6i3ywh. No duplicate-of, no close, no merge.",
+        "compared": [
+          "sofa-2xsdg4orugader5w",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-bhouflyewhnttwiy",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hbtqhnfo2xpbqssz",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-s77tibyevllszmib",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-uzki6545icvlhump",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-v6synokymga3jxen",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-whop2bvmzs6loc4e",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-za2sby55lkc7etfb",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "impl": {
+        "base": "0c5988bfa968d4d6878c3e638bb891522233d351",
+        "branch": "sofa/task-sofa-3myw6zsxzpgq56zp",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-3myw6zsxzpgq56zp",
+        "head": "0c5988bfa968d4d6878c3e638bb891522233d351",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: tests.ottoman.test_reconcile_unreadable_master (unittest.loader._FailedTest.tests.ottoman.test_reconcile_unreadable_master)",
+                "ImportError: Failed to import test module: tests.ottoman.test_reconcile_unreadable_master",
+                "ImportError: cannot import name 'Store' from 'ottoman.store' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-3myw6zsxzpgq56zp/src/ottoman/store.py). Did you mean: 'store'?",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1006,
+                "passed": 1005,
+                "failed": 1
+              },
+              "failures": [
+                "tests.ottoman.test_reconcile_unreadable_master"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/ottoman/test_reconcile_unreadable_master.py",
+        "observation": "the added test module fails: tests.ottoman.test_reconcile_unreadable_master",
+        "scenario": "Fresh Store in a temp dir; one master file masters/unreadable.md holding invalid UTF-8 bytes (b'\\xff\\xfe\\x00broken master'); call store.reconcile(). Cheapest trigger: UnicodeDecodeError from read_text; _split_master-rejected front matter is the second trigger, raise set unverified (source not supplied).",
+        "expected": "Per the defect class closed for state bytes: reconcile() returns (no raise), the malformed master is named ('unreadable master: unreadable.md' or similar), scan continues so the drift report survives.",
+        "observed": "Top-of-loop master read/parse unguarded (src/ottoman/store.py reconcile() first loop: front, _ = _split_master(path.read_text(encoding='utf-8'))): UnicodeDecodeError escapes reconcile, drift report lost. Present on base and head alike; unchanged context, pre-existing. Sensor: tests/ottoman/test_reconcile_unreadable_master.py \u2014 red on unchanged code (UnicodeDecodeError escapes reconcile), green after the guard.",
+        "diagnostic_gaps": [
+          "reconcile aborts on first unreadable master instead of naming it; drift report collected so far lost with no partial output",
+          "no log/metric/return field distinguishes 'master unreadable' from 'master drifted'; guard must put the file name in the problem string",
+          "_split_master raise set undocumented; guard needs except (ValueError, OSError) coverage verified against its source",
+          "reproduction needed a hand-crafted invalid-UTF-8 file: the code base produces no diagnostic before the abort, so reporter-side dumps were required to locate the failing master"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Bisect by content history, not commit-by-commit test. `git log -S 'def reconcile' -- src/ottoman/store.py` and `git log -S 'front, _ = _split_master(path.read_text' -- src/ottoman/store.py` both return exactly one commit: 74e4f753f6234c7fb088a54cd9c46eaf0141c197 'Add ottoman, a git-plain-files issue tracker' (Fri Dec 11 2026). That commit adds src/ottoman/store.py (389 lines), so reconcile() first appears there. `git merge-base --is-ancestor 74e4f75 HEAD` true; 477 commits 74e4f75..HEAD. fsck damage blocks direct show (File size limit exceeded on blob fcb35eb), but `git show 74e4f75:src/ottoman/store.py` succeeded: store.py:372 `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))`, byte-identical to store.py:417 at HEAD b3cda375 and inside the same unguarded loop. Oracle executed at HEAD: invalid UTF-8 master -> UnicodeDecodeError raised, report lost; bad front matter master -> IssueError('missing front matter') raised. Both are the unguarded loop-head read. PR #156 modified a neighbouring hunk, this line is context only: the change that touches it was never a defect-worsening revision \u2014 it is the original author commit.",
+        "handover": {
+          "assumed": "stop...",
+          "decided": "Sorted...",
+          "done": "Edited...",
+          "invariants": "Patch...",
+          "next": "Apply...",
+          "remains": "None...",
+          "verified": "Ran..."
+        },
+        "retrospective": {
+          "cheaper": "no",
+          "cost": "Cost...",
+          "fit": "Right-sized...",
+          "friction": "None...",
+          "missing": "None...",
+          "notes": "None...",
+          "wanted": "None..."
+        }
+      },
+      "diagnostics": [
+        "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+        "sofa-6b1e15a114703c6a7398f91d5a25e6ba"
+      ],
+      "assessment": {
+        "basis": "store.py:417 unguarded `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))`; raise exits before store.py:427 `return problems`, collected rows lost. _split_master store.py:41-51 raises IssueError; model.py:6 `class IssueError(ValueError)`, so ValueError covers parse refusal. UnicodeDecodeError leg not executed here; read_text semantics static. Tests store.py: tests/ottoman/test_store.py:161-169 only cover missing-state and list-of-strings; no corrupt-master case. Reporter severity minor, attribution pre-existing-unrelated, PR #156 context line only. Severity rule: secondary maintenance path, rare occurrence, workaround = operator inspects files -> minor. Same unguarded pattern at store.py:136, store.py:242 (related items, not this scope). Coverage gap: no path/label filter in item search; PR head 97d5e95c absent from checkout.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "tests/ottoman/test_reconcile_unreadable_master.py",
+        "performance_only": false,
+        "priority": "low",
+        "question": "None blocking. Optional: should guard string format be `unreadable master: <name>` for both decode and parse failures?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single commit touching store.py reconcile loop; no data, format or consumer change. Residual: none. Evidence: local change, no migration, tests at tests/ottoman/test_store.py pin behavior.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "reconcile names bad master, keeps scanning, drift report survives."
+      },
+      "design": "Fix: guard reconcile loop head. src/ottoman/store.py:417 `front, _ = _split_master(path.read_text(encoding=\"utf-8\"))` is unguarded; a raise exits before store.py:427 `return problems`, so collected rows are lost. Wrap read_text + _split_master in try; on failure append f\"unreadable master: {path.name}\" and continue. except tuple: (UnicodeDecodeError, IssueError, OSError, yaml.YAMLError). IssueError is a ValueError (src/ottoman/model.py:6), UnicodeDecodeError likewise, so ValueError alone covers decode + front-matter refusal; but _split_master (store.py:41-51) calls yaml.safe_load and YAMLError is NOT a ValueError (mro checked), so malformed front matter needs yaml.YAMLError named explicitly \u2014 the reporter's suggested `except (ValueError, OSError)` misses it and leaves C2 red. Use path.name, not front['id']: front may be unparsed. Rejected alternative: keep fail-fast raise \u2014 loses the report and gives no file name; also rejected: `except Exception` (hides real bugs) and wrapping the whole loop body (would skip later masters on a state error; state bytes are sofa-bd2tlm5okf3al2sp's scope). Files: src/ottoman/store.py:413-427, one hunk; tests/ottoman/test_reconcile_unreadable_master.py. Boundaries: reconcile signature and list[str] return type unchanged; existing row texts ('missing state for ...', 'master id mismatch: ...') unchanged; no file is mutated; store.py:136 and :242 stay unguarded (separate items); :424 state json.loads untouched. Risk low: one file, one function, signature unchanged, no format/migration, rollback = revert one commit, readily reversible; cost band s (2 touchpoints). Resolved, no human needed: one string 'unreadable master: <name>' for decode, parse and YAML failures \u2014 operator action (hand-fix or delete) is identical. Sensor state: reproduction.test_ref names tests/ottoman/test_reconcile_unreadable_master.py; file absent in /source and in the work/sofa-3myw6zsxzpgq56zp tree; impl.last_check records ImportError 'cannot import name Store from ottoman.store'. So it is red for the wrong reason \u2014 rebuild it on Tracker and confirm it fails with UnicodeDecodeError before the guard. acceptance_tests_pre_implementation=false at low, so this step wrote no new test; the sensor and C2/C3 extensions are implementation work and must stay red until the guard lands. tests/ottoman/test_store.py:161-170 is the only existing reconcile coverage; neither test pins the raising behaviour, so no guard is edited.",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_reconcile_unreadable_master.py",
+          "check": "Tracker(Path(tmp)/'.sofa'); create one issue; write issues/unreadable.md = b'\\xff\\xfe\\x00broken master'; call tracker.reconcile(); assert no raise, a row matching 'unreadable master' + 'unreadable.md', and the good pair's row still present.",
+          "expected": "Green after guard; red before (UnicodeDecodeError escapes reconcile, earlier rows lost). Repair sensor import: reproduction impl.last_check shows ImportError 'cannot import name Store from ottoman.store' \u2014 must build Tracker; failure must be UnicodeDecodeError, not ImportError.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_unreadable_master.py",
+          "check": "Two masters: one with no front matter (b'no front matter\\n'), one with malformed YAML between --- fences (b'---\\na: [\\n---\\n'). Call reconcile(); assert both rows named 'unreadable master: <name>' and no raise.",
+          "expected": "Green after guard. Before: IssueError('missing front matter') and yaml.YAMLError escape. YAMLError is not a ValueError (verified mro), so guard must catch yaml.YAMLError explicitly.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_reconcile_unreadable_master.py",
+          "check": "Setup: valid issue with its state file unlinked, plus issues/unreadable.md with invalid UTF-8. Call reconcile(); assert report holds both the missing-state row and the unreadable-master row.",
+          "expected": "Green after guard: scan continues past the unreadable master, drift report survives. This is the requirement, not just the absence of a raise.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:161-170",
+          "check": "test_reconcile_reports_a_missing_state and test_reconcile_returns_a_list_of_strings stay unchanged and pass.",
+          "expected": "Green before and after. Observed green per impl.last_check at base 0c5988b: unit-tests 1005 passed, 1 error (sensor import only). Not re-run by this step.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:338-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. All exit 0, full unfiltered suite, no new ruff/mypy diagnostic.",
+          "expected": "Every task at every risk level keeps this rule. End-state criterion: only checkable after implementation.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:413-427",
+          "check": "git diff property on candidate: hunks confined to reconcile loop head (:417) and the sensor file. src/ottoman/store.py:136, :242 (other unguarded readers) and :424 (state json.loads) show no change.",
+          "expected": "Scope holds; guard not duplicated onto state bytes or history reads (owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5).",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3"
+          ],
+          "depends_on": [],
+          "description": "Wrap store.py:417 in `try: front, _ = _split_master(path.read_text(encoding=\"utf-8\"))` / `except (ValueError, OSError, yaml.YAMLError): problems.append(f\"unreadable master: {path.name}\"); continue`. Nothing else in reconcile changes. Create tests/ottoman/test_reconcile_unreadable_master.py with the three cases: invalid UTF-8 plus a good pair (C1), no-front-matter and malformed-YAML masters (C2), unlinked state plus invalid UTF-8 master reporting both rows (C3). Use `Tracker(Path(tmp)/'.sofa')`, never `Store` \u2014 the old sensor failed with ImportError. Must hold: reconcile returns no raise, rows name the file, later and earlier rows survive; existing row texts and return type unchanged.",
+          "key": "t1",
+          "title": "Guard reconcile loop-head master read and add sensor test",
+          "touchpoints": [
+            "src/ottoman/store.py:413-427 (guard at :417, append+continue)",
+            "tests/ottoman/test_reconcile_unreadable_master.py (new, C1-C3)",
+            "src/ottoman/model.py:6 (IssueError is ValueError \u2014 read only)",
+            "src/ottoman/store.py:18 (import yaml already present)"
+          ]
+        },
+        {
+          "criteria": [
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Run `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; all exit 0, sensor green, tests/ottoman/test_store.py:161-170 unmodified and passing. Then inspect `git diff` against base: hunks only at store.py:417 region and the new test file; store.py:136, :242, :424 show no change. Must hold: full unfiltered suite green, no new ruff/mypy diagnostic, scope confined.",
+          "key": "t2",
+          "title": "Verify gates and diff scope",
+          "touchpoints": [
+            "tests/ottoman/test_store.py:161-170 (unchanged, C4)",
+            "config/process/process.sofa.yaml:338-341 (build rule, C5)",
+            "src/ottoman/store.py:136,:242,:424 (must stay untouched, C6)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0453491bf193f9e76732ebd781827b0c",
+        "sofa-fae29f01890e3411899faa2f7c2287ab"
+      ]
+    }
+  },
+  "master_sha256": "9ef84162b24dea4596751407b1074b534475bc2b9e2b6cb945d73aad9ffc4b98",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged"
+}

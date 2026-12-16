@@ -49,7 +49,7 @@ class _FakeStoreCommit:
         self.calls.append(("settings", repo))
         return {"interval": self.interval} if self.raw is _DEFAULT else self.raw
 
-    def due(self, repo, now):
+    def due(self, repo, now, **kwargs):
         self.calls.append(("due", repo, now))
         return self.due_result
 
