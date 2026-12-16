@@ -215,6 +215,28 @@ class WasteAccountingTests(unittest.TestCase):
         self.assertEqual(ledger["runs"]["failed"], 1)
         self.assertEqual(ledger["runs"]["done"], 1)
 
+    def test_a_ledger_without_a_runs_table_returns_no_figures(self):
+        # Error path unchanged: a missing runs table is answered with {} even when a readable
+        # requests table sits beside it, so the report never shows a partial figure set.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+                db.execute("INSERT INTO requests (route, input, output, cost) VALUES ('{}', 1, 1, 1000)")
+            self.assertEqual(report._ledger(path), {})
+
+    def test_a_runs_table_without_a_requests_table_still_raises(self):
+        # Error path unchanged (base behaviour, the declared invariant): only a missing `runs`
+        # table is answered with {}; a readable runs table with no requests table still surfaces
+        # its own OperationalError, so the progress probe added no silent degradation.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.execute("INSERT INTO runs (state, progress) VALUES ('failed', 0)")
+            with self.assertRaises(sqlite3.OperationalError):
+                report._ledger(path)
+
 
 def step_error(error):
     return json.dumps({"time": "2026-12-09T00:00:00+00:00", "event": "step.error", "error": error},

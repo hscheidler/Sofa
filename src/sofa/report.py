@@ -170,15 +170,15 @@ def _has_runs_table(db):
     return found is not None
 
 
-def _table_columns(db, statement):
-    """The column names a table actually has; a missing table answers with none.
+def _run_columns(db):
+    """The columns the `runs` table actually has, probed on the existing read-only connection.
 
-    `PRAGMA table_info` returns no rows for an absent table, so one probe answers both a
-    missing `requests` table and a foreign schema that lacks a read column. Callers query
-    only when the columns they read are present, so a half-created ledger degrades to
-    empty figures instead of raising `no such table`/`no such column` out of a report.
+    A ledger written before step runs carried a progress mark has no `progress` column, so
+    the waste filter is chosen from the real schema instead of assuming it. The probe reads
+    `PRAGMA table_info` only; no schema is migrated and no error path changes — the
+    `_has_runs_table` gate above still answers a missing table with `{}`.
     """
-    return {row[1] for row in db.execute(statement)}
+    return {row[1] for row in db.execute("PRAGMA table_info(runs)")}
 
 
 def _ledger(path):
@@ -186,34 +186,24 @@ def _ledger(path):
     if not path.is_file():
         return {}
     with closing(_read_only(path)) as db:
-        has_runs = _has_runs_table(db)
-        request_columns = _table_columns(db, "PRAGMA table_info(requests)")
-        if not has_runs and not request_columns:
-            # Neither half is readable: a foreign or table-less ledger keeps the empty
-            # answer build() already consumes instead of raising `no such table: runs`.
-            # One missing table is not this case, so a half-created ledger still reports
-            # the half it can read and never blanks a readable cost table.
+        if not _has_runs_table(db):
             return {}
-        # Both layouts are read on this one connection; neither is migrated.
-        run_columns = _table_columns(db, "PRAGMA table_info(runs)")
-        runs = {}
-        if "state" in run_columns:
-            if "progress" in run_columns:
-                # Waste is a failed run that stopped before any step made progress; a failed run that had
-                # made progress was resumed and failed later, so it is not waste.
-                runs = {s: n for s, n in db.execute(
-                    "SELECT state, COUNT(*) FROM runs"
-                    " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
-                    " GROUP BY state")}
-            else:
-                # A ledger written before step runs carried a progress mark has no `progress` column.
-                runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
-        cost = []
-        if {"route", "input", "output", "cost"} <= request_columns:
-            cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
-                    for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
-                                        " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
-                                        " ORDER BY 5 DESC")]
+        if "progress" in _run_columns(db):
+            # Waste is a failed run that stopped before any step made progress; a failed run that had
+            # made progress was resumed and failed later, so it is not waste.
+            runs = {s: n for s, n in db.execute(
+                "SELECT state, COUNT(*) FROM runs"
+                " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
+                " GROUP BY state")}
+        else:
+            # A ledger written before step runs carried a progress mark has no `progress` column.
+            runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        # The cost read is the base query unchanged, so this change adds no error-path branch: a
+        # readable runs table with no requests table still raises its own OperationalError.
+        cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
+                for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                                    " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
+                                    " ORDER BY 5 DESC")]
     return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
