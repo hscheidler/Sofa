@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "id": "sofa-529067391859c36e8a76c3a824b6a850",
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7c17ae47d10998a0da888662",
+    "expires": 1797446261.7314112
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-529067391859c36e8a76c3a824b6a850",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-16T17:37:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "272803260bff4fb1a0d36cbb8d6f89fb",
+      "parent": "sofa-nic3vrh3h3vsqdku",
+      "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- Branch exists. src/sofa/decisions.py:232-234, tick calls decide expired/sofa-deadline for sofa:waiting past deadline.\n- Expired path sets actor and state. src/sofa/decisions.py:117-126. Notification recipient owner. src/sofa/decisions.py:140.\n- Reporter half true. tests/sofa/test_decisions.py:32,40,48,66,80 five tests, none calls tick.\n- Reporter half false. tests/sofa/planning_conformance.py:177-182 drives tick(store, deadline+1s), asserts state expired, operator notification, second tick empty.\n- That file not matched by discover pattern test_*.py. Runs via tests/sofa/m13_sandbox.py:8. Pinned by tests/sofa/test_suite_integrity.py:112,118.\n- So gap is coverage layer, not missing coverage. Severity minor matches diagnostics/dead-test-coverage criterion. No behavior deviation, so not defect class. Test capability ask, so enhancement.\n- Risk low: one file tests/sofa/test_decisions.py, one added case, no src change, no API change.\n- Cost s: one touchpoint, no test rewrite. Boundary checked: new case is inside one existing test module, not extension beyond local coverage.\n- priority-impact: prospective only, conformance already exercises branch, no blocked workflow.\n- priority-cost: s band, one file one test, low delay cost.\n- priority-risk: low risk, readily reversible, no gate inflation.\n- Not performance. Backlog override does not apply. Not applicable key left unset.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "unknown",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one test commit in tests/sofa/test_decisions.py. No src change, no store data, no consumers affected. Evidence: proposed design is test-only, no production behavior change.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Adds collected unit guard pinning decisions.tick expiry branch. Benefit prospective: protects branch from silent deletion or demotion. Overlap: conformance layer already drives that branch, so gap is narrower than reporter states."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions.py (new ManualGateTests case, proposed name test_tick_expires_an_overdue_waiter)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter -v",
+          "expected": "Case absent now (fails: no such test). After change: passes and asserts one tick past deadline returns the waiter with state=expired, actor=sofa-deadline, gate closed, sofa:waiting dropped, notification recipient==owner, sofa:notify present, and a second tick returns [].",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:232-234 (mutation applied then reverted, not committed)",
+          "check": "delete the `elif now >= datetime.fromisoformat(d[\"deadline\"])` branch in src/sofa/decisions.py, rerun c1's command, expect failure; restore file, rerun expect pass. Record both exit statuses in handover.",
+          "expected": "c1 red with branch removed, green with branch restored \u2014 proves the guard pins the deadline branch, not the replay branch.",
+          "id": "c2",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py (existing 5 cases, lines 32-80)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions -v",
+          "expected": "All 6 cases pass (5 existing + 1 new); no existing assertion edited.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_suite_integrity.py:112-118",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_suite_integrity -v",
+          "expected": "Passes: new case lives in a top-level tests/sofa/test_*.py module matched by discover, not in HELPERS.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:336-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three exit 0, full unfiltered suite green, no new ruff/mypy diagnostic. Applies to every task.",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:177-182",
+          "check": "run the planning conformance sandbox (entry tests/sofa/m13_sandbox.py:8); exact command unconfirmed in this step \u2014 verify before relying on it",
+          "expected": "Existing expiry assertions (state expired, notification recipient operator, second tick empty) still pass; source file unchanged by this item.",
+          "id": "c6",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-nic3vrh3h3vsqdku",
+          "parent-child"
+        ],
+        [
+          "sofa-50b0f59f9f92de5dfeca565bf5e2ba9f",
+          "validates"
+        ],
+        [
+          "sofa-6764dc27a9b9caead682e62d53f10d87",
+          "validates"
+        ],
+        [
+          "sofa-ed800fc32391b3a7d3d25a74d01373ad",
+          "validates"
+        ],
+        [
+          "sofa-558df79a32cf4e8fb748bb5b0d00af74",
+          "validates"
+        ],
+        [
+          "sofa-f8bb8de0f2440bf621363078f8184d63",
+          "validates"
+        ],
+        [
+          "sofa-bf200aa84e51631d571f3d62a40b7c5a",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_decisions.py:20 (ManualGateTests)",
+        "src/sofa/decisions.py:232-234 (read-only, mutated then reverted)",
+        "src/sofa/decisions.py:117-141 (asserted expired path)"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "272803260bff4fb1a0d36cbb8d6f89fb",
+      "approval_required": false,
+      "impl": {
+        "base": "d0db3a82854752c03f02968baa23e391bb51b5c0",
+        "branch": "sofa/task-sofa-529067391859c36e8a76c3a824b6a850",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850",
+        "head": "d0db3a82854752c03f02968baa23e391bb51b5c0"
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter -v -> Case absent now (fails: no such test). After change: passes and asserts one tick past deadline returns the waiter with state=expired, actor=sofa-deadline, gate closed, sofa:waiting dropped, notification recipient==owner, sofa:notify present, and a second tick returns [].\ndelete the `elif now >= datetime.fromisoformat(d[\"deadline\"])` branch in src/sofa/decisions.py, rerun c1's command, expect failure; restore file, rerun expect pass. Record both exit statuses in handover. -> c1 red with branch removed, green with branch restored \u2014 proves the guard pins the deadline branch, not the replay branch.\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions -v -> All 6 cases pass (5 existing + 1 new); no existing assertion edited.\nPYTHONPATH=src python -m unittest tests.sofa.test_suite_integrity -v -> Passes: new case lives in a top-level tests/sofa/test_*.py module matched by discover, not in HELPERS.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All three exit 0, full unfiltered suite green, no new ruff/mypy diagnostic. Applies to every task.\nrun the planning conformance sandbox (entry tests/sofa/m13_sandbox.py:8); exact command unconfirmed in this step \u2014 verify before relying on it -> Existing expiry assertions (state expired, notification recipient operator, second tick empty) still pass; source file unchanged by this item.",
+  "master_sha256": "5411abcd28a85538a3ed563c7c0f462eec86db5a71f81c1519d5d5a3a8b7a9f1"
+}
