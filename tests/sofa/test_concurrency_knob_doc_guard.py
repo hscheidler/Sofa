@@ -26,6 +26,8 @@ _ROW_MARKER = "`max_parallel_requests`"
 _ROW_SOURCE = "deployment entry in `gateway/strata.yaml`"
 _ROW_ENFORCEMENT = "enforced by the gateway, not by the controller"
 _ROW_CAP = "deepseek 8"
+_ROW_FALSE_CLAIM = "other deployments 1"
+_ROW_CORRECTED_CLAIM = "other catalog routes 8"
 _PROVIDER_ROW = (
     "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) "
     "| Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |"
@@ -76,17 +78,22 @@ class ConcurrencyKnobTableGuard(unittest.TestCase):
     def test_max_parallel_requests_row_keeps_gateway_source_and_enforcement(
         self,
     ) -> None:
-        row = next(
-            line for line in _table_block() if _ROW_MARKER in line
-        )
+        block = _table_block()
+        row = next((line for line in block if _ROW_MARKER in line), None)
+        if row is None:
+            self.fail("max_parallel_requests row missing from the knob table")
         self.assertIn(_ROW_SOURCE, row)
         self.assertIn(_ROW_ENFORCEMENT, row)
+        self.assertNotIn(_ROW_FALSE_CLAIM, row)
+        self.assertIn(_ROW_CORRECTED_CLAIM, row)
 
     def test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values(
         self,
     ) -> None:
         block = _table_block()
-        row = next(line for line in block if _ROW_MARKER in line)
+        row = next((line for line in block if _ROW_MARKER in line), None)
+        if row is None:
+            self.fail("max_parallel_requests row missing from the knob table")
         self.assertIn(_ROW_CAP, row)
         self.assertIn(_PROVIDER_ROW, block)
 
