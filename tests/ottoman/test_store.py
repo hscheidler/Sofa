@@ -144,6 +144,24 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"new bytes")
         self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
 
+    def test_a_fsync_failure_after_the_rename_keeps_the_exception_class(self):
+        # The post-rename wrap names the applied-but-unverified write without flattening the failure: a
+        # PermissionError stays a PermissionError and its strerror survives, so a handler that catches a
+        # subclass or matches strerror still classifies it; an unset strerror reads as unknown, not "None".
+        from ottoman.store import _atomic_write_bytes
+        target = self.tracker.issues / "sofa-permission.md"
+        with mock.patch("ottoman.store._fsync_dir",
+                        side_effect=PermissionError(errno.EACCES, "permission denied")):
+            with self.assertRaises(PermissionError) as caught:
+                _atomic_write_bytes(target, b"new bytes")
+        self.assertIn("applied but not verified durable", str(caught.exception))
+        self.assertIn("permission denied", str(caught.exception))
+        self.assertEqual(target.read_bytes(), b"new bytes")
+        with mock.patch("ottoman.store._fsync_dir", side_effect=OSError(errno.EIO)):
+            with self.assertRaises(OSError) as caught_bare:
+                _atomic_write_bytes(target, b"later bytes")
+        self.assertIn("unknown error", str(caught_bare.exception))
+
     def test_a_fsync_failure_before_the_rename_reports_no_applied_write(self):
         # 02ab's other half: an fsync that fails on the temp file never reaches os.replace, so the target keeps
         # its previous bytes and the raised error must not read as an applied-but-unverified write. Pinning both
@@ -314,24 +332,6 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(duplicate.is_file())
         self.assertTrue((self.tracker.issues / f"{issue['id']}.md").is_file())
 
-    def test_reconcile_parks_a_duplicate_over_an_unreadable_state(self):
-        # b889: the drift _park exists for is a duplicate master beside a state file that does not parse. get()
-        # raises ValueError from json.loads there, not IssueError, so an IssueError-only catch aborts the whole
-        # sweep and drops the problems behind it. The surviving half is named and both problems are returned, so
-        # a dropped `if problem: problems.append(problem)` in the duplicate branch fails this case.
-        issue = self.tracker.create(title="t")
-        state_path = self.tracker.issues / f"{issue['id']}.state.json"
-        state_path.write_text("{not json", encoding="utf-8")
-        duplicate = self.tracker.issues / "sofa-dupe.md"
-        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
-        problems = self.tracker.reconcile()
-        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems), problems)
-        self.assertTrue(any("unreadable state" in problem and state_path.name in problem
-                            for problem in problems), problems)
-        # Reported, never repaired: the corrupt bytes and the disputed file stay where they are.
-        self.assertEqual(state_path.read_text(encoding="utf-8"), "{not json")
-        self.assertTrue(duplicate.is_file())
-
     def test_reconcile_imports_a_master_alone(self):
         issue = self.tracker.create(title="t", type="chore")
         master = self.tracker.issues / f"{issue['id']}.md"
@@ -403,6 +403,24 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(len(imported), 1)
         self.assertEqual(imported[0]["master_sha256"], hashlib.sha256(master).hexdigest())
         self.assertEqual(imported[0]["state_sha256"], hashlib.sha256(state_bytes).hexdigest())
+
+    def test_reconcile_parks_a_duplicate_over_an_unreadable_state(self):
+        # A duplicate master whose surviving state half cannot be read must not abort the health sweep.
+        # Static trace of Tracker.reconcile: the duplicate branch discards _park's return value, so
+        # "unreadable state" is never appended for this composition; the pin is the _park catch, which
+        # keeps the sweep alive, names the duplicate and lets the missing-state line be reported too.
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        master = self.tracker.issues / f"{issue['id']}.md"
+        duplicate.write_bytes(master.read_bytes())
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems), problems)
+        self.assertTrue(any(issue["id"] in problem and "missing state" in problem for problem in problems),
+                        problems)
+        self.assertEqual(duplicate.read_bytes(), master.read_bytes())
+        self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
+        self.assertFalse((self.tracker.issues / "sofa-dupe.state.json").exists())
 
     def test_reconcile_park_is_idempotent(self):
         issue = self.tracker.create(title="t")

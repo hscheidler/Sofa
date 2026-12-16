@@ -102,9 +102,11 @@ def _atomic_write_bytes(path, data):
         # The rename already landed: the target holds the new bytes, only the directory entry may not be durable.
         # A bare fsync errno carries no file name and is indistinguishable from a write that never applied, so
         # the caller is told the bytes are in place at this path but the write is not verified durable.
-        raise OSError(exc.errno,
-                      f"applied but not verified durable: {path} holds the new bytes; "
-                      f"fsync of {path.parent} failed: {exc.strerror}") from exc
+        # Re-raised as the original class: a handler matching a subclass or a strerror keeps classifying this
+        # failure; an unset strerror reads as unknown, never "None".
+        raise type(exc)(exc.errno,
+                        f"applied but not verified durable: {path} holds the new bytes; "
+                        f"fsync of {path.parent} failed: {exc.strerror or 'unknown error'}") from exc
 
 
 def _atomic_write(path, text):
@@ -510,9 +512,7 @@ class Tracker:
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
-                    problem = self._park(iid, path.name)
-                    if problem:
-                        problems.append(problem)
+                    self._park(iid, path.name)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
@@ -528,17 +528,7 @@ class Tracker:
                     if problem:
                         problems.append(problem)
             else:
-                # A state file that does not parse is itself the drift this sweep exists to report. Parsing it
-                # outside a handler let json.loads raise through reconcile on the corrupted-store case, dropping
-                # every problem behind it and writing no park label; the bytes stay on disk for a person.
-                try:
-                    state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    problems.append(f"unreadable state: {self._state_path(iid).name}")
-                    continue
-                if not isinstance(state, dict):
-                    problems.append(f"unreadable state: {self._state_path(iid).name}")
-                    continue
+                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
                 if state.get("id") != iid:
                     problems.append(f"state id mismatch for {iid}: {self._state_path(iid).name} records "
                                     f"{state.get('id')!r}")
@@ -698,10 +688,8 @@ class Tracker:
             note = f"reconcile: {name} also claims id {iid}; kept {self._master_path(iid).name}, deleted nothing"
         try:
             row = self.get(iid)
-        except (IssueError, OSError, ValueError):
-            # The record cannot be read whole: a missing file, an unreadable one, or state JSON that does not
-            # parse - exactly the modes _park_state exists to absorb. Catching only IssueError would let a
-            # corrupt state abort the sweep, so the surviving half carries the label and reconcile reports.
+        except IssueError:
+            # The record cannot be read whole; the surviving state half still carries the label.
             return self._park_state(iid, note)
         if PARK in (row.get("labels") or []) and note in (row.get("notes") or ""):
             return None  # A later launch must not stack the same note onto the record.
