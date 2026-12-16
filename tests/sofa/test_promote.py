@@ -1,4 +1,5 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
+import hashlib
 import io
 import json
 import subprocess
@@ -1699,6 +1700,233 @@ class FollowupIdempotencyTests(unittest.TestCase):
         self.assertEqual(first["id"], "sofa-new-1")
         self.assertEqual(second["id"], "sofa-ex-0")
         self.assertEqual(len(created), 1)
+
+
+class FollowupProbeTests(unittest.TestCase):
+    """C5: the follow-up probe matches both ref shapes a filed item can carry, and creates once.
+
+    The idempotency key changed from `sofa:review-finding:<triple digest>` to `sofa:review-finding:<cause
+    key>`. An item filed before that change keeps the old ref, so a probe that reads only the new shape
+    files a second copy for a finding already filed.
+    """
+
+    class ProbeStore:
+        def __init__(self, *rows):
+            self.rows = [dict(r) for r in rows]
+            self.created = []
+
+        def list(self, *args, **kwargs):
+            return [dict(r) for r in self.rows]
+
+        def create(self, **kw):
+            self.created.append(kw)
+            return {"id": "sofa-created-%d" % len(self.created), "title": kw["title"]}
+
+        def link(self, *args, **kwargs):
+            pass
+
+    def follow(self):
+        return {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                "scenario": "the probe reads one ref shape only", "fix": "Repair the cited file"}
+
+    def filed(self, store, key, follow):
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "b" * 40, "pull_request": {"number": 7}}}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                return promoter(store).file_followup(task, m, key, follow)
+
+    def test_followup_probe_matches_legacy_triple_ref(self):
+        # An item stored under the older triple-digest ref is the same finding: find_followup returns it and
+        # file_followup never creates a second item.
+        follow = self.follow()
+        legacy = Promoter.legacy_followup_ref(follow)
+        store = self.ProbeStore({"id": "sofa-old", "title": "old item", "external_ref": legacy})
+        self.assertEqual(self.filed(store, "cause-key", follow)["id"], "sofa-old")
+        self.assertEqual(store.created, [])
+
+    def test_find_followup_probe_accepts_the_cause_ref_and_the_legacy_ref(self):
+        follow = self.follow()
+        cause, legacy = "sofa:review-finding:cause", Promoter.legacy_followup_ref(follow)
+        w = promoter(self.ProbeStore({"id": "sofa-cause", "external_ref": cause},
+                                     {"id": "sofa-legacy", "external_ref": legacy}))
+        self.assertEqual(w.find_followup(cause)["id"], "sofa-cause")            # single-arg call still works
+        self.assertEqual(w.find_followup(cause, legacy)["id"], "sofa-cause")
+        self.assertEqual(w.find_followup("sofa:review-finding:other", legacy)["id"], "sofa-legacy")
+        self.assertIsNone(w.find_followup("sofa:review-finding:other"))
+
+    def test_followup_probe_still_dedups_the_cause_ref(self):
+        cause = "sofa:review-finding:cause"
+        store = self.ProbeStore({"id": "sofa-cause", "external_ref": cause})
+        self.assertEqual(self.filed(store, "cause", self.follow())["id"], "sofa-cause")
+        self.assertEqual(store.created, [])
+
+    def test_the_legacy_ref_is_the_documented_triple_digest(self):
+        # The recipe is spelled out here by hand instead of taken from the helper: a case that stored the
+        # helper's own output verified self-consistency only, so a changed separator, field order or None
+        # rendering would have silently stopped every pre-cause-key follow-up from deduping.
+        follow = {"attribution": "introduced", "location": "src/sofa/x.py", "scenario": "boom"}
+        triple = "introduced" + "|" + "src/sofa/x.py" + "|" + "boom"
+        self.assertEqual(Promoter.legacy_followup_ref(follow),
+                         "sofa:review-finding:" + hashlib.sha256(triple.encode()).hexdigest())
+        # A missing field renders as the empty string, in the same fixed field order.
+        absent = "introduced" + "|" + "|boom"
+        self.assertEqual(Promoter.legacy_followup_ref({"attribution": "introduced", "scenario": "boom"}),
+                         "sofa:review-finding:" + hashlib.sha256(absent.encode()).hexdigest())
+
+    def test_a_blank_finding_has_no_legacy_ref_and_never_matches(self):
+        # The legacy key is a digest of attribution|location|scenario. A finding with none of the three must
+        # not hash to the all-empty digest: that key could coincide with an item filed from a blank finding
+        # and suppress a real follow-up, so the probe falls back to the cause ref instead.
+        self.assertIsNone(Promoter.legacy_followup_ref({"attribution": "", "location": "", "scenario": ""}))
+        self.assertIsNone(Promoter.legacy_followup_ref(None))    # file_followup can hand over a non-record
+        cause = "sofa:review-finding:cause"
+        w = promoter(self.ProbeStore({"id": "sofa-blank", "external_ref": None}))
+        self.assertIsNone(w.find_followup(cause, None))          # a row carrying no ref is never a match
+
+    def test_a_broken_store_list_degrades_to_no_match_and_logs(self):
+        # find_followup's declared guarantee: a probe that raised would abort the whole review step, so a broken
+        # store.list() returns None and leaves review.followup_probe_failed in the run log instead.
+        class BrokenStore:
+            def list(self, *a, **kw):
+                raise RuntimeError("store unreadable")
+
+        events = []
+        w = promoter(BrokenStore())
+        w.log = lambda event, **kw: events.append(event)
+        self.assertIsNone(w.find_followup("sofa:review-finding:cause"))
+        self.assertIn("review.followup_probe_failed", events)
+
+    def test_malformed_rows_are_skipped_without_raising(self):
+        # A row that is not a record, or carries no id, cannot be the filed item: the probe skips it and still
+        # returns the real match instead of raising AttributeError/KeyError into the review step.
+        cause = "sofa:review-finding:cause"
+
+        class RowStore:
+            def list(self, *a, **kw):
+                return ["not a record", {"external_ref": cause},
+                        {"id": "sofa-real", "title": "real", "external_ref": cause}]
+
+        class OnlyBadRows:
+            def list(self, *a, **kw):
+                return [None, 7, {"external_ref": cause}]
+
+        self.assertEqual(promoter(RowStore()).find_followup(cause)["id"], "sofa-real")
+        self.assertIsNone(promoter(OnlyBadRows()).find_followup(cause))
+
+
+class ReviewConvergencePriorShapeTests(unittest.TestCase):
+    """The prior open-set shapes a persisted rework record can carry: None, a non-dict, or an explicit empty dict.
+
+    `open: {}` means the previous round left nothing open, so a major finding open now is a newcomer and
+    escalates; only a missing or `None` `open` falls back to the wider `findings` map.
+    """
+
+    def test_an_empty_open_set_does_not_mask_a_newcomer_with_the_findings_map(self):
+        prior = {"decision": "rework", "open": {}, "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("grew from 0 to 1", reason)
+        self.assertIn("new major finding", reason)
+
+    def test_a_none_open_falls_back_to_the_findings_map_instead_of_raising(self):
+        prior = {"decision": "rework", "open": None, "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("worsened", reason)      # a restatement, not a newcomer: the open count stayed at 1
+
+    def test_a_non_dict_open_degrades_to_an_empty_set_instead_of_raising(self):
+        prior = {"decision": "rework", "open": ["a"], "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
+        self.assertIn("grew from 0 to 1", reason)
+
+
+class FinishRejectedResetTests(unittest.TestCase):
+    """The reject record's reset is completed on merge re-entry, and a committed rework is never discarded.
+
+    resolve_conflict persists the reject record, projects the rework and only then resets the worktree. A crash
+    in that window left a rescheduled task whose branch still sat on the rejected head, so the rework re-met the
+    same conflict every merge until the round cap parked it.
+    """
+
+    def run_reset(self, head, conflict, reset_refuses=False, rev_parse_refuses=False):
+        events, calls = [], []
+
+        def fake_git(tree, *args):
+            a = [str(x) for x in args]
+            calls.append(a)
+            if a[0] == "rev-parse":
+                if rev_parse_refuses:
+                    raise Refused("rev-parse refused")
+                return head
+            if a[0] == "reset" and reset_refuses:
+                raise Refused("reset refused")
+            return "SHA0"
+
+        p = promoter()
+        p.log = lambda event, **kw: events.append(event)
+        p.git = fake_git
+        p.finish_rejected_reset("/wt", {"merge_conflict": conflict})
+        return events, calls
+
+    def test_a_worktree_still_on_the_rejected_head_is_reset_on_reentry(self):
+        events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                 "theirs": "THEIRS0"})
+        self.assertIn(["reset", "--hard", "THEIRS0"], calls)
+        self.assertIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_missing_theirs_resets_to_origin_main(self):
+        _events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0"})
+        self.assertIn(["reset", "--hard", "origin/main"], calls)
+
+    def test_a_rework_that_already_committed_is_never_discarded(self):
+        events, calls = self.run_reset("REWORK1", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                   "theirs": "THEIRS0"})
+        self.assertFalse([a for a in calls if a[0] == "reset"])
+        self.assertNotIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_record_without_the_rejected_outcome_is_a_no_op(self):
+        events, calls = self.run_reset("OURS0", {"rejected_head": "OURS0", "theirs": "THEIRS0"})
+        self.assertEqual(calls, [])
+        self.assertEqual(events, [])
+
+    def test_a_refused_reset_is_logged_not_raised(self):
+        events, _calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                  "theirs": "THEIRS0"}, reset_refuses=True)
+        self.assertIn("implement.merge_conflict_reset_failed", events)
+        self.assertNotIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_refused_rev_parse_is_logged_not_raised(self):
+        # The head probe can refuse too (a missing worktree): the reset is skipped and the failure logged, so a
+        # merge re-entry reports the reason instead of raising out of the step.
+        events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                 "theirs": "THEIRS0"}, rev_parse_refuses=True)
+        self.assertIn("implement.merge_conflict_reset_failed", events)
+        self.assertFalse([a for a in calls if a[0] == "reset"])
+
+    def test_the_merge_reentry_resets_before_integrating_main(self):
+        store = FakeStore()
+        p = promoter(store)
+        t = item("merge", ["sofa:q-pull-request", "sofa:next-merge"])
+        t["title"], t["description"] = "T", "d"
+        t["metadata"]["sofa"]["impl"] = {
+            "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}, "base": "BASE0",
+            "merge_conflict": {"outcome": "rejected", "rejected_head": "OURS0", "theirs": "THEIRS0",
+                               "paths": ["src/sofa/x.py"]}}
+        order = []
+        p.pull_request_state = lambda number: {"merged": False, "state": "open"}
+        p.tree_exists = lambda m: True
+        p.tree_of = lambda m: "/wt"
+        p.comment = lambda number, body: None
+        p.log = lambda event, **kw: None
+        p.git = lambda tree, *a: "OURS0" if [str(x) for x in a] == ["rev-parse", "HEAD"] else "SHA0"
+        p.finish_rejected_reset = lambda tree, impl: order.append("reset")
+        p.integrate_main = lambda tree: order.append("integrate") or (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda m: None
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.merge(t, t["metadata"]["sofa"]), "closed-successful")
+        self.assertEqual(order, ["reset", "integrate"])
 
 
 class SequentialFanoutGuardTests(unittest.TestCase):

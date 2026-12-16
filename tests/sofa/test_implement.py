@@ -1413,6 +1413,40 @@ class GuardGapsTests(unittest.TestCase):
         self.assertIn("stale-old", stale[0])
 
 
+class VerifyDoneGuardGateTests(unittest.TestCase):
+    """C5: verify-done refuses a candidate whose guard proofs do not cover every done criterion.
+
+    The refusal happens before check_verification: a candidate whose verification shape would pass must
+    still be sent back to the protection step with the missing criterion named, because an unproved
+    criterion is an unmet one no matter what the verify-done reply claims.
+    """
+
+    def test_verify_done_refuses_when_a_criterion_has_no_proof(self):
+        # C1 of C1/C2 is proved; C2 has no executed proof. The reply itself is impeccable - every
+        # criterion passes and integrity is intact - so only the guard gap may refuse it, and the
+        # correction must name C2 and route to the protection step, never to the implementer.
+        w, t = worker(), task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C1", "check": "c1", "expected": "ok"},
+                              {"id": "C2", "check": "c2", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40,
+                     "guard_proofs": [{"criterion": "C1", "case": "tests.t.Guard.test_c1",
+                                       "proof": "pass", "detail": "the guard case failed under the mutation"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        out = {"integrity": "sensors-intact",
+               "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"},
+                            {"id": "C2", "verdict": "pass", "evidence": "ok"}]}
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
+        message = m["impl"]["last_correction"] or ""
+        self.assertIn("C2", message)                        # the missing criterion is named
+        # The park half: with the correction budget spent, correct() cannot return protect-tests, so the
+        # branch parks with the same missing-criterion text instead of looping.
+        m["impl"]["corrections"] = w.correction_limit(m)
+        w.request_referee = lambda task_, m_, request: False
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
+        self.assertIn("C2", m["park_reason"])
+
+
 class CheckBuildGuardGateTests(unittest.TestCase):
     """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
     guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
