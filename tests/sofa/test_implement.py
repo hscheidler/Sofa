@@ -1,4 +1,5 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import re
 import shutil
 import subprocess
 import tempfile
@@ -6,7 +7,8 @@ import unittest
 from pathlib import Path
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
-                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
+                            guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
+                            line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
@@ -1391,6 +1393,292 @@ class UnknownCaseMessageTests(unittest.TestCase):
         self.assertNotIn("did not collect", message)
 
 
+class GuardGapsTests(unittest.TestCase):
+    """C2: guard_gaps names every done criterion with no executed guard proof."""
+
+    def test_guard_gaps_reports_each_criterion_without_a_proof(self):
+        m = {"done_criteria": [{"id": "C1"}, {"id": "C2"}]}
+        self.assertEqual(guard_gaps(m, [{"criterion": "C1", "case": "X.y", "proof": "pass"}], []),
+                         ["criterion C2 has no executed guard proof"])
+        self.assertEqual(guard_gaps(m, [{"criterion": "C1"}, {"criterion": "C2"}], []), [])
+        # A done_criteria entry the gate cannot read is named, never dropped: silently skipping it would let
+        # the gate read an unproved criterion as satisfied.
+        self.assertEqual(guard_gaps({"done_criteria": [{"id": "C1"}, "C2"]}, [{"criterion": "C1"}], []),
+                         ["done criterion 2 is malformed and cannot be proof-checked"])
+        # A stale rejection is a gap of its own, naming the guard the protection step must re-declare.
+        stale = guard_gaps({"done_criteria": [{"id": "C1"}]}, [{"criterion": "C1"}],
+                           [{"criterion": "C1", "case": "X.y", "reason": "stale-old"}])
+        self.assertEqual(len(stale), 1)
+        self.assertIn("X.y", stale[0])
+        self.assertIn("stale-old", stale[0])
+
+
+class VerifyDoneGuardGateTests(unittest.TestCase):
+    """C5: verify-done refuses a candidate whose guard proofs do not cover every done criterion.
+
+    The refusal happens before check_verification: a candidate whose verification shape would pass must
+    still be sent back to the protection step with the missing criterion named, because an unproved
+    criterion is an unmet one no matter what the verify-done reply claims.
+    """
+
+    def test_verify_done_refuses_when_a_criterion_has_no_proof(self):
+        # C1 of C1/C2 is proved; C2 has no executed proof. The reply itself is impeccable - every
+        # criterion passes and integrity is intact - so only the guard gap may refuse it, and the
+        # correction must name C2 and route to the protection step, never to the implementer.
+        w, t = worker(), task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C1", "check": "c1", "expected": "ok"},
+                              {"id": "C2", "check": "c2", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40,
+                     "guard_proofs": [{"criterion": "C1", "case": "tests.t.Guard.test_c1",
+                                       "proof": "pass", "detail": "the guard case failed under the mutation"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        out = {"integrity": "sensors-intact",
+               "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"},
+                            {"id": "C2", "verdict": "pass", "evidence": "ok"}]}
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
+        message = m["impl"]["last_correction"] or ""
+        self.assertIn("C2", message)                        # the missing criterion is named
+        # The park half: with the correction budget spent, correct() cannot return protect-tests, so the
+        # branch parks with the same missing-criterion text instead of looping.
+        m["impl"]["corrections"] = w.correction_limit(m)
+        w.request_referee = lambda task_, m_, request: False
+        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
+        self.assertIn("C2", m["park_reason"])
+
+
+class BookTokensTests(unittest.TestCase):
+    """c4-implement-books-tokens: one Worker.model_turn logs implement.request input_bound
+    as the raw byte sum and books the ledger request in tokens — max_input must equal
+    token_estimate(input_bound) and stay at most input_bound // 2. The pinned call is
+    Worker.model_turn's `self.ledger.begin_request(run, route, token_estimate(bound), cap)`."""
+
+    def test_worker_turn_logs_raw_bytes_and_books_tokens(self):
+        import json
+        from unittest import mock
+
+        import sofa.implement as impl
+        from diwan import token_estimate
+        w = worker()
+        w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
+        recorded, logged = {}, []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                recorded["messages"] = messages
+                reply = {"verdict": "protected", "guards": [], "evidence": "e", "edits": []}
+                return "receipt", route, 1, 1, [{"finish_reason": "stop",
+                                                 "message": {"role": "assistant",
+                                                             "content": json.dumps(reply)}}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, max_input, cap):
+                recorded["max_input"] = max_input
+                return "req-1"
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        w.log = lambda event, **fields: logged.append((event, fields)) if event == "implement.request" else None
+        task_ = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "protect-tests",
+                                                   "delivery": True}):
+            w.model_turn(task_, "protect-tests", {})
+        event, fields = logged[0]
+        # Worker.model_turn's assembly: 64 bytes of per-message framing for each message plus 64 for the
+        # request envelope. The log names this raw byte sum; only the ledger converts it to tokens.
+        raw = sum(len(m["content"].encode()) + 64 for m in recorded["messages"]) + 64
+        self.assertEqual(event, "implement.request")
+        self.assertEqual(fields["input_bound"], raw)              # the log keeps raw bytes
+        booked = recorded["max_input"]                            # what begin_request was handed
+        self.assertEqual(booked, token_estimate(fields["input_bound"]))
+        self.assertLessEqual(booked, fields["input_bound"] // 2)  # tokens, not the raw byte sum
+
+    def test_token_estimate_refuses_a_negative_or_non_int_byte_count(self):
+        # The named refusal is pinned by its exact message, per the project convention: a future caller
+        # misuse surfaces the same text instead of a drifted one.
+        from diwan import token_estimate
+        for bad in (-1, 1.5, "12", True, None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(Refused) as caught:
+                    token_estimate(bad)
+                self.assertEqual(str(caught.exception),
+                                 "token estimate needs a non-negative byte count")
+        self.assertEqual(token_estimate(0), 1)   # never zero tokens for an empty prompt
+        self.assertEqual(token_estimate(4), 1)
+        self.assertEqual(token_estimate(5), 2)
+
+
+class CheckBuildGuardGateTests(unittest.TestCase):
+    """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
+    guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
+
+    def _git_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def test_check_build_routes_stale_guard_to_protect_tests(self):
+        store = FakeStore()
+        w = worker(store)
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        head = "f" * 40
+        w.git = lambda tree, *args: head
+        case = ("tests.sofa.test_implement.GuardGapsTests"
+                ".test_guard_gaps_reports_each_criterion_without_a_proof")
+        record = {"criterion": "C4", "case": case, "path": "src/sofa/implement.py", "proof": "rejected",
+                  "reason": "stale-old", "head_excerpt": "980: def advance"}
+
+        def fake_prove(tree, m, rejected=None):
+            if rejected is None:
+                return [record]
+            rejected.append(record)
+            return []
+
+        w.prove_guards = fake_prove
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "artifact": "src/sofa/implement.py",
+                               "check": "route the stale guard", "expected": "protect-tests"}]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": case,
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.advance(t), "protect-tests")
+        self.assertEqual(m["impl"]["guard_proofs"], [])          # no rejected record in the proofs
+        self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]], [case])
+        message = m["impl"]["last_correction"]
+        self.assertIn("C4", message)
+        self.assertIn(case, message)
+        self.assertIn("src/sofa/implement.py", message)
+        self.assertIn(head, message)                             # the HEAD sha the preimage must match
+        self.assertIn("980: def advance", message)               # the head lines to copy
+        self.assertIn("sofa:next-protect-tests", store.calls[0]["add"])
+
+
+class CheckBuildMessageBoundTests(unittest.TestCase):
+    """The check-build correction stays whole inside correct()'s reason[:1500] store bound: one budget governs the
+    proof, gap and stale sections, entries are never cut mid-line, and no empty segment is joined."""
+
+    def _worker(self):
+        store = FakeStore()
+        w = worker(store)
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.git = lambda tree, *args: "f" * 40
+        return w, store
+
+    def _tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def _check_build(self, w, records, criteria_ids):
+        def fake_prove(tree, m, rejected=None):
+            if rejected is not None:
+                rejected.extend(records)
+            return []
+        w.prove_guards = fake_prove
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": i} for i in criteria_ids]
+        m["impl"] = {"tree": str(self._tree()),
+                     "guards": [{"case": str((r if isinstance(r, dict) else {}).get("case") or "X.test_00"),
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}
+                                for r in records]}
+        return w.advance(t), m
+
+    def test_a_refused_rev_parse_degrades_to_unknown_without_raising(self):
+        # The HEAD sha is load-bearing for the re-declaration; a refused rev-parse must still produce a message
+        # instead of crashing the gate, and this branch had no executed sensor.
+        w, _ = self._worker()
+
+        def refuse(tree, *args):
+            raise Refused("git rev-parse exited 128")
+        w.git = refuse
+        record = {"criterion": "C4", "case": "X.test_y", "path": "src/sofa/implement.py",
+                  "reason": "stale-old", "head_excerpt": "980: def advance"}
+        message = w.stale_guard_failures(".", [record])
+        self.assertIn("at head unknown", message)
+        self.assertIn("980: def advance", message)
+
+    def test_the_overflow_tail_keeps_whole_case_names_inside_the_bound(self):
+        # The tail branch was established only by reading; a miscounted tail or an entry cut mid-name would
+        # have shipped silently.
+        w, _ = self._worker()
+        names = ["X.test_%02d" % i for i in range(6)]
+        message = w.stale_guard_failures(".", [
+            {"criterion": "C%d" % i, "case": name, "path": "src/sofa/implement.py",
+             "reason": "stale-old", "head_excerpt": "y" * 300} for i, name in enumerate(names)])
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn("more stale guard(s)", message)
+        found = re.findall(r"X\.test_\d+", message)
+        self.assertTrue(found)
+        self.assertEqual(set(found) - set(names), set())      # never a truncated case id
+        self.assertIn(names[0], message)                     # the first entry keeps its excerpt
+        self.assertIn("copy the head lines exactly", message)
+
+    def test_the_combined_correction_names_every_gap_once_inside_the_bound(self):
+        # The joined proof, gap and stale sections share correct()'s 1500 store bound: the gap lines survive
+        # whole, each stale rejection is named once, and the message fits without a mid-entry cut.
+        w, store = self._worker()
+        records = [{"criterion": "C%d" % i, "case": "X.test_%02d" % i, "path": "src/sofa/implement.py",
+                    "proof": "rejected", "reason": "stale-old", "head_excerpt": "z" * 300}
+                   for i in range(5)]
+        nxt, m = self._check_build(w, records, ["C%d" % i for i in range(5)])
+        self.assertEqual(nxt, "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn("C4 has no executed guard proof", message)   # a whole gap line survives
+        self.assertIn("more stale guard(s)", message)              # the budget tail ran, no character cut
+        self.assertEqual(message.count("X.test_00"), 1)             # named once, not duplicated
+        self.assertNotIn(" is stale: ", message)                    # no bare duplicate rejection lines
+        self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]],
+                         [r["case"] for r in records])
+
+    def test_a_malformed_rejection_joins_no_empty_segment(self):
+        # A truthy rejection list holding no dict record used to append the empty stale section, leaving a bare
+        # separator; the malformed record is still named by the gap line.
+        w, store = self._worker()
+        nxt, m = self._check_build(w, ["not-a-record"], ["C4"])
+        self.assertEqual(nxt, "protect-tests")
+        message = m["impl"]["last_correction"]
+        self.assertNotIn("stale guard proof", message)
+        self.assertNotIn("| |", message)
+        self.assertFalse(message.startswith(" | "))
+        self.assertIn("guard rejection 1 is malformed and cannot be read", message)
+
+
 class DeclareTimeFreshnessTests(unittest.TestCase):
     """D4: a guard mutation whose old does not occur exactly once at head is refused at declare time with the
     head excerpt, instead of being stored and failing later as an ambiguous edit."""
@@ -1581,6 +1869,53 @@ class GuardProofCarryGateTests(unittest.TestCase):
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "y"}]
         w.prove_guards(".", m)
         self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_one"])
+
+
+class PushAndOpenArgvTests(unittest.TestCase):
+    """C2: push_and_open's git argv is pinned through a recording fake git; no real git, no forge call."""
+
+    def test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read(self):
+        branch = "sofa/task-sofa-1"
+
+        def run(remote_answer):
+            w = worker()
+            calls = []
+
+            def fake_git(tree, *args):
+                calls.append(args)
+                if "ls-remote" in args:      # the read is wrapped: -c core.sshCommand=... comes first
+                    return remote_answer
+                return ""
+            w.git = fake_git
+            w.remote = lambda: None
+            w.forge_token = lambda: None
+            info = w.push_and_open({"id": "sofa-1"},
+                                   {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
+            self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
+            self.assertEqual(len(calls), 2)           # one ls-remote read, one push — nothing else
+            return calls
+
+        # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
+        # sha it printed and still ends -u origin <branch>.
+        calls = run("a" * 40)
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                                    "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
+                                    "-u", "origin", branch))
+        # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
+        calls = run("")
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
+        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+        # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
+        # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
+        calls = run("not-an-object-id")
+        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
+                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
+        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
 
 
 if __name__ == "__main__":

@@ -24,14 +24,30 @@ from urllib.error import HTTPError
 
 from .delivery import check_verification
 from .gateway import NotDispatched, answer_problem, local_json
+import diwan
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
-from .profile import ROOT, load_yaml, resource
+from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
+
+def token_estimate(byte_count):
+    """Tokens for an assembled prompt of ``byte_count`` UTF-8 bytes: about four bytes per token.
+
+    The ledger meters a request in tokens while this module assembles its prompt in bytes, so the estimate
+    must sit beside the prompt it measures. Booking the raw byte sum over-reserved the pool about four-fold
+    and made the metered ceiling meaningless, so the booking and its reader resolve this one function.
+    """
+    need(type(byte_count) is int and byte_count >= 0, "token estimate needs a non-negative byte count")
+    return max(1, (byte_count + 3) // 4)
+
+
+# diwan owns the ledger, this module owns the prompt it measures: publish the estimate on the package the
+# booking call site and the reader (`from diwan import token_estimate`) both resolve, so no second ratio.
+setattr(diwan, "token_estimate", token_estimate)
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -309,6 +325,45 @@ def dedupe_guards(guards):
     return out
 
 
+def guard_gaps(m, proofs, rejections=(), include_rejections=True):
+    """Name every done criterion without an executed guard proof, plus every stale guard rejection.
+
+    The gate must never read a partial proof set as complete: a criterion whose proof is missing is named, a
+    persisted done_criteria entry the gate cannot read is named rather than dropped, and a mutation the
+    protection step must re-declare is named with its case. The set comparison mirrors the delivery acceptance
+    check (src/sofa/delivery.py:388) without importing it. ``include_rejections=False`` lets the check-build
+    caller leave readable rejections to its richer stale section instead of spending the store bound twice.
+    """
+    proven = set()
+    for proof in proofs or []:
+        ident = (proof or {}).get("criterion") if isinstance(proof, dict) else None
+        if isinstance(ident, str) and ident.strip():
+            proven.add(ident.strip())
+    gaps = []
+    for index, criterion in enumerate(m.get("done_criteria") or [], 1):
+        # A non-dict entry, or one with no id, cannot be matched to a proof. Dropping it silently would let the
+        # gate read an unreadable criterion as satisfied - the failure class this gate exists to close.
+        ident = criterion.get("id") if isinstance(criterion, dict) else None
+        if not isinstance(ident, str) or not ident.strip():
+            gaps.append("done criterion %d is malformed and cannot be proof-checked" % index)
+            continue
+        if ident.strip() not in proven:
+            gaps.append("criterion %s has no executed guard proof" % ident.strip())
+    for index, record in enumerate(rejections or [], 1):
+        # A rejection the gate cannot read is named for the same reason a malformed criterion is: skipped, the
+        # guard stays invisible and the gate reads the refused proof set as complete.
+        if not isinstance(record, dict):
+            gaps.append("guard rejection %d is malformed and cannot be read" % index)
+            continue
+        if not include_rejections:
+            # The correction already names this rejection in the richer stale section; repeating it here spent
+            # the store bound on a duplicate line and pushed the criterion gaps out of the message.
+            continue
+        gaps.append("guard %s (%s) is stale: %s" % (record.get("case"), record.get("criterion"),
+                                                    record.get("reason") or "rejected"))
+    return gaps
+
+
 # Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
 # the remaining cases in a tail instead of letting the join be cut mid-entry.
 STALE_SHOWN = 2
@@ -317,6 +372,31 @@ STALE_NAMES = 400
 # The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
 # next turn re-declares from is never the part the store cuts off.
 STALE_TOTAL = 1400
+# The whole correction the check-build gate stores: correct() keeps reason[:1500]. One budget governs the proof,
+# gap and stale sections, every part is added whole and trailing parts are counted in a tail note, so the stored
+# message never ends in the middle of a case id or a gap line.
+CORRECTION_TOTAL = 1500
+CORRECTION_FLOOR = 200
+PROOF_TOTAL = 400
+GAP_TOTAL = 450
+
+
+def bounded_lines(lines, limit, tail="and %d more line(s)"):
+    """Join whole lines inside ``limit``, counting the dropped trailing ones in one tail note.
+
+    A character cut ends the message in the middle of a case id or a gap line, and the next turn can neither
+    match nor re-declare that entry; stopping at a line boundary costs only the count.
+    """
+    kept, used = [], 0
+    for index, line in enumerate(lines or []):
+        if not line:
+            continue
+        if kept and used + len(line) + 3 > limit:
+            kept.append(tail % len([rest for rest in (lines or [])[index:] if rest]))
+            break
+        kept.append(line)
+        used += len(line) + 3
+    return " | ".join(kept)
 
 
 def stale_guard_message(stale):
@@ -702,7 +782,10 @@ class Worker:
         request = None
         try:
             while True:
-                request = self.ledger.begin_request(run, route, bound, cap)
+                # The ledger meters tokens while the log keeps the assembled byte count, so the request is
+                # booked with the estimate of the same bytes the log names: both callers read one measure,
+                # `bound`, and only the ledger converts it (token_estimate), never the log.
+                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
                 self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
                 self.ledger.settle(request, receipt, actual, tin, tout)
@@ -795,6 +878,40 @@ class Worker:
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
+
+    def publish_branch(self, tree, branch, *, tracking=False, source=None):
+        """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
+
+        A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
+        have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
+        overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
+        that one: the push is accepted over a stale local view and still refused if the branch moves between the
+        two calls. A branch the remote does not have yet is pushed without an expect clause. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
+        keeps the argv identical for existing callers. ``source`` names the refspec to push instead of the
+        default ``HEAD:<ref>``, so a caller whose argv pushes the branch by name keeps that form.
+        """
+        need(branch, "no branch to push")
+        ref = "refs/heads/" + str(branch)
+        # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
+        # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
+        # ``--heads`` restricts the answer to branch heads, so a tag sharing the branch name is never read as
+        # the branch head, and the argv matches the ls-remote lookup push_and_open used inline before the move.
+        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "--heads", "origin", ref)
+        sha = out.split()[0] if out.split() else ""
+        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
+        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
+        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
+        # non-fast-forward re-push is refused by git rather than forced.
+        held = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
+        args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
+        if held:
+            args.append("--force-with-lease=" + ref + ":" + held)
+        if tracking:
+            # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
+            args.append("-u")
+        args += ["origin", source if source else "HEAD:" + ref]
+        self.git(tree, *args)
 
     def ensure_worktree(self, task, m):
         tree = self.state / "work" / task["id"]
@@ -1128,6 +1245,29 @@ class Worker:
             parts.append("%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), detail))
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
+    def stale_guard_failures(self, tree, rejections, limit=1400):
+        """Name each stale guard rejection with its criterion, case, path, the HEAD sha the preimage must match
+        and the head lines to copy, inside the ``limit`` the caller budgets from correct()'s stored reason bound;
+        entries stay whole and a tail note counts the rest."""
+        records = [r for r in rejections or [] if isinstance(r, dict)]
+        if not records:
+            return ""
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            head = "unknown"
+        parts, used = [], 0
+        for record in records:
+            entry = "%s (%s, %s) at head %s: mutation %s rejected; copy the head lines exactly:\n%s" % (
+                record.get("criterion"), record.get("case"), record.get("path"), head,
+                record.get("reason") or "rejected", str(record.get("head_excerpt") or "")[:300])
+            if parts and used + len(entry) + 3 > limit:
+                parts.append("and %d more stale guard(s)" % (len(records) - len(parts)))
+                break
+            parts.append(entry)
+            used += len(entry) + 3
+        return "stale guard proof: " + " | ".join(parts)
+
     def test_inventory(self, tree):
         """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
         green instead of being called unverifiable. Best effort: enumeration failure yields []."""
@@ -1281,17 +1421,26 @@ class Worker:
         return line_excerpt(content, (guard or {}).get("path") or path)
 
     def merged_upstream(self, tree, base, head):
-        """The tip of the upstream a mid-flight merge brought in, or None.
+        """The tip of the upstream the branch sits on, or None when that is still the recorded base.
 
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
-        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed.
+        edits out of the integrity verdict and review diff. The second parent is read from the graph, so no
+        branch name is assumed for that case.
 
-        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
-        the branch made, so following the first-parent chain names the branch's newest merge with main."""
-        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
-        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        The upstream is found from origin/main rather than from the branch's first merge: once a branch is
+        recreated or restacked on a newer main, main's own PR merge commits are on its first-parent chain too,
+        and reading their second parent names another task's branch tip instead of the main tip. The merge-base
+        with origin/main is the newest main commit the branch contains in both the merged and restacked cases.
+
+        With no origin/main ref (a detached fixture), first-parent merges still name the upstream tip. Missing
+        origin/main on a branch without merges falls back to the recorded base."""
+        try:
+            upstream = self.git(tree, "merge-base", head, "origin/main")
+        except Refused:
+            merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
+            return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+        return upstream if upstream and upstream != base else None
 
     def diff_base(self, tree, base, head):
         """The base a branch's own change is diffed against.
@@ -1409,6 +1558,9 @@ class Worker:
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
             ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
+            # A refused guard record carries the head excerpt the re-declared mutation must copy; dropping it
+            # left protection re-declaring a stale preimage blind.
+            ctx["guard_rejections"] = impl.get("guard_rejections", [])
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -1525,13 +1677,36 @@ class Worker:
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
                 impl["test_inventory_revision"] = self.test_inventory_revision(tree)
-                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
-                proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
-                if any(self.proof_needs_protection(p) for p in proofs):
+                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason. A rejected
+                # mutation goes to its own list, so guard_proofs keeps only proofs and the gate still sees it.
+                rejections = []
+                proofs = impl["guard_proofs"] = self.prove_guards(tree, m, rejections)
+                impl["guard_rejections"] = rejections
+                gaps = guard_gaps(m, proofs, rejections, include_rejections=False)
+                bad = [p for p in proofs if self.proof_needs_protection(p)]
+                # A stale rejection with every criterion already proved is still a guard the protection step
+                # must re-declare; include_rejections=False leaves it out of gaps, so the readable check below
+                # is the only signal left. Read it before the branch so that case cannot fall through.
+                readable = any(isinstance(r, dict) for r in rejections or [])
+                if bad or gaps or readable:
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
-                    # guess at a test it is not allowed to touch.
-                    nxt = self.correct(task, m, self.proof_failures(proofs), nxt="protect-tests")
+                    # guess at a test it is not allowed to touch. A stale rejection names the criterion, case,
+                    # path, HEAD sha and head excerpt, so the next turn can re-declare the exact preimage.
+                    # One budget governs the whole message: each part is measured before the next is built and
+                    # the parts are joined whole, so correct()'s reason[:1500] store never cuts an entry and no
+                    # empty segment is joined when the rejections hold no readable record.
+                    proof_part = (bounded_lines(self.proof_failures(bad).split(" | "), PROOF_TOTAL)
+                                  if bad else "")
+                    gaps_part = bounded_lines(gaps, GAP_TOTAL) if gaps else ""
+                    # The final join spends three characters per part; reserve them so a full budget cannot
+                    # make bounded_lines drop the last part for a separator it has not counted.
+                    remaining = CORRECTION_TOTAL - 60 - len(proof_part) - len(gaps_part)
+                    stale_part = (self.stale_guard_failures(tree, rejections, max(CORRECTION_FLOOR, remaining))
+                                  if readable else "")
+                    message = bounded_lines([proof_part, gaps_part, stale_part], CORRECTION_TOTAL,
+                                            tail="and %d more correction part(s)")
+                    nxt = self.correct(task, m, message, nxt="protect-tests")
                     parked = nxt is None
                 else:
                     nxt = "verify-done"
@@ -1557,7 +1732,7 @@ class Worker:
         if head != base:
             return False
         try:
-            self.git(tree, "fetch", "--quiet", "origin", "main")
+            self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
             latest = self.git(tree, "rev-parse", "origin/main")
         except Refused:
             return False
@@ -1756,6 +1931,16 @@ class Worker:
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
             impl["verification"] = out
+            # An unproved criterion is an unmet one whatever the reply claims, so the guard gate runs before the
+            # verification shape check: a candidate whose verdicts would all pass still goes back to the step
+            # that owns the guard, never to the implementer. The acceptance check in Delivery.accept
+            # (src/sofa/delivery.py) compares the same two sets, so a gap that reached here could never be
+            # accepted anyway.
+            gaps = guard_gaps(m, impl.get("guard_proofs", []), impl.get("guard_rejections") or [],
+                              include_rejections=False)
+            if gaps:
+                return self.correct(task, m, "guard proof does not cover every done criterion: "
+                                    + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
             if check_verification(out, criteria(m["done_criteria"])):
                 return "verify-quality"
             if self.verification_unverifiable(out):
@@ -1880,10 +2065,12 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease (never a
-        # blind force: it refuses if someone else moved the branch).
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "-u", "origin", branch)
+        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
+        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
+        # never a blind force.
+        # The refspec stays the branch name: that is the argv the initial open has always pushed, and changing it
+        # under the move to the shared lease helper would rewrite a caller-visible push for no gain.
+        self.publish_branch(tree, branch, tracking=True, source=str(branch))
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):
@@ -2162,7 +2349,7 @@ class Worker:
 
 def plan(repo, private, log, path, process, step):
     """Entry point for one controller-claimed implementation step (see project_planner.plan)."""
-    from .project_planner import bindings
+    from .project_planner import bindings, declared_profile
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
         need(step in CURSORS, "unknown implementation step: " + step)
@@ -2172,6 +2359,9 @@ def plan(repo, private, log, path, process, step):
         need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Checked before the stamp, and before any store or model work: a stale descriptor must be diagnosable by
+    # name, not by the KeyError a later lookup would raise (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]
