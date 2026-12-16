@@ -19,6 +19,11 @@ from sofa.planning import edges
 from sofa.runner import dispatch, publish
 from test_runner import answer
 
+# The gateway's request-bound formula adds 64 bytes per message plus 64 for the envelope. This fixture
+# recomputes a bound from message contents and must stay at or below the gateway's serialized bound (else the
+# usage it reports exceeds the booked maximum and settlement refuses), so it reuses the same named slack.
+BOUND_SLACK = 64
+
 
 def rating(cls, risk="low"):
     indirect = cls in ("operations", "refactoring")
@@ -43,7 +48,8 @@ class StepResults:
         # contents, which is never larger than the gateway's own serialized bound and never includes the tool
         # schema it adds, so token_estimate(bound) is always <= the booked maximum; the same seam does the
         # conversion (no second bytes-per-token constant).
-        bound = sum(len(str(m.get("content") or "").encode()) + 64 for m in messages) + 64
+        bound = (sum(len(str(m.get("content") or "").encode()) + BOUND_SLACK for m in messages)
+                 + BOUND_SLACK)
         return request, route, token_estimate(bound), 80, [{"finish_reason": "stop", "message": {
             "role": "assistant", "content": json.dumps(self.output)}}]
 

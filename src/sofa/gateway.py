@@ -337,7 +337,6 @@ def _window_size(size_bytes, output):
 
 
 
-
 def compact_research(messages, tool_requests, limit=400):
     """Replace completed research rounds with one cumulative user blurb.
 
