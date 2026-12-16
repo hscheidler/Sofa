@@ -106,12 +106,22 @@ class InventoryParitySensor(unittest.TestCase):
         # The builder returns collected case ids, not module names, so a module is
         # present when some row is its id or starts with it (module.Class.method).
         # An exact-equality check here made the sensor red for the wrong reason.
-        module = "tests.sofa.test_implement"
-        collected = [row for row in rows if row == module or row.startswith(module + ".")]
-        self.assertTrue(
-            collected,
-            "the builder must collect %s; the suite it returned held %s rows"
-            % (module, len(rows)))
+        # The builder returns collected case ids, not module names, so a module is
+        # present when some row is its id or starts with it (module.Class.method).
+        # An exact-equality check here made the sensor red for the wrong reason.
+        # Every module listed is real and collected at the revision this sensor was
+        # written against: a builder whose return drops collected rows (any of
+        # them) must fail this case in-process, on its own assertion, not merely
+        # somewhere in its discovery subprocess where a proof run's parent env can
+        # mask the effect.
+        required = ["tests.sofa.test_implement", "tests.sofa.test_implement_sources",
+                    "tests.sofa.test_checks", "tests.ottoman.test_store"]
+        for module in required:
+            collected = [row for row in rows if row == module or row.startswith(module + ".")]
+            self.assertTrue(
+                collected,
+                "the builder must collect %s; the suite it returned held %s rows"
+                % (module, len(rows)))
 
     def test_row_shape_is_plain_strings_not_row_objects(self):
         rows = self._rows()
