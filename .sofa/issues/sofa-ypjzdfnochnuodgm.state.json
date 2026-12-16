@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ypjzdfnochnuodgm",
-  "rev": 23,
+  "rev": 28,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cd9bb5bba259dfdc63658a1f",
-    "expires": 1797465056.1719656
+    "token": "f1f2b5f1a66c0214cdfd3b1e",
+    "expires": 1797466300.1433203
   },
   "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:4",
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:imported-refactoring.plan-tasks:1"
   ],
-  "updated": "2026-12-16T22:54:44Z",
+  "updated": "2026-12-16T23:12:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,11 +42,12 @@
         "f159201a339549a9aefd6ffb41d8e5fb",
         "456870853a25470ea53315176cf0a32d",
         "0623ab33c2264a17aff30722fd555df1",
-        "ff3c690917224fa5b52016dbb98c4f2b"
+        "ff3c690917224fa5b52016dbb98c4f2b",
+        "8153d38e6d734e27bfb45b9b03aed5fd"
       ],
-      "last_step_run": "93548df1d81e45f097ec610f5012be19",
+      "last_step_run": "b66db6d80edb4164ac5cbda05886b44a",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate is same work. Read /source at 19d2e8b: tests/sofa/test_profile.py:60-83 name and body both encode reversal; config/process/process.mvp.yaml:374-375 and process.sofa.yaml:422-423 comments say exact reverse, naming the test. Item's premise (README no-reversal text at :16-22) absent: config/process/README.md:12-25 is vocabulary contract. Candidates rejected: sofa-yq6iprrd77agmloc (planning_order unread/stale on graph change, different defect), sofa-lfjry7uphwe36mra (orphaned branch declares planning_order, different work). Other 9 candidates unrelated by wording (inventory placeholders, resolver dup, Store accessor, local_json coverage). Search method: grep of cited test name across repo, exact-term grep of README, git log -S queue-presence (no hits), search_issues by wording; revision 2b0084db absent (git rev-parse rc=1), so item's cited head unread.",
@@ -179,9 +179,51 @@
           "id": "c9",
           "kind": "checklist"
         }
+      ],
+      "research_carry": "- `read_memory` -> \n- `cd /source && git rev-parse --short HEAD && sed -n '50,95p' tests/sofa/test_profile.py && echo ---- && sed -n '368,380p' config/process/process.mvp.yaml && echo ---- && sed -n '416,428p' config/process/process.sofa.yaml && echo ---- && sed -n '250,280p' src/sofa/profile.py` -> 19d2e8b self.assertTrue(sep and step and \".\" not in step, f\"{name}: {key!r} is not a proc.step key\") self.assertIn(proc, processes, f\"{name}: unknown process {proc!r}\") graph = [s.strip() for s in processes[proc][\"graph\"].split(\"->\")] self.assertIn(step, graph, f\"{name}: {step!r} not a graph step of {proc}\") self.assertNotIn(key, seen, f\"{name}: duplicate planning_order key {key!r}\") seen.add(key)\n- `cd /source && sed -n '775,795p' src/sofa/controller.py; echo ----; grep -n -i 'revers' tests/sofa/test_runner.py | head -20; echo ----; sed -n '1065,1090p' tests/sofa/test_runner.py; echo ----; grep -rn -i 'revers' config/process/README.md | head; echo ----; grep -rn 'planning_order' --include=*.py --include=*.md --include=*.yaml . | grep -v '^./config/process/process' | head -30` -> # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge. if planner: record(Path(info[\"step_log\"]), outcome, reason=failure) activity(outcome, **info, reason=failure) with self.lock: del self.workers[iid] def ordered_steps(self): \"\"\"The first eligible step \n- `read_memory` -> \n- `cd /source && sed -n '8,20p' pyproject.toml; echo ----; git rev-parse --verify --quiet origin/task-sofa-85a08c042d157b0811a29ac1442c143c; echo \"branch rc=$?\"; git rev-parse --verify --quiet 2b0084db; echo \"rev rc=$?\"; echo ----; grep -rn 'test_planning_order_equals_the_served_step_reversal' . --include=* 2>/dev/null | head` -> [tool.ruff] # Keep this table and [tool.ruff.lint] free of ignore, exclude and per-file-ignores # keys, and keep any ruff.toml or .ruff.toml out of subdirectories: ruff resolves # the nearest config for each checked file, so either one would narrow the rule # set below for the files it covers while this pin still looks intact. target-version = \"py310\" [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"] [t",
+      "plan": [
+        {
+          "criteria": [
+            "c2",
+            "c3",
+            "c5",
+            "c7"
+          ],
+          "depends_on": [],
+          "description": "Rename tests/sofa/test_profile.py:60 test_planning_order_equals_the_served_step_reversal to mechanism-neutral test_planning_order_pins_the_served_step_order. Rewrite docstring :61-67: planning_order lists the step order the controller serves; keep in sync with both profiles; no reversal rule named. Assertion body :68-83 untouched. Must hold: old name absent from tests file; body diff zero; two validation guards green; full suite green.",
+          "key": "T1",
+          "title": "Rename planning_order test and neutralise docstring",
+          "touchpoints": [
+            "tests/sofa/test_profile.py:60-67"
+          ]
+        },
+        {
+          "criteria": [
+            "c1",
+            "c4",
+            "c6",
+            "c7",
+            "c8",
+            "c9"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Replace planning_order comment pair at config/process/process.mvp.yaml:374-375 and config/process/process.sofa.yaml:422-423: 'planning_order is the served step order; keep in sync' plus new test name from T1. Drop 'exact reverse of project_planner emission'. Must hold: planning_order list entries byte-identical; comment names existing test; no 'revers' inside planning_order block; ruff and full suite green; comment wording agrees with merged controller direction per sofa-ojxphxwgazebati4.",
+          "key": "T2",
+          "title": "Reconcile planning_order comments in both profiles",
+          "touchpoints": [
+            "config/process/process.mvp.yaml:374-375",
+            "config/process/process.sofa.yaml:422-423"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
+        "sofa-eac48b22227e7f74d349cf267281d755"
       ]
     }
   },
   "master_sha256": "e0f94a93bba2ce4c2494efd26a29793a4c2674359bc35f0e86e6b31adad23a36",
-  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged"
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }

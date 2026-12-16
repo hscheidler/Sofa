@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6a044bf55608e984bdb0d1d42897951f",
-  "rev": 14,
-  "status": "open",
-  "assignee": null,
+  "rev": 33,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "594522d1ed8f3602f4d53a9f",
-    "expires": 1797464645.564897
+    "token": "91b880aa94dc36e605b02595",
+    "expires": 1797468079.9126978
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6a044bf55608e984bdb0d1d42897951f",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T22:44:27Z",
+  "updated": "2026-12-16T23:41:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +73,7 @@
         "src/sofa/implement.py:905",
         "tests/sofa/test_inventory_freshness.py"
       ],
-      "next_step": "check-build",
+      "next_step": "adversarial-review",
       "released_by": "4a2178b1a2744741a74ed8d086be4e2f",
       "approval_required": true,
       "decision": {
@@ -109,7 +109,7 @@
         "base": "561b1e4fa49b429982ec7e6f8ac1df54b6483734",
         "branch": "sofa/task-sofa-6a044bf55608e984bdb0d1d42897951f",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6a044bf55608e984bdb0d1d42897951f",
-        "head": "9a6a810cfe546da58ead885980762bf949a1b457",
+        "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -299,25 +299,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_verify_done_context_answers_with_a_fresh_inventory (tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory)",
-                "AssertionError: Lists differ: [] != ['tests.test_ok.OkTests.test_ok']",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1453,
-                "passed": 1452,
-                "failed": 1
+                "passed": 1453
               },
-              "failures": [
-                "test_verify_done_context_answers_with_a_fresh_inventory"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -358,7 +350,7 @@
         "pending_guard_cases": [
           "test_verify_done_context_answers_with_a_fresh_inventory"
         ],
-        "protection_head": "9ec9dbd188f12f43ed990d21db975761e22b89b8",
+        "protection_head": "e764dc4878e8f0980b7cbadfc404da954b36833f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1814,22 +1806,388 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "9ec9dbd188f12f43ed990d21db975761e22b89b8",
+        "test_inventory_revision": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
         "guards": [
           {
             "criterion": "c3",
             "path": "tests/sofa/test_inventory_freshness.py",
             "case": "tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory",
-            "wrong_change": "verify-done keeps answering from the cached impl['test_inventory'] snapshot (src/sofa/implement.py:852) instead of collecting fresh at the verify-done handoff",
+            "wrong_change": "verify-done answers the verify-done context from the cached impl['test_inventory'] snapshot instead of recollecting fresh at the handoff (recollection lines dropped from the src/sofa/implement.py verify-done branch, the :852 touchpoint)",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "ctx[\"test_inventory\"] = self.test_inventory(tree)",
-              "new": "ctx[\"test_inventory\"] = impl.get(\"test_inventory\", [])"
+              "old": "            impl[\"test_inventory\"] = self.test_inventory(tree)\n            impl[\"test_inventory_revision\"] = self.test_inventory_revision(tree)\n            ctx[\"test_inventory\"] = impl.get(\"test_inventory\", [])",
+              "new": "            ctx[\"test_inventory\"] = impl.get(\"test_inventory\", [])"
             },
-            "evidence": "Red at base by construction: the current verify-done block copies impl.get('test_inventory', []) (src/sofa/implement.py:852), so an unseeded fixture yields [] while Worker.test_inventory(tree) collects tests.test_ok.OkTests.test_ok; no case in the supplied inventory pins the context handoff (TestInventoryTests pins test_inventory itself; StepTests pins the baseline key). Mutation old occurs exactly once at the protection head (the protect-tests block, src/sofa/implement.py:820); after the planned implement it also occurs at :852, so the runner's proof replaces both occurrences (allow_ambiguous) and the case must go red."
+            "evidence": "Preimage unique at head e764dc4: the three recollection lines appear only in the verify-done branch (protect-tests apply site is followed by the prose line; check-build site uses 16-space indent and a comment). Under the mutation the fixture passes impl={}, so ctx['test_inventory']==[] while Worker.test_inventory(root) collects tests.test_ok.OkTests.test_ok; the guard case's assertEqual fails. Case is green at head (supplied unit run 1453/1453). Prior proof went weak because the prior mutation's old matched only the protect-tests read at :820 and broke a different sensor while the guard case stayed green; mutation re-aimed here."
           }
         ],
-        "implement_head": "9a6a810cfe546da58ead885980762bf949a1b457"
+        "implement_head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+        "corrections": 2,
+        "last_correction": "guard proof failed: c3 (tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory, src/sofa/implement.py): the suite failed, but not on the guard's own case",
+        "guard_proofs": [
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_proof_carry": {
+          "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+          "digest": "db753f942f9378eb782d9c233d573ddae911a0ea9f492aa425fc3ed0a22f190b",
+          "proofs": [
+            {
+              "criterion": "c3",
+              "case": "tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "scope": "in-scope: src/sofa/implement.py (touchpoints :852 context read, :905 routing), tests/sofa/test_inventory_freshness.py (new). No file outside touchpoints.",
+          "criteria": [
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "guard proof pass: mutation drops recollection lines from verify-done branch (src/sofa/implement.py) = exact pre-change cached read; case went red \u2014 ctx['test_inventory']==[] vs Worker.test_inventory(root) holding tests.test_ok.OkTests.test_ok, assertEqual failed. Red-before satisfied by reversal, not prose.\ncase in runner inventory at head 851003f9: tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory\nsuite green unfiltered: 1453/1453 (baseline 561b1e4f 1452/1452; delta = this new case)\ndiff recollects impl['test_inventory']/['test_inventory_revision'] before ctx read; failing-check routing reads fresh inventory variable\ncollection snippet unchanged: case pins tokens via inspect; green suite includes that assertion"
+            }
+          ],
+          "diagnostics": {
+            "before": "ruff exit 0; mypy exit 0; unit 1452/1452 at 561b1e4f",
+            "after": "ruff exit 0; mypy exit 0; unit 1453/1453 at 851003f9",
+            "config": "same three commands, full unfiltered suite; no new diagnostic; no flag or suppression change"
+          },
+          "reproduction": "guard case red under mutation (pre-change cached read shape), green at head in supplied 1453/1453 run",
+          "promises": "protect-tests read and collection snippet untouched by diff; case asserts snippet tokens, suite green; no signature change in Worker.context or Worker.advance",
+          "unverifiable": [],
+          "checks_reached": "all three project checks executed plus one guard mutation proof; no bound case unexecuted",
+          "retrospective": {
+            "fit": "One criterion, one guard. Right-sized.",
+            "missing": "guard_proofs record omits its proof HEAD sha.",
+            "wanted": "proof record carrying its own head sha.",
+            "cost": "Re-read 1700-line implement.py twice; matched hunks to stale :852/:905 citations.",
+            "friction": "Touchpoint line suffixes stale vs head; only paths usable.",
+            "cheaper": "unsure",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "c3 verified pass. lint 0, mypy 0, unit 1453/1453. New guard tests/sofa/test_inventory_freshness.py intact; no existing test touched.",
+            "remains": "No failed criterion. Cursor advances per machine.",
+            "next": "Runner advance() moves to verify-quality per ORDER (src/sofa/implement.py).",
+            "decided": "Scored from executed mutation proof, not prose. Mutation reversal equals pre-change cached read, so accepted as red-before. Guard evidence cites declare-time head e764dc4; executed proof at current head governs.",
+            "invariants": "Collection snippet tokens pinned by case. Guard case name fixed in inventory. Suite stays unfiltered.",
+            "verified": "Runner executed ruff, mypy, full unit suite and the guard mutation proof; results supplied in inputs.",
+            "assumed": "Proof re-ran at implement head via carry digest; e764dc4 was declare-time head only."
+          }
+        },
+        "prediction": {
+          "task": "sofa-6a044bf55608e984bdb0d1d42897951f",
+          "title": "Give verify-done and failing-check routing a fresh inventory",
+          "base": "561b1e4fa49b429982ec7e6f8ac1df54b6483734",
+          "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+          "boundary": "Base-versus-head diff supplied. Two hunks in src/sofa/implement.py (verify-done context branch, diff hunk @@ -1580,6 +1580,10; failing-check routing, diff hunk @@ -1656,8 +1660,9, base read at task-cited :905) plus new tests/sofa/test_inventory_freshness.py. No renames, no config, no generated artifacts. Limitation: full base file not supplied \u2014 cited lines :791/:852/:905 do not match diff hunk positions; reviewed the diff as ground truth.",
+          "round": 1,
+          "previous_findings": "none supplied; prior open set treated as empty",
+          "converged": false,
+          "divergence": "No previous round's findings were supplied, so the prior set is empty. Both reported signatures (F-1, F-2) are problems not in the previous set \u2014 divergent per the round rule, named explicitly: 'failing-check-routing-no-executable-check', 'routing-discovery-raises-without-tests-dir'. First divergence: change returns to rework. Repeated divergence would escalate to design and planning.",
+          "verdict": "reject",
+          "verdict_reason": "Open in-scope finding F-1 has severity unknown (likelihood unknown \u2014 no supplied check executes the routing hunk's new path). Unverified surface is not LGTM. Not blocked: all four assigned perspectives were reviewable from the supplied diff.",
+          "findings": [
+            {
+              "id": "F-1",
+              "signature": "review-test-evidence/implement.py:advance-failing-check-routing/scenario:failing-check-routing-never-executed",
+              "cause": "failing-check-routing-no-executable-check",
+              "location": "src/sofa/implement.py \u2014 Worker.advance failing-check routing (base read at task-cited :905; head diff hunk @@ -1656,8 +1660,9)",
+              "attribution": "review-test-evidence",
+              "scenario": "Reviewer asks which check executes the routing half of the change. The only new test, tests/sofa/test_inventory_freshness.py, drives Worker.context('verify-done') for real but never drives a failing check-build through the routing; its advance checks at lines 65-69 are inspect.getsource string assertions. The supplied acceptance criteria contain c3 (verify-done context) only.",
+              "expected": "Every changed behavior is executed by at least one check: a test forces a check-build failure whose failing case sits in a changed module and asserts the route to protect-tests is decided from Worker.test_inventory(tree) output.",
+              "observed": "The new routing path (inventory = self.test_inventory(tree) feeding the route decision) is never run by any supplied check; it is pinned only by source-text assertions.",
+              "evidence": "tests/sofa/test_inventory_freshness.py:65-69 (source-string assertions, no execution); criteria list holds c3 only, which covers the verify-done context.",
+              "impact": "If the routing decision is wrong or regresses, tasks are misrouted between protect-tests and implement with no failing check to notice; customers see wasted corrective rounds and wrong handoffs.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer (sofa-6a044bf55608e984bdb0d1d42897951f)",
+              "fix": "Add an executable check that drives the failing-check routing: force a check-build failure whose failing case belongs to a changed module, assert the route to protect-tests, and assert the decision reads the freshly collected inventory. If the existing suite already executes this path, attach its passing run and re-state this finding as addressed under the same cause."
+            },
+            {
+              "id": "F-2",
+              "signature": "review-error-handling/implement.py:verify-done-and-failing-check-routing/scenario:discovery-raises-when-tests-directory-missing",
+              "cause": "routing-discovery-raises-without-tests-dir",
+              "location": "src/sofa/implement.py \u2014 fresh discovery at the verify-done hunk (@@ -1580 +1580) and the failing-check routing hunk (@@ -1656 +1660)",
+              "attribution": "review-error-handling",
+              "scenario": "A task reaches either handoff on a tree where the tests/ directory does not exist (for example the change under test removed it) and discovery runs. unittest discovery on a nonexistent start directory raises ImportError ('Start directory is not importable'), so the corrective step raises instead of routing or parking with the build diagnostic. Pre-change, both sites read the cached impl snapshot and could not raise.",
+              "expected": "A missing tests directory never crashes the verify-done handoff or the failing-check routing; the loop parks or routes with the diagnostic.",
+              "observed": "Both sites now call self.test_inventory(tree), whose pinned form is discover('tests', 'test_*.py'); a nonexistent start directory raises ImportError.",
+              "evidence": "Diff hunks replace .get-or-[] snapshot reads with self.test_inventory(tree); collection call pinned by tests/sofa/test_inventory_freshness.py:62-64; CPython unittest TestLoader.discover raises ImportError for a nonexistent start directory.",
+              "impact": "The corrective step crashes with a bare ImportError where the loop should park and continue; the customer sees a confusing failure instead of a routed handoff.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer (sofa-6a044bf55608e984bdb0d1d42897951f)",
+              "fix": "Record the check: confirm whether a tests-dir-less tree can reach either handoff in practice (does check-build fail earlier?). If yes, guard the discovery call or park with the diagnostic; if no, re-state this finding as addressed with that evidence."
+            }
+          ],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks_run": [
+            "None executed. Supplied evidence: diff, criteria, task text only. No repository content, no runner. All findings static."
+          ],
+          "missing_evidence": [
+            "Full base file at 561b1e4 (task-cited lines :791/:852/:905 disagree with diff hunk positions @@1580/@@1660).",
+            "Bodies of Worker.test_inventory, test_inventory_revision, changed_test_modules.",
+            "Whether Worker.context persists the refreshed impl pair or mutates it in memory only.",
+            "Existing suite coverage of the advance failing-check routing.",
+            "Whether ctx['sources'] is set outside the shown hunk \u2014 the sensor asserts it (tests/sofa/test_inventory_freshness.py:60-61).",
+            "Whether project lint enforces a trailing newline (new file lacks one, tests/sofa/test_inventory_freshness.py:69)."
+          ],
+          "unreviewed_areas": [
+            "All of implement.py outside the two hunks.",
+            "promote.py:118 consumer of the refreshed pair.",
+            "Other cache sites cited in the task text (:910, :978).",
+            "The existing test suite beyond the new sensor file."
+          ],
+          "conclusion": "Round 1 of verification for this change. Verdict: reject, decided by F-1 \u2014 the failing-check routing half of the change is pinned only by source-text assertions and is not executed by any supplied check, and an unverified surface is not LGTM regardless of its nominal severity. F-2 (minor) goes to a bounded polish pass alongside it. The verify-done half is executed by the new sensor and is expected red-before/green-after per criterion c3. Perspectives reviewed: behavior, test-evidence, readability, error-handling. Checks run: none \u2014 no repository content beyond the diff was supplied, so nothing could be executed; every finding here is static reasoning against the diff. Missing evidence and unreviewed areas are listed above. This round reports two signatures not in the previous (empty) set and is divergent; first divergence, so it returns to rework rather than escalating. A lack of further findings is not a guarantee of correctness: it means only that the checked scope found none.",
+          "probability": 0.6,
+          "checklist": {
+            "review-behavior": "verify-done hunk (diff @@1580): recollects test_inventory pair into impl before ctx read; write-back mirrors protect-tests precedent (task text cites :820). Routing hunk (diff @@1660): route condition unchanged, data source swapped from stale impl snapshot to fresh discovery. Intended fix: stale snapshot misjudged done criteria and misrouted failures. Freshness executed for real by sensor (tests/sofa/test_inventory_freshness.py:48-59); routing behavior change intended but unexecuted (F-1).",
+            "review-test-evidence": "Sensor builds git fixture, calls Worker.context('verify-done') (\u2026:48), asserts ctx equals Worker.test_inventory output, no _FailedTest rows, real id present (\u2026:49-59). Red before change per c3: cached read at task-cited :852 returns [] for empty impl, so assertEqual (\u2026:56-59) fails. Routing half never executed \u2014 lines 65-69 only grep Worker.advance source; supplied criteria hold c3 (verify-done) only \u2192 F-1.",
+            "review-readability": "Two-line why-comment on the refresh; local `inventory` self-explanatory; stale 'or []' read removed; no dead code left. New file lacks trailing newline (\u2026:69) \u2014 lint nit, noted, not filed.",
+            "review-error-handling": "No removed controls or guards. New raise path: both sites now run discovery; unittest discover raises ImportError for missing start dir (pinned snippet discover('tests','test_*.py'), \u2026:62-64) where pre-change .get-or-[] reads could not raise \u2192 F-2 minor, same cause across both locations. No try/except semantics changed in the hunks."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Two hunks plus one test file; reviewable in one sitting.",
+            "missing": "Repository content beyond the diff. test_inventory and changed_test_modules bodies. Existing suite. Could not run any check.",
+            "wanted": "File contents for the cited lines and a runnable test command. Would have replaced inference with checks.",
+            "cost": "Effort went to reconstructing call context from hunk headers and inferring unittest discover behavior from the pinned snippet. No retries.",
+            "friction": "Task metadata cites :791/:852/:905; diff hunks sit near :1580/:1660. Reconciled the mismatch twice.",
+            "cheaper": "unsure",
+            "notes": "Reviewed diff as ground truth given the line-number mismatch. Verdict forced by the never-executed-routing rule; coverage evidence, not change quality, decides the rework."
+          },
+          "handover": {
+            "done": "Change review for sofa-6a044bf55608e984bdb0d1d42897951f complete. Verdict reject recorded. Findings F-1 (severity unknown) and F-2 (minor) filed.",
+            "remains": "1. Implementer adds executable check for failing-check routing (F-1 fix) or attaches existing passing coverage. 2. Implementer records whether a tests-dir-less tree can reach either handoff (F-2 check). 3. Round-2 re-review of this change.",
+            "next": "Claim the rework for sofa-6a044bf55608e984bdb0d1d42897951f, read F-1.fix, then extend tests/sofa/test_inventory_freshness.py to drive the failing-check routing path.",
+            "decided": "Verdict reject, because no supplied check executes the routing hunk's new path. Rejected alternative: verdict blocked \u2014 all four assigned perspectives were reviewable from the diff, so the gap became finding F-1 instead. F-2 filed as minor evidence-needed rather than dropped.",
+            "invariants": "Criterion c3 contract: sensor red before the change, green after; implement.py collection snippet unchanged, pinned by tests/sofa/test_inventory_freshness.py:62-64.",
+            "verified": "Nothing executed. Static review of the supplied diff, criteria and task text only; no repository content was supplied.",
+            "assumed": "Worker.context accepts (task, state, step, tree) as the sensor calls it; test_inventory wraps unittest discover('tests', 'test_*.py') with top_level_dir='.'; ctx['sources'] is set outside the shown hunk; discovery is deterministic between the sensor's two calls."
+          }
+        },
+        "review": {
+          "base": "561b1e4fa49b429982ec7e6f8ac1df54b6483734",
+          "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+          "stat": "src/sofa/implement.py                  |  7 +++-\n tests/sofa/test_inventory_freshness.py | 69 ++++++++++++++++++++++++++++++++++\n 2 files changed, 75 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1453,
+                  "passed": 1453
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "scope": "in-scope: src/sofa/implement.py (touchpoints :852 context read, :905 routing), tests/sofa/test_inventory_freshness.py (new). No file outside touchpoints.",
+            "criteria": [
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "guard proof pass: mutation drops recollection lines from verify-done branch (src/sofa/implement.py) = exact pre-change cached read; case went red \u2014 ctx['test_inventory']==[] vs Worker.test_inventory(root) holding tests.test_ok.OkTests.test_ok, assertEqual failed. Red-before satisfied by reversal, not prose.\ncase in runner inventory at head 851003f9: tests.sofa.test_inventory_freshness.VerifyDoneFreshInventoryTests.test_verify_done_context_answers_with_a_fresh_inventory\nsuite green unfiltered: 1453/1453 (baseline 561b1e4f 1452/1452; delta = this new case)\ndiff recollects impl['test_inventory']/['test_inventory_revision'] before ctx read; failing-check routing reads fresh inventory variable\ncollection snippet unchanged: case pins tokens via inspect; green suite includes that assertion"
+              }
+            ],
+            "diagnostics": {
+              "before": "ruff exit 0; mypy exit 0; unit 1452/1452 at 561b1e4f",
+              "after": "ruff exit 0; mypy exit 0; unit 1453/1453 at 851003f9",
+              "config": "same three commands, full unfiltered suite; no new diagnostic; no flag or suppression change"
+            },
+            "reproduction": "guard case red under mutation (pre-change cached read shape), green at head in supplied 1453/1453 run",
+            "promises": "protect-tests read and collection snippet untouched by diff; case asserts snippet tokens, suite green; no signature change in Worker.context or Worker.advance",
+            "unverifiable": [],
+            "checks_reached": "all three project checks executed plus one guard mutation proof; no bound case unexecuted",
+            "retrospective": {
+              "fit": "One criterion, one guard. Right-sized.",
+              "missing": "guard_proofs record omits its proof HEAD sha.",
+              "wanted": "proof record carrying its own head sha.",
+              "cost": "Re-read 1700-line implement.py twice; matched hunks to stale :852/:905 citations.",
+              "friction": "Touchpoint line suffixes stale vs head; only paths usable.",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "c3 verified pass. lint 0, mypy 0, unit 1453/1453. New guard tests/sofa/test_inventory_freshness.py intact; no existing test touched.",
+              "remains": "No failed criterion. Cursor advances per machine.",
+              "next": "Runner advance() moves to verify-quality per ORDER (src/sofa/implement.py).",
+              "decided": "Scored from executed mutation proof, not prose. Mutation reversal equals pre-change cached read, so accepted as red-before. Guard evidence cites declare-time head e764dc4; executed proof at current head governs.",
+              "invariants": "Collection snippet tokens pinned by case. Guard case name fixed in inventory. Suite stays unfiltered.",
+              "verified": "Runner executed ruff, mypy, full unit suite and the guard mutation proof; results supplied in inputs.",
+              "assumed": "Proof re-ran at implement head via carry digest; e764dc4 was declare-time head only."
+            }
+          },
+          "prediction": {
+            "task": "sofa-6a044bf55608e984bdb0d1d42897951f",
+            "title": "Give verify-done and failing-check routing a fresh inventory",
+            "base": "561b1e4fa49b429982ec7e6f8ac1df54b6483734",
+            "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+            "boundary": "Base-versus-head diff supplied. Two hunks in src/sofa/implement.py (verify-done context branch, diff hunk @@ -1580,6 +1580,10; failing-check routing, diff hunk @@ -1656,8 +1660,9, base read at task-cited :905) plus new tests/sofa/test_inventory_freshness.py. No renames, no config, no generated artifacts. Limitation: full base file not supplied \u2014 cited lines :791/:852/:905 do not match diff hunk positions; reviewed the diff as ground truth.",
+            "round": 1,
+            "previous_findings": "none supplied; prior open set treated as empty",
+            "converged": false,
+            "divergence": "No previous round's findings were supplied, so the prior set is empty. Both reported signatures (F-1, F-2) are problems not in the previous set \u2014 divergent per the round rule, named explicitly: 'failing-check-routing-no-executable-check', 'routing-discovery-raises-without-tests-dir'. First divergence: change returns to rework. Repeated divergence would escalate to design and planning.",
+            "verdict": "reject",
+            "verdict_reason": "Open in-scope finding F-1 has severity unknown (likelihood unknown \u2014 no supplied check executes the routing hunk's new path). Unverified surface is not LGTM. Not blocked: all four assigned perspectives were reviewable from the supplied diff.",
+            "findings": [
+              {
+                "id": "F-1",
+                "signature": "review-test-evidence/implement.py:advance-failing-check-routing/scenario:failing-check-routing-never-executed",
+                "cause": "failing-check-routing-no-executable-check",
+                "location": "src/sofa/implement.py \u2014 Worker.advance failing-check routing (base read at task-cited :905; head diff hunk @@ -1656,8 +1660,9)",
+                "attribution": "review-test-evidence",
+                "scenario": "Reviewer asks which check executes the routing half of the change. The only new test, tests/sofa/test_inventory_freshness.py, drives Worker.context('verify-done') for real but never drives a failing check-build through the routing; its advance checks at lines 65-69 are inspect.getsource string assertions. The supplied acceptance criteria contain c3 (verify-done context) only.",
+                "expected": "Every changed behavior is executed by at least one check: a test forces a check-build failure whose failing case sits in a changed module and asserts the route to protect-tests is decided from Worker.test_inventory(tree) output.",
+                "observed": "The new routing path (inventory = self.test_inventory(tree) feeding the route decision) is never run by any supplied check; it is pinned only by source-text assertions.",
+                "evidence": "tests/sofa/test_inventory_freshness.py:65-69 (source-string assertions, no execution); criteria list holds c3 only, which covers the verify-done context.",
+                "impact": "If the routing decision is wrong or regresses, tasks are misrouted between protect-tests and implement with no failing check to notice; customers see wasted corrective rounds and wrong handoffs.",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "unknown",
+                "disposition": "evidence-needed",
+                "status": "open",
+                "owner": "implementer (sofa-6a044bf55608e984bdb0d1d42897951f)",
+                "fix": "Add an executable check that drives the failing-check routing: force a check-build failure whose failing case belongs to a changed module, assert the route to protect-tests, and assert the decision reads the freshly collected inventory. If the existing suite already executes this path, attach its passing run and re-state this finding as addressed under the same cause."
+              },
+              {
+                "id": "F-2",
+                "signature": "review-error-handling/implement.py:verify-done-and-failing-check-routing/scenario:discovery-raises-when-tests-directory-missing",
+                "cause": "routing-discovery-raises-without-tests-dir",
+                "location": "src/sofa/implement.py \u2014 fresh discovery at the verify-done hunk (@@ -1580 +1580) and the failing-check routing hunk (@@ -1656 +1660)",
+                "attribution": "review-error-handling",
+                "scenario": "A task reaches either handoff on a tree where the tests/ directory does not exist (for example the change under test removed it) and discovery runs. unittest discovery on a nonexistent start directory raises ImportError ('Start directory is not importable'), so the corrective step raises instead of routing or parking with the build diagnostic. Pre-change, both sites read the cached impl snapshot and could not raise.",
+                "expected": "A missing tests directory never crashes the verify-done handoff or the failing-check routing; the loop parks or routes with the diagnostic.",
+                "observed": "Both sites now call self.test_inventory(tree), whose pinned form is discover('tests', 'test_*.py'); a nonexistent start directory raises ImportError.",
+                "evidence": "Diff hunks replace .get-or-[] snapshot reads with self.test_inventory(tree); collection call pinned by tests/sofa/test_inventory_freshness.py:62-64; CPython unittest TestLoader.discover raises ImportError for a nonexistent start directory.",
+                "impact": "The corrective step crashes with a bare ImportError where the loop should park and continue; the customer sees a confusing failure instead of a routed handoff.",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "evidence-needed",
+                "status": "open",
+                "owner": "implementer (sofa-6a044bf55608e984bdb0d1d42897951f)",
+                "fix": "Record the check: confirm whether a tests-dir-less tree can reach either handoff in practice (does check-build fail earlier?). If yes, guard the discovery call or park with the diagnostic; if no, re-state this finding as addressed with that evidence."
+              }
+            ],
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "checks_run": [
+              "None executed. Supplied evidence: diff, criteria, task text only. No repository content, no runner. All findings static."
+            ],
+            "missing_evidence": [
+              "Full base file at 561b1e4 (task-cited lines :791/:852/:905 disagree with diff hunk positions @@1580/@@1660).",
+              "Bodies of Worker.test_inventory, test_inventory_revision, changed_test_modules.",
+              "Whether Worker.context persists the refreshed impl pair or mutates it in memory only.",
+              "Existing suite coverage of the advance failing-check routing.",
+              "Whether ctx['sources'] is set outside the shown hunk \u2014 the sensor asserts it (tests/sofa/test_inventory_freshness.py:60-61).",
+              "Whether project lint enforces a trailing newline (new file lacks one, tests/sofa/test_inventory_freshness.py:69)."
+            ],
+            "unreviewed_areas": [
+              "All of implement.py outside the two hunks.",
+              "promote.py:118 consumer of the refreshed pair.",
+              "Other cache sites cited in the task text (:910, :978).",
+              "The existing test suite beyond the new sensor file."
+            ],
+            "conclusion": "Round 1 of verification for this change. Verdict: reject, decided by F-1 \u2014 the failing-check routing half of the change is pinned only by source-text assertions and is not executed by any supplied check, and an unverified surface is not LGTM regardless of its nominal severity. F-2 (minor) goes to a bounded polish pass alongside it. The verify-done half is executed by the new sensor and is expected red-before/green-after per criterion c3. Perspectives reviewed: behavior, test-evidence, readability, error-handling. Checks run: none \u2014 no repository content beyond the diff was supplied, so nothing could be executed; every finding here is static reasoning against the diff. Missing evidence and unreviewed areas are listed above. This round reports two signatures not in the previous (empty) set and is divergent; first divergence, so it returns to rework rather than escalating. A lack of further findings is not a guarantee of correctness: it means only that the checked scope found none.",
+            "probability": 0.6,
+            "checklist": {
+              "review-behavior": "verify-done hunk (diff @@1580): recollects test_inventory pair into impl before ctx read; write-back mirrors protect-tests precedent (task text cites :820). Routing hunk (diff @@1660): route condition unchanged, data source swapped from stale impl snapshot to fresh discovery. Intended fix: stale snapshot misjudged done criteria and misrouted failures. Freshness executed for real by sensor (tests/sofa/test_inventory_freshness.py:48-59); routing behavior change intended but unexecuted (F-1).",
+              "review-test-evidence": "Sensor builds git fixture, calls Worker.context('verify-done') (\u2026:48), asserts ctx equals Worker.test_inventory output, no _FailedTest rows, real id present (\u2026:49-59). Red before change per c3: cached read at task-cited :852 returns [] for empty impl, so assertEqual (\u2026:56-59) fails. Routing half never executed \u2014 lines 65-69 only grep Worker.advance source; supplied criteria hold c3 (verify-done) only \u2192 F-1.",
+              "review-readability": "Two-line why-comment on the refresh; local `inventory` self-explanatory; stale 'or []' read removed; no dead code left. New file lacks trailing newline (\u2026:69) \u2014 lint nit, noted, not filed.",
+              "review-error-handling": "No removed controls or guards. New raise path: both sites now run discovery; unittest discover raises ImportError for missing start dir (pinned snippet discover('tests','test_*.py'), \u2026:62-64) where pre-change .get-or-[] reads could not raise \u2192 F-2 minor, same cause across both locations. No try/except semantics changed in the hunks."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Two hunks plus one test file; reviewable in one sitting.",
+              "missing": "Repository content beyond the diff. test_inventory and changed_test_modules bodies. Existing suite. Could not run any check.",
+              "wanted": "File contents for the cited lines and a runnable test command. Would have replaced inference with checks.",
+              "cost": "Effort went to reconstructing call context from hunk headers and inferring unittest discover behavior from the pinned snippet. No retries.",
+              "friction": "Task metadata cites :791/:852/:905; diff hunks sit near :1580/:1660. Reconciled the mismatch twice.",
+              "cheaper": "unsure",
+              "notes": "Reviewed diff as ground truth given the line-number mismatch. Verdict forced by the never-executed-routing rule; coverage evidence, not change quality, decides the rework."
+            },
+            "handover": {
+              "done": "Change review for sofa-6a044bf55608e984bdb0d1d42897951f complete. Verdict reject recorded. Findings F-1 (severity unknown) and F-2 (minor) filed.",
+              "remains": "1. Implementer adds executable check for failing-check routing (F-1 fix) or attaches existing passing coverage. 2. Implementer records whether a tests-dir-less tree can reach either handoff (F-2 check). 3. Round-2 re-review of this change.",
+              "next": "Claim the rework for sofa-6a044bf55608e984bdb0d1d42897951f, read F-1.fix, then extend tests/sofa/test_inventory_freshness.py to drive the failing-check routing path.",
+              "decided": "Verdict reject, because no supplied check executes the routing hunk's new path. Rejected alternative: verdict blocked \u2014 all four assigned perspectives were reviewable from the diff, so the gap became finding F-1 instead. F-2 filed as minor evidence-needed rather than dropped.",
+              "invariants": "Criterion c3 contract: sensor red before the change, green after; implement.py collection snippet unchanged, pinned by tests/sofa/test_inventory_freshness.py:62-64.",
+              "verified": "Nothing executed. Static review of the supplied diff, criteria and task text only; no repository content was supplied.",
+              "assumed": "Worker.context accepts (task, state, step, tree) as the sensor calls it; test_inventory wraps unittest discover('tests', 'test_*.py') with top_level_dir='.'; ctx['sources'] is set outside the shown hunk; discovery is deterministic between the sensor's two calls."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_inventory_freshness.py (new)",
+              "check": "test asserting Worker.context(task, m, 'verify-done', tree)['test_inventory'] == self.test_inventory(tree) and has no row starting 'unittest.loader._FailedTest.' when all modules import",
+              "expected": "red now: verify-done context returns stale impl['test_inventory'] (src/sofa/implement.py:852); green after fresh collection at that handoff",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-6a044bf55608e984bdb0d1d42897951f",
+          "head": "851003f9e3f6a4926adcdf9f148989d0753d92a6",
+          "base": "561b1e4fa49b429982ec7e6f8ac1df54b6483734",
+          "opened": true,
+          "number": 308,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/308"
+        }
       }
     }
   },
