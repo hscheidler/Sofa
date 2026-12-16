@@ -16,6 +16,7 @@ Nothing here runs a command named by a work item or a model.
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -39,10 +40,13 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
 
 PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
-VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review"})
+VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
+                    "referee"})
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
+CURSORS = ORDER + ("referee",)
+MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
@@ -54,6 +58,7 @@ STEP_KEYS = {
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
+    "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
 }
 VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
 # Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
@@ -224,6 +229,28 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def merge_patch_removed(old, new):
+    """RFC 7386 replace semantics for a dict tree: keys removed from ``new`` become explicit nulls.
+
+    Store.update merges metadata with a JSON merge patch, so assigning a smaller map (for example a new
+    review round's findings/open set, or the implementer's resolved responses) would otherwise leave every
+    removed key from earlier rounds behind in storage and re-present stale findings forever.
+    """
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out, changed = dict(new), False
+    for key in old:
+        if key not in new:
+            out[key] = None
+            changed = True
+        elif isinstance(old.get(key), dict) and isinstance(new.get(key), dict):
+            cleaned = merge_patch_removed(old[key], new[key])
+            if cleaned is not new[key]:
+                out[key] = cleaned
+                changed = True
+    return out if changed else new
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -282,16 +309,105 @@ def dedupe_guards(guards):
     return out
 
 
+# Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
+# the remaining cases in a tail instead of letting the join be cut mid-entry.
+STALE_SHOWN = 2
+STALE_EXCERPT = 300
+STALE_NAMES = 400
+# The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
+# next turn re-declares from is never the part the store cuts off.
+STALE_TOTAL = 1400
+
+
+def stale_guard_message(stale):
+    """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
+    each one.
+
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names
+    and head excerpts, so a multi-guard declaration arrived with nothing to copy for most of its guards. The
+    first ``STALE_SHOWN`` entries keep their numbered excerpt, every remaining case is named in a bounded tail,
+    and the whole message stays inside the bound.
+    """
+    parts = []
+    for item in stale[:STALE_SHOWN]:
+        case, count, hint = item[0], item[1], item[2]
+        # The file the preimage must come from, when the caller supplies it: a multi-guard refusal that names
+        # only the case leaves the next turn guessing which of several files to copy the head lines out of.
+        where = item[3] if len(item) > 3 and item[3] else ""
+        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
+            case, " (" + str(where) + ")" if where else "", count)
+        if hint:
+            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        parts.append(entry)
+    # A tail entry keeps its file too: with several stale guards across files the case name alone does not
+    # say where the preimage lives, and the next turn has to copy the head lines out of that file.
+    rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
+            for item in stale[STALE_SHOWN:]]
+    if rest:
+        # Whole case names only: cutting the join at a character offset emitted a truncated id, and the next
+        # turn could neither match nor re-declare it. The budget drops trailing names, never part of one.
+        listed, used = [], 0
+        for case in rest:
+            if used + len(case) + 2 > STALE_NAMES:
+                break
+            listed.append(case)
+            used += len(case) + 2
+        tail = ", ".join(listed)
+        if len(listed) < len(rest):
+            tail = (tail + ", ...") if tail else "..."
+        parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
+    message = "\n".join(parts)
+    if len(message) > STALE_TOTAL:
+        # Long case ids plus excerpts can still overflow the bound, so fall back to one name line per refused
+        # guard: the next turn can re-read a file it is told to re-read, but it cannot re-declare a case whose
+        # name the store cut off, so names outrank excerpts here. Each line is added whole and trailing lines
+        # are dropped once the budget is spent: slicing the joined text ended the message in the middle of a
+        # case id, which is the same unnameable refusal in another shape. A single line longer than the whole
+        # budget is kept intact rather than trimmed, for the same reason.
+        lines, used = [], 0
+        for item in stale:
+            line = "%s%s: the mutation's old does not occur exactly once at head" % (
+                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            if lines and used + len(line) + 1 > STALE_TOTAL:
+                break
+            lines.append(line)
+            used += len(line) + 1
+        message = "\n".join(lines)
+    return message
+
+
 def unknown_case_message(cases, inventory, permitted):
     """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
     did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
     the inventory``. The two want different repairs, so the message separates them and repeats the task's
-    permitted files, which is what the next protection turn needs in order to repair itself."""
+    permitted files, which is what the next protection turn needs in order to repair itself.
+
+    A case id's module is derived from both its ``module.Class`` and its ``module`` prefix: a function-style id
+    has the same dot count as a ``pkg.module.Class`` one. A prefix only counts when it is the module (or module
+    and class) of a collected entry, and the two-component prefix is counted only when the entry it came from
+    carries a Class-style remainder: for a function-style entry that prefix is a bare package shared with
+    unrelated modules, so counting it would turn a module that failed to import into a merely absent case.
+    """
+    known = set()
+    for entry in inventory or []:
+        value = str(entry or "")
+        # A `_FailedTest` placeholder marks a module that did not import: its own id must never count as a
+        # collected module, or the failure would be reported as a merely absent case name.
+        if value.startswith("unittest.loader._FailedTest."):
+            continue
+        parts = value.split(".")
+        # Only a Class-style remainder makes the two-component prefix a module. For a function-style id that
+        # prefix is a bare package shared with unrelated modules, so counting it would report a module that
+        # failed to import as a case name merely absent from a package that collected something else.
+        class_style = len(parts) >= 3 and parts[-2][:1].isupper()
+        known.update(part for part in (value.rsplit(".", 1)[0],
+                                       value.rsplit(".", 2)[0] if class_style else "")
+                     if part and part != value)
     missed, absent = [], []
     for case in cases:
         name = str(case or "")
-        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
-        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+        prefixes = {name.rsplit(".", cut)[0] for cut in (2, 1) if name.count(".") >= cut}
+        if prefixes & known:
             absent.append(name)
         else:
             missed.append(name)
@@ -469,7 +585,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
@@ -516,6 +632,12 @@ class Worker:
             bundle["prompt"] += ("\nThe runner supplies each guard's executed mutation proof and the test inventory; "
                                  "a proof that is already present is evidence — judge against it instead of asking for "
                                  "it to be run again.")
+        if step == "referee":
+            bundle["prompt"] += ("\nThe referee request under referee_request carries the kind, the concrete "
+                                 "failure and the requested resume step. Return one decision: allow_exception "
+                                 "with only the narrow paths truly needed, retry with a concrete changed "
+                                 "instruction, or park for the operator. Never weaken or delete a guard test; "
+                                 "an allowed test file edit must be necessary for the task's criteria.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -662,8 +784,14 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
-        p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                            "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        try:
+            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
+            # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
+            # escape past a handler that expects the refusal.
+            raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
@@ -682,14 +810,60 @@ class Worker:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
+        recorded_tree = impl.get("tree")
+        if tree.exists() and recorded_tree != str(tree):
+            # cleanup marked the task tree removed, so an existing directory here is an unrecorded tree from an
+            # interrupted recreation or a first attempt that failed before projection. Keep a valid fresh tree,
+            # but when the
+            # task has a recorded head that is not an ancestor of the directory's HEAD, an older recovery built
+            # it from main: preserve it aside and rebuild from the pushed branch/recorded head below.
+            recorded_head = impl.get("head")
+            stale = False
+            if recorded_head:
+                actual = self.git(tree, "rev-parse", "HEAD")
+                if actual != recorded_head:
+                    try:
+                        self.git(self.repo, "merge-base", "--is-ancestor", recorded_head, actual)
+                    except Refused:
+                        stale = True
+            if stale:
+                self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            base = self.git(self.repo, "rev-parse", "HEAD")
-            if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+            start = None
+            for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                if not ref:
+                    continue
+                try:
+                    start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                    break
+                except Refused:
+                    continue
+            local = branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split()
+            if local:
+                if recorded_tree != str(tree) and start is not None:
+                    tip = self.git(self.repo, "rev-parse", branch)
+                    if tip != start:
+                        # The local branch was recreated from main by an older recovery; point it back at the
+                        # pushed task tip or recorded head before checking it out.
+                        self.git(self.repo, "branch", "-f", branch, start)
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
-                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
-            impl["base"] = base
+                # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
+                # reviewed HEAD still exist (remote-tracking ref or the recorded impl.head). Rebuilding the branch
+                # from the repository's current HEAD would silently replace the task change with main and make
+                # the recorded base..head diff include every commit since the old base. Prefer the existing work;
+                # fall back to the recorded base, and only then to the current HEAD.
+                if start is None:
+                    start = self.git(self.repo, "rev-parse", "HEAD")
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
+        if not impl.get("base"):
+            anchor = self.git(tree, "rev-parse", "HEAD")
+            try:
+                impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                        self.git(self.repo, "rev-parse", "HEAD"))
+            except Refused:
+                impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
@@ -961,6 +1135,10 @@ class Worker:
         # the ids are the real collected cases and not ``unittest.loader._FailedTest`` placeholders. A wrong
         # root (start dir as its own top level) imports ``tests/sofa`` as ``sofa`` and every module that
         # imports the package fails, which made ``protect-tests`` reject every guard as an unknown case.
+        # Run through the PATH `python` the profile's unit command uses, not the controller launcher's
+        # sys.executable: the launcher is the system interpreter, which lacks the toolchain venv's
+        # dependencies (for example PyYAML), so discovery there reported passing modules as failed
+        # placeholders even though the executed suite was green.
         snippet = ("import unittest\n"
                    "def ids(s):\n"
                    "    for t in s:\n"
@@ -970,12 +1148,26 @@ class Worker:
         env = dict(os.environ)
         src = str(Path(tree) / "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        python = shutil.which("python") or sys.executable
         try:
-            p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
+            p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
             return []
+
+    def test_inventory_revision(self, tree):
+        """The revision the collected case ids were collected at, so a stale snapshot is visible.
+
+        ``test_inventory`` returns the ids alone; a caller that stores them with this stamp can tell an
+        inventory collected at an old head from one collected at the reviewed head. A tree that is not a git
+        repository yields the empty string (``git`` refuses it) instead of raising, because an inventory can
+        legitimately be collected outside version control.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
 
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
@@ -1037,6 +1229,46 @@ class Worker:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
 
+    def stale_guards(self, tree, guards):
+        """The guard mutations whose ``old`` does not occur exactly once at head.
+
+        A guard is stored only when its declared preimage is present and unique, so the declare turn is the last
+        moment the correction can name the head text to copy; storing it would only fail later as an ambiguous
+        edit. A path the tree does not hold is a new-file edit and is allowed, and an unsafe path is left to
+        prove_guard, which refuses it without reading outside the tree.
+        """
+        stale = []
+        if tree is None or not Path(tree).is_dir():
+            return stale
+        for guard in guards or []:
+            mutation = (guard or {}).get("mutation")
+            if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")):
+                continue
+            path = touchpoint_path(mutation["path"])
+            parts = PurePosixPath(path).parts
+            if not parts or PurePosixPath(path).is_absolute() or ".." in parts:
+                continue
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            count = content.count(mutation["old"])
+            if count != 1:
+                # The path travels with the refusal so the correction names the file whose head lines the next
+                # turn must copy, not only the case that failed. A preimage that is present but repeated is
+                # echoed around its first occurrence: a refusal that showed only the file head made the next
+                # turn copy the wrong lines. A zero-occurrence preimage has no location to centre on, so the
+                # declared lines (or the file head) are echoed instead.
+                first = content[:content.find(mutation["old"])].count("\n") + 1
+                span = mutation["old"].count("\n") + 1
+                hint = (line_excerpt(content, "%s:%d-%d" % (path, max(1, first - 3), first + span + 2))
+                        if count else self.mutation_hint(tree, guard, mutation))
+                stale.append((str(guard.get("case") or ""), count, hint, path))
+        return stale
+
     def mutation_hint(self, tree, guard, mutation):
         """The lines a failed mutation preimage must match, read at the tree's current revision."""
         path = touchpoint_path((mutation or {}).get("path") or (guard or {}).get("path") or "")
@@ -1075,6 +1307,23 @@ class Worker:
         except Refused:
             return base
         return upstream or base
+
+    def integrity_boundary(self, task, tree, impl, head):
+        """The commit the implement diff is judged against. A recorded protection head is used only while
+        it is still an ancestor of the implement commit: after a worktree/branch recovery the record can be
+        a commit from a discarded attempt, and diffing that stale tip against head sweeps unrelated main
+        history into the test-integrity check as if the implementer edited those sensors."""
+        boundary = impl.get("protection_head")
+        if boundary and head:
+            try:
+                self.git(tree, "merge-base", "--is-ancestor", boundary, head)
+            except Refused:
+                self.log("implement.protection_boundary_stale", issue=task["id"],
+                         protection_head=boundary, head=head)
+                boundary = None
+        if not boundary and head:
+            boundary = head + "^"
+        return boundary
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -1159,6 +1408,7 @@ class Worker:
             # live case look unregistered, and the placeholder is a real signal (a module that cannot import yet)
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
+            ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -1192,13 +1442,26 @@ class Worker:
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
+            ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")
+        if step in ("implement", "protect-tests", "referee") and impl.get("referee_directive"):
+            ctx["referee_directive"] = impl["referee_directive"]
+        if step == "referee":
+            ctx["referee_request"] = impl.get("referee_request")
+            ctx["referee_history"] = impl.get("referee_history", [])
+            ctx["previous_attempt_failed"] = impl.get("last_correction")
+            ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
+            ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["verification"] = impl.get("verification")
+            ctx["review_findings_to_address"] = (impl.get("review_findings_to_address")
+                                                 or (impl.get("adversarial_review") or {}).get("open") or {})
+            ctx["repo_files"] = self.repo_files(tree)
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
     def advance(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
-        need(step in ORDER, "not an implementation cursor: " + repr(step))
+        need(step in CURSORS, "not an implementation cursor: " + repr(step))
         if step != "worktree" and not self.tree_exists(m):
             # A prior park or merge removed the worktree; recreate it before resuming mid-graph.
             self.ensure_worktree(task, m)
@@ -1225,11 +1488,17 @@ class Worker:
                     # a committed protection test moves HEAD past the base, so a stale recorded head can no
                     # longer make a re-run look like a fresh (genuinely red base) start.
                     fresh = self.protect_is_fresh(impl, self.git(tree, "rev-parse", "HEAD"))
-                    if fresh:
-                        m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
-                        return self.project(task, m, None, parked=True)
-                    self.log("implement.protect_baseline_red", issue=task["id"],
-                             reason=self.diagnostics(report))
+                    if fresh and self.rebase_baseline(task, tree, m):
+                        report = self.run_checks(tree)
+                        impl["last_check"] = report
+                        if report["passed"]:
+                            impl["baseline"] = report
+                    if not report["passed"]:
+                        if fresh:
+                            m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                            return self.project(task, m, None, parked=True)
+                        self.log("implement.protect_baseline_red", issue=task["id"],
+                                 reason=self.diagnostics(report))
             output, run = self.model_turn(task, step, self.context(task, m, step, tree))
             nxt = self.apply_model_step(task, m, step, output, tree)
             parked = nxt is None
@@ -1255,6 +1524,7 @@ class Worker:
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
+                impl["test_inventory_revision"] = self.test_inventory_revision(tree)
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
                 if any(self.proof_needs_protection(p) for p in proofs):
@@ -1274,8 +1544,90 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def rebase_baseline(self, task, tree, m):
+        """Fast-forward a stale base to origin/main before calling a red baseline fatal.
+
+        Only a fresh protection run whose HEAD still equals its recorded base is eligible: the branch has no
+        task commits yet, so moving it to the current main tip cannot discard work. A still-red current main
+        then parks with the real diagnostic instead of blaming a stale revision.
+        """
+        impl = m.setdefault("impl", {})
+        base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
+        head = self.git(tree, "rev-parse", "HEAD")
+        if head != base:
+            return False
+        try:
+            self.git(tree, "fetch", "--quiet", "origin", "main")
+            latest = self.git(tree, "rev-parse", "origin/main")
+        except Refused:
+            return False
+        if latest == head:
+            return False
+        try:
+            self.git(tree, "merge", "--ff-only", "origin/main")
+        except Refused:
+            return False
+        impl["base"] = latest
+        impl["head"] = latest
+        self.log("implement.baseline_rebased", issue=task["id"], old_base=base, new_base=latest)
+        return True
+
+    def request_referee(self, task, m, request):
+        """Route one blocked decision to the referee, capped so automation cannot loop forever."""
+        impl = m.setdefault("impl", {})
+        rounds = int(impl.get("referee_rounds") or 0)
+        if rounds >= REFEREE_LIMIT:
+            return False
+        impl["referee_rounds"] = rounds + 1
+        impl["referee_request"] = dict(request, round=rounds + 1)
+        self.log("implement.referee_requested", issue=task["id"], kind=request.get("kind"), round=rounds + 1)
+        return True
+
     def apply_model_step(self, task, m, step, out, tree):
         impl = m.setdefault("impl", {})
+        if step == "referee":
+            decision = out.get("decision")
+            need(decision in ("allow_exception", "retry", "park"), "invalid referee decision")
+            root_cause = text(out.get("root_cause"), "referee root cause")
+            instruction = text(out.get("instruction"), "referee instruction")
+            raw_paths = out.get("allowed_paths") or []
+            need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
+            paths = []
+            for raw in raw_paths:
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check.
+                path = safe_path(touchpoint_path(str(raw)))
+                if path and path not in paths:
+                    paths.append(path)
+            for path in paths:
+                if path.startswith(".git/") or ".." in PurePosixPath(path).parts:
+                    raise Refused("referee allowed path is unsafe: " + path)
+                if not path.startswith("tests/") and not (Path(tree) / path).exists():
+                    raise Refused("referee allowed path does not exist: " + path)
+            req = impl.get("referee_request") or {}
+            impl.setdefault("referee_history", []).append({
+                "round": req.get("round"), "kind": req.get("kind"), "decision": decision,
+                "root_cause": root_cause, "instruction": instruction, "allowed_paths": paths,
+                "request": req.get("reason"), "at": task.get("updated")})
+            if decision == "park":
+                impl["referee_request"] = None
+                m["park_reason"] = "referee: " + root_cause + " | " + instruction
+                return None
+            if decision == "allow_exception" and paths:
+                allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
+                m["touchpoints"] = sorted(allowed | set(paths))
+            # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
+            # round, not a fresh full budget: the next correction lands at the configured cap and a further
+            # one returns to the referee (bounded by REFEREE_LIMIT) or parks. This holds for protected-test
+            # exception requests too, which are created by triage with corrections already over the cap.
+            impl["corrections"] = max(0, self.correction_limit(m) - 1)
+            impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
+                                         "decision": decision, "paths": paths}
+            impl["referee_request"] = None
+            resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
+            self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
+                     allowed_paths=paths)
+            return resume
         if step == "related-tasks":
             related = out.get("related") or []
             need(set(related) <= set(impl.get("candidate_ids", [])), "related item was not offered")
@@ -1323,11 +1675,17 @@ class Worker:
             # protection step added nothing). verify-done's integrity comes from this, not the model.
             impl["protection_head"] = self.git(tree, "rev-parse", "HEAD")
             impl["test_inventory"] = self.test_inventory(tree)
+            impl["test_inventory_revision"] = self.test_inventory_revision(tree)
             prose = [g.get("criterion") for g in guards if not isinstance(g.get("mutation"), dict)]
             if prose:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            stale = self.stale_guards(tree, guards)
+            if stale:
+                # Refuse the stale declaration here, with the head text to copy: a stored guard would only fail
+                # later as an ambiguous edit, and this correction is the last turn that can name the preimage.
+                return self.correct(task, m, stale_guard_message(stale), nxt="protect-tests")
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
@@ -1338,6 +1696,7 @@ class Worker:
                 return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
                                     nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
+            impl["referee_directive"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -1353,7 +1712,9 @@ class Worker:
                 # revert a recent main fix and loop check-build forever. Declared files and new tests are in
                 # scope; edits to other existing files are not. An out-of-scope edit that is only an existing
                 # test is a protected sensor: only protect-tests may change it, so route the rework there with
-                # the findings instead of deadlocking the implementer on a test it can never edit.
+                # the findings instead of deadlocking the implementer on a test it can never edit. If the
+                # correction budget is later exhausted, correct() sends the loop to the referee, which may
+                # grant a narrow touchpoint/test exception explicitly.
                 outside_tests = [p for p in outside if str(p).startswith("tests/")]
                 if outside_tests and len(outside_tests) == len(outside):
                     return self.correct(task, m, "the guard test(s) %s are protected and outside this task's "
@@ -1376,6 +1737,7 @@ class Worker:
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
             if isinstance(out.get("resolved"), dict):
                 impl["review_responses"] = out["resolved"]
+            impl["referee_directive"] = None
             return "check-build"
         if step == "verify-done":
             # Test integrity is the runner's call, diffed from the implement commit against the protection
@@ -1386,7 +1748,7 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
-            boundary = impl.get("protection_head") or (head + "^" if head else None)
+            boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
             if computed and computed != out.get("integrity"):
@@ -1425,7 +1787,11 @@ class Worker:
         impl["corrections"], impl["last_correction"] = n, reason[:1500]
         self.log("implement.correct", issue=task["id"], reason=reason, round=n, limit=limit)
         if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached: {reason}"
+            full = f"Correction limit {limit} reached: {reason}"
+            if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
+                                               "resume": nxt}):
+                return "referee"
+            m["park_reason"] = full
             return None
         return nxt
 
@@ -1651,6 +2017,25 @@ class Worker:
         before_cases = set(self.test_inventory(tree))
         output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
                                       process="internal-defect")
+        decision = str(output.get("decision") or "reproduced").strip().lower().replace("_", "-")
+        if decision in ("not-reproduced", "not reproduced"):
+            allowed = (self.p.get("steps", {}).get("reproduce", {}).get("not_reproduced_kinds")
+                       or ["missing-information", "environment-mismatch", "not-in-current-build"])
+            kind = str(output.get("not_reproduced_kind") or "").strip().lower().replace("_", "-")
+            need(kind in allowed, "invalid not_reproduced_kind: " + repr(kind))
+            detail = output.get("observed") or output.get("scenario") or "not reproduced"
+            m["reproduction"] = dict(
+                status="not-reproduced", kind=kind, reason=kind + ": " + detail, test_ref=None,
+                observation=detail, scenario=output.get("scenario"), expected=output.get("expected"),
+                observed=output.get("observed"), diagnostic_gaps=output.get("diagnostic_gaps") or [],
+                environment_facts=output.get("environment_facts"),
+                questions=output.get("questions_for_reporter"),
+                external_info_needed=output.get("external_info_needed"),
+                attempts=impl.get("reproduce_attempts", 0))
+            self.log("implement.reproduce", issue=task["id"], status="not-reproduced", kind=kind,
+                     detail=detail, attempts=m["reproduction"]["attempts"])
+            self.finalize(run, output)
+            return self.project_reproduce(task, m, "unreproducible-defects")
         edits = output.get("edits") or []
         need(edits, "reproduce returned no test")
         before = self.git(tree, "rev-parse", "HEAD")
@@ -1723,10 +2108,32 @@ class Worker:
             m["next_step"] = "bisect-blame"
             add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
+
+    def store_metadata(self, task, m):
+        """Build the metadata patch for Store.update, nulling impl subkeys removed from the in-memory tree.
+
+        The patch is computed against the stored impl so removed review findings/open entries/responses are
+        actually deleted by the RFC merge instead of lingering as stale open work.
+        """
+        new_impl = m.get("impl")
+        if not isinstance(new_impl, dict):
+            return task["metadata"]
+        try:
+            old = ((self.store.issue(task["id"]).get("metadata") or {}).get("sofa") or {}).get("impl")
+        except Exception:
+            old = None
+        if not isinstance(old, dict):
+            return task["metadata"]
+        cleaned = merge_patch_removed(old, new_impl)
+        if cleaned is new_impl:
+            return task["metadata"]
+        metadata = dict(task["metadata"])
+        metadata["sofa"] = {**m, "impl": cleaned}
+        return metadata
 
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
@@ -1747,7 +2154,7 @@ class Worker:
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
         self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
@@ -1758,7 +2165,7 @@ def plan(repo, private, log, path, process, step):
     from .project_planner import bindings
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
-        need(step in ORDER, "unknown implementation step: " + step)
+        need(step in CURSORS, "unknown implementation step: " + step)
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:

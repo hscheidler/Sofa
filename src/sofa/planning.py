@@ -60,7 +60,10 @@ CONTRACTS = {
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present. "
                    "A design that adds a caller-visible subcommand needs an executable criterion that runs "
-                   "that subcommand; a checklist or --help-only criterion does not run it.",
+                   "that subcommand; a checklist or --help-only criterion does not run it. "
+                   "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
+                   "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
+                   "run_criteria, which still runs the check in the candidate tree.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -428,7 +431,45 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
-def checked_output(pin, item, output, ctx):
+def refuse_unresolved(tree, texts):
+    """Refuse the first citation that does not resolve against the base snapshot.
+
+    A design or plan naming a file, symbol or test case absent at base sends the implement step after
+    something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
+    missing. The import is local: only the tree-bound branch needs it.
+    """
+    from .citations import resolve
+    for value in texts:
+        refusal = resolve(tree, value)
+        need(not refusal, refusal)
+
+
+def bound_tree(pin, ctx, tree):
+    """The base-revision snapshot the citation gate resolves against, or None to skip it.
+
+    The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
+    binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
+    the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins. None
+    everywhere means no snapshot exists here (a lite caller, a unit test), which keeps the pre-gate behaviour.
+    """
+    if tree is not None:
+        return tree
+    for holder in (pin, ctx):
+        candidate = holder.get("tree") if isinstance(holder, dict) else None
+        if candidate is not None:
+            return candidate
+    return None
+
+
+def checked_output(pin, item, output, ctx, tree=None):
+    """``tree`` is the base-revision snapshot; None skips citation resolution.
+
+    The gate arms whenever a snapshot is reachable: passed explicitly, or carried on the pin/context by the
+    caller that built them, so the production path arms without a call-site signature change. Only a caller
+    that holds no snapshot at all (a lite caller, a unit test) skips resolution.
+    """
+    tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
     m = item["metadata"]["sofa"]
     if step == "dedupe":
@@ -522,6 +563,10 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        if tree is not None:
+            refuse_unresolved(tree, [output["design"]])
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
         requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
@@ -533,7 +578,12 @@ def checked_output(pin, item, output, ctx):
                  "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
-        plan(output.get("tasks"), criteria(m["done_criteria"]))
+        defined = criteria(m["done_criteria"])
+        plan(output.get("tasks"), defined)
+        if tree is not None:
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
+            refuse_unresolved(tree, [f for t in output["tasks"] for f in (t.get("touchpoints") or [])])
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
