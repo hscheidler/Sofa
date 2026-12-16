@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -277,6 +278,8 @@ class Promoter(Worker):
         absent: it means the previous round left nothing open, so every finding open now is a newcomer and must
         not be masked by the wider `findings` map. A record of any other shape (a non-dict) likewise degrades to
         an empty set here rather than raising in the comparison."""
+        if not isinstance(record, dict):
+            return {}
         source = record.get("open")
         if source is None:
             source = record.get("findings")
@@ -642,9 +645,14 @@ class Promoter(Worker):
                 if probed:
                     self.log("merge.trial_merge_conflicted", issue=task["id"], paths=probed)
                     return self.conflict_cursor(task, m, tree, probed, number)
-                self.comment(number, "Sofa did not merge this pull request: the forge could not merge it "
-                             "(a conflict or an unmet requirement). It is returned to implementation.")
-                return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
+                if getattr(self, "forge_unavailable", False):
+                    reason = ("pull request could not be merged: forge unavailable (no remote or token); "
+                              "local trial merge " + ("could not run" if probed is None else "was clean"))
+                else:
+                    reason = "pull request could not be merged (conflict or checks)"
+                self.comment(number, "Sofa did not merge this pull request: " + reason
+                             + ". It is returned to implementation.")
+                return self.send_to_rework(task, m, reason)
         self.refresh_main()
         self.cleanup(m)
         impl["polish"] = None
@@ -688,6 +696,7 @@ class Promoter(Worker):
         task tree is never touched."""
         scratch = ""
         added = False
+        self._sweep_trial_worktrees()
         try:
             head = self.git(tree, "rev-parse", "HEAD")
             scratch = tempfile.mkdtemp(prefix="sofa-trial-merge-")
@@ -731,6 +740,36 @@ class Promoter(Worker):
                     # A git wrapper that reports success without deleting the real scratch directory (test
                     # fakes do) must not leak the directory; rmtree is a no-op when remove already deleted it.
                     shutil.rmtree(scratch, ignore_errors=True)
+
+    def _sweep_trial_worktrees(self):
+        """Reclaim scratch worktrees a killed probe left registered in the shared repository."""
+        try:
+            listing = self.git(self.repo, "worktree", "list", "--porcelain")
+        except (Refused, OSError) as exc:
+            self.log("merge.trial_merge_sweep_failed", error=str(exc))
+            return
+        stale = []
+        now = time.time()
+        for line in str(listing).splitlines():
+            if not line.startswith("worktree "):
+                continue
+            path = line[len("worktree "):].strip()
+            if not Path(path).name.startswith("sofa-trial-merge-"):
+                continue
+            try:
+                age = now - Path(path).stat().st_mtime
+            except OSError:
+                age = None
+            # An hour keeps a concurrently running probe safe while still reclaiming killed runs.
+            if age is None or age > 3600:
+                stale.append(path)
+        for path in stale:
+            shutil.rmtree(path, ignore_errors=True)
+        if stale:
+            try:
+                self.git(self.repo, "worktree", "prune")
+            except (Refused, OSError) as exc:
+                self.log("merge.trial_merge_sweep_failed", error=str(exc))
 
     def _drop_trial_worktree(self, scratch):
         """Delete a scratch worktree after git refused to remove it, and prune its stale registration."""
@@ -1130,7 +1169,8 @@ class Promoter(Worker):
 
     def merge_pull_request(self, task, number):
         remote, token = self.remote(), self.forge_token()
-        if not (remote and token):
+        self.forge_unavailable = not (remote and token)
+        if self.forge_unavailable:
             # No forge access is not a transient merge refusal. Report non-mergeable so merge()'s
             # local trial-merge probe still classifies a real conflict, and never build an API URL
             # from a None remote (that raised TypeError before the refusal was read).

@@ -38,7 +38,7 @@ class FakeStore:
 
     def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None):
         self.calls.append({"op": "update", "item": item, "add": sorted(add), "remove": sorted(remove),
-                           "set": set or {}, "priority": priority})
+                           "set": set or {}, "metadata": metadata, "priority": priority})
         return self.issues.get(item, {"id": item})
 
     def close(self, item, reason=None):
@@ -86,6 +86,38 @@ class MetadataPatchTests(unittest.TestCase):
         # The in-memory clean maps used for report rendering keep no null placeholders.
         self.assertNotIn("old", m["impl"]["adversarial_review"]["findings"])
         self.assertNotIn("old", m["impl"]["review_findings_to_address"])
+
+    def test_a_missing_stored_record_falls_back_to_the_plain_payload(self):
+        p = promoter(FakeStore())
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        payload = p.store_metadata(t, m)
+        self.assertEqual(payload["sofa"], m)
+
+    def test_a_store_read_fault_fails_closed_and_logs(self):
+        class BrokenStore(FakeStore):
+            def issue(self, iid):
+                raise RuntimeError("store unreadable")
+
+        events = []
+        p = promoter(BrokenStore())
+        p.log = lambda event, **kw: events.append(event)
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        with self.assertRaises(RuntimeError):
+            p.store_metadata(t, t["metadata"]["sofa"])
+        self.assertIn("implement.metadata_read_failed", events)
+
+    def test_project_validate_persists_the_patch_with_explicit_nulls(self):
+        store = FakeStore({"sofa-1": {"id": "sofa-1",
+                                      "metadata": {"sofa": {"impl": {"old": "stale", "keep": 1}}}}})
+        p = promoter(store)
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"keep": 1}
+        p.project_validate(t, m, "merge")
+        payload = [c for c in store.calls if c["op"] == "update"][-1]["metadata"]
+        self.assertIsNone(payload["sofa"]["impl"]["old"])
+        self.assertEqual(payload["sofa"]["impl"]["keep"], 1)
 
 
 class RefusalBodyTests(unittest.TestCase):
@@ -601,6 +633,25 @@ class MergeConflictTests(unittest.TestCase):
             return "SHA0"
         return git
 
+    @staticmethod
+    def refused_probe_git(log):
+        """A trial-merge fake whose origin/main conflicts in src/sofa/x.py."""
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if "fetch" in a:
+                return ""
+            if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
+            if a[0].startswith("diff") and "--diff-filter=U" in a:
+                return "src/sofa/x.py\n"
+            if a[0] == "rev-parse":
+                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+            if a[0] == "merge-base":
+                return "BASE0"
+            return "SHA0"
+        return git
+
     def conflicted(self, store, log):
         """merge() against the fake git: the conflict is recorded and the task waits at the resolver turn."""
         p, t = self.worker(store, log)
@@ -1030,23 +1081,7 @@ class MergeConflictTests(unittest.TestCase):
         p.integrate_main = lambda tree: (False, [])
         p.run_checks = lambda tree: {"passed": True}
         p.comment = lambda number, body: log.setdefault("comments", []).append(body)
-
-        def fake(tree, *args):
-            a = [str(x) for x in args]
-            log.setdefault("git", []).append(a)
-            if "fetch" in a:
-                return ""
-            if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
-            if a[0].startswith("diff") and "--diff-filter=U" in a:
-                return "src/sofa/x.py\n"
-            if a[0] == "rev-parse":
-                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
-            if a[0] == "merge-base":
-                return "BASE0"
-            return "SHA0"
-
-        p.git = fake
+        p.git = self.refused_probe_git(log)
         exc = HTTPError("u", 405, "not mergeable", {}, io.BytesIO(b'{"message":"Merge conflict"}'))
         with patch("sofa.promote.local_json", side_effect=exc):
             result = p.merge(t, m)
@@ -1150,6 +1185,8 @@ class MergeConflictTests(unittest.TestCase):
         p.trial_merge_conflicts = lambda tree: None
         self.assertEqual(p.merge(t, m), "implement")
         self.assertIn("could not be merged", m["impl"]["last_correction"])
+        self.assertIn("forge unavailable", m["impl"]["last_correction"])
+        self.assertIn("local trial merge could not run", m["impl"]["last_correction"])
         self.assertNotIn("merge_conflict", m["impl"])
 
     def test_a_conflict_routes_even_without_forge_access(self):
@@ -1368,23 +1405,7 @@ class MergeConflictTests(unittest.TestCase):
         p.integrate_main = lambda tree: (False, [])
         p.run_checks = lambda tree: {"passed": True}
         p.merge_pull_request = lambda task, number: False
-
-        def fake(tree, *args):
-            a = [str(x) for x in args]
-            log.setdefault("git", []).append(a)
-            if "fetch" in a:
-                return ""
-            if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
-            if a[0].startswith("diff") and "--diff-filter=U" in a:
-                return "src/sofa/x.py\n"
-            if a[0] == "rev-parse":
-                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
-            if a[0] == "merge-base":
-                return "BASE0"
-            return "SHA0"
-
-        p.git = fake
+        p.git = self.refused_probe_git(log)
         self.assertEqual(p.merge(t, m), "merge-conflict")
         self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
         p.model_turn = lambda *a, **kw: ({"outcome": "resolved", "edits": [], "note": "ok"}, "run-1")
@@ -1444,6 +1465,39 @@ class MergeConflictTests(unittest.TestCase):
         added = [a for a in log["git"] if a[0] == "worktree" and "add" in a]
         self.assertEqual(len(added), 1)
         self.assertFalse(Path(added[0][-2]).exists())
+
+    def test_a_stale_trial_worktree_is_reclaimed_and_a_young_one_is_kept(self):
+        # 7e344533: a runner killed mid-probe leaves a sofa-trial-merge-* worktree registered in the shared
+        # repository. The sweep must delete the stale directory and prune the registration, while leaving a
+        # concurrently running probe's young worktree untouched - the recovery path the scratch-leak fix added.
+        import os
+        import time as _time
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        stale = Path(tmp.name) / "sofa-trial-merge-stale0"
+        young = Path(tmp.name) / "sofa-trial-merge-young0"
+        stale.mkdir()
+        young.mkdir()
+        old = _time.time() - 7200            # two hours: past the one-hour reclaim threshold
+        os.utime(stale, (old, old))          # young keeps the mtime mkdir gave it: a live probe
+        listing = "\n".join(["worktree /repo/main", "worktree " + str(stale), "worktree " + str(young)])
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if a[0] == "worktree" and "list" in a:
+                return listing
+            if a[0] == "rev-parse":
+                return "OURS0"
+            return ""                     # worktree add/remove, fetch and the trial merge all succeed
+
+        p.git = git
+        self.assertEqual(p.trial_merge_conflicts("/wt"), [])
+        self.assertFalse(stale.exists())      # the stale registration's directory is deleted
+        self.assertTrue(young.exists())       # a live probe's worktree is never reclaimed
+        self.assertIn(["worktree", "prune"], log["git"])   # no stale admin entry outlives the directory
 
 
 class ReviewContextTests(unittest.TestCase):
@@ -1837,6 +1891,9 @@ class ReviewConvergencePriorShapeTests(unittest.TestCase):
         prior = {"decision": "rework", "open": ["a"], "findings": {"a": finding("minor")}}
         reason, _survived = Promoter.review_convergence(prior, {"a": finding("major")})
         self.assertIn("grew from 0 to 1", reason)
+
+    def test_a_non_dict_record_degrades_to_an_empty_set(self):
+        self.assertEqual(Promoter.previous_open_set(["not", "a", "record"]), {})
 
 
 class FinishRejectedResetTests(unittest.TestCase):
