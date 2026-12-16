@@ -412,13 +412,14 @@ def _table(headers, rows, *, right=()):
 def _self_deploy_line(state):
     """The pending self-change count and the target revision, on the report's one line.
 
-    An empty state prints ``self deploy: none`` rather than a zero count, so a reader can
-    tell "no pending self-change" from "state was never read".
+    Only a populated state reaches the format branch. A missing, empty or unreadable state
+    all print ``self deploy: none``, so the line never claims a self-change the report could
+    not read; a populated state with no readable pending count prints ``0 pending``.
     """
     if not isinstance(state, dict) or not state:
         return "self deploy: none"
     return "self deploy: %s pending, running %s (target %s)" % (
-        state.get("pending", 0), state.get("running") or "-", state.get("target") or "-")
+        state.get("pending") or 0, state.get("running") or "-", state.get("target") or "-")
 
 
 def render(data):
