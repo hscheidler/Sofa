@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-a916d679c10d06d81fcc86f940530c4c",
-  "rev": 45,
+  "rev": 47,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "65d2db6cc5d06f87a0f167b4",
+    "expires": 1797452093.8372736
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a916d679c10d06d81fcc86f940530c4c",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T13:58:40Z",
+  "updated": "2026-12-16T19:16:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +84,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/delivery_conformance.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -306,7 +310,7 @@
           "passed": true
         },
         "guard_failure": "lint: F401 [*] `sofa.delivery.Delivery` imported but unused | --> tests/sofa/delivery_conformance.py:251:47 | |",
-        "protection_head": "6be03f889380e1222c6d4422a6ac4bcb28a8dc19",
+        "protection_head": "761def915128b28e832203fd4d167cac81165f61",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1182,25 +1186,25 @@
             "criterion": "C4",
             "path": "tests/sofa/test_gates.py",
             "case": "tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line",
-            "wrong_change": "Person-only contract dropped: gate() composes the raised question without the 'Only a person can decide: ' prefix (src/sofa/delivery.py, gate() asked-line). Blocked-review question stops reading as person-only; conformance flow (tests/sofa/delivery_conformance.py, DeliveryGatePersonContract, ~line 167 area) only asserts 'Resolve missing review evidence' appears, so it stays green \u2014 the registered unit case is the sensor.",
+            "wrong_change": "gate() raises the blocked-review question without the 'Only a person can decide: ' prefix (src/sofa/delivery.py, gate() prefix line). Recorded question stops reading as person-only. Conformance flow tests/sofa/delivery_conformance.py DeliveryGatePersonContract only asserts 'Resolve missing review evidence' appears, so it stays green \u2014 the registered unit case is the sensor.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        asked = PERSON_ONLY_PREFIX + question + \" \" + d[\"head\"]",
-              "new": "        asked = question + \" \" + d[\"head\"]"
+              "old": "        question = PERSON_ONLY_PREFIX + question",
+              "new": "        question = question"
             },
-            "evidence": "Mutant applied at head 6be03f8: preimage matches exactly once (corrected per referee directive; previous attempt's composed preimage was stale-old). Full check set run on the mutant: only the named case fails \u2014 recorded question 'Resolve missing review evidence or worsening findings for h0' lacks the required prefix, so the startswith assertion fails, while next_step/revision assertions still hold, confirming the failing case is the named one. Reverted; tree unchanged. Guard asserts the C4 done-criterion contract (title prefix, only_person nonempty, next_step human-gate), derived from the criterion, not from current output."
+            "evidence": "Preimage copied from head 761def9 gate() prefix line; matches exactly once. Previous attempt's composed 'asked' preimage was stale-old; corrected here per referee. Dropping the prefix application makes the question passed to open_decision lack 'Only a person can decide: ', so the case's startswith assertion fails; next_step/revision assertions still hold, so the failing case is the named one. Guard asserts the C4 done-criterion contract (title prefix, only_person nonempty, next_step human-gate), derived from the criterion, not from current output."
           },
           {
             "criterion": "C11",
             "path": "tests/sofa/test_gates.py",
             "case": "tests.sofa.test_gates.MergeApprovalOpenDecisionGuard.test_merge_approval_still_constructed_by_open_decision",
-            "wrong_change": "Merge approval record built inline: delivery stops recording approval_gate equal to the raised decision id (src/sofa/delivery.py, gate() resume=='merge' branch), so open_decision (src/sofa/decisions.py) is no longer the single gate constructor and release_task/merge-approval handling drifts.",
+            "wrong_change": "Merge approval record built inline: delivery stops recording approval_gate equal to the raised decision id (src/sofa/delivery.py, gate() resume=='merge' branch), so open_decision is no longer the single gate constructor.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "        if resume == \"merge\":\n            d[\"approval_gate\"] = m[\"decision\"][\"id\"]",
               "new": "        if resume == \"merge\":\n            d[\"approval_gate\"] = \"inline-built\""
             },
-            "evidence": "Mutant applied at head 6be03f8: preimage matches exactly once. Full check set run on the mutant: the named case fails (guard_probe 1 total / 1 failed) \u2014 recorded decision id gate-2 vs d.approval_gate 'inline-built', equality assertion fails; mocked open_decision path keeps the C4 case green. Duplicate sensor case tests.sofa.test_gate_person_sensor.MergeApprovalRoutingSensor also fails (same assertion), which supports the filed duplicate item. Registration unchanged from the round whose proof passed; only C4 was corrected."
+            "evidence": "Preimage matches head gate() resume=='merge' branch exactly once. Replacing the recorded id breaks the case's approval_gate equality assertion; mocked open_decision call still happens, so the C4 case is unaffected. Guard pins the C11 checklist promise: merge approval stays a direct open_decision-constructed gate that records its id."
           }
         ],
         "implement_head": "761def915128b28e832203fd4d167cac81165f61",

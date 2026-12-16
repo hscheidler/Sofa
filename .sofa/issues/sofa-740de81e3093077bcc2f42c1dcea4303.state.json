@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-740de81e3093077bcc2f42c1dcea4303",
-  "rev": 52,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "10b08e97482921f623593e98",
-    "expires": 1797450015.9078708
+    "token": "e7c17d3090df04937cab2148",
+    "expires": 1797452489.0446174
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-740de81e3093077bcc2f42c1dcea4303",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-quality:1",
+    "sofa:deferred:implement.review-prepare:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-16T18:46:29Z",
+  "updated": "2026-12-16T19:22:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +75,7 @@
         "src/sofa/implement.py:1256-1267",
         "tests/sofa/test_promote_publish_divergence_guard.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "check-build",
       "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
       "approval_required": true,
       "decision": {
@@ -110,7 +111,7 @@
         "base": "9e87d2401231e22c753029d6ca46af07608d42f0",
         "branch": "sofa/task-sofa-740de81e3093077bcc2f42c1dcea4303",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-740de81e3093077bcc2f42c1dcea4303",
-        "head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
+        "head": "15f0a6e5b53367ec94aa6154ad2f0c8db544f5d8",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1816,7 +1817,7 @@
             "evidence": "Case red at head before implement (argv holds a bare --force-with-lease element, no expect sha) and red under the mutation after implement (shared helper then appends the lease without the expect sha the remote was asked for). Live sensor, not a tautology."
           }
         ],
-        "implement_head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
+        "implement_head": "15f0a6e5b53367ec94aa6154ad2f0c8db544f5d8",
         "guard_proof_carry": {
           "head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
           "digest": "f8b6f93cde8cbb5e9666523443627ee9ee347afb0af50eaa3dbe605e86380045",
@@ -1876,34 +1877,34 @@
         "prediction": {
           "probability": 0.9,
           "checklist": {
-            "review-behavior": "- publish_branch gains keyword-only tracking, default False; existing callers unchanged (src/sofa/implement.py:863-887).\n- push_and_open routes through helper, tracking=True (src/sofa/implement.py:2014-2022).\n- remote holds branch -> explicit expect sha; remote absent -> plain push + -u; never bare or blind force.\n- Note: old argv pushed `branch`, helper pushes `HEAD:refs/heads/<branch>`; same tip when task branch checked out.",
-            "review-test-evidence": "- Criterion C3 executable: test asserts `--force-with-lease=refs/heads/<branch>:<old-sha>` in argv, plus -u and sshCommand (tests/sofa/test_promote_publish_divergence_guard.py:128-138).\n- Bare `--force-with-lease` and `--force` asserted absent (tests/sofa/test_promote_publish_divergence_guard.py:131-133).\n- Absent-branch leg pinned at helper level and through push_and_open (tests/sofa/test_promote_publish_divergence_guard.py:89-97, 143-158).\n- NoForge stub prevents HTTP; FakeGit captures argv.",
-            "review-readability": "- Docstring documents tracking param; default keeps argv for existing callers (src/sofa/implement.py:865-874).\n- New comments English; inline push replaced by named helper call (src/sofa/implement.py:2019-2021).",
-            "review-error-handling": "- No new failure path; helper raises Refused on git nonzero exit (src/sofa/implement.py:858-861).\n- need(branch) guard kept (src/sofa/implement.py:876).\n- Missing remote/token still stops before HTTP, opened=False (src/sofa/implement.py:2022-2024)."
+            "review-behavior": "pass.\n- publish_branch gains keyword-only tracking/source; no positional break for existing callers \u2014 src/sofa/implement.py:882\n- default argv identical: no -u, refspec HEAD:refs/heads/<branch> \u2014 src/sofa/implement.py:909\n- push_and_open argv order matches removed inline code: lease, -u, origin, <branch> \u2014 src/sofa/implement.py:2073 vs deleted lines 2064-2070\n- helper ls-remote gains --heads \u2014 src/sofa/implement.py:897; matches deleted inline push_and_open lookup, tightens tag-name collision\n- 40/64-hex sha validation moved inline\u2192helper, same acceptance \u2014 src/sofa/implement.py:902\n- info dict unchanged \u2014 src/sofa/implement.py:2074",
+            "review-test-evidence": "pass.\n- C3 executable test added: explicit --force-with-lease=REF:OLD, no bare lease, no --force, -u present, sshCommand, argv[-1]==BRANCH \u2014 tests/sofa/test_promote_publish_divergence_guard.py:145-153\n- absent-branch leg through push_and_open: no lease, -u kept \u2014 tests/sofa/test_promote_publish_divergence_guard.py:155-163\n- helper-level tracking leg \u2014 tests/sofa/test_promote_publish_divergence_guard.py:98-110\n- limitation: tests not executed in this step; no runner output supplied; FakeGit, OLD, REF, BRANCH definitions not in input",
+            "review-readability": "pass.\n- docstring documents tracking and source semantics \u2014 src/sofa/implement.py:883-889\n- comments English; explain --heads and absent-branch leg \u2014 src/sofa/implement.py:893-899, 2068-2072\n- stale inline comment block deleted with code it described \u2014 old src/sofa/implement.py:2057-2064\n- test class docstring states C3 intent and refspec rationale \u2014 tests/sofa/test_promote_publish_divergence_guard.py:125-135",
+            "review-error-handling": "pass.\n- unexpected/empty ls-remote output treated branch-absent: no lease, plain push; git refuses non-fast-forward re-push, never blind force \u2014 src/sofa/implement.py:899-908\n- push failure raises Refused via self.git; path unchanged \u2014 src/sofa/implement.py:879, 910\n- no guard removed: inline lease construction and sha validation moved verbatim into helper\n- NoForge stub stops push_and_open before any HTTP call \u2014 tests/sofa/test_promote_publish_divergence_guard.py:113-120"
           },
           "retrospective": {
-            "fit": "Small diff, one component. Fits one sitting.",
-            "missing": "No test-run output for C3 test supplied; static read only.",
-            "wanted": "Runner-supplied result of tests/sofa/test_promote_publish_divergence_guard.py run.",
-            "cost": "Effort went to diff reading, argv claim checks, hunk line mapping.",
-            "friction": "none",
-            "cheaper": "yes",
-            "notes": "Helper pushes HEAD:ref, not branch name; assumed HEAD equals branch tip in task worktree."
+            "fit": "right-sized. one diff, two files, four perspectives, one criterion.",
+            "missing": "no repo access; no test-run output. FakeGit, OLD, REF, BRANCH constants not supplied. criterion artifact src/sofa/implement.py:1256-1267 does not match head hunk 2065-2076.",
+            "wanted": "test run result on head 0f4387c2 or FakeGit source; would remove hex and argv assumptions.",
+            "cost": "reading diff; mapping hunk headers to head line numbers; re-deriving argv order vs deleted inline code.",
+            "friction": "criterion line range stale vs head hunk; forced cross-check via hunk headers.",
+            "cheaper": "unsure",
+            "notes": "static review only. no open findings; C3 satisfied by added executable test. prediction step: verdict not issued here."
           },
           "handover": {
-            "done": "Static review of task sofa-740de81e3093077bcc2f42c1dcea4303 diff done. Criterion C3 mapped to tests/sofa/test_promote_publish_divergence_guard.py:111-159. Behavior, test-evidence, readability, error-handling checked.",
-            "remains": "Execute tests/sofa/test_promote_publish_divergence_guard.py. Final verdict belongs to review step, not this prediction.",
-            "next": "Run pytest tests/sofa/test_promote_publish_divergence_guard.py; confirm PushAndOpenLeaseTests passes.",
-            "decided": "Probability 0.9, no verdict issued \u2014 step is prediction-only; verdict option rejected as out of scope.",
-            "invariants": "Keep -u, keep core.sshCommand=ssh -F /dev/null isolation, never blind --force; lease expect format refs/heads/<branch>:<old-sha>.",
-            "verified": "Diff text read line by line; no commands run.",
-            "assumed": "FakeGit() default remote_sha equals OLD constant; task worktree HEAD equals impl branch tip."
+            "done": "static review of sofa-740de81e3093077bcc2f42c1dcea4303. perspectives behavior, test-evidence, readability, error-handling all pass. C3 criterion covered by test \u2014 tests/sofa/test_promote_publish_divergence_guard.py:145-153. helper call \u2014 src/sofa/implement.py:2073.",
+            "remains": "1. run tests/sofa/test_promote_publish_divergence_guard.py on head 0f4387c2. 2. confirm OLD is 40/64 lowercase hex. 3. merge gate.",
+            "next": "run tests/sofa/test_promote_publish_divergence_guard.py on head 0f4387c2.",
+            "decided": "no open findings. rejected: flag --heads addition as behavior change \u2014 matches deleted inline push_and_open lookup, only tightens publish_branch. rejected: flag branch-by-name refspec \u2014 preserves caller-visible argv push_and_open always pushed.",
+            "invariants": "never blind --force. core.sshCommand=ssh -F /dev/null on every git call. push_and_open refspec stays origin <branch>. lease expect only when ls-remote returns 40/64-hex.",
+            "verified": "nothing executed. diff read only; head line numbers derived from hunk headers.",
+            "assumed": "FakeGit() emits OLD as remote head; OLD lowercase hex; fake.push_argv returns full git argv; existing publish-path tests unaffected by keyword-only defaults."
           }
         },
         "review": {
           "base": "9e87d2401231e22c753029d6ca46af07608d42f0",
-          "head": "4fefb80ec26528bc675ab712cd186a11920e9aa3",
-          "stat": "src/sofa/implement.py                              | 17 ++++--\n .../sofa/test_promote_publish_divergence_guard.py  | 65 ++++++++++++++++++++++\n 2 files changed, 76 insertions(+), 6 deletions(-)",
+          "head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
+          "stat": "src/sofa/implement.py                              | 44 +++++++-------\n .../sofa/test_promote_publish_divergence_guard.py  | 68 ++++++++++++++++++++++\n 2 files changed, 92 insertions(+), 20 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1930,8 +1931,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1279,
-                  "passed": 1279
+                  "total": 1425,
+                  "passed": 1425
                 },
                 "failures": [],
                 "passed": true
@@ -1945,53 +1946,58 @@
               {
                 "id": "C3-push-and-open-explicit-lease",
                 "verdict": "pass",
-                "evidence": "diff: inline bare `--force-with-lease -u origin <branch>` removed from push_and_open; now calls `self.publish_branch(tree, branch, tracking=True)` (src/sofa/implement.py:2018). helper asks remote via ls-remote, appends explicit `--force-with-lease=refs/heads/<branch>:<held>` when sha held, appends `-u` only when tracking=True, keeps `core.sshCommand=ssh -F /dev/null`, never bare `--force` (src/sofa/implement.py:863-885). guard case PushAndOpenLeaseTests.test_push_and_open_argv_carries_explicit_lease_expect asserts expect sha present, bare `--force-with-lease` element absent, `--force` absent, `-u` present, sshCommand present (tests/sofa/test_promote_publish_divergence_guard.py:111-153); second case pins `-u` on absent-remote leg. runner guard proof pass: mutation `args.append(\"--force-with-lease=\" + ref)` (drops expect sha) made this case fail \u2014 live sensor, not tautology. case present in collected inventory at head 4fefb80. full suite green 1279/1279 exit 0 (baseline 1276/1276; delta = 3 new guard cases, no losses). lint exit 0, mypy exit 0, no new diagnostics vs baseline, same build configuration."
+                "evidence": "Bound check executed. Guard case tests.sofa.test_promote_publish_divergence_guard.PushAndOpenLeaseTests.test_push_and_open_argv_carries_explicit_lease_expect present in collected inventory (rev 0f4387c2 = head). Full unfiltered suite green: 1425/1425, exit 0. Mutation proof executed and passed: replacing explicit expect append with bare lease in publish_branch (src/sofa/implement.py) made the case red \u2014 live sensor. Diff confirms: push_and_open now calls publish_branch(tracking=True, source=str(branch)); push argv carries --force-with-lease=refs/heads/<branch>:<held> + -u + core.sshCommand=ssh -F /dev/null + origin <branch>; no element equal to '--force' or bare '--force-with-lease'. Caveats: artifact cites src/sofa/implement.py:1256-1267 but head code sits at helper :879-916 and call site :2065-2076. Also base inline code already emitted the explicit lease, so guard case is green at base \u2014 a regression pin, not red-until-implement; guards[].evidence 'red before implement' is not supported by base code. Executed mutation proof is the deciding evidence either way."
               }
             ],
             "retrospective": {
-              "fit": "single-criterion step. right-sized.",
-              "missing": "none. note: mutation proof covers lease leg only; -u and sshCommand legs pinned by assertions inside green suite.",
-              "wanted": "none.",
-              "cost": "reading diff and guard file. minimal.",
-              "friction": "none.",
-              "cheaper": "yes",
-              "notes": "suite delta 1276->1279 matches 3 added guard cases. publish_branch keyword default False keeps existing caller argv identical; pre-existing guard cases still green in suite."
+              "fit": "Right-sized. One executable criterion, one guard proof, evidence complete.",
+              "missing": "No baseline test-inventory snapshot beside baseline report. Could not diff test composition directly.",
+              "wanted": "Baseline inventory shipped with baseline checks. Would have closed composition check without inference.",
+              "cost": "Effort went to re-deriving base push_and_open behavior from diff hunks and reconciling guard red-before claim against base code. Re-read guard file twice for assertIn list-membership vs substring semantics.",
+              "friction": "guards[].evidence asserts case red before implement; base code shows argv already explicit. Claim not executable evidence; had to discount it.",
+              "cheaper": "unsure",
+              "notes": "guards[].evidence red-before narration inaccurate \u2014 sensor still live via executed mutation proof. Criterion artifact line range stale; actual head lines cited in evidence."
             },
             "handover": {
-              "done": "criterion C3-push-and-open-explicit-lease verified pass. push_and_open routed through publish_branch(tracking=True) (src/sofa/implement.py:2018). guard proven by executed mutation. suite 1279/1279 green at 4fefb80.",
-              "remains": "runner cursors after verify-done: verify-quality, review-prepare, then validation/merge.",
-              "next": "runner advances cursor to verify-quality. no implementer action needed.",
-              "decided": "integrity sensors-intact: new guard cases came from protection commit (guard evidence: case red before implement); implement diff touches src/sofa/implement.py only. rejected alternative: labelling test-file additions as touched \u2014 additions are intact per rule.",
-              "invariants": "never blind --force; explicit expect sha `--force-with-lease=<ref>:<held>`; keep -u and core.sshCommand=ssh -F /dev/null; do not edit existing cases in tests/sofa/test_promote_publish_divergence_guard.py.",
-              "verified": "runner-executed: ruff exit 0, mypy exit 0, unittest 1279/1279 at head 4fefb80; guard mutation proof pass for PushAndOpenLeaseTests.test_push_and_open_argv_carries_explicit_lease_expect.",
-              "assumed": "implement commit itself touched only src/sofa/implement.py; runner computes final integrity verdict from implement diff and overrides label."
-            }
+              "done": "C3-push-and-open-explicit-lease verified pass at head 0f4387c2. Integrity sensors-intact. Suite 1425/1425 unfiltered; lint, mypy exit 0. Mutation proof live.",
+              "remains": "verify-quality next, then review-prepare and adversarial review on same head.",
+              "next": "Run verify-quality step for task sofa-740de81e3093077bcc2f42c1dcea4303 at head 0f4387c2.",
+              "decided": "integrity sensors-intact: test diff pure additions, no existing acceptance test edited or deleted. Rejected sensors-touched: single hunk has no minus lines. Guard red-before claim discounted as narration error; executed mutation proof stands.",
+              "invariants": "Do not weaken guard PushAndOpenLeaseTests.test_push_and_open_argv_carries_explicit_lease_expect. Keep -u, core.sshCommand isolation, explicit lease expect, no blind --force, refspec origin <branch>.",
+              "verified": "From runner-executed results only: full suite green base and head, lint/mypy clean both sides, guard case failed under declared mutation (proof pass), guard cases in head inventory.",
+              "assumed": "Protection commit added the guard tests; not separately evidenced. Guard case green at protection (base inline code already satisfies argv form)."
+            },
+            "scope": "diff touches only declared touchpoints: src/sofa/implement.py, tests/sofa/test_promote_publish_divergence_guard.py. Final scope call is review's, not this step's.",
+            "diagnostics": "before: baseline 9e87d24 \u2014 lint exit 0, mypy exit 0, unit 1276/1276, no diagnostics. after: head 0f4387c2 \u2014 lint exit 0, mypy exit 0, unit 1425/1425 unfiltered, no diagnostics. Same build config (ruff check ., mypy src/sofa src/ottoman src/diwan, unittest discover). No new diagnostic, no suppression change.",
+            "promises": "-u kept: tracking=True appends -u for push_and_open leg. sshCommand isolation kept on ls-remote and push (:879-916). Refspec origin <branch> unchanged. Never blind --force: guard asserts no '--force' element. Default publish_branch callers (Promoter.push_branch) keep argv HEAD:refs/heads/<branch>, no -u \u2014 pre-existing PublishDivergenceTests green in inventory.",
+            "could_not_verify": [],
+            "coverage": "read: supplied diff, head sources of src/sofa/implement.py and guard test file, guard_proofs, guards, checks, baseline, head inventory (rev 0f4387c2). runner-executed: lint, mypy, full suite at base and head, mutation proof in disposable worktree. not reached: no shell of my own \u2014 nothing executed here; no baseline-side inventory snapshot, so test-set composition before change inferred from diff (all test hunks pure additions, zero deleted/edited existing lines) rather than an inventory diff; protection-run report not supplied. Guard red-before narration contradicted by base code \u2014 flag for review, does not affect executed proof."
           },
           "prediction": {
             "probability": 0.9,
             "checklist": {
-              "review-behavior": "- publish_branch gains keyword-only tracking, default False; existing callers unchanged (src/sofa/implement.py:863-887).\n- push_and_open routes through helper, tracking=True (src/sofa/implement.py:2014-2022).\n- remote holds branch -> explicit expect sha; remote absent -> plain push + -u; never bare or blind force.\n- Note: old argv pushed `branch`, helper pushes `HEAD:refs/heads/<branch>`; same tip when task branch checked out.",
-              "review-test-evidence": "- Criterion C3 executable: test asserts `--force-with-lease=refs/heads/<branch>:<old-sha>` in argv, plus -u and sshCommand (tests/sofa/test_promote_publish_divergence_guard.py:128-138).\n- Bare `--force-with-lease` and `--force` asserted absent (tests/sofa/test_promote_publish_divergence_guard.py:131-133).\n- Absent-branch leg pinned at helper level and through push_and_open (tests/sofa/test_promote_publish_divergence_guard.py:89-97, 143-158).\n- NoForge stub prevents HTTP; FakeGit captures argv.",
-              "review-readability": "- Docstring documents tracking param; default keeps argv for existing callers (src/sofa/implement.py:865-874).\n- New comments English; inline push replaced by named helper call (src/sofa/implement.py:2019-2021).",
-              "review-error-handling": "- No new failure path; helper raises Refused on git nonzero exit (src/sofa/implement.py:858-861).\n- need(branch) guard kept (src/sofa/implement.py:876).\n- Missing remote/token still stops before HTTP, opened=False (src/sofa/implement.py:2022-2024)."
+              "review-behavior": "pass.\n- publish_branch gains keyword-only tracking/source; no positional break for existing callers \u2014 src/sofa/implement.py:882\n- default argv identical: no -u, refspec HEAD:refs/heads/<branch> \u2014 src/sofa/implement.py:909\n- push_and_open argv order matches removed inline code: lease, -u, origin, <branch> \u2014 src/sofa/implement.py:2073 vs deleted lines 2064-2070\n- helper ls-remote gains --heads \u2014 src/sofa/implement.py:897; matches deleted inline push_and_open lookup, tightens tag-name collision\n- 40/64-hex sha validation moved inline\u2192helper, same acceptance \u2014 src/sofa/implement.py:902\n- info dict unchanged \u2014 src/sofa/implement.py:2074",
+              "review-test-evidence": "pass.\n- C3 executable test added: explicit --force-with-lease=REF:OLD, no bare lease, no --force, -u present, sshCommand, argv[-1]==BRANCH \u2014 tests/sofa/test_promote_publish_divergence_guard.py:145-153\n- absent-branch leg through push_and_open: no lease, -u kept \u2014 tests/sofa/test_promote_publish_divergence_guard.py:155-163\n- helper-level tracking leg \u2014 tests/sofa/test_promote_publish_divergence_guard.py:98-110\n- limitation: tests not executed in this step; no runner output supplied; FakeGit, OLD, REF, BRANCH definitions not in input",
+              "review-readability": "pass.\n- docstring documents tracking and source semantics \u2014 src/sofa/implement.py:883-889\n- comments English; explain --heads and absent-branch leg \u2014 src/sofa/implement.py:893-899, 2068-2072\n- stale inline comment block deleted with code it described \u2014 old src/sofa/implement.py:2057-2064\n- test class docstring states C3 intent and refspec rationale \u2014 tests/sofa/test_promote_publish_divergence_guard.py:125-135",
+              "review-error-handling": "pass.\n- unexpected/empty ls-remote output treated branch-absent: no lease, plain push; git refuses non-fast-forward re-push, never blind force \u2014 src/sofa/implement.py:899-908\n- push failure raises Refused via self.git; path unchanged \u2014 src/sofa/implement.py:879, 910\n- no guard removed: inline lease construction and sha validation moved verbatim into helper\n- NoForge stub stops push_and_open before any HTTP call \u2014 tests/sofa/test_promote_publish_divergence_guard.py:113-120"
             },
             "retrospective": {
-              "fit": "Small diff, one component. Fits one sitting.",
-              "missing": "No test-run output for C3 test supplied; static read only.",
-              "wanted": "Runner-supplied result of tests/sofa/test_promote_publish_divergence_guard.py run.",
-              "cost": "Effort went to diff reading, argv claim checks, hunk line mapping.",
-              "friction": "none",
-              "cheaper": "yes",
-              "notes": "Helper pushes HEAD:ref, not branch name; assumed HEAD equals branch tip in task worktree."
+              "fit": "right-sized. one diff, two files, four perspectives, one criterion.",
+              "missing": "no repo access; no test-run output. FakeGit, OLD, REF, BRANCH constants not supplied. criterion artifact src/sofa/implement.py:1256-1267 does not match head hunk 2065-2076.",
+              "wanted": "test run result on head 0f4387c2 or FakeGit source; would remove hex and argv assumptions.",
+              "cost": "reading diff; mapping hunk headers to head line numbers; re-deriving argv order vs deleted inline code.",
+              "friction": "criterion line range stale vs head hunk; forced cross-check via hunk headers.",
+              "cheaper": "unsure",
+              "notes": "static review only. no open findings; C3 satisfied by added executable test. prediction step: verdict not issued here."
             },
             "handover": {
-              "done": "Static review of task sofa-740de81e3093077bcc2f42c1dcea4303 diff done. Criterion C3 mapped to tests/sofa/test_promote_publish_divergence_guard.py:111-159. Behavior, test-evidence, readability, error-handling checked.",
-              "remains": "Execute tests/sofa/test_promote_publish_divergence_guard.py. Final verdict belongs to review step, not this prediction.",
-              "next": "Run pytest tests/sofa/test_promote_publish_divergence_guard.py; confirm PushAndOpenLeaseTests passes.",
-              "decided": "Probability 0.9, no verdict issued \u2014 step is prediction-only; verdict option rejected as out of scope.",
-              "invariants": "Keep -u, keep core.sshCommand=ssh -F /dev/null isolation, never blind --force; lease expect format refs/heads/<branch>:<old-sha>.",
-              "verified": "Diff text read line by line; no commands run.",
-              "assumed": "FakeGit() default remote_sha equals OLD constant; task worktree HEAD equals impl branch tip."
+              "done": "static review of sofa-740de81e3093077bcc2f42c1dcea4303. perspectives behavior, test-evidence, readability, error-handling all pass. C3 criterion covered by test \u2014 tests/sofa/test_promote_publish_divergence_guard.py:145-153. helper call \u2014 src/sofa/implement.py:2073.",
+              "remains": "1. run tests/sofa/test_promote_publish_divergence_guard.py on head 0f4387c2. 2. confirm OLD is 40/64 lowercase hex. 3. merge gate.",
+              "next": "run tests/sofa/test_promote_publish_divergence_guard.py on head 0f4387c2.",
+              "decided": "no open findings. rejected: flag --heads addition as behavior change \u2014 matches deleted inline push_and_open lookup, only tightens publish_branch. rejected: flag branch-by-name refspec \u2014 preserves caller-visible argv push_and_open always pushed.",
+              "invariants": "never blind --force. core.sshCommand=ssh -F /dev/null on every git call. push_and_open refspec stays origin <branch>. lease expect only when ls-remote returns 40/64-hex.",
+              "verified": "nothing executed. diff read only; head line numbers derived from hunk headers.",
+              "assumed": "FakeGit() emits OLD as remote head; OLD lowercase hex; fake.push_argv returns full git argv; existing publish-path tests unaffected by keyword-only defaults."
             }
           },
           "criteria": [
@@ -2006,7 +2012,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-740de81e3093077bcc2f42c1dcea4303",
-          "head": "4fefb80ec26528bc675ab712cd186a11920e9aa3",
+          "head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
           "base": "9e87d2401231e22c753029d6ca46af07608d42f0",
           "opened": true,
           "number": 285,
@@ -2014,7 +2020,7 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "99fa2fe8df5d8c3454ff87a68460d053cce4fa43",
+          "head": "0f4387c2dd76dd101c8683affed2cbcac424d563",
           "decision": "polish",
           "reviewers": [
             "review-behavior",
@@ -2042,15 +2048,15 @@
               "location": "src/sofa/implement.py publish_branch tracking append (implement.py:879-881 hunk); tests/sofa/test_promote_publish_divergence_guard.py",
               "scenario": "Ad-hoc open of a brand-new task branch: the remote does not hold the branch, so push_and_open -> publish_branch(tree, branch, tracking=True) takes the plain-push leg. A later edit conditions the -u append on the remote holding the branch; no supplied case would catch it.",
               "expected": "An executed case covers the change's own absent-remote + tracking=True composition and asserts a plain push --quiet argv carrying -u and core.sshCommand=ssh -F /dev/null with no --force-with-lease element.",
-              "observed": "AbsentRemoteBranchTests pins only the default tracking=False absent-remote leg; PushAndOpenLeaseTests pins tracking=True only with the remote holding the branch (FakeGit ls-remote returns OLD). The absent+tracking composition the production call runs for every new task branch is asserted nowhere.",
-              "evidence": "Diff hunk appends -u under `if tracking:` after the `if held:` lease block (implement.py:876-881); AbsentRemoteBranchTests.test_absent_remote_branch_pushes_without_expect exercises the helper default; the collected test inventory at head 99fa2fe8 contains no absent+tracking case.",
+              "observed": "Addressed in head. AbsentRemoteBranchTests.test_absent_remote_branch_with_tracking_keeps_upstream_link calls publish_branch with tracking=True against FakeGit(remote_sha=\"\") and asserts the plain push --quiet argv, the -u element, the core.sshCommand isolation, no element starting with --force-with-lease and no --force, with the HEAD:refs/heads/<branch> refspec.",
+              "evidence": "Head test diff plus head collected inventory (tests.sofa.test_promote_publish_divergence_guard.AbsentRemoteBranchTests.test_absent_remote_branch_with_tracking_keeps_upstream_link at rev 0f4387c2) checked against implementer response 64d4f87.",
               "impact": "degraded \u2014 if the -u guard were later regressed to require a held branch, new task branches silently lose the upstream link and the later fetch/push must guess the branch; workaround exists (set upstream manually)",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
               "fix": "Add one case alongside PushAndOpenLeaseTests: call publish_branch(tree, BRANCH, tracking=True) with the absent-remote fake (ls-remote empty) and assert the argv is push --quiet with -u and core.sshCommand=ssh -F /dev/null, no element starting with --force-with-lease, refspec HEAD:refs/heads/<branch>.",
               "cause": "push-and-open-plain-push-tracking-unpinned",
@@ -2061,15 +2067,15 @@
               "location": "src/sofa/implement.py:2018 (push_and_open delegation to publish_branch) and tests/sofa/test_promote_publish_divergence_guard.py PushAndOpenLeaseTests",
               "scenario": "First ad-hoc open of a brand-new impl branch: origin does not hold the branch yet, so push_and_open delegates to publish_branch(tracking=True) and takes the plain-push path.",
               "expected": "A guard case on push_and_open itself pins that this argv carries -u and no --force-with-lease element, matching the base promise that the initial open always pushed with -u.",
-              "observed": "No supplied case combines tracking=True with an absent remote branch through push_and_open: the plain-push boundary is pinned only at helper level by AbsentRemoteBranchTests (default tracking=False) and the -u effect only in the lease case; the implementer deliberately delegated this boundary to the helper in the new class docstring.",
-              "evidence": "Collected inventory at head 99fa2fe8 lists no such case; static reading of the publish_branch hunk (implement.py:876-881) shows tracking appends -u independently of branch presence, so the base behavior on a first push is reproduced by construction; the two appends share no state, so a regression would require breaking a one-line unconditional append.",
+              "observed": "Addressed in head. PushAndOpenLeaseTests.test_push_and_open_first_push_absent_branch_keeps_upstream_link runs push_and_open with FakeGit(remote_sha=\"\") and asserts argv[-1] == BRANCH (the refspec assertion corrected to the form the protected PushAndOpenArgvTests expects), the -u element, the core.sshCommand isolation, no element starting with --force-with-lease, no --force, and opened=False.",
+              "evidence": "Head test diff plus head collected inventory (tests.sofa.test_promote_publish_divergence_guard.PushAndOpenLeaseTests.test_push_and_open_first_push_absent_branch_keeps_upstream_link at rev 0f4387c2) checked against implementer response bd5eaf9.",
               "impact": "If the -u append ever regressed on this path, the first open would push without an upstream link and a later fetch/push would have to guess the branch; damage is recoverable with one manual push -u and is localized to this call site.",
               "likelihood": "rare",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "trivial",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
               "fix": "Add one fake-git case to PushAndOpenLeaseTests whose FakeGit reports no remote branch for the ls-remote leg; assert the captured push argv contains no --force-with-lease element and includes -u.",
               "cause": "push-and-open-plain-push-argv-unpinned",
@@ -2080,8 +2086,27 @@
               "location": "src/sofa/implement.py:863-884 (publish_branch signature and docstring)",
               "scenario": "A maintainer adding a second caller of publish_branch reads the signature and docstring to recover the push contract; the docstring covers only the divergence lease, so the new tracking flag's effect must be re-derived from the body comment or the guard test.",
               "expected": "The docstring states that tracking=True appends -u to link the branch to its origin upstream and that the default leaves the argv unchanged for existing callers.",
-              "observed": "The keyword-only tracking parameter was added with the docstring text unchanged; the flag's contract lives only in the inline body comment and the PushAndOpenLeaseTests docstring.",
-              "evidence": "Base..head diff shows the signature line changed and the following docstring lines untouched; the -u append carries its own comment; the test class docstring separately documents the -u expectation.",
+              "observed": "Addressed in head. The publish_branch docstring now states the demanded sentence verbatim ('With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers.') and additionally documents the new source-refspec contract this rework adds.",
+              "evidence": "Head diff hunk 1 (publish_branch docstring) read against implementer response 56f6315; the response names the docstring location and the added source contract, and both appear in the head source.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Add one docstring sentence to publish_branch: 'With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers.'",
+              "cause": "publish-branch-docstring-omits-tracking",
+              "signature": "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937"
+            },
+            "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_promote_publish_divergence_guard.py, comment above test_absent_remote_branch_with_tracking_keeps_upstream_link (added hunk, head ~:99-100)",
+              "scenario": "A maintainer about to edit publish_branch's -u handling skims the new test's comments to see what each case pins; the sentence 'Condition the -u append on a held branch and this case, not the lease case, is the one that goes red' reads on first pass as an instruction to condition -u on a held branch \u2014 the exact regression the case exists to catch \u2014 and only resolves to a hypothetical on a second reading.",
+              "expected": "A comment whose first reading matches its intent: the hypothetical regression, and which of the two cases would go red under it.",
+              "observed": "The hypothetical is written without its 'if', so the opening clause parses as an imperative directive; the assertions below disambiguate only after the reader cross-checks the code. The test itself is correct and live (guard proof pass), so this is comment wording only.",
+              "evidence": "The two added comment lines in the test diff hunk: '# The production call for a brand-new task branch is tracking=True with no remote head yet. Condition / # the -u append on a held branch and this case, not the lease case, is the one that goes red.'",
               "impact": "indirect",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
@@ -2090,57 +2115,76 @@
               "disposition": "assessed",
               "status": "open",
               "owner": "implementer",
-              "fix": "Add one docstring sentence to publish_branch: 'With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers.'",
+              "fix": "Reword the comment to an explicit hypothetical, e.g. 'If the -u append were conditioned on a held branch, this absent-remote case \u2014 not the lease case \u2014 would go red.'",
+              "cause": "absent-tracking-test-comment-imperative-reading",
+              "signature": "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68"
+            },
+            "eace511cde77b0a4c1d4285e69d01c829dcfdb662a6b7fca4a5a00f59cc92f10": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py publish_branch signature and docstring (head ~:879-916; previously cited :863-884)",
+              "scenario": "A maintainer adding a second caller of publish_branch reads the signature and docstring to recover the push contract.",
+              "expected": "The docstring states that tracking=True appends -u to link the branch to its origin upstream and that the default leaves the argv unchanged for existing callers.",
+              "observed": "Addressed in head: the publish_branch docstring now states 'With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers' and additionally documents the source refspec contract this rework adds.",
+              "evidence": "Head diff of the docstring; implementer response 56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937 matches the demanded sentence; no durable write surface affected.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied in head \u2014 the exact demanded sentence is present in the publish_branch docstring; no further implementer action.",
               "cause": "publish-branch-docstring-omits-tracking",
-              "signature": "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937"
+              "signature": "eace511cde77b0a4c1d4285e69d01c829dcfdb662a6b7fca4a5a00f59cc92f10"
+            },
+            "642d5913a71357c37ae9a0550d57b54ab85e648da8e7a5afb0b2ea6f098d0aa3": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py publish_branch tracking append; tests/sofa/test_promote_publish_divergence_guard.py AbsentRemoteBranchTests",
+              "scenario": "Ad-hoc open of a brand-new task branch: the remote does not hold the branch, so push_and_open \u2192 publish_branch(tree, branch, tracking=True) takes the plain-push leg.",
+              "expected": "An executed case covers the absent-remote + tracking=True composition and asserts a plain push --quiet argv carrying -u and core.sshCommand=ssh -F /dev/null with no --force-with-lease element.",
+              "observed": "Addressed in head: new executed case AbsentRemoteBranchTests.test_absent_remote_branch_with_tracking_keeps_upstream_link pins exactly that composition \u2014 plain push, -u, core.sshCommand isolation, no lease element, refspec HEAD:refs/heads/<branch>.",
+              "evidence": "Case present in the collected head inventory (rev 0f4387c2); full unfiltered suite 1425/1425 exit 0 at head; the -u append is conditioned only on tracking=True, independent of branch presence, so the plain-push leg is guarded at helper level and through push_and_open.",
+              "impact": "degraded \u2014 if the -u guard were later regressed to require a held branch, new task branches silently lose the upstream link and a later fetch/push must guess the branch; workaround exists (set upstream manually)",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied in head \u2014 the demanded executed case exists in AbsentRemoteBranchTests and passes at head; no further implementer action.",
+              "cause": "push-and-open-plain-push-tracking-unpinned",
+              "signature": "642d5913a71357c37ae9a0550d57b54ab85e648da8e7a5afb0b2ea6f098d0aa3"
+            },
+            "61dde3d926682ba7f49a2f8f45635f4503e58958df6632257c39a7bc139c86c4": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py push_and_open delegation to publish_branch (head ~:2065-2076) and tests/sofa/test_promote_publish_divergence_guard.py PushAndOpenLeaseTests",
+              "scenario": "First ad-hoc open of a brand-new impl branch: origin does not hold the branch yet, so push_and_open delegates to publish_branch(tracking=True) and takes the plain-push path.",
+              "expected": "A guard case on push_and_open itself pins that this argv carries -u and no --force-with-lease element, matching the base promise that the initial open always pushed with -u.",
+              "observed": "Addressed in head: new executed case PushAndOpenLeaseTests.test_push_and_open_first_push_absent_branch_keeps_upstream_link drives push_and_open with an empty ls-remote fake and asserts argv[-1]==BRANCH, -u present, core.sshCommand isolation and no --force-with-lease element; its refspec assertion was corrected to the protected origin <branch> form.",
+              "evidence": "Case present in the collected head inventory; suite 1425/1425 green at head; guard_proofs show the C3 lease case proved live under the bare-lease mutation, so the shared helper's lease leg is sensor-guarded alongside this plain-push leg.",
+              "impact": "If the -u append ever regressed on this path, the first open would push without an upstream link and a later fetch/push would have to guess the branch; recoverable with one manual push -u and localized to this call site.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied in head \u2014 the demanded case exists, passes, and pins the protected refspec; no further implementer action.",
+              "cause": "push-and-open-plain-push-argv-unpinned",
+              "signature": "61dde3d926682ba7f49a2f8f45635f4503e58958df6632257c39a7bc139c86c4"
             }
           },
           "open": {
-            "64d4f874f90a7d4bb248f2d3069ada7db541882fdd2a8ec166072f1711ce7cf3": {
+            "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68": {
               "attribution": "introduced",
-              "location": "src/sofa/implement.py publish_branch tracking append (implement.py:879-881 hunk); tests/sofa/test_promote_publish_divergence_guard.py",
-              "scenario": "Ad-hoc open of a brand-new task branch: the remote does not hold the branch, so push_and_open -> publish_branch(tree, branch, tracking=True) takes the plain-push leg. A later edit conditions the -u append on the remote holding the branch; no supplied case would catch it.",
-              "expected": "An executed case covers the change's own absent-remote + tracking=True composition and asserts a plain push --quiet argv carrying -u and core.sshCommand=ssh -F /dev/null with no --force-with-lease element.",
-              "observed": "AbsentRemoteBranchTests pins only the default tracking=False absent-remote leg; PushAndOpenLeaseTests pins tracking=True only with the remote holding the branch (FakeGit ls-remote returns OLD). The absent+tracking composition the production call runs for every new task branch is asserted nowhere.",
-              "evidence": "Diff hunk appends -u under `if tracking:` after the `if held:` lease block (implement.py:876-881); AbsentRemoteBranchTests.test_absent_remote_branch_pushes_without_expect exercises the helper default; the collected test inventory at head 99fa2fe8 contains no absent+tracking case.",
-              "impact": "degraded \u2014 if the -u guard were later regressed to require a held branch, new task branches silently lose the upstream link and the later fetch/push must guess the branch; workaround exists (set upstream manually)",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Add one case alongside PushAndOpenLeaseTests: call publish_branch(tree, BRANCH, tracking=True) with the absent-remote fake (ls-remote empty) and assert the argv is push --quiet with -u and core.sshCommand=ssh -F /dev/null, no element starting with --force-with-lease, refspec HEAD:refs/heads/<branch>.",
-              "cause": "push-and-open-plain-push-tracking-unpinned",
-              "signature": "64d4f874f90a7d4bb248f2d3069ada7db541882fdd2a8ec166072f1711ce7cf3"
-            },
-            "bd5eaf97e1501e2fec4251dfc5d9a400cf6a45542cf7b4c1075a67d16f6550b5": {
-              "attribution": "introduced",
-              "location": "src/sofa/implement.py:2018 (push_and_open delegation to publish_branch) and tests/sofa/test_promote_publish_divergence_guard.py PushAndOpenLeaseTests",
-              "scenario": "First ad-hoc open of a brand-new impl branch: origin does not hold the branch yet, so push_and_open delegates to publish_branch(tracking=True) and takes the plain-push path.",
-              "expected": "A guard case on push_and_open itself pins that this argv carries -u and no --force-with-lease element, matching the base promise that the initial open always pushed with -u.",
-              "observed": "No supplied case combines tracking=True with an absent remote branch through push_and_open: the plain-push boundary is pinned only at helper level by AbsentRemoteBranchTests (default tracking=False) and the -u effect only in the lease case; the implementer deliberately delegated this boundary to the helper in the new class docstring.",
-              "evidence": "Collected inventory at head 99fa2fe8 lists no such case; static reading of the publish_branch hunk (implement.py:876-881) shows tracking appends -u independently of branch presence, so the base behavior on a first push is reproduced by construction; the two appends share no state, so a regression would require breaking a one-line unconditional append.",
-              "impact": "If the -u append ever regressed on this path, the first open would push without an upstream link and a later fetch/push would have to guess the branch; damage is recoverable with one manual push -u and is localized to this call site.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "trivial",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Add one fake-git case to PushAndOpenLeaseTests whose FakeGit reports no remote branch for the ls-remote leg; assert the captured push argv contains no --force-with-lease element and includes -u.",
-              "cause": "push-and-open-plain-push-argv-unpinned",
-              "signature": "bd5eaf97e1501e2fec4251dfc5d9a400cf6a45542cf7b4c1075a67d16f6550b5"
-            },
-            "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937": {
-              "attribution": "introduced",
-              "location": "src/sofa/implement.py:863-884 (publish_branch signature and docstring)",
-              "scenario": "A maintainer adding a second caller of publish_branch reads the signature and docstring to recover the push contract; the docstring covers only the divergence lease, so the new tracking flag's effect must be re-derived from the body comment or the guard test.",
-              "expected": "The docstring states that tracking=True appends -u to link the branch to its origin upstream and that the default leaves the argv unchanged for existing callers.",
-              "observed": "The keyword-only tracking parameter was added with the docstring text unchanged; the flag's contract lives only in the inline body comment and the PushAndOpenLeaseTests docstring.",
-              "evidence": "Base..head diff shows the signature line changed and the following docstring lines untouched; the -u append carries its own comment; the test class docstring separately documents the -u expectation.",
+              "location": "tests/sofa/test_promote_publish_divergence_guard.py, comment above test_absent_remote_branch_with_tracking_keeps_upstream_link (added hunk, head ~:99-100)",
+              "scenario": "A maintainer about to edit publish_branch's -u handling skims the new test's comments to see what each case pins; the sentence 'Condition the -u append on a held branch and this case, not the lease case, is the one that goes red' reads on first pass as an instruction to condition -u on a held branch \u2014 the exact regression the case exists to catch \u2014 and only resolves to a hypothetical on a second reading.",
+              "expected": "A comment whose first reading matches its intent: the hypothetical regression, and which of the two cases would go red under it.",
+              "observed": "The hypothetical is written without its 'if', so the opening clause parses as an imperative directive; the assertions below disambiguate only after the reader cross-checks the code. The test itself is correct and live (guard proof pass), so this is comment wording only.",
+              "evidence": "The two added comment lines in the test diff hunk: '# The production call for a brand-new task branch is tracking=True with no remote head yet. Condition / # the -u append on a held branch and this case, not the lease case, is the one that goes red.'",
               "impact": "indirect",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
@@ -2149,60 +2193,22 @@
               "disposition": "assessed",
               "status": "open",
               "owner": "implementer",
-              "fix": "Add one docstring sentence to publish_branch: 'With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers.'",
-              "cause": "publish-branch-docstring-omits-tracking",
-              "signature": "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937"
+              "fix": "Reword the comment to an explicit hypothetical, e.g. 'If the -u append were conditioned on a held branch, this absent-remote case \u2014 not the lease case \u2014 would go red.'",
+              "cause": "absent-tracking-test-comment-imperative-reading",
+              "signature": "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68"
             }
           },
           "out_of_scope": {},
           "follow_ups": []
         },
         "review_findings_to_address": {
-          "64d4f874f90a7d4bb248f2d3069ada7db541882fdd2a8ec166072f1711ce7cf3": {
+          "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68": {
             "attribution": "introduced",
-            "location": "src/sofa/implement.py publish_branch tracking append (implement.py:879-881 hunk); tests/sofa/test_promote_publish_divergence_guard.py",
-            "scenario": "Ad-hoc open of a brand-new task branch: the remote does not hold the branch, so push_and_open -> publish_branch(tree, branch, tracking=True) takes the plain-push leg. A later edit conditions the -u append on the remote holding the branch; no supplied case would catch it.",
-            "expected": "An executed case covers the change's own absent-remote + tracking=True composition and asserts a plain push --quiet argv carrying -u and core.sshCommand=ssh -F /dev/null with no --force-with-lease element.",
-            "observed": "AbsentRemoteBranchTests pins only the default tracking=False absent-remote leg; PushAndOpenLeaseTests pins tracking=True only with the remote holding the branch (FakeGit ls-remote returns OLD). The absent+tracking composition the production call runs for every new task branch is asserted nowhere.",
-            "evidence": "Diff hunk appends -u under `if tracking:` after the `if held:` lease block (implement.py:876-881); AbsentRemoteBranchTests.test_absent_remote_branch_pushes_without_expect exercises the helper default; the collected test inventory at head 99fa2fe8 contains no absent+tracking case.",
-            "impact": "degraded \u2014 if the -u guard were later regressed to require a held branch, new task branches silently lose the upstream link and the later fetch/push must guess the branch; workaround exists (set upstream manually)",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one case alongside PushAndOpenLeaseTests: call publish_branch(tree, BRANCH, tracking=True) with the absent-remote fake (ls-remote empty) and assert the argv is push --quiet with -u and core.sshCommand=ssh -F /dev/null, no element starting with --force-with-lease, refspec HEAD:refs/heads/<branch>.",
-            "cause": "push-and-open-plain-push-tracking-unpinned",
-            "signature": "64d4f874f90a7d4bb248f2d3069ada7db541882fdd2a8ec166072f1711ce7cf3"
-          },
-          "bd5eaf97e1501e2fec4251dfc5d9a400cf6a45542cf7b4c1075a67d16f6550b5": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:2018 (push_and_open delegation to publish_branch) and tests/sofa/test_promote_publish_divergence_guard.py PushAndOpenLeaseTests",
-            "scenario": "First ad-hoc open of a brand-new impl branch: origin does not hold the branch yet, so push_and_open delegates to publish_branch(tracking=True) and takes the plain-push path.",
-            "expected": "A guard case on push_and_open itself pins that this argv carries -u and no --force-with-lease element, matching the base promise that the initial open always pushed with -u.",
-            "observed": "No supplied case combines tracking=True with an absent remote branch through push_and_open: the plain-push boundary is pinned only at helper level by AbsentRemoteBranchTests (default tracking=False) and the -u effect only in the lease case; the implementer deliberately delegated this boundary to the helper in the new class docstring.",
-            "evidence": "Collected inventory at head 99fa2fe8 lists no such case; static reading of the publish_branch hunk (implement.py:876-881) shows tracking appends -u independently of branch presence, so the base behavior on a first push is reproduced by construction; the two appends share no state, so a regression would require breaking a one-line unconditional append.",
-            "impact": "If the -u append ever regressed on this path, the first open would push without an upstream link and a later fetch/push would have to guess the branch; damage is recoverable with one manual push -u and is localized to this call site.",
-            "likelihood": "rare",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one fake-git case to PushAndOpenLeaseTests whose FakeGit reports no remote branch for the ls-remote leg; assert the captured push argv contains no --force-with-lease element and includes -u.",
-            "cause": "push-and-open-plain-push-argv-unpinned",
-            "signature": "bd5eaf97e1501e2fec4251dfc5d9a400cf6a45542cf7b4c1075a67d16f6550b5"
-          },
-          "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:863-884 (publish_branch signature and docstring)",
-            "scenario": "A maintainer adding a second caller of publish_branch reads the signature and docstring to recover the push contract; the docstring covers only the divergence lease, so the new tracking flag's effect must be re-derived from the body comment or the guard test.",
-            "expected": "The docstring states that tracking=True appends -u to link the branch to its origin upstream and that the default leaves the argv unchanged for existing callers.",
-            "observed": "The keyword-only tracking parameter was added with the docstring text unchanged; the flag's contract lives only in the inline body comment and the PushAndOpenLeaseTests docstring.",
-            "evidence": "Base..head diff shows the signature line changed and the following docstring lines untouched; the -u append carries its own comment; the test class docstring separately documents the -u expectation.",
+            "location": "tests/sofa/test_promote_publish_divergence_guard.py, comment above test_absent_remote_branch_with_tracking_keeps_upstream_link (added hunk, head ~:99-100)",
+            "scenario": "A maintainer about to edit publish_branch's -u handling skims the new test's comments to see what each case pins; the sentence 'Condition the -u append on a held branch and this case, not the lease case, is the one that goes red' reads on first pass as an instruction to condition -u on a held branch \u2014 the exact regression the case exists to catch \u2014 and only resolves to a hypothetical on a second reading.",
+            "expected": "A comment whose first reading matches its intent: the hypothetical regression, and which of the two cases would go red under it.",
+            "observed": "The hypothetical is written without its 'if', so the opening clause parses as an imperative directive; the assertions below disambiguate only after the reader cross-checks the code. The test itself is correct and live (guard proof pass), so this is comment wording only.",
+            "evidence": "The two added comment lines in the test diff hunk: '# The production call for a brand-new task branch is tracking=True with no remote head yet. Condition / # the -u append on a held branch and this case, not the lease case, is the one that goes red.'",
             "impact": "indirect",
             "likelihood": "rare",
             "evidence-strength": "static-reasoning",
@@ -2211,15 +2217,13 @@
             "disposition": "assessed",
             "status": "open",
             "owner": "implementer",
-            "fix": "Add one docstring sentence to publish_branch: 'With ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default keeps the argv identical for existing callers.'",
-            "cause": "publish-branch-docstring-omits-tracking",
-            "signature": "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937"
+            "fix": "Reword the comment to an explicit hypothetical, e.g. 'If the -u append were conditioned on a held branch, this absent-remote case \u2014 not the lease case \u2014 would go red.'",
+            "cause": "absent-tracking-test-comment-imperative-reading",
+            "signature": "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68"
           }
         },
         "review_responses": {
-          "56f6315f762ac173ef93c7afd5b5b38d734a94d8099285b0da2db7395eb14937": "Docstring states tracking=True appends -u and default keeps existing argv (src/sofa/implement.py publish_branch); extended with the source refspec contract this rework adds.",
-          "64d4f874f90a7d4bb248f2d3069ada7db541882fdd2a8ec166072f1711ce7cf3": "Absent-remote + tracking=True case at helper level exists and asserts plain push, -u, sshCommand, no lease (tests/sofa/test_promote_publish_divergence_guard.py AbsentRemoteBranchTests).",
-          "bd5eaf97e1501e2fec4251dfc5d9a400cf6a45542cf7b4c1075a67d16f6550b5": "push_and_open absent-remote case exists; its refspec assertion corrected to BRANCH, the form the protected PushAndOpenArgvTests expects, so the case now guards the real argv."
+          "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68": "Comment above tests/sofa/test_promote_publish_divergence_guard.py:99-100 reworded to an explicit hypothetical ('If the -u append were conditioned on a held branch, this case ... would go red'); assertions untouched."
         },
         "merge_conflict": {
           "paths": [
@@ -2282,11 +2286,31 @@
           "passed": false
         },
         "corrections": 2,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read (tests.sofa.test_implement.PushAndOpenArgvTests.test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read) | AssertionError: Tuples differ: ('-c'[136 chars]aaaaaaaaa', '-u', 'origin', 'HEAD:refs/heads/sofa/task-sofa-1') != ('-c'[136 chars]aaaaaaaaa', '-u', 'origin', 'sofa/task-sofa-1') | FAIL: test_an_emp"
+        "polish": {
+          "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_promote_publish_divergence_guard.py, comment above test_absent_remote_branch_with_tracking_keeps_upstream_link (added hunk, head ~:99-100)",
+            "scenario": "A maintainer about to edit publish_branch's -u handling skims the new test's comments to see what each case pins; the sentence 'Condition the -u append on a held branch and this case, not the lease case, is the one that goes red' reads on first pass as an instruction to condition -u on a held branch \u2014 the exact regression the case exists to catch \u2014 and only resolves to a hypothetical on a second reading.",
+            "expected": "A comment whose first reading matches its intent: the hypothetical regression, and which of the two cases would go red under it.",
+            "observed": "The hypothetical is written without its 'if', so the opening clause parses as an imperative directive; the assertions below disambiguate only after the reader cross-checks the code. The test itself is correct and live (guard proof pass), so this is comment wording only.",
+            "evidence": "The two added comment lines in the test diff hunk: '# The production call for a brand-new task branch is tracking=True with no remote head yet. Condition / # the -u append on a held branch and this case, not the lease case, is the one that goes red.'",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Reword the comment to an explicit hypothetical, e.g. 'If the -u append were conditioned on a held branch, this absent-remote case \u2014 not the lease case \u2014 would go red.'",
+            "cause": "absent-tracking-test-comment-imperative-reading",
+            "signature": "0ac4592c21221ea3188d40a8a820652bcb614b95ae880dfbf7479d54eae3ca68"
+          }
+        }
       }
     }
   },
   "acceptance_criteria": "Same fake-git test for Implement.push_and_open argv -> Push argv contains explicit `--force-with-lease=refs/heads/<branch>:<old-sha>` (with `-u`) and never a blind force.",
   "master_sha256": "bb1017c09547358e76dcbe8460448ac170fca973b4c451c9840d3af2bf7d4f85",
-  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged"
 }
