@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-  "rev": 233,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 238,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "170da87effd00dd1c86d1d67",
-    "expires": 1797415920.640368
+    "token": "84bfaec9bbc0c673123c0cc4",
+    "expires": 1797418304.652748
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
-    "sofa:deferred:implement.implement:4",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:6",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-16T09:12:00Z",
+  "updated": "2026-12-16T09:55:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +74,7 @@
         "src/sofa/triggers.py",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -130,7 +130,7 @@
         "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
         "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-85d7da5a48305e18e04ae5d1cb48febe",
-        "head": "fdc299a1495d764515cbc72a156bb3cb14b3eb93",
+        "head": "7d321fd243aeeef99a7b44e5b4ac5a33fabd05d6",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1252,7 +1252,7 @@
             "evidence": "preimage verified against head 1ec51b2c: line unique in serve_clients trigger branch. mutation keeps reply accepted but empties queue; case fails at assertEqual(len(queued), 1) and later first, = store.items. run: PYTHONPATH=src python -m unittest tests.sofa.test_triggers.TriggerRequestPathTests. revert restores head exactly."
           }
         ],
-        "implement_head": "fdc299a1495d764515cbc72a156bb3cb14b3eb93",
+        "implement_head": "7d321fd243aeeef99a7b44e5b4ac5a33fabd05d6",
         "guard_proof_carry": {
           "head": "fdc299a1495d764515cbc72a156bb3cb14b3eb93",
           "digest": "d00682645760deb0462a43f7dc2ffba05d250921cee824e9941e476443dde6e4",
@@ -2246,16 +2246,8 @@
         },
         "corrections": 2,
         "review_responses": {
-          "05cf571d80850435f0406296d9cffc3af7e38e6765b63db6cde83c866033e506": "Not resolved here: full stub dedupe rewrites TriggerRequestPathTests (protected c6 guard, cannot be edited). New cases reuse inline stubs; extraction filed to follow-up.",
-          "084ba526ca8f1501428c2469777b1f16369a7b463c690fb2383c8f99cdbb2da9": "advance() now builds a Store only when trigger_requests is non-empty (src/sofa/controller.py advance gate), so an idle tick pays no store construction.",
-          "2e2aea28563983d08171e0397bb80a32e47270d126f95a8bdc97116fe5363c43": "record_request rebuilds _pending from the on-disk authority minus tombstones instead of update(); PendingRequestForgetRaceTests pins the interleaving.",
-          "6eef2c441e34e91c89b651eccf88554937b75212974586fc643c4882722e7262": "TriggersState docstring now states the process-wide lock assumes one active project per process, and names the per-repo fix.",
-          "8ebde6e1c285e7182ce15ecd5439c40cf81b84d11651d116ea275c515a278782": "controller.trigger_request delegates to triggers.trigger_request; PENDING_KINDS and the shape rules have one definition.",
-          "9c4b4d53ff82e9df51e42e8454c8b1b8dd2663725c98c1c480468ac59b43d32f": "Duplicate whitelist deleted: controller.trigger_request only maps the shared validator's None to a refusal.",
-          "a111e1d7c6ff1ab909821a91c811f6f875635ae04534010d6c8933fd3be092cb": "Both drain returns dropped; drain_trigger_requests now returns None, matching its only call sites.",
-          "baa3a7923b73fb32d163fdaf132a38256629fb4cb17ba4d13f1c317832da198f": "Redundant key clause removed from the _read pending loop; the check is now `if entry is None:` with a note.",
-          "d8d26dd81ae94e3d3e99c15c722ee691092d47471d207df34fee7996eb002d39": "Same single-validator fix: transport and persistence gates call triggers.trigger_request, so a one-sided edit is impossible.",
-          "8fcdde99d54296a860c22246966a3f3cac9b20d1c44a783c6d2be1a41ff2df60": "AdvanceTriggerWiringTests executes Controller.advance(): one item minted via fire_key, queue empty, decisions tick observed; deleting either call site fails it."
+          "7f46a18a9719ae950fa189cb829394450ca507cfb1f736c4cce4fc304ef547b9": "Added setUp/tearDown sandboxing XDG_STATE_HOME to TriggerRequestDurabilityTests, TriggerRequestRecordFailureTests and AdvanceTriggerWiringTests, so accept/fire/forget writes land in a TemporaryDirectory; protected c6 guard untouched.",
+          "9ca7401b2dc9907cee65d0e16a16d89fb5d254772d31bae8c1b80bce8e38474e": "drain_trigger_requests now has an `except BaseException` branch after Refused/ERRORS that re-queues pending[index:] under c.lock, records trigger.drain_unexpected, then re-raises; new executed case TriggerDrainUnexpectedFaultTests.test_unexpected_fault_requeues_and_propagates patches enqueue_fire to raise RuntimeError and asserts queue intact plus propagation."
         },
         "polish": {
           "7f46a18a9719ae950fa189cb829394450ca507cfb1f736c4cce4fc304ef547b9": {
@@ -2302,5 +2294,5 @@
   },
   "acceptance_criteria": "new tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path -> red now; both enqueue once per caller idempotency key; replay accepted without second item",
   "master_sha256": "9a2a08f27a7f91cb462a76b2f794b7b46272778f073140e6fc8e9d5e4c559e05",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged"
 }

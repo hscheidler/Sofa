@@ -148,6 +148,8 @@ class CorrectionRoutingTests(unittest.TestCase):
 
         def git(tree, *args):
             calls.append(args)
+            if args[:2] == ("-c", "core.sshCommand=ssh -F /dev/null"):
+                args = args[2:]
             if args[0] == "rev-parse" and args[-1] == "HEAD":
                 return "a" * 40
             if args[0] == "rev-parse" and args[-1] == "origin/main":
@@ -165,6 +167,7 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["base"], "b" * 40)
         self.assertEqual(m["impl"]["head"], "b" * 40)
         self.assertIn("--ff-only", [a for c in calls for a in c])
+        self.assertTrue(any(c[:2] == ("-c", "core.sshCommand=ssh -F /dev/null") for c in calls))
 
 
 class FakeStore:

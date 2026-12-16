@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ga2hnxe2pfxryzf7",
-  "rev": 31,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 36,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7c37f6c356add3fea354ca35",
-    "expires": 1797415930.9259272
+    "token": "f2b2a5d91d4789bfe244cb62",
+    "expires": 1797417118.3811793
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.classify:5",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.define-done:1"
   ],
-  "updated": "2026-12-16T09:12:10Z",
+  "updated": "2026-12-16T09:34:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +43,13 @@
         "53d2e69e33294aa2a243f7de8010c634",
         "e1c81e7650b34dec8d0a5ec0badc6b98",
         "ebf1d098e4af4a11ac6d09e79197fefb",
-        "6ce50baa2c124c3ea473f437928b2c83"
+        "6ce50baa2c124c3ea473f437928b2c83",
+        "1e1f124fb1614540ac9f3824e6f9144b",
+        "129d5c3eb0574418a9eacd5345cc60aa"
       ],
-      "last_step_run": "3c512774f3634c30adc0e77805cd22f0",
+      "last_step_run": "706853ab81164f43954e75fbf5cddab9",
       "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ":299-301 `if r.get(\"external_ref\") == ref:` \u2014 single-ref compare, keeps legacy behaviour. `fc95d97`, no `in refs` set, no `isinstance(r, dict)` guard, so no TypeError path at claimed location. `git cat-file -t 0b3ba115` \u2192 'Not a valid object name'; grep tests/sofa/test_promote.py finds no `FollowupProbeTests` / cited case names, only external_ref fixtures at :27,:857,:993. Claimed head 0b3ba115 absent in sandbox; cannot confirm set-based rewrite exists.",
@@ -222,9 +223,88 @@
         }
       ],
       "operator_answer": "Yes: revision 0b3ba115d93453ba16f68ac2a384e7e289a21ba4 exists in the source repo (tip of origin/sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c, parent fb95d97). Its src/sofa/promote.py find_followup defines `refs = {r for r in (ref, *legacy_refs) if r}` and checks `if r.get(\"external_ref\") in refs:` (line 342), so a row with list/dict external_ref raises TypeError; the finding is valid, not stale/fabricated. Resume classification/assessment to fix it.",
-      "research_carry": "- `cd /source && git cat-file -t 0b3ba115d93453ba16f68ac2a384e7e289a21ba4 2>&1; git rev-parse --verify --quiet origin/sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c; git log --oneline -1 HEAD; git cat-file -t fb95d9734113de18f9a939ca46592d602d1b3986 2>&1` -> fatal: git cat-file: could not get object info fb95d97 Save the live work-item store commit"
+      "research_carry": "- `cd /source && git cat-file -t 0b3ba115d93453ba16f68ac2a384e7e289a21ba4 2>&1; git rev-parse --verify --quiet origin/sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c; git log --oneline -1 HEAD; git cat-file -t fb95d9734113de18f9a939ca46592d602d1b3986 2>&1` -> fatal: git cat-file: could not get object info fb95d97 Save the live work-item store commit",
+      "design": "Fix: keep Promoter.find_followup, guard row shape before ref test. Loop reads er = r.get(\"external_ref\"); skip when not isinstance(er, str); then membership/equality test on er. Applies to both loop shapes: `in refs` (0b3ba115, src/sofa/promote.py:342 per operator) and `== ref` (sandbox fb95d97, src/sofa/promote.py:300). Non-string ref means no legacy match: correct, store refs are strings (src/sofa/promote.py:355).\n\nRejected alternative A: wrap membership in try/except TypeError. Hides any other unhashable in the loop and gives no skip semantics.\nRejected alternative B: coerce ref to str. Fabricates matches for foreign rows, breaks idempotency key.\nRejected alternative C: leave base `== ref` loop and drop the branch rewrite. Not this item's call; PR #116 owns the rewrite.\n\nTouchpoints: src/sofa/promote.py find_followup loop (one function); tests/sofa/test_promote_unhashable_external_ref.py (new module, correct it); no other file.\n\nBoundaries: find_followup signature unchanged (C6); None/missing-ref rows stay non-matching; store.list() raising still returns None (src/sofa/promote.py:296-298); file_followup dedupe path untouched (src/sofa/promote.py:345-352); FollowupIdempotencyTests stay green (tests/sofa/test_promote.py:986).\n\nNo caller-visible new surface: no subcommand, no new API. Executable criteria run the method and its caller (C2, C4).\n\nBroken prior sensor: recorded reproduction tests/sofa/test_promote_unhashable_external_ref.py imported free function `find_followup` from sofa.promote; module has only the method (src/sofa/promote.py:293). Runner suite 1262/1263 + 3 failures: ImportError plus two test_inventory_collection_guard cases (impl.last_check). Implementation step must repair that module to build a Promoter with a fake store; do not keep the free-function call.\n\nRevision caveat: sandbox HEAD fb95d97 loop is `== ref`, never raises on list/dict; origin/sofa/task-sofa-115d64400a5dd9e97c7e6251ea638b3c absent, branch outside sandbox. C2/C4 are green at fb95d97 and red at 0b3ba115: they assert totality, not the symptom line.\n\nRisk low per metadata: one function, local, existing test pins, readily reversible. Effect acceptance_tests_pre_implementation=false: no new test written in this step; sensor module is the implementation step's to repair. C7 build rule applies to all tasks: ruff+mypy+full unfiltered suite, no new diagnostic.\n\nCoverage: read src/sofa/promote.py:293-302,312-355; tests/sofa/test_promote.py:1-49,145-149,986-1010; config/process/process.sofa.yaml:346-348. Ran: git log/rev-parse in /source. Could not run suite: work tree /work/sofa-ga2hnxe2pfxryzf7 missing; ref 0b3ba115 absent.\n\nQuestions to Ask a Human: none. Operator decision sofa-navbyeet4gna2v6m settled existence. Branch absence is sandbox fact, not a human question.\n\nFiled separately: none new. Diagnostics gaps already logged (reproduction.diagnostic_gaps).\n\nTask binding: pending (plan-and-tasks not run). C1-C5 bind to the implement task; C6-C7 end-state.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_promote_unhashable_external_ref.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_unhashable_external_ref -v",
+          "expected": "exit 0; module imports; no ImportError, no TypeError",
+          "id": "C1-sensor-totality",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_unhashable_external_ref.py::UnhashableExternalRefTests::test_row_with_list_external_ref_is_skipped_and_match_found",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_unhashable_external_ref.UnhashableExternalRefTests.test_row_with_list_external_ref_is_skipped_and_match_found",
+          "expected": "exit 0; rows [{'id':1,'external_ref':['foreign','record']},{'id':2,'external_ref':'sofa-2'}] -> {'id':2,'title':''}; ref 'sofa-9' -> None; no TypeError",
+          "id": "C2-unhashable-row-skipped",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_unhashable_external_ref.py::UnhashableExternalRefTests::test_dict_and_missing_id_rows_still_skipped",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_unhashable_external_ref.UnhashableExternalRefTests.test_dict_and_missing_id_rows_still_skipped",
+          "expected": "exit 0; non-dict row, id-less row, dict-valued ref row, None ref row all skipped; string-ref match still returned",
+          "id": "C3-other-malformed-shapes",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_unhashable_external_ref.py::UnhashableExternalRefTests::test_file_followup_survives_unhashable_row",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_unhashable_external_ref.UnhashableExternalRefTests.test_file_followup_survives_unhashable_row",
+          "expected": "exit 0; file_followup with store.list() holding a list-ref row returns the existing match or a created item; review step does not abort",
+          "id": "C4-caller-file-followup",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py::FollowupIdempotencyTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.FollowupIdempotencyTests",
+          "expected": "exit 0; existing behaviour before change green at /source; re-filed finding still reuses item",
+          "id": "C5-regression-idempotency",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py find_followup signature",
+          "check": "diff property: no new required positional parameter on Promoter.find_followup; one-arg caller src/sofa/promote.py:345 unchanged",
+          "expected": "find_followup(self, ref) call still valid; any branch-added *legacy_refs stays optional",
+          "id": "C6-signature-compat",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:346-348",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit 0, mypy exit 0, full unfiltered suite 1263/1263 pass; no new ruff/mypy diagnostic",
+          "id": "C7-build-no-new-diagnostic",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-sensor-totality",
+            "C2-unhashable-row-skipped",
+            "C3-other-malformed-shapes",
+            "C4-caller-file-followup",
+            "C5-regression-idempotency",
+            "C6-signature-compat",
+            "C7-build-no-new-diagnostic"
+          ],
+          "depends_on": [],
+          "description": "src/sofa/promote.py:293-302 find_followup loop: read `er = r.get(\"external_ref\")`; `continue` unless `isinstance(er, str)`; keep `er == ref` compare (and `in refs` membership where branch has it). Keep method signature `(self, ref)`, store.list try/except, return dict `{id,title}`. tests/sofa/test_promote_unhashable_external_ref.py: replace free-function import with `from sofa.promote import Promoter` and build via local store stub like tests/sofa/test_promote.py:48 `promoter()`; keep class `UnhashableExternalRefTests` and the three method names C2/C3/C4 name. Cases: list-ref row + string-ref match, `sofa-9` -> None; non-dict row, id-less row, dict-ref row, None-ref row skipped; file_followup over store.list with list-ref row returns match or created item. Invariants after: no TypeError on any row shape; None/missing refs never match; idempotency test behavior unchanged.",
+          "key": "t1",
+          "title": "Skip non-string external_ref rows in find_followup; repair totality sensor",
+          "touchpoints": [
+            "src/sofa/promote.py:293-302 find_followup",
+            "src/sofa/promote.py:345 file_followup caller",
+            "tests/sofa/test_promote_unhashable_external_ref.py",
+            "tests/sofa/test_promote.py:48 promoter factory (read-only reference)",
+            "tests/sofa/test_promote.py:986 FollowupIdempotencyTests"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ae1a0fb9bd7ec3dc93b9308cad74e349"
+      ]
     }
   },
   "master_sha256": "4254709bd930b1d28492ef4d443da11a7e35f506b2ebb75ee7443e167d2bfa23",
-  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged"
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

@@ -871,7 +871,9 @@ class Worker:
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
-        out = self.git(tree, "ls-remote", "origin", ref)
+        # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
+        # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
+        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "origin", ref)
         held = out.split()[0] if out.split() else ""
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
         if held:
@@ -1686,7 +1688,7 @@ class Worker:
         if head != base:
             return False
         try:
-            self.git(tree, "fetch", "--quiet", "origin", "main")
+            self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
             latest = self.git(tree, "rev-parse", "origin/main")
         except Refused:
             return False
@@ -1885,6 +1887,16 @@ class Worker:
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
             impl["verification"] = out
+            # An unproved criterion is an unmet one whatever the reply claims, so the guard gate runs before the
+            # verification shape check: a candidate whose verdicts would all pass still goes back to the step
+            # that owns the guard, never to the implementer. The acceptance check in Delivery.accept
+            # (src/sofa/delivery.py) compares the same two sets, so a gap that reached here could never be
+            # accepted anyway.
+            gaps = guard_gaps(m, impl.get("guard_proofs", []), impl.get("guard_rejections") or [],
+                              include_rejections=False)
+            if gaps:
+                return self.correct(task, m, "guard proof does not cover every done criterion: "
+                                    + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
             if check_verification(out, criteria(m["done_criteria"])):
                 return "verify-quality"
             if self.verification_unverifiable(out):
