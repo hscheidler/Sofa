@@ -31,6 +31,10 @@ TASK_BRANCH = re.compile(r"sofa/task-(?:sofa-)?[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
+                   "The command runs as /bin/sh -c, so multiline and heredoc command strings are valid shell "
+                   "input and reach the shell whole. "
+                   "A command string carrying tool-call markup is refused before execution, so send plain shell "
+                   "text rather than markup. "
                    "Read files with cat or sed; search and filter with find, grep, awk, head, tail, wc, or pipelines. "
                    f"Output over {CAP} bytes is cut at a line boundary and marked truncated: page a long file with "
                    "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
@@ -369,6 +373,58 @@ def snapshot(tree, revision, refs=(), upstream=None):
             subprocess.run(["git", "--git-dir", str(history), "fetch", "--no-tags", "--quiet", str(upstream),
                             f"{ref}:{ref}"], env=env, check=True)
         yield source
+
+
+def project_brief(tree, revision, cap=4096):
+    """A short map of the project's package roots and skill directories for the research prompt.
+
+    The brief is best effort: a missing or unreadable revision returns an empty string so a research step still
+    runs without it. Package roots come first, then the fixed skill directories; output stays within cap bytes.
+    """
+    try:
+        gitdir = subprocess.check_output(
+            ["git", "-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            text=True, stderr=subprocess.DEVNULL, timeout=30).strip()
+        git_binary = shutil.which("git")
+        # An empty common dir would make Path("").parent the current directory and leave a scratch dir behind.
+        if not git_binary or not gitdir:
+            return ""
+        with tempfile.TemporaryDirectory(prefix="sofa-brief-", dir=Path(gitdir).parent) as directory:
+            env = {"PATH": str(Path(git_binary).parent) + os.pathsep + os.defpath, "HOME": directory,
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+            listing = subprocess.check_output(
+                ["git", "--git-dir", gitdir, "ls-tree", "-r", "--name-only", revision],
+                env=env, text=True, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    names = listing.splitlines()
+    if not names:
+        return ""
+    roots = set()
+    for name in names:
+        parts = name.split("/")
+        if len(parts) == 3 and parts[0] == "src" and parts[2] == "__init__.py":
+            roots.add("src/" + parts[1])
+    lines = sorted(roots) + [f"config/skills/{name}" for name in ("process", "review", "smell")]
+    text = "\n".join(lines) + "\n"
+    if len(text.encode("utf-8")) <= cap:
+        return text
+    marker = "... (truncated)\n"
+    if cap <= 0:
+        return ""
+    budget = cap - len(marker.encode("utf-8"))
+    if budget < 0:
+        return marker.encode("utf-8")[:cap].decode("utf-8", errors="ignore")
+    kept = []
+    used = 0
+    for line in lines:
+        row = line + "\n"
+        size = len(row.encode("utf-8"))
+        if used + size > budget:
+            break
+        kept.append(row)
+        used += size
+    return "".join(kept) + marker
 
 
 def inspect(source, function, deadline):
