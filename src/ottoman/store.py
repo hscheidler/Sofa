@@ -551,7 +551,7 @@ class Tracker:
                         raise ValueError("state is not an object")
                 # ValueError covers both json.JSONDecodeError and UnicodeDecodeError from read_text, so a state
                 # file ending mid-multibyte character is named too instead of aborting the scan. The files are
-                # left as they are; reconcile only reports.
+                # left as they are; reconcile only reports, then carries on with the next master.
                 except (ValueError, AttributeError, OSError):
                     problems.append(f"unreadable state: {self._state_path(iid).name}")
                     continue
