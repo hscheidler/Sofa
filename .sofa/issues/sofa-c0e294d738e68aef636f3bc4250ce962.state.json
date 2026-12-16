@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-c0e294d738e68aef636f3bc4250ce962",
-  "rev": 22,
+  "rev": 26,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1d4d40af52f45484f2922495",
+    "expires": 1797443852.978835
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-c0e294d738e68aef636f3bc4250ce962",
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-16T01:20:23Z",
+  "updated": "2026-12-16T16:57:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,7 +108,7 @@
         "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
         "branch": "sofa/task-sofa-c0e294d738e68aef636f3bc4250ce962",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-c0e294d738e68aef636f3bc4250ce962",
-        "head": "4ee1b65cae98070fbc43e60ec44757999001d87c",
+        "head": "e92dba69b442d528a92215060178922f4491bb14",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -271,19 +275,18 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard)",
-                "ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard",
-                "ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
+                "ERROR: test_probe_success_path_returns_target_without_pip (tests.install.test_install_gateway_probe_timeout_guard.ProbeSuccessPathGuard.test_probe_success_path_returns_target_without_pip)",
+                "AttributeError: 'ProbeSuccessPathGuard' object has no attribute '_prefix_with_probe_target'",
                 "FAILED (errors=1)",
                 "Traceback (most recent call last):"
               ],
               "counts": {
-                "total": 1003,
-                "passed": 1002,
+                "total": 1006,
+                "passed": 1005,
                 "failed": 1
               },
               "failures": [
-                "tests.install.test_install_gateway_probe_timeout_guard"
+                "test_probe_success_path_returns_target_without_pip"
               ],
               "passed": false
             }
@@ -590,8 +593,8 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 0,
-        "last_correction": "check-build failed: unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
+        "corrections": 1,
+        "last_correction": "check-build failed: unit-tests: ERROR: test_probe_success_path_returns_target_without_pip (tests.install.test_install_gateway_probe_timeout_guard.ProbeSuccessPathGuard.test_probe_success_path_returns_target_without_pip) | AttributeError: 'ProbeSuccessPathGuard' object has no attribute '_prefix_with_probe_target' | FAILED (errors=1)",
         "guard_pending": "unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
         "pending_guard_cases": [
           "test_install_gateway_probe_timeout_guard"
@@ -646,7 +649,7 @@
             "evidence": "case patches subprocess.run to return returncode 0, asserts install_gateway returns the gateway target with exactly one subprocess call (probe only, pip never invoked); plus the guard module itself is collected by the discovery command, so the full unittest run is the sensor for the remaining criteria"
           }
         ],
-        "implement_head": "4ee1b65cae98070fbc43e60ec44757999001d87c",
+        "implement_head": "e92dba69b442d528a92215060178922f4491bb14",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -661,15 +664,7 @@
             "request": "Correction limit 2 reached: check-build failed: unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
             "at": "2026-12-16T00:19:45Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "Import-time failure, not a logic failure. New guard file does `from install.install import install_gateway` (tests/install/test_install_gateway_probe_timeout_guard.py:20). Under the discovery command (`PYTHONPATH=src python -m unittest discover -s tests -t .`) the top-level name `install` resolves to a plain module, not the `src/install` package: loader reports `ModuleNotFoundError: No module named 'install.install'; 'install' is not a package`, which only occurs when `install` is found as a non-package module ahead of the src namespace on sys.path. Evidence: 1002 other tests pass, only this new module fails to import; lint and mypy pass; `src/install/install.py` exists per the applied diff. So the guard never runs and C1/C3/C4/C7 are unverified. Assertions in the guard are fine; only its import mechanism is wrong for this repo's layout. The test path is pinned by C1 (`python -m unittest tests.install.test_install_gateway_probe_timeout_guard`), so the file must stay where it is; the fix is confined to its import boilerplate.",
-          "instruction": "Grant edit access to tests/install/test_install_gateway_probe_timeout_guard.py only to repair how it imports the module under test \u2014 replace `from install.install import install_gateway` with an import that does not rely on the top-level `install` package resolution (e.g., resolve the repo root from `__file__`, put `src/install` on sys.path and `from install import install_gateway`, or load `src/install/install.py` via importlib.util.spec_from_file_location), keeping every test class, assertion and mutation-sensing check byte-identical, and verify with `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (1003 tests, 0 failures) plus the C1 command before handing back.",
-          "decision": "allow_exception",
-          "paths": [
-            "tests/install/test_install_gateway_probe_timeout_guard.py"
-          ]
-        }
+        ]
       },
       "remediation": {
         "actions": [

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-8e6e8b76b64e31f5df494cad387b945b",
-  "rev": 39,
-  "status": "open",
-  "assignee": null,
+  "rev": 52,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d96547dddf3bdf520b2ca9ed",
-    "expires": 1797439718.640901
+    "token": "4a37145f830d6b96ac1633fb",
+    "expires": 1797444829.9866726
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8e6e8b76b64e31f5df494cad387b945b",
-    "sofa:deferred:validate-and-merge.adversarial-review:3",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:6"
   ],
-  "updated": "2026-12-16T15:49:41Z",
+  "updated": "2026-12-16T17:13:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +73,7 @@
         "src/sofa/decisions.py:103-113 (tick passes)",
         "tests/sofa/test_inbox.py (reminder/escalation tests)"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "d067e300192f44f3bd52a9af4b6c7424",
       "approval_required": true,
       "decision": {
@@ -1724,161 +1724,121 @@
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "bound check executed: case tests.sofa.test_inbox.InboxAnswerTests.test_reminder_and_escalation_are_additive present in runner inventory at head bda11828; full unfiltered suite green 1293/1293, exit 0 (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'). baseline at base ef14315: 1292/1292 pass; ruff and mypy exit 0 both sides; no new diagnostic; build configuration unchanged (same three commands). guard is a sensor: mutation at src/sofa/decisions.py:86 flips expiry actor 'sofa-deadline'->'sofa-reminder', guard case failed under mutation, proof pass. legs pinned by guard (tests/sofa/test_inbox.py new case): legacy gate without new fields expires/parks exactly as today (state expired, actor sofa-deadline, answer 'Decision deadline elapsed', notification recipient/gate/reason, next_step parked, sofa:q-failed-work+sofa:notify labels, sofa:waiting removed, gate closed, no metadata.sofa.reminder, deadline==created_at+gate_seconds); reminder recorded once at metadata.sofa.reminder between remind_at and deadline, no duplicate on second due pass, decision stays waiting, gate open; escalation reassigns owner to named operator only past deadline, escalated_at timezone-aware, reminder preserved. test-set composition: 1292->1293 = one added guard case, existing inbox cases byte-unchanged in diff, no assertion weakened"
+              "evidence": "Executable criterion, bound case tests.sofa.test_inbox.InboxAnswerTests.test_reminder_and_escalation_are_additive present in runner inventory at head 045ee9370c0aa26f814bb92ea4df4d48d193a98e. Full suite green unfiltered: 1293/1293 passed, exit 0 (baseline 1292/1292; delta is this guard case). Guard mutation proof: flipped actor 'sofa-deadline' to 'sofa-reminder' at src/sofa/decisions.py:86, a line the change leaves byte-identical; guard's own case failed under mutation \u2014 sensor proven. Case legs pin all three promises: legacy park with notification record, labels sofa:q-failed-work + sofa:notify, gate closed, no reminder key; once-only reminder at metadata.sofa.reminder matched by gate id, no expiry before deadline; escalation reassigns owner to named operator only past deadline, escalated_at offset-aware, reminder not duplicated. Also pins absent-fields-keep-computed-deadline (deadline == gate.created_at + gate_seconds) in legacy and re-open legs."
             }
           ],
           "retrospective": {
-            "fit": "right-sized; one criterion, one executable bound check, evidence complete",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "reading diff, guard proof and inventories; no retries, no re-runs needed",
+            "fit": "Right-sized. One criterion, evidence complete.",
+            "missing": "Open review findings referenced by operator answer absent from inputs.",
+            "wanted": "Those findings inlined, so verifier can confirm addressed state at head.",
+            "cost": "Most effort on cross-checking operator-answer regression against head code; guard evidence read once, reused.",
             "friction": "none",
             "cheaper": "yes",
-            "notes": "deadline stamp now prefers waiter created_at over gate clock inside open_decision (src/sofa/decisions.py:65-95); documented in diff docstring, pinned by guard legacy leg, operator approved. review should also weigh touchpoint line ranges vs diff hunks; scope not graded here"
+            "notes": "Operator answer names regression already absent in supplied head; stale relative to branch tip. Runner should re-pair answer with current head."
           },
           "handover": {
-            "done": "C4 verified pass. Head bda11828 vs base ef14315. Suite 1293/1293 green, baseline 1292/1292. Guard mutation proof failed own guard case at src/sofa/decisions.py:86 \u2014 sensor alive. Sensors-intact: existing inbox acceptance cases untouched, one guard case added.",
-            "remains": "review step: judge scope and behavior of implement commit bda11828. Runner owns promote/rework/parking after review.",
-            "next": "run review step on implement commit bda11828 against base ef14315, files src/sofa/decisions.py and tests/sofa/test_inbox.py.",
-            "decided": "C4 scored from executed evidence only: inventory + green suite + mutation proof; verifier has no shell. Deadline-clock refinement (gate clock -> waiter created_at when present) flagged for review as documented refinement inside approved open_decision touchpoint, not a scored failure; option rejected: scoring fail \u2014 criterion legs all pass and expiry/park path byte-identical.",
-            "invariants": "check commands pinned: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Protected: existing cases in tests/sofa/test_inbox.py; decision-lock write protocol in src/sofa/decisions.py.",
-            "verified": "compared baseline vs head diagnostics: lint/mypy exit 0 both sides, no new diagnostic, suite unfiltered and green; guard proof record inspected; inventory membership confirmed at stamped revision bda11828.",
-            "assumed": "merge-patch drops explicit None so unset gate fields stay absent \u2014 read from code comment and store tests, not re-executed by this step."
+            "done": "Verified C4 pass at head 045ee9370c0aa26f814bb92ea4df4d48d193a98e. Sensors intact. Suite green 1293/1293, lint and types clean, mutation proof valid.",
+            "remains": "Runner merge decision. Operator answer's named regression absent at head; remaining review findings unaudited \u2014 not supplied.",
+            "next": "Runner re-evaluates operator answer against this verdict; rework only if a supplied finding is still open in src/sofa/decisions.py.",
+            "decided": "C4 scored pass on executed evidence, not implementer claims; rejected scoring fail on operator answer because code shows head anchors deadline to gate created_at.",
+            "invariants": "Protection set untouched; lint/types/full-suite commands fixed; C4 mutation must keep failing its guard case.",
+            "verified": "Guard case in inventory at head; head suite green unfiltered; mutation flipped src/sofa/decisions.py:86 actor and failed the case.",
+            "assumed": "Remaining open review findings from operator answer exist but were not supplied; content unchecked."
+          },
+          "integrity_evidence": "Implement diff touches tests/sofa/test_inbox.py only by additions: import widening (tick, timedelta, timezone) and new method test_reminder_and_escalation_are_additive. Four existing inbox cases byte-unchanged. No acceptance test edited, deleted, skipped, or weakened.",
+          "scope": "in-scope",
+          "scope_files": [
+            "src/sofa/decisions.py",
+            "tests/sofa/test_inbox.py"
+          ],
+          "scope_note": "Both files inside declared touchpoints. Review owns final scope call.",
+          "operator_answer_check": {
+            "named_regression": "fresh computed-deadline gate anchored to item created_at",
+            "finding": "Absent at head. open_decision deadline-is-None branch anchors to _stamp(gate['created_at']) (src/sofa/decisions.py), matching base behavior; no item created_at anchor anywhere in diff. Guard legacy and re-open legs assert deadline == gate.created_at + gate_seconds; green at head. Remaining review findings referenced by operator answer not supplied \u2014 cannot grade them here."
+          },
+          "reproduction": {
+            "task_class": "enhancement, no defect reproduction named",
+            "guard_case_before": "absent at base ef143157; behavior it asserts not in tick loop \u2014 pending-red at base per guard evidence",
+            "guard_case_after": "collected and green at head 045ee937"
+          },
+          "diagnostics": {
+            "build_configuration": "identical commands at both revisions: ruff check ., mypy src/sofa src/ottoman src/diwan, unittest discover full unfiltered",
+            "before": "baseline: lint exit 0, types exit 0, 1292/1292 unit tests, no diagnostics",
+            "after": "head: lint exit 0, types exit 0, 1293/1293 unit tests, no diagnostics",
+            "verdict": "no new diagnostic; suite passed unfiltered"
+          },
+          "design_promises": [
+            {
+              "promise": "legacy gate expires and parks exactly as today including notification",
+              "kept_by": "decide untouched; tick legacy branch passes identical ('expired','sofa-deadline','Decision deadline elapsed') triple; guard legacy leg pins notification recipient/gate/reason, labels, parked next_step, closed gate"
+            },
+            {
+              "promise": "absent fields keep the computed deadline",
+              "kept_by": "deadline-is-None branch computes from gate['created_at'] exactly as base line did; legacy leg asserts equality"
+            },
+            {
+              "promise": "escalation target is a named operator, records who/when",
+              "kept_by": "text() validation at write and at _escalate; owner set to escalate_to, escalated_at stamped; legs assert owner 'reviewer' and aware stamp"
+            },
+            {
+              "promise": "public API additive only",
+              "kept_by": "new params keyword-only with None defaults; existing callers unchanged; tick/decide signatures unchanged"
+            }
+          ],
+          "unverifiable": [],
+          "coverage": {
+            "read": [
+              "supplied diff",
+              "full src/sofa/decisions.py",
+              "full tests/sofa/test_inbox.py",
+              "guard proofs",
+              "baseline and head check results",
+              "head test inventory"
+            ],
+            "runner_executed": [
+              "ruff exit 0",
+              "mypy exit 0",
+              "unittest 1293/1293 exit 0",
+              "C4 mutation proof \u2014 guard case failed under mutation"
+            ],
+            "not_reached": [
+              "other project modules not supplied (storage, planning, runner, profile)",
+              "no shell \u2014 no independent run; relied on runner-executed results",
+              "open review findings named by operator answer not supplied"
+            ]
           }
         },
         "prediction": {
-          "task": "sofa-8e6e8b76b64e31f5df494cad387b945b",
-          "title": "Deadline, reminder and escalation additive fields",
-          "round": 1,
-          "converged": true,
-          "comparison_boundary": "base ef143157b6ddaa4f5bcda4070320824a1a8f75d3 vs head bda11828f093699ed682100456ef78a152584082, taken from the supplied diff only. Merge base not independently recomputed; no repo access in this step. Scope: src/sofa/decisions.py (open_decision record, new _due/_record_reminder/_escalate, tick) and tests/sofa/test_inbox.py (C4 test). Rename/config/generated artifacts: none in diff. Base or scope unavailable: no; limitation is diff-only evidence.",
-          "verdict": "LGTM",
-          "probability": 0.86,
-          "findings_deciding_verdict": [
-            "R1",
-            "R2"
-          ],
-          "verdict_reasoning": "Open findings R1, R2 both minor. No major, critical or unknown-severity open finding. New reminder/escalation surface is executed by C4 check, so the unverified-change reject rule does not apply. LGTM with bounded polish pass; no further review round.",
-          "round_statement": "Round 1. previous_findings not supplied, so no prior open signatures to recheck and no restatement duty; nothing reports against a previous set, so no divergence. Nothing to converge against; trivially converged.",
-          "implementer_responses": "not supplied; operator_answer present (approval to implement) and consistent with head. No prior findings to mark addressed/follow-up against responses.",
-          "perspectives_reviewed": [
-            "review-behavior",
-            "review-test-evidence",
-            "review-readability",
-            "review-error-handling"
-          ],
-          "checks_run": [
-            {
-              "check": "Executable execution of tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive on head",
-              "result": "not run \u2014 no execution environment or suite results handed to this step; stated as limitation rather than assumed"
-            },
-            {
-              "check": "Static trace of tick branch order, once-only lock/fresh-read paths, merge-patch None-drop against C4 assertions",
-              "result": "consistent \u2014 no contradiction found"
-            }
-          ],
-          "missing_evidence": [
-            "No pytest/build result on head supplied to this step; C4 executable verified present, not verified passing.",
-            "text() helper definition not in diff; assumed it rejects empty escalation targets.",
-            "Callers of open_decision/tick outside the diff not enumerated; assumed none passes naive clocks.",
-            "Rest of test_inbox.py and other suite files not supplied; assumed no other tick coverage."
-          ],
-          "unreviewed_areas": [
-            "decisions.py outside the supplied hunks read only at hunk granularity.",
-            "Runtime behavior of the named refusal branches (never executed by any supplied check).",
-            "Interaction with scheduler invoking tick() in production paths."
-          ],
-          "findings": [
-            {
-              "id": "R1",
-              "signature": "one bad schedule stamp refuses the entire tick pass for all waiting items",
-              "cause": "tick-refusal-blocks-pass",
-              "location": "src/sofa/decisions.py:307-390 (head hunk @@ -291,14 +307,84 @@): unguarded tick for-loop plus _due and _escalate",
-              "attribution": "review-error-handling perspective, coordinator, static reasoning",
-              "scenario": "One waiting item's metadata.sofa carries an unreadable or zone-less remind_at or deadline stamp, or a rejectable escalation target \u2014 for example injected by a direct metadata edit of the kind the new C4 test itself performs via store.update \u2014 and tick runs.",
-              "expected": "The refusal identifies the offending record (item id, gate id, field name) and the remaining waiting items still expire or escalate in the same pass.",
-              "observed": "Refused('decision timestamp is unreadable'), Refused('decision timestamp is not timezone-aware') or the escalation-target text() refusal propagates out of the for-loop; the message names no record and no remaining waiting item is processed in that pass.",
-              "evidence": "tick's loop body has no per-item exception handling; _due raises before any persist; _escalate calls text(d.get('escalate_to')) on the in-loop path.",
-              "impact": "degraded \u2014 every waiting decision in the store stops being expired or escalated until the bad record is found and fixed, so customer workflows wait past deadline with no unblock",
-              "likelihood": "rare \u2014 the store's own writers emit valid ISO stamps; only out-of-band metadata edits or hand-written records trigger it",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Wrap per-item processing in the tick loop, catch Refused, include the item id, gate id and field name in the refusal message, and continue with the remaining waiting items."
-            },
-            {
-              "id": "R2",
-              "signature": "named refusal branches and post-escalation stability have no executable check",
-              "cause": "refusal-branches-and-reopen-paths-no-check",
-              "location": "src/sofa/decisions.py:307-390 (_due refusal branches, tick timezone-aware guard); open_decision re-open path where explicit None must drop stale scheduling fields",
-              "attribution": "review-test-evidence perspective, coordinator, static reasoning",
-              "scenario": "Checks run over head; the surface the change adds is exercised only by tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive.",
-              "expected": "Each named refusal (unreadable stamp, zone-less stamp, tick's timezone-aware clock guard), the once-only post-escalation invariant that a later pass leaves an escalated waiting record alone, and the merge-patch removal of explicitly-None fields on a re-opened gate each execute under a check.",
-              "observed": "The diff's single new test covers only happy paths: legacy expiry with notification, reminder once-only, escalation reassign with who/when. No check executes either _due refusal branch, tick's clock guard, a second pass after escalation, or a re-open that must not inherit stale remind_at/escalate_to/escalated_at.",
-              "evidence": "Inspection of the diff: the only test addition is the C4 happy-path test; no other check results were supplied to this step.",
-              "impact": "indirect \u2014 the refusal and once-only guarantees the head's docstrings advertise can regress unnoticed",
-              "likelihood": "not-applicable",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Add checks for both _due refusal branches, tick's clock guard, a later pass after escalation, and a re-open that must not inherit stale scheduling fields."
-            },
-            {
-              "id": "R3",
-              "signature": "legacy default deadline clock moves from gate stamp to item stamp",
-              "cause": "deadline-base-item-created-at",
-              "location": "src/sofa/decisions.py, open_decision deadline computation: opened = item.get('created_at') or gate['created_at']",
-              "attribution": "review-behavior perspective, coordinator, static reasoning",
-              "scenario": "Legacy caller opens a gate without passing deadline; the item's created_at precedes store.manual_gate's stamp by a moment.",
-              "expected": "A strict reading of 'legacy gate expires and parks exactly as today' would keep deadline = gate.created_at + gate_seconds.",
-              "observed": "deadline = item.created_at + gate_seconds, earlier by the item-to-gate stamp gap, so expiry can fire slightly earlier than the old clock.",
-              "evidence": "Head docstring documents the item-clock drift rationale; criterion C4's executable test asserts deadline == item created_at + gate_seconds, so the shift is the criterion's pinned intent, not a deviation.",
-              "impact": "indirect \u2014 only answers arriving inside the stamp-gap sliver are affected",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "implementer",
-              "fix": "none needed \u2014 the shift is the computed deadline C4 pins and is documented in the head docstring"
-            }
-          ],
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "Legacy expiry path unchanged: diff leaves decide/parking/notification code untouched; new tick legacy branch makes the same decide(item,id,'expired','sofa-deadline','Decision deadline elapsed') call as base \u2014 src/sofa/decisions.py tick hunk. Reminder once-only via fresh read under writer()+_decision_lock, guard 'reminder' in sofa (_record_reminder). Escalation replaces that pass's expiry, once via escalated_at guard (_escalate); escalated record stays waiting. Absent fields stored absent: record sets explicit None, merge patch drops them \u2014 matches C4 assertions. Deadline base shift gate.created_at -> item.created_at documented and pinned by C4 (R3, addressed).",
-            "review-test-evidence": "C4 executable present in head: tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive covers additive-absent fields, legacy full mechanics incl. notification record (recipient OWNER, gate, reason), no reminder on legacy, reminder once-only, no pre-deadline expiry, deadline preserved, escalation reassigns owner only past the point and records who/when. Gaps: _due refusal branches, tick clock guard, later-pass-after-escalation, re-open inheritance \u2014 no supplied check executes them (R2). No check execution results handed to this step; nothing ran here.",
-            "review-readability": "Docstrings on open_decision/_due/_record_reminder/_escalate state rationale: item-clock drift, RFC 7386 merge semantics, named refusal, replace-expiry. Comments cite store behavior (observed escalation-gate carry). New helpers follow file conventions: text(), need(), writer(), _decision_lock. No open readability finding; trivial nit: _record_reminder and _escalate repeat ~8-line fresh-read boilerplate.",
-            "review-error-handling": "_due turns silent skips/TypeError failures into named Refused; tick guards timezone-aware clock. Residual: tick loop unguarded \u2014 one malformed stamp or rejected escalation target on one record refuses the whole pass store-wide and the message lacks record identity (R1, minor, open). Base tick had the same unguarded-parse property for deadline; new refusals extend it to the new fields."
+            "review-behavior": "Computed deadline anchors to gate row's own created_at: src/sofa/decisions.py head hunk @@+63, `_stamp(gate[\"created_at\"]) + policy[\"gate_seconds\"]` \u2014 operator-named regression fixed in head. Caller-supplied deadline validated via _stamp, honored. remind_at, escalate_to validated at write, named Refused; naive stamp refused. Record adds remind_at/escalate_to/escalated_at=None; merge patch drops explicit None \u2192 unset fields absent, old-record shape. Re-open sets sofa.reminder=None \u2192 stale marker cannot silence new gate. tick @@+320: aware-clock need; reminder check separate from deadline \u2192 late remind_at still records plus expiry; deadline due + escalate_to \u2192 _escalate once (escalated_at guard, owner=escalate_to revalidated via text(), escalated_at set); no escalate_to \u2192 legacy decide('expired','sofa-deadline') unchanged; escalated gates skip expiry afterward. Legacy no-field records: .get()\u2192None \u2192 legacy path unchanged.",
+            "review-test-evidence": "Criterion C4 executable: tests/sofa/test_inbox.py hunk @@+147, test_reminder_and_escalation_are_additive. Legacy leg: deadline==gate.created_at+POLICY gate_seconds (pins anchor fix); expired state/actor/answer; notification recipient/gate/reason; next_step parked; labels q-failed-work/notify; waiting removed; gate closed; no reminder key. Reminder leg: pre-due tick empty; due tick writes metadata.sofa.reminder once, decision waiting, deadline unchanged; second due pass identical marker (once-only). Escalation leg: at deadline owner 'reviewer', escalated_at aware. Compose legs: remind-only still expires as OWNER; escalate-only reassigns, no reminder key; re-open: later gate keeps own full window, own marker. Refusal legs: bad/naive stamps, non-name target refuse at open_decision; tick refuses bad stored remind_at, decision stays waiting. Not executed here \u2014 no runner available.",
+            "review-readability": "Helpers _stamp/_due/_reminded/_record_reminder/_escalate one job each, rationale docstrings state anchor-from-gate choice, once-only via fresh read under lock, escalation-replaces-expiry (src/sofa/decisions.py @@+320). tick comment explains why reminder and deadline checks are separate. Merge-patch None-drop semantics documented inline at both write sites in open_decision (@@+63). New params keyword-only with defaults \u2192 existing call sites unchanged.",
+            "review-error-handling": "Named refusals replace silent skips: _stamp raises Refused('decision timestamp is unreadable'), refuses zone-less; tick needs aware clock; _record_reminder/_escalate guard sofa/decision shapes with need(); _escalate revalidates target via text(). open_decision validates at write \u2192 caller-supplied bad stamp cannot persist and abort later tick passes; values written by other paths refuse at the reading tick (pinned; decision left waiting). Unverified hypothesis: gate row's copied sofa record may show stale owner/escalated_at after escalation \u2014 decide/store internals absent from diff."
           },
           "retrospective": {
-            "fit": "Right-sized. Diff-only review of one source file plus tests. No repo access, no execution in this step.",
-            "missing": "No repo checkout or test runner handed to this step; no prior-round findings or head check results supplied.",
-            "wanted": "Handed pytest results on head bda1182, so the _due refusal branches could be validated by execution instead of static reasoning.",
-            "cost": "Effort went to re-deriving merge-patch None-drop semantics and hand-tracing tick branch order across the hunk.",
-            "friction": "Task line refs (decisions.py:23-27, 103-113) stale versus head hunks (~66-91, ~307-390); cost one re-read to re-anchor.",
+            "fit": "Right-sized. Two hunks, one test file. Done in one sitting.",
+            "missing": "No test runner for tests/sofa/test_inbox.py. previous_findings record absent; only operator-named signature available.",
+            "wanted": "Runner output for C4 test (pairs with missing runner). Prior-round finding records with cause tokens (pairs with missing previous_findings).",
+            "cost": "Effort: anchor wording vs operator statement; merge-patch None trace; hunk line-number re-derivation.",
+            "friction": "Operator answer lacks cause token and previous_findings. Description refs (decisions.py:23-27, 103-113) mismatch supplied diff hunks.",
             "cheaper": "unsure",
-            "notes": "C4 prose 'exactly as today' versus its executable pin of the item-created_at deadline resolved in favor of the executable criterion; recorded as R3 addressed rather than dropped."
+            "notes": "Convergence claim limited to operator-named signature; other prior findings unverifiable without previous_findings."
           },
           "handover": {
-            "done": "Reviewed head bda11828f093699ed682100456ef78a152584082 against base ef143157b6ddaa4f5bcda4070320824a1a8f75d3 for task sofa-8e6e8b76b64e31f5df494cad387b945b. Diff analyzed in full; findings R1-R3 filed; round 1; verdict LGTM with minor-only open set.",
-            "remains": "1) Implementer: apply R1 fix (per-item guard in src/sofa/decisions.py tick loop, record identity in refusal messages). 2) Implementer: add R2 checks (_due refusals, tick clock guard, post-escalation later pass, re-open inheritance). 3) Runner: execute test suite on head; no results were supplied to this step.",
-            "next": "Claim task sofa-8e6e8b76b64e31f5df494cad387b945b polish pass; first action: edit src/sofa/decisions.py tick loop per R1 fix.",
-            "decided": "Verdict LGTM, not reject: the change's new reminder/escalation surface is executed by criterion C4's check and all open findings are minor. Deadline-base shift (gate stamp to item stamp) treated as C4-pinned intent, recorded R3 addressed. Rejected alternative: reject verdict \u2014 requires an open major/critical/unknown finding; none found.",
-            "invariants": "Do not change: merge-patch explicit-None drop semantics the record relies on; legacy decide(...) call shape 'expired'/'sofa-deadline'/'Decision deadline elapsed'; once-only guards ('reminder' in sofa, escalated_at); escalation never expires an escalated record.",
-            "verified": "Static read of the full supplied diff, both files; traced tick branch order, lock and fresh-read once-only paths, and merge-patch None behavior against each C4 assertion. Nothing executed.",
-            "assumed": "utcnow() returns a timezone-aware datetime; text() rejects empty escalation targets; store stamps are UTC-aware ISO strings; no other suite file exercises tick; the supplied base is the merge base."
+            "done": "Reviewed base ef143157..head 045ee937, task sofa-8e6e8b76. Four assigned perspectives evidenced. Operator-named open major regression re-checked: addressed \u2014 head anchors computed deadline to gate['created_at'] (src/sofa/decisions.py @@+63); C4 test pins deadline==gate.created_at+gate_seconds (tests/sofa/test_inbox.py @@+147).",
+            "remains": "1) Execute tests/sofa/test_inbox.py C4 plus existing suites. 2) Verify any other prior-round open findings \u2014 previous_findings not supplied, only operator-named signature verifiable. 3) Verdict step issues final LGTM/reject from this prediction.",
+            "next": "Run unit-test runner on tests/sofa/test_inbox.py, attach output; verdict step reads probability 0.85 plus checklist.",
+            "decided": "Operator-named regression = addressed, not open: head reads gate['created_at'], C4 legacy leg asserts anchor. Rejected alternative: head still anchors item created_at \u2014 no such expression exists in head hunks. No new open finding above hypothesis from assigned perspectives \u2192 verifiable open set closes \u2192 this round converges on that set.",
+            "invariants": "Head 045ee9370c0aa26f814bb92ea4df4d48d193a98e; base ef143157b6ddaa4f5bcda4070320824a1a8f75d3. C4 executable test stays in tests/sofa/test_inbox.py. Decision clock aware end to end (tick need, _stamp). Unset optional fields rely on merge patch dropping explicit None.",
+            "verified": "Static diff read only: src/sofa/decisions.py hunks @@-63/+63 and @@-291/+320; tests/sofa/test_inbox.py hunk @@+147. Nothing executed \u2014 no runner available.",
+            "assumed": "Store merge patch drops explicit None recursively (inline comments only; store code unseen). utcnow() and store stamps timezone-aware (inferred from test asserting escalated_at.utcoffset()). store.manual_gate stamps created_at at creation (comments only). Operator answer predates this head, i.e. describes prior revision."
           }
         },
         "review": {
           "base": "ef143157b6ddaa4f5bcda4070320824a1a8f75d3",
-          "head": "bda11828f093699ed682100456ef78a152584082",
-          "stat": "src/sofa/decisions.py    | 94 +++++++++++++++++++++++++++++++++++++++++++++---\n tests/sofa/test_inbox.py | 86 ++++++++++++++++++++++++++++++++++++++++++--\n 2 files changed, 174 insertions(+), 6 deletions(-)",
+          "head": "045ee9370c0aa26f814bb92ea4df4d48d193a98e",
+          "stat": "src/sofa/decisions.py    | 122 +++++++++++++++++++++++++++++++++--\n tests/sofa/test_inbox.py | 164 ++++++++++++++++++++++++++++++++++++++++++++++-\n 2 files changed, 280 insertions(+), 6 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1920,155 +1880,115 @@
               {
                 "id": "C4",
                 "verdict": "pass",
-                "evidence": "bound check executed: case tests.sofa.test_inbox.InboxAnswerTests.test_reminder_and_escalation_are_additive present in runner inventory at head bda11828; full unfiltered suite green 1293/1293, exit 0 (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'). baseline at base ef14315: 1292/1292 pass; ruff and mypy exit 0 both sides; no new diagnostic; build configuration unchanged (same three commands). guard is a sensor: mutation at src/sofa/decisions.py:86 flips expiry actor 'sofa-deadline'->'sofa-reminder', guard case failed under mutation, proof pass. legs pinned by guard (tests/sofa/test_inbox.py new case): legacy gate without new fields expires/parks exactly as today (state expired, actor sofa-deadline, answer 'Decision deadline elapsed', notification recipient/gate/reason, next_step parked, sofa:q-failed-work+sofa:notify labels, sofa:waiting removed, gate closed, no metadata.sofa.reminder, deadline==created_at+gate_seconds); reminder recorded once at metadata.sofa.reminder between remind_at and deadline, no duplicate on second due pass, decision stays waiting, gate open; escalation reassigns owner to named operator only past deadline, escalated_at timezone-aware, reminder preserved. test-set composition: 1292->1293 = one added guard case, existing inbox cases byte-unchanged in diff, no assertion weakened"
+                "evidence": "Executable criterion, bound case tests.sofa.test_inbox.InboxAnswerTests.test_reminder_and_escalation_are_additive present in runner inventory at head 045ee9370c0aa26f814bb92ea4df4d48d193a98e. Full suite green unfiltered: 1293/1293 passed, exit 0 (baseline 1292/1292; delta is this guard case). Guard mutation proof: flipped actor 'sofa-deadline' to 'sofa-reminder' at src/sofa/decisions.py:86, a line the change leaves byte-identical; guard's own case failed under mutation \u2014 sensor proven. Case legs pin all three promises: legacy park with notification record, labels sofa:q-failed-work + sofa:notify, gate closed, no reminder key; once-only reminder at metadata.sofa.reminder matched by gate id, no expiry before deadline; escalation reassigns owner to named operator only past deadline, escalated_at offset-aware, reminder not duplicated. Also pins absent-fields-keep-computed-deadline (deadline == gate.created_at + gate_seconds) in legacy and re-open legs."
               }
             ],
             "retrospective": {
-              "fit": "right-sized; one criterion, one executable bound check, evidence complete",
-              "missing": "none",
-              "wanted": "none",
-              "cost": "reading diff, guard proof and inventories; no retries, no re-runs needed",
+              "fit": "Right-sized. One criterion, evidence complete.",
+              "missing": "Open review findings referenced by operator answer absent from inputs.",
+              "wanted": "Those findings inlined, so verifier can confirm addressed state at head.",
+              "cost": "Most effort on cross-checking operator-answer regression against head code; guard evidence read once, reused.",
               "friction": "none",
               "cheaper": "yes",
-              "notes": "deadline stamp now prefers waiter created_at over gate clock inside open_decision (src/sofa/decisions.py:65-95); documented in diff docstring, pinned by guard legacy leg, operator approved. review should also weigh touchpoint line ranges vs diff hunks; scope not graded here"
+              "notes": "Operator answer names regression already absent in supplied head; stale relative to branch tip. Runner should re-pair answer with current head."
             },
             "handover": {
-              "done": "C4 verified pass. Head bda11828 vs base ef14315. Suite 1293/1293 green, baseline 1292/1292. Guard mutation proof failed own guard case at src/sofa/decisions.py:86 \u2014 sensor alive. Sensors-intact: existing inbox acceptance cases untouched, one guard case added.",
-              "remains": "review step: judge scope and behavior of implement commit bda11828. Runner owns promote/rework/parking after review.",
-              "next": "run review step on implement commit bda11828 against base ef14315, files src/sofa/decisions.py and tests/sofa/test_inbox.py.",
-              "decided": "C4 scored from executed evidence only: inventory + green suite + mutation proof; verifier has no shell. Deadline-clock refinement (gate clock -> waiter created_at when present) flagged for review as documented refinement inside approved open_decision touchpoint, not a scored failure; option rejected: scoring fail \u2014 criterion legs all pass and expiry/park path byte-identical.",
-              "invariants": "check commands pinned: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Protected: existing cases in tests/sofa/test_inbox.py; decision-lock write protocol in src/sofa/decisions.py.",
-              "verified": "compared baseline vs head diagnostics: lint/mypy exit 0 both sides, no new diagnostic, suite unfiltered and green; guard proof record inspected; inventory membership confirmed at stamped revision bda11828.",
-              "assumed": "merge-patch drops explicit None so unset gate fields stay absent \u2014 read from code comment and store tests, not re-executed by this step."
+              "done": "Verified C4 pass at head 045ee9370c0aa26f814bb92ea4df4d48d193a98e. Sensors intact. Suite green 1293/1293, lint and types clean, mutation proof valid.",
+              "remains": "Runner merge decision. Operator answer's named regression absent at head; remaining review findings unaudited \u2014 not supplied.",
+              "next": "Runner re-evaluates operator answer against this verdict; rework only if a supplied finding is still open in src/sofa/decisions.py.",
+              "decided": "C4 scored pass on executed evidence, not implementer claims; rejected scoring fail on operator answer because code shows head anchors deadline to gate created_at.",
+              "invariants": "Protection set untouched; lint/types/full-suite commands fixed; C4 mutation must keep failing its guard case.",
+              "verified": "Guard case in inventory at head; head suite green unfiltered; mutation flipped src/sofa/decisions.py:86 actor and failed the case.",
+              "assumed": "Remaining open review findings from operator answer exist but were not supplied; content unchecked."
+            },
+            "integrity_evidence": "Implement diff touches tests/sofa/test_inbox.py only by additions: import widening (tick, timedelta, timezone) and new method test_reminder_and_escalation_are_additive. Four existing inbox cases byte-unchanged. No acceptance test edited, deleted, skipped, or weakened.",
+            "scope": "in-scope",
+            "scope_files": [
+              "src/sofa/decisions.py",
+              "tests/sofa/test_inbox.py"
+            ],
+            "scope_note": "Both files inside declared touchpoints. Review owns final scope call.",
+            "operator_answer_check": {
+              "named_regression": "fresh computed-deadline gate anchored to item created_at",
+              "finding": "Absent at head. open_decision deadline-is-None branch anchors to _stamp(gate['created_at']) (src/sofa/decisions.py), matching base behavior; no item created_at anchor anywhere in diff. Guard legacy and re-open legs assert deadline == gate.created_at + gate_seconds; green at head. Remaining review findings referenced by operator answer not supplied \u2014 cannot grade them here."
+            },
+            "reproduction": {
+              "task_class": "enhancement, no defect reproduction named",
+              "guard_case_before": "absent at base ef143157; behavior it asserts not in tick loop \u2014 pending-red at base per guard evidence",
+              "guard_case_after": "collected and green at head 045ee937"
+            },
+            "diagnostics": {
+              "build_configuration": "identical commands at both revisions: ruff check ., mypy src/sofa src/ottoman src/diwan, unittest discover full unfiltered",
+              "before": "baseline: lint exit 0, types exit 0, 1292/1292 unit tests, no diagnostics",
+              "after": "head: lint exit 0, types exit 0, 1293/1293 unit tests, no diagnostics",
+              "verdict": "no new diagnostic; suite passed unfiltered"
+            },
+            "design_promises": [
+              {
+                "promise": "legacy gate expires and parks exactly as today including notification",
+                "kept_by": "decide untouched; tick legacy branch passes identical ('expired','sofa-deadline','Decision deadline elapsed') triple; guard legacy leg pins notification recipient/gate/reason, labels, parked next_step, closed gate"
+              },
+              {
+                "promise": "absent fields keep the computed deadline",
+                "kept_by": "deadline-is-None branch computes from gate['created_at'] exactly as base line did; legacy leg asserts equality"
+              },
+              {
+                "promise": "escalation target is a named operator, records who/when",
+                "kept_by": "text() validation at write and at _escalate; owner set to escalate_to, escalated_at stamped; legs assert owner 'reviewer' and aware stamp"
+              },
+              {
+                "promise": "public API additive only",
+                "kept_by": "new params keyword-only with None defaults; existing callers unchanged; tick/decide signatures unchanged"
+              }
+            ],
+            "unverifiable": [],
+            "coverage": {
+              "read": [
+                "supplied diff",
+                "full src/sofa/decisions.py",
+                "full tests/sofa/test_inbox.py",
+                "guard proofs",
+                "baseline and head check results",
+                "head test inventory"
+              ],
+              "runner_executed": [
+                "ruff exit 0",
+                "mypy exit 0",
+                "unittest 1293/1293 exit 0",
+                "C4 mutation proof \u2014 guard case failed under mutation"
+              ],
+              "not_reached": [
+                "other project modules not supplied (storage, planning, runner, profile)",
+                "no shell \u2014 no independent run; relied on runner-executed results",
+                "open review findings named by operator answer not supplied"
+              ]
             }
           },
           "prediction": {
-            "task": "sofa-8e6e8b76b64e31f5df494cad387b945b",
-            "title": "Deadline, reminder and escalation additive fields",
-            "round": 1,
-            "converged": true,
-            "comparison_boundary": "base ef143157b6ddaa4f5bcda4070320824a1a8f75d3 vs head bda11828f093699ed682100456ef78a152584082, taken from the supplied diff only. Merge base not independently recomputed; no repo access in this step. Scope: src/sofa/decisions.py (open_decision record, new _due/_record_reminder/_escalate, tick) and tests/sofa/test_inbox.py (C4 test). Rename/config/generated artifacts: none in diff. Base or scope unavailable: no; limitation is diff-only evidence.",
-            "verdict": "LGTM",
-            "probability": 0.86,
-            "findings_deciding_verdict": [
-              "R1",
-              "R2"
-            ],
-            "verdict_reasoning": "Open findings R1, R2 both minor. No major, critical or unknown-severity open finding. New reminder/escalation surface is executed by C4 check, so the unverified-change reject rule does not apply. LGTM with bounded polish pass; no further review round.",
-            "round_statement": "Round 1. previous_findings not supplied, so no prior open signatures to recheck and no restatement duty; nothing reports against a previous set, so no divergence. Nothing to converge against; trivially converged.",
-            "implementer_responses": "not supplied; operator_answer present (approval to implement) and consistent with head. No prior findings to mark addressed/follow-up against responses.",
-            "perspectives_reviewed": [
-              "review-behavior",
-              "review-test-evidence",
-              "review-readability",
-              "review-error-handling"
-            ],
-            "checks_run": [
-              {
-                "check": "Executable execution of tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive on head",
-                "result": "not run \u2014 no execution environment or suite results handed to this step; stated as limitation rather than assumed"
-              },
-              {
-                "check": "Static trace of tick branch order, once-only lock/fresh-read paths, merge-patch None-drop against C4 assertions",
-                "result": "consistent \u2014 no contradiction found"
-              }
-            ],
-            "missing_evidence": [
-              "No pytest/build result on head supplied to this step; C4 executable verified present, not verified passing.",
-              "text() helper definition not in diff; assumed it rejects empty escalation targets.",
-              "Callers of open_decision/tick outside the diff not enumerated; assumed none passes naive clocks.",
-              "Rest of test_inbox.py and other suite files not supplied; assumed no other tick coverage."
-            ],
-            "unreviewed_areas": [
-              "decisions.py outside the supplied hunks read only at hunk granularity.",
-              "Runtime behavior of the named refusal branches (never executed by any supplied check).",
-              "Interaction with scheduler invoking tick() in production paths."
-            ],
-            "findings": [
-              {
-                "id": "R1",
-                "signature": "one bad schedule stamp refuses the entire tick pass for all waiting items",
-                "cause": "tick-refusal-blocks-pass",
-                "location": "src/sofa/decisions.py:307-390 (head hunk @@ -291,14 +307,84 @@): unguarded tick for-loop plus _due and _escalate",
-                "attribution": "review-error-handling perspective, coordinator, static reasoning",
-                "scenario": "One waiting item's metadata.sofa carries an unreadable or zone-less remind_at or deadline stamp, or a rejectable escalation target \u2014 for example injected by a direct metadata edit of the kind the new C4 test itself performs via store.update \u2014 and tick runs.",
-                "expected": "The refusal identifies the offending record (item id, gate id, field name) and the remaining waiting items still expire or escalate in the same pass.",
-                "observed": "Refused('decision timestamp is unreadable'), Refused('decision timestamp is not timezone-aware') or the escalation-target text() refusal propagates out of the for-loop; the message names no record and no remaining waiting item is processed in that pass.",
-                "evidence": "tick's loop body has no per-item exception handling; _due raises before any persist; _escalate calls text(d.get('escalate_to')) on the in-loop path.",
-                "impact": "degraded \u2014 every waiting decision in the store stops being expired or escalated until the bad record is found and fixed, so customer workflows wait past deadline with no unblock",
-                "likelihood": "rare \u2014 the store's own writers emit valid ISO stamps; only out-of-band metadata edits or hand-written records trigger it",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "minor",
-                "disposition": "assessed",
-                "status": "open",
-                "owner": "implementer",
-                "fix": "Wrap per-item processing in the tick loop, catch Refused, include the item id, gate id and field name in the refusal message, and continue with the remaining waiting items."
-              },
-              {
-                "id": "R2",
-                "signature": "named refusal branches and post-escalation stability have no executable check",
-                "cause": "refusal-branches-and-reopen-paths-no-check",
-                "location": "src/sofa/decisions.py:307-390 (_due refusal branches, tick timezone-aware guard); open_decision re-open path where explicit None must drop stale scheduling fields",
-                "attribution": "review-test-evidence perspective, coordinator, static reasoning",
-                "scenario": "Checks run over head; the surface the change adds is exercised only by tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive.",
-                "expected": "Each named refusal (unreadable stamp, zone-less stamp, tick's timezone-aware clock guard), the once-only post-escalation invariant that a later pass leaves an escalated waiting record alone, and the merge-patch removal of explicitly-None fields on a re-opened gate each execute under a check.",
-                "observed": "The diff's single new test covers only happy paths: legacy expiry with notification, reminder once-only, escalation reassign with who/when. No check executes either _due refusal branch, tick's clock guard, a second pass after escalation, or a re-open that must not inherit stale remind_at/escalate_to/escalated_at.",
-                "evidence": "Inspection of the diff: the only test addition is the C4 happy-path test; no other check results were supplied to this step.",
-                "impact": "indirect \u2014 the refusal and once-only guarantees the head's docstrings advertise can regress unnoticed",
-                "likelihood": "not-applicable",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "minor",
-                "disposition": "assessed",
-                "status": "open",
-                "owner": "implementer",
-                "fix": "Add checks for both _due refusal branches, tick's clock guard, a later pass after escalation, and a re-open that must not inherit stale scheduling fields."
-              },
-              {
-                "id": "R3",
-                "signature": "legacy default deadline clock moves from gate stamp to item stamp",
-                "cause": "deadline-base-item-created-at",
-                "location": "src/sofa/decisions.py, open_decision deadline computation: opened = item.get('created_at') or gate['created_at']",
-                "attribution": "review-behavior perspective, coordinator, static reasoning",
-                "scenario": "Legacy caller opens a gate without passing deadline; the item's created_at precedes store.manual_gate's stamp by a moment.",
-                "expected": "A strict reading of 'legacy gate expires and parks exactly as today' would keep deadline = gate.created_at + gate_seconds.",
-                "observed": "deadline = item.created_at + gate_seconds, earlier by the item-to-gate stamp gap, so expiry can fire slightly earlier than the old clock.",
-                "evidence": "Head docstring documents the item-clock drift rationale; criterion C4's executable test asserts deadline == item created_at + gate_seconds, so the shift is the criterion's pinned intent, not a deviation.",
-                "impact": "indirect \u2014 only answers arriving inside the stamp-gap sliver are affected",
-                "likelihood": "rare",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "minor",
-                "disposition": "assessed",
-                "status": "addressed",
-                "owner": "implementer",
-                "fix": "none needed \u2014 the shift is the computed deadline C4 pins and is documented in the head docstring"
-              }
-            ],
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "Legacy expiry path unchanged: diff leaves decide/parking/notification code untouched; new tick legacy branch makes the same decide(item,id,'expired','sofa-deadline','Decision deadline elapsed') call as base \u2014 src/sofa/decisions.py tick hunk. Reminder once-only via fresh read under writer()+_decision_lock, guard 'reminder' in sofa (_record_reminder). Escalation replaces that pass's expiry, once via escalated_at guard (_escalate); escalated record stays waiting. Absent fields stored absent: record sets explicit None, merge patch drops them \u2014 matches C4 assertions. Deadline base shift gate.created_at -> item.created_at documented and pinned by C4 (R3, addressed).",
-              "review-test-evidence": "C4 executable present in head: tests/sofa/test_inbox.py::test_reminder_and_escalation_are_additive covers additive-absent fields, legacy full mechanics incl. notification record (recipient OWNER, gate, reason), no reminder on legacy, reminder once-only, no pre-deadline expiry, deadline preserved, escalation reassigns owner only past the point and records who/when. Gaps: _due refusal branches, tick clock guard, later-pass-after-escalation, re-open inheritance \u2014 no supplied check executes them (R2). No check execution results handed to this step; nothing ran here.",
-              "review-readability": "Docstrings on open_decision/_due/_record_reminder/_escalate state rationale: item-clock drift, RFC 7386 merge semantics, named refusal, replace-expiry. Comments cite store behavior (observed escalation-gate carry). New helpers follow file conventions: text(), need(), writer(), _decision_lock. No open readability finding; trivial nit: _record_reminder and _escalate repeat ~8-line fresh-read boilerplate.",
-              "review-error-handling": "_due turns silent skips/TypeError failures into named Refused; tick guards timezone-aware clock. Residual: tick loop unguarded \u2014 one malformed stamp or rejected escalation target on one record refuses the whole pass store-wide and the message lacks record identity (R1, minor, open). Base tick had the same unguarded-parse property for deadline; new refusals extend it to the new fields."
+              "review-behavior": "Computed deadline anchors to gate row's own created_at: src/sofa/decisions.py head hunk @@+63, `_stamp(gate[\"created_at\"]) + policy[\"gate_seconds\"]` \u2014 operator-named regression fixed in head. Caller-supplied deadline validated via _stamp, honored. remind_at, escalate_to validated at write, named Refused; naive stamp refused. Record adds remind_at/escalate_to/escalated_at=None; merge patch drops explicit None \u2192 unset fields absent, old-record shape. Re-open sets sofa.reminder=None \u2192 stale marker cannot silence new gate. tick @@+320: aware-clock need; reminder check separate from deadline \u2192 late remind_at still records plus expiry; deadline due + escalate_to \u2192 _escalate once (escalated_at guard, owner=escalate_to revalidated via text(), escalated_at set); no escalate_to \u2192 legacy decide('expired','sofa-deadline') unchanged; escalated gates skip expiry afterward. Legacy no-field records: .get()\u2192None \u2192 legacy path unchanged.",
+              "review-test-evidence": "Criterion C4 executable: tests/sofa/test_inbox.py hunk @@+147, test_reminder_and_escalation_are_additive. Legacy leg: deadline==gate.created_at+POLICY gate_seconds (pins anchor fix); expired state/actor/answer; notification recipient/gate/reason; next_step parked; labels q-failed-work/notify; waiting removed; gate closed; no reminder key. Reminder leg: pre-due tick empty; due tick writes metadata.sofa.reminder once, decision waiting, deadline unchanged; second due pass identical marker (once-only). Escalation leg: at deadline owner 'reviewer', escalated_at aware. Compose legs: remind-only still expires as OWNER; escalate-only reassigns, no reminder key; re-open: later gate keeps own full window, own marker. Refusal legs: bad/naive stamps, non-name target refuse at open_decision; tick refuses bad stored remind_at, decision stays waiting. Not executed here \u2014 no runner available.",
+              "review-readability": "Helpers _stamp/_due/_reminded/_record_reminder/_escalate one job each, rationale docstrings state anchor-from-gate choice, once-only via fresh read under lock, escalation-replaces-expiry (src/sofa/decisions.py @@+320). tick comment explains why reminder and deadline checks are separate. Merge-patch None-drop semantics documented inline at both write sites in open_decision (@@+63). New params keyword-only with defaults \u2192 existing call sites unchanged.",
+              "review-error-handling": "Named refusals replace silent skips: _stamp raises Refused('decision timestamp is unreadable'), refuses zone-less; tick needs aware clock; _record_reminder/_escalate guard sofa/decision shapes with need(); _escalate revalidates target via text(). open_decision validates at write \u2192 caller-supplied bad stamp cannot persist and abort later tick passes; values written by other paths refuse at the reading tick (pinned; decision left waiting). Unverified hypothesis: gate row's copied sofa record may show stale owner/escalated_at after escalation \u2014 decide/store internals absent from diff."
             },
             "retrospective": {
-              "fit": "Right-sized. Diff-only review of one source file plus tests. No repo access, no execution in this step.",
-              "missing": "No repo checkout or test runner handed to this step; no prior-round findings or head check results supplied.",
-              "wanted": "Handed pytest results on head bda1182, so the _due refusal branches could be validated by execution instead of static reasoning.",
-              "cost": "Effort went to re-deriving merge-patch None-drop semantics and hand-tracing tick branch order across the hunk.",
-              "friction": "Task line refs (decisions.py:23-27, 103-113) stale versus head hunks (~66-91, ~307-390); cost one re-read to re-anchor.",
+              "fit": "Right-sized. Two hunks, one test file. Done in one sitting.",
+              "missing": "No test runner for tests/sofa/test_inbox.py. previous_findings record absent; only operator-named signature available.",
+              "wanted": "Runner output for C4 test (pairs with missing runner). Prior-round finding records with cause tokens (pairs with missing previous_findings).",
+              "cost": "Effort: anchor wording vs operator statement; merge-patch None trace; hunk line-number re-derivation.",
+              "friction": "Operator answer lacks cause token and previous_findings. Description refs (decisions.py:23-27, 103-113) mismatch supplied diff hunks.",
               "cheaper": "unsure",
-              "notes": "C4 prose 'exactly as today' versus its executable pin of the item-created_at deadline resolved in favor of the executable criterion; recorded as R3 addressed rather than dropped."
+              "notes": "Convergence claim limited to operator-named signature; other prior findings unverifiable without previous_findings."
             },
             "handover": {
-              "done": "Reviewed head bda11828f093699ed682100456ef78a152584082 against base ef143157b6ddaa4f5bcda4070320824a1a8f75d3 for task sofa-8e6e8b76b64e31f5df494cad387b945b. Diff analyzed in full; findings R1-R3 filed; round 1; verdict LGTM with minor-only open set.",
-              "remains": "1) Implementer: apply R1 fix (per-item guard in src/sofa/decisions.py tick loop, record identity in refusal messages). 2) Implementer: add R2 checks (_due refusals, tick clock guard, post-escalation later pass, re-open inheritance). 3) Runner: execute test suite on head; no results were supplied to this step.",
-              "next": "Claim task sofa-8e6e8b76b64e31f5df494cad387b945b polish pass; first action: edit src/sofa/decisions.py tick loop per R1 fix.",
-              "decided": "Verdict LGTM, not reject: the change's new reminder/escalation surface is executed by criterion C4's check and all open findings are minor. Deadline-base shift (gate stamp to item stamp) treated as C4-pinned intent, recorded R3 addressed. Rejected alternative: reject verdict \u2014 requires an open major/critical/unknown finding; none found.",
-              "invariants": "Do not change: merge-patch explicit-None drop semantics the record relies on; legacy decide(...) call shape 'expired'/'sofa-deadline'/'Decision deadline elapsed'; once-only guards ('reminder' in sofa, escalated_at); escalation never expires an escalated record.",
-              "verified": "Static read of the full supplied diff, both files; traced tick branch order, lock and fresh-read once-only paths, and merge-patch None behavior against each C4 assertion. Nothing executed.",
-              "assumed": "utcnow() returns a timezone-aware datetime; text() rejects empty escalation targets; store stamps are UTC-aware ISO strings; no other suite file exercises tick; the supplied base is the merge base."
+              "done": "Reviewed base ef143157..head 045ee937, task sofa-8e6e8b76. Four assigned perspectives evidenced. Operator-named open major regression re-checked: addressed \u2014 head anchors computed deadline to gate['created_at'] (src/sofa/decisions.py @@+63); C4 test pins deadline==gate.created_at+gate_seconds (tests/sofa/test_inbox.py @@+147).",
+              "remains": "1) Execute tests/sofa/test_inbox.py C4 plus existing suites. 2) Verify any other prior-round open findings \u2014 previous_findings not supplied, only operator-named signature verifiable. 3) Verdict step issues final LGTM/reject from this prediction.",
+              "next": "Run unit-test runner on tests/sofa/test_inbox.py, attach output; verdict step reads probability 0.85 plus checklist.",
+              "decided": "Operator-named regression = addressed, not open: head reads gate['created_at'], C4 legacy leg asserts anchor. Rejected alternative: head still anchors item created_at \u2014 no such expression exists in head hunks. No new open finding above hypothesis from assigned perspectives \u2192 verifiable open set closes \u2192 this round converges on that set.",
+              "invariants": "Head 045ee9370c0aa26f814bb92ea4df4d48d193a98e; base ef143157b6ddaa4f5bcda4070320824a1a8f75d3. C4 executable test stays in tests/sofa/test_inbox.py. Decision clock aware end to end (tick need, _stamp). Unset optional fields rely on merge patch dropping explicit None.",
+              "verified": "Static diff read only: src/sofa/decisions.py hunks @@-63/+63 and @@-291/+320; tests/sofa/test_inbox.py hunk @@+147. Nothing executed \u2014 no runner available.",
+              "assumed": "Store merge patch drops explicit None recursively (inline comments only; store code unseen). utcnow() and store stamps timezone-aware (inferred from test asserting escalated_at.utcoffset()). store.manual_gate stamps created_at at creation (comments only). Operator answer predates this head, i.e. describes prior revision."
             }
           },
           "criteria": [
@@ -2083,11 +2003,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-8e6e8b76b64e31f5df494cad387b945b",
-          "head": "bda11828f093699ed682100456ef78a152584082",
+          "head": "045ee9370c0aa26f814bb92ea4df4d48d193a98e",
           "base": "ef143157b6ddaa4f5bcda4070320824a1a8f75d3",
           "opened": true,
           "number": 274,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/274"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/274",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "bda11828f093699ed682100456ef78a152584082",
@@ -2773,5 +2694,5 @@
   },
   "acceptance_criteria": "Open gate without remind_at/escalate_to, run tick past deadline; then gate with remind_at before deadline and escalate_to. -> Legacy gate expires and parks exactly as today; reminding gate records one reminder without expiring before deadline; escalation reassigns owner only at configured point and records who/when.",
   "master_sha256": "9e6a326377a356629ed0ae48b06a94e2a5a40add16028aa68d3464021b2c7810",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 6; no retry charged"
 }
