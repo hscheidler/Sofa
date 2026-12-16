@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
-  "rev": 23,
-  "status": "open",
-  "assignee": null,
+  "rev": 34,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "191a8e58c30a500646acc5f9",
-    "expires": 1797451598.7779868
+    "token": "ce499b23dcecc03c157d2e58",
+    "expires": 1797453787.7390208
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T19:22:22Z",
+  "updated": "2026-12-16T19:43:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +73,7 @@
         "src/sofa/gateway.py:321 (BaseHTTPRequestHandler pattern)",
         "tests/sofa/test_inbox.py (channel parity)"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "d067e300192f44f3bd52a9af4b6c7424",
       "approval_required": true,
       "decision": {
@@ -109,7 +109,7 @@
         "base": "279f19f62c5aee7ba171f78c7b0c2fe4667d574c",
         "branch": "sofa/task-sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
-        "head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
+        "head": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -302,8 +302,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1425,
-                "passed": 1425
+                "total": 1428,
+                "passed": 1428
               },
               "failures": [],
               "passed": true
@@ -941,9 +941,12 @@
           "tests.sofa.test_implement_worktree_strand.EnsureWorktreeMissingLinkTest.test_missing_link_tree_is_quarantined_and_recreated",
           "tests.sofa.test_inbox.InboxAnswerTests.test_channels_share_one_answer_path",
           "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_answer_records_actor_and_time",
+          "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_cli_dispatch_renders_and_answers",
+          "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_http_surface_answers_through_one_path",
           "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_keeps_owner_and_expiry_rules",
           "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_refuses_a_gate_it_cannot_resolve",
           "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_refuses_a_malformed_decision_record",
+          "tests.sofa.test_inbox.InboxAnswerTests.test_inbox_render_names_the_failing_project",
           "tests.sofa.test_inbox.InboxAnswerTests.test_reminder_and_escalation_are_additive",
           "tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release",
           "tests.sofa.test_instance_guard.ProbeStateTest.test_a_dead_pid_on_our_host_is_stale_and_removed",
@@ -1778,7 +1781,7 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
+        "test_inventory_revision": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
         "guards": [
           {
             "criterion": "C5",
@@ -1793,9 +1796,9 @@
             "evidence": "Baseline green before additions: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' = 1424/1424 pass at head 279f19f62c5aee7ba171f78c7b0c2fe4667d574c (supplied checks: lint 0, types 0, unit-tests 1424/1424). Existing inventory around the touchpoints: tests.sofa.test_inbox has 5 registered cases (test_inbox_answer_records_actor_and_time, test_inbox_keeps_owner_and_expiry_rules, test_inbox_refuses_a_gate_it_cannot_resolve, test_inbox_refuses_a_malformed_decision_record, test_reminder_and_escalation_are_additive) and tests.sofa.test_decisions has 7 ManualGateTests cases; all exercise decisions.answer/decide and open_decision on a real Store, none exercises a rendered channel surface or compares one channel against another, so C5 (channel parity, no channel-local state) is unprotected. Scratch experiment (step 5, reverted, tree unchanged): rewriting the answer delegation in a scratch copy so the returned record carries a channel-local state name ('answered') leaves test_inbox_answer_records_actor_and_time and test_inbox_keeps_owner_and_expiry_rules green because both sides of those comparisons call the same answer/decide path, so the existing set does not pin that the record the channels hand to their surfaces is the unmodified decide record; only a two-channel comparison case catches it. New guard case test_channels_share_one_answer_path asserts the documented contract (C5), not current output: CLI-channel render and web-channel render on one store produce equal rows with equal decisive fields, and a web-channel answer and a CLI-channel answer on two fixtures produce decide-equivalent stored state (decision record equals the one a direct decide call writes apart from id/deadline/at, next_step resumed, gate closed, sofe:waiting dropped). The case imports the channel seams from src/sofa/inbox.py inside the test method, so the module still collects and the 1424 baseline cases stay green until implementation lands; the guard is pending until then and the mutation proof is re-run at the implemented head, where this old line still exists because the task pins the answer delegation byte-unchanged."
           }
         ],
-        "implement_head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
+        "implement_head": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
         "guard_proof_carry": {
-          "head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
+          "head": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
           "digest": "7e8dd49d1f1e2f2886d02b712eba8147574f6b1dbd900b90e10610e595fbb776",
           "proofs": [
             {
@@ -1823,59 +1826,59 @@
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "task sofa-9fe03bf518bcd2cab7ee5431cea6cc28. bound check = named case tests/sofa/test_inbox.py::test_channels_share_one_answer_path. case present in runner-collected inventory at head bc3a1c87. head suite green, full unfiltered discover: 1425/1425 exit 0; baseline at base 279f19f6 = 1424/1424; delta +1 = this case only, no existing case lost. guard mutation proof executed at head: src/sofa/decisions.py answer delegation 'return decide(...)' mutated to set state 'answered' before return; the guard case failed under that mutation; proof=pass, so the case is a real sensor for channel-local state. diff read confirms contract: src/sofa/inbox.py:83-100 _CliChannel and _WebChannel share _StoreChannel.answer delegating to decisions.answer -> decide; both render methods return [dict(row) copies] of one waiting_rows read; no channel-local state anywhere in the new module. src/sofa/decisions.py diff only inside main() argv dispatch; answer/decide bodies byte-unchanged. boundary: case drives the channel objects both surfaces share, not a live HTTP socket or argv parse; the bound check for C5 is the named case. pass."
+              "evidence": "Bound case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_channels_share_one_answer_path (head 09aecca7). Full unfiltered suite green at head: 1428/1428, lint exit 0, mypy exit 0. Baseline base 279f19f6: 1424/1424 \u2014 +4 new cases, zero new diagnostics. Guard mutation proof pass: mutation at src/sofa/decisions.py (`d[\"state\"] = \"answered\"` before return) made the guard case fail \u2014 sensor detects channel-local state, case named test_channels_share_one_answer_path. Sibling bound checks green and in inventory: test_inbox_http_surface_answers_through_one_path (serve/page/POST through decisions.answer, 303/400/404 legs), test_inbox_cli_dispatch_renders_and_answers (multi-project render + one-project answer), test_inbox_render_names_the_failing_project. Case asserts contract: cli/web render equal rows, channel answers decide-equivalent (skip id/deadline/at), next_step worktree, sofa:waiting dropped, gate closed."
             }
           ],
           "retrospective": {
-            "fit": "one criterion. one diff. right-sized.",
-            "missing": "no shell given. runner outputs sufficed.",
-            "wanted": "none.",
-            "cost": "reading diff and new module. checking suite delta 1424 to 1425. locating shared answer path.",
-            "friction": "criterion check prose names CLI argv and HTTP POST. bound case drives channel objects only. reconciled via inventory rule. touchpoint cites decisions.py:298-318. actual main() sits near 619.",
-            "cheaper": "yes",
-            "notes": "guard_proofs.path names production file while case lives in tests. detail field resolved it. decisive-field sub-assertion in guard vacuous at two rows; row-equality assertion carries parity. no verdict change."
+            "fit": "Right-sized. One criterion, one diff, one guard proof.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading implement diff and test_inbox.py additions; reconciling counts 1424+4=1428.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "No defect reproduction leg: feature task, C5 guard was pending at baseline and proved at head."
           },
           "handover": {
-            "done": "verified task sofa-9fe03bf518bcd2cab7ee5431cea6cc28, head bc3a1c87 vs base 279f19f6. C5 pass. integrity sensors-intact. head checks green: ruff exit 0, mypy exit 0, full unfiltered suite 1425/1425.",
-            "remains": "nothing for verify. runner owns retry, rework, park. review and human gate still ahead per profile.",
-            "next": "hand diff to review: src/sofa/inbox.py new 184 lines, src/sofa/decisions.py main() inbox subparser plus dispatch, tests/sofa/test_inbox.py one added case.",
-            "decided": "C5 pass although prose names CLI argv and HTTP POST while case drives channel objects: criterion artifact names the unittest case, rule is inventory plus green suite plus mutation proof, all held. rejected alternative: fail for socket and argv non-exercise, because the bound check is the case the protection step defined.",
-            "invariants": "decisions.answer and decide bodies byte-unchanged, guard pins delegation. existing five test_inbox cases untouched. full unfiltered suite command unchanged.",
-            "verified": "inventory membership at head revision. suite 1425/1425 exit 0 at head vs 1424/1424 at base. guard proof pass: case failed under state answered mutation. diff read for shared answer path.",
-            "assumed": "supplied diff equals implement-commit diff, runner computes integrity from it. no build flag or suppression change: check commands identical strings at both revisions."
+            "done": "C5 scored pass on executed evidence: inventory membership, 1428/1428 suite at head 09aecca7, guard mutation proof pass (case test_channels_share_one_answer_path fails under channel-local-state mutation). Integrity sensors-intact: test_inbox.py diff adds only imports + new methods, no existing assertion edited or deleted.",
+            "remains": "Nothing for verify-done. Next pipeline step: review on task sofa-9fe03bf518bcd2cab7ee5431cea6cc28.",
+            "next": "Runner: advance task to review step; hand over criterion C5 with this pass evidence.",
+            "decided": "C5 pass scored only from runner-executed checks and guard proof. Rejected: implementer prose as evidence \u2014 verifier has no shell.",
+            "invariants": "src/sofa/decisions.py decide/answer bodies byte-unchanged (guard pins delegation). Guard case tests/sofa/test_inbox.py::test_channels_share_one_answer_path must stay intact.",
+            "verified": "Read supplied diff, src/sofa/inbox.py, src/sofa/gateway.py pattern, tests/sofa/test_inbox.py. Compared baseline 1424/1424 vs head 1428/1428 and diagnostics (0 before, 0 after).",
+            "assumed": "Runner executed the supplied commands as recorded and guard proof at implemented head 09aecca7; modules outside the packet (src/sofa/storage.py, src/sofa/planning.py, diwan) not read."
           }
         },
         "prediction": {
-          "probability": 0.4,
+          "probability": 0.82,
           "checklist": {
-            "review-behavior": "Render parity real: both channels copy one shared waiting_rows read, no channel-local state \u2014 src/sofa/inbox.py:38-62,93-100.\nAnswer path single: both delegate decisions.answer via _StoreChannel.answer \u2014 src/sofa/inbox.py:83-90; _gate_id resolves waiter-item or gate-id handle \u2014 src/sofa/inbox.py:65-80.\nAsymmetry: web form hardcodes action=approved, deny web-unreachable; CLI accepts denied \u2014 src/sofa/inbox.py:122 vs src/sofa/decisions.py:631.\nDocstring promises named refusal for dead handle; no absence guard \u2014 src/sofa/inbox.py:70,73.\nHTTP handler/page/serve and CLI dispatch glue run by no check \u2014 src/sofa/inbox.py:113-134,137-184; src/sofa/decisions.py:638-647.",
-            "review-test-evidence": "C5 artifact test_channels_share_one_answer_path: render equality cli vs web \u2014 tests/sofa/test_inbox.py:316-320; decide-equivalence via stored-dict compare minus id/deadline/at, next_step=worktree, sofa:waiting label removed \u2014 tests/sofa/test_inbox.py:331-338.\nDecisive-fields assertion tautological at 2 fixtures: two rows are per-field all-equal or all-distinct, disjunction always true \u2014 tests/sofa/test_inbox.py:321-324.\nNo check reaches handler() do_GET/do_POST, form parse, page(), serve(), or decisions.py inbox dispatch \u2014 src/sofa/inbox.py:137-184; src/sofa/decisions.py:638-647. Criterion names stdlib web handler render + POST; test calls channel objects only.",
-            "review-readability": "Module docstring states one-store two-channel contract \u2014 src/sofa/inbox.py:1-7; protocol documented \u2014 src/sofa/inbox.py:26-35.\n_CliChannel and _WebChannel identical bodies, split intent unexplained \u2014 src/sofa/inbox.py:93-100.\nFIELDS single source for rows and table \u2014 src/sofa/inbox.py:23,115,118.\nCLI branch matches existing elif dispatch style \u2014 src/sofa/decisions.py:638-647.",
-            "review-error-handling": "POST guards: Content-Length ValueError \u2192 400, size capped 1..65536 \u2014 src/sofa/inbox.py:160-167.\nRefused \u2192 400; other store exceptions escape raw \u2014 src/sofa/inbox.py:169-177.\nUnknown handle: store.issue result unchecked for absence; promised named refusal unimplemented \u2014 src/sofa/inbox.py:70-73.\nneed() mapping checks in waiting_rows and _gate_id \u2014 src/sofa/inbox.py:47-50,76-79; CLI need(len(stores)==1) \u2014 src/sofa/decisions.py:643-644.\nNo Origin/CSRF check on /answer; loopback bind mitigates, drive-by form POST remains \u2014 src/sofa/inbox.py:156,182-184. Hypothesis, static reasoning."
+            "review-behavior": "One read feeds both channels: waiting_rows filters sofa:waiting label, guards shape, sorts stable (src/sofa/inbox.py:39-63). One write: _StoreChannel.answer resolves handle via _gate_id then calls decisions.answer (src/sofa/inbox.py:93-94, 66-81). cli_channel and web_channel both return _StoreChannel, so identical rows and decisive fields for one store hold by construction (src/sofa/inbox.py:97-104). CLI inbox dispatch renders same rows, answers same path, keeps decide sole decision writer (src/sofa/decisions.py:638-654). C5 test asserts row equality, content/order preservation, decide-equivalent decisive fields minus id/deadline/at, next_step=worktree, waiting label removed, returned record equals stored (tests/sofa/test_inbox.py:311-346). Both handle forms exercised: waiter id web+cli (test_inbox.py:332-333), gate id HTTP (test_inbox.py:383-388) and CLI --gate (test_inbox.py:447-448).",
+            "review-test-evidence": "C5 executable test present, asserts criterion expected values (tests/sofa/test_inbox.py:311-346). HTTP surface test runs served page end to end: 200 render with rows plus token, 404, missing-token 400, 303 redirect, approved state+actor+answer stored, gate closed, Content-Length 65537 -> 400, 'abc' -> 400, non-gate named refusal 'decision gate' (tests/sofa/test_inbox.py:348-414). CLI dispatch test: two-project JSON render matches waiting_rows, answer closes gate, two-project answer refused (tests/sofa/test_inbox.py:416-458). Refusal names failing project (tests/sofa/test_inbox.py:460-482). Gaps: deny over web untested, form hardcodes approved (src/sofa/inbox.py:117), minor at most, within stated scope; zero --project default path untested. Checks not executed this step, no checkout given; suite pass required by process, not observed.",
+            "review-readability": "Module docstring states one-store two-channel contract (src/sofa/inbox.py:1-7). Typed Protocol, docstrings on all public helpers (src/sofa/inbox.py:27-36, 39-45, 66-72, 97-98, 102-103, 107-108, 132-134, 195-197). Design comment at dispatch site (src/sofa/decisions.py:622-623). Local import matches existing report-branch style (src/sofa/decisions.py:639, 656). Named constants FIELDS/Row (src/sofa/inbox.py:23-24). Note: local variable inbox shadows module name, harmless, from .inbox import skips locals (src/sofa/decisions.py:627, 639). No dead code, no duplicated decision rule found.",
+            "review-error-handling": "Shape guards via need on waiter and decision metadata (src/sofa/inbox.py:49,51,78,80). Handle resolution gives named refusal 'decision gate' (src/sofa/inbox.py:81), asserted over HTTP (tests/sofa/test_inbox.py:409-414). CLI wraps per-project refusal with project name, chains cause (src/sofa/decisions.py:651-652), tested (tests/sofa/test_inbox.py:460-482). Web maps Refused->400, unexpected->500 (src/sofa/inbox.py:150-155, 182-187); constant-time token compare (src/sofa/inbox.py:176-179); Content-Length bounds 0<size<=65536 with TypeError/ValueError guard (src/sofa/inbox.py:166-173), tested at tests/sofa/test_inbox.py:396-407. Log suppression keeps operator data out of logs (src/sofa/inbox.py:141-142). Notes: 500 body carries str(exc), loopback tool, accepted; store.issue on unknown id assumed to raise named Refused, unverified hypothesis."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, static read, one sitting.",
-            "missing": "No checkout. Could not run tests/sofa/test_inbox.py or grep head for handler() callers. decisions.answer, planning helpers, Store.issue absent-id behavior outside supplied content.",
-            "wanted": "Head checkout plus pytest run. Would confirm decisions.answer exists and execute HTTP handler once.",
-            "cost": "Effort went to hunk line-numbering and re-deriving the 2-row tautology \u2014 tests/sofa/test_inbox.py:321-324.",
-            "friction": "Criterion names stdlib web handler render and POST; test touches channels only. Intent re-derived twice.",
+            "fit": "Right-sized. One diff, four perspectives, static scope.",
+            "missing": "Repo checkout. Test run capability. decisions.py import block absent from diff. gateway.py:321 handler absent from diff.",
+            "wanted": "Checkout at head 09aecca7 to run pytest tests/sofa/test_inbox.py and read src/sofa/decisions.py imports.",
+            "cost": "Effort went to line-number reconstruction from hunk headers and import-coverage reasoning.",
+            "friction": "Diff-only input forced assumptions on module-level imports and planning helper signatures.",
             "cheaper": "unsure",
-            "notes": "Prediction-only step; verdict withheld. Pivotal reading: unverified-surface rule on handler/dispatch."
+            "notes": "Round 1 review. No previous_findings input, no divergence check applicable. Verdict routing left to runner per step contract."
           },
           "handover": {
-            "done": "Reviewed head bc3a1c87 vs base 279f19f6, task sofa-9fe03bf518bcd2cab7ee5431cea6cc28. Findings: F1 HTTP handler/page/serve + CLI inbox dispatch executed by no check \u2014 src/sofa/inbox.py:113-184, src/sofa/decisions.py:638-647 \u2014 major per unverified-surface rule. F2 decisive-fields assertion dead at 2 fixtures \u2014 tests/sofa/test_inbox.py:321-324 \u2014 minor. F3 web deny missing, form hardcodes approved \u2014 src/sofa/inbox.py:122 \u2014 minor. F4 dead-handle named refusal promised, not implemented \u2014 src/sofa/inbox.py:70-73 \u2014 minor. F5 no Origin/CSRF check on /answer \u2014 src/sofa/inbox.py:156 \u2014 hypothesis.",
-            "remains": "Run pytest tests/sofa/test_inbox.py at head. Confirm decisions.answer and base helpers _store/_waiting/OWNER. Route verdict: strict reading rejects on F1; channel-level reading leaves minor-only \u2014 LGTM plus bounded polish pass.",
-            "next": "Run pytest tests/sofa/test_inbox.py -k test_channels_share_one_answer_path at head bc3a1c87.",
-            "decided": "Parity judged satisfied at channel level statically. Rejected alternative: reading web_channel render as the criterion's web-handler render \u2014 that reading makes F1 open-major and forces reject.",
-            "invariants": "decide stays sole decision writer. No transport invented beyond stdlib http.server. No verdict issued here; prediction only.",
-            "verified": "Static diff reading only. Nothing executed.",
-            "assumed": "decisions.answer exists at head. Base test helpers _store/_waiting/OWNER defined earlier in tests/sofa/test_inbox.py. Store.issue raises or returns absent-marker on unknown id \u2014 unseen. encode handles nested result dicts."
+            "done": "Static review of base 279f19f6 vs head 09aecca7 complete. Four perspectives mapped to evidence: behavior, test-evidence, readability, error-handling. Criterion C5 test located tests/sofa/test_inbox.py:311-346.",
+            "remains": "Execute test suite on head. Confirm src/sofa/decisions.py binds Path, need, Refused at module scope. Confirm planning.rows(store,'--label',label), planning.need, planning.text signatures. Confirm diwan issue() refusal semantics on unknown id.",
+            "next": "Run python -m pytest tests/sofa/test_inbox.py -q on head 09aecca7; then read imports at top of src/sofa/decisions.py.",
+            "decided": "No open criterion failure seen statically. Channel parity holds by construction via single _StoreChannel (src/sofa/inbox.py:97-104). Web form approve-only noted (src/sofa/inbox.py:117), within stated scope, optional follow-up, minor at most. Rejected alternative: raising CSRF or 500-message-leak findings, loopback tool, speculative.",
+            "invariants": "Criterion id C5 and test name fixed. Comparison boundary base 279f19f6 vs head 09aecca7. Findings restated per Process Definition.md \u00a72 record schema if reopened.",
+            "verified": "Nothing executed. Static diff read only. Line numbers derived from hunk headers, tolerance about two lines.",
+            "assumed": "decisions.py module scope already binds Path, need, Refused; diff's own tests would fail otherwise. planning.rows, planning.need, planning.text exist with used signatures. diwan store.issue raises named Refused on unknown id. decisions.answer signature parallels decide minus item. encode at decisions.py:318 prints JSON to stdout."
           }
         },
         "review": {
           "base": "279f19f62c5aee7ba171f78c7b0c2fe4667d574c",
-          "head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
-          "stat": "src/sofa/decisions.py    |  21 ++++++\n src/sofa/inbox.py        | 184 +++++++++++++++++++++++++++++++++++++++++++++++\n tests/sofa/test_inbox.py |  39 ++++++++++\n 3 files changed, 244 insertions(+)",
+          "head": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
+          "stat": "src/sofa/decisions.py    |  27 +++++++\n src/sofa/inbox.py        | 198 +++++++++++++++++++++++++++++++++++++++++++++++\n tests/sofa/test_inbox.py | 182 +++++++++++++++++++++++++++++++++++++++++++\n 3 files changed, 407 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -1902,8 +1905,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1425,
-                  "passed": 1425
+                  "total": 1428,
+                  "passed": 1428
                 },
                 "failures": [],
                 "passed": true
@@ -1917,53 +1920,53 @@
               {
                 "id": "C5",
                 "verdict": "pass",
-                "evidence": "task sofa-9fe03bf518bcd2cab7ee5431cea6cc28. bound check = named case tests/sofa/test_inbox.py::test_channels_share_one_answer_path. case present in runner-collected inventory at head bc3a1c87. head suite green, full unfiltered discover: 1425/1425 exit 0; baseline at base 279f19f6 = 1424/1424; delta +1 = this case only, no existing case lost. guard mutation proof executed at head: src/sofa/decisions.py answer delegation 'return decide(...)' mutated to set state 'answered' before return; the guard case failed under that mutation; proof=pass, so the case is a real sensor for channel-local state. diff read confirms contract: src/sofa/inbox.py:83-100 _CliChannel and _WebChannel share _StoreChannel.answer delegating to decisions.answer -> decide; both render methods return [dict(row) copies] of one waiting_rows read; no channel-local state anywhere in the new module. src/sofa/decisions.py diff only inside main() argv dispatch; answer/decide bodies byte-unchanged. boundary: case drives the channel objects both surfaces share, not a live HTTP socket or argv parse; the bound check for C5 is the named case. pass."
+                "evidence": "Bound case in runner inventory: tests.sofa.test_inbox.InboxAnswerTests.test_channels_share_one_answer_path (head 09aecca7). Full unfiltered suite green at head: 1428/1428, lint exit 0, mypy exit 0. Baseline base 279f19f6: 1424/1424 \u2014 +4 new cases, zero new diagnostics. Guard mutation proof pass: mutation at src/sofa/decisions.py (`d[\"state\"] = \"answered\"` before return) made the guard case fail \u2014 sensor detects channel-local state, case named test_channels_share_one_answer_path. Sibling bound checks green and in inventory: test_inbox_http_surface_answers_through_one_path (serve/page/POST through decisions.answer, 303/400/404 legs), test_inbox_cli_dispatch_renders_and_answers (multi-project render + one-project answer), test_inbox_render_names_the_failing_project. Case asserts contract: cli/web render equal rows, channel answers decide-equivalent (skip id/deadline/at), next_step worktree, sofa:waiting dropped, gate closed."
               }
             ],
             "retrospective": {
-              "fit": "one criterion. one diff. right-sized.",
-              "missing": "no shell given. runner outputs sufficed.",
-              "wanted": "none.",
-              "cost": "reading diff and new module. checking suite delta 1424 to 1425. locating shared answer path.",
-              "friction": "criterion check prose names CLI argv and HTTP POST. bound case drives channel objects only. reconciled via inventory rule. touchpoint cites decisions.py:298-318. actual main() sits near 619.",
-              "cheaper": "yes",
-              "notes": "guard_proofs.path names production file while case lives in tests. detail field resolved it. decisive-field sub-assertion in guard vacuous at two rows; row-equality assertion carries parity. no verdict change."
+              "fit": "Right-sized. One criterion, one diff, one guard proof.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading implement diff and test_inbox.py additions; reconciling counts 1424+4=1428.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "No defect reproduction leg: feature task, C5 guard was pending at baseline and proved at head."
             },
             "handover": {
-              "done": "verified task sofa-9fe03bf518bcd2cab7ee5431cea6cc28, head bc3a1c87 vs base 279f19f6. C5 pass. integrity sensors-intact. head checks green: ruff exit 0, mypy exit 0, full unfiltered suite 1425/1425.",
-              "remains": "nothing for verify. runner owns retry, rework, park. review and human gate still ahead per profile.",
-              "next": "hand diff to review: src/sofa/inbox.py new 184 lines, src/sofa/decisions.py main() inbox subparser plus dispatch, tests/sofa/test_inbox.py one added case.",
-              "decided": "C5 pass although prose names CLI argv and HTTP POST while case drives channel objects: criterion artifact names the unittest case, rule is inventory plus green suite plus mutation proof, all held. rejected alternative: fail for socket and argv non-exercise, because the bound check is the case the protection step defined.",
-              "invariants": "decisions.answer and decide bodies byte-unchanged, guard pins delegation. existing five test_inbox cases untouched. full unfiltered suite command unchanged.",
-              "verified": "inventory membership at head revision. suite 1425/1425 exit 0 at head vs 1424/1424 at base. guard proof pass: case failed under state answered mutation. diff read for shared answer path.",
-              "assumed": "supplied diff equals implement-commit diff, runner computes integrity from it. no build flag or suppression change: check commands identical strings at both revisions."
+              "done": "C5 scored pass on executed evidence: inventory membership, 1428/1428 suite at head 09aecca7, guard mutation proof pass (case test_channels_share_one_answer_path fails under channel-local-state mutation). Integrity sensors-intact: test_inbox.py diff adds only imports + new methods, no existing assertion edited or deleted.",
+              "remains": "Nothing for verify-done. Next pipeline step: review on task sofa-9fe03bf518bcd2cab7ee5431cea6cc28.",
+              "next": "Runner: advance task to review step; hand over criterion C5 with this pass evidence.",
+              "decided": "C5 pass scored only from runner-executed checks and guard proof. Rejected: implementer prose as evidence \u2014 verifier has no shell.",
+              "invariants": "src/sofa/decisions.py decide/answer bodies byte-unchanged (guard pins delegation). Guard case tests/sofa/test_inbox.py::test_channels_share_one_answer_path must stay intact.",
+              "verified": "Read supplied diff, src/sofa/inbox.py, src/sofa/gateway.py pattern, tests/sofa/test_inbox.py. Compared baseline 1424/1424 vs head 1428/1428 and diagnostics (0 before, 0 after).",
+              "assumed": "Runner executed the supplied commands as recorded and guard proof at implemented head 09aecca7; modules outside the packet (src/sofa/storage.py, src/sofa/planning.py, diwan) not read."
             }
           },
           "prediction": {
-            "probability": 0.4,
+            "probability": 0.82,
             "checklist": {
-              "review-behavior": "Render parity real: both channels copy one shared waiting_rows read, no channel-local state \u2014 src/sofa/inbox.py:38-62,93-100.\nAnswer path single: both delegate decisions.answer via _StoreChannel.answer \u2014 src/sofa/inbox.py:83-90; _gate_id resolves waiter-item or gate-id handle \u2014 src/sofa/inbox.py:65-80.\nAsymmetry: web form hardcodes action=approved, deny web-unreachable; CLI accepts denied \u2014 src/sofa/inbox.py:122 vs src/sofa/decisions.py:631.\nDocstring promises named refusal for dead handle; no absence guard \u2014 src/sofa/inbox.py:70,73.\nHTTP handler/page/serve and CLI dispatch glue run by no check \u2014 src/sofa/inbox.py:113-134,137-184; src/sofa/decisions.py:638-647.",
-              "review-test-evidence": "C5 artifact test_channels_share_one_answer_path: render equality cli vs web \u2014 tests/sofa/test_inbox.py:316-320; decide-equivalence via stored-dict compare minus id/deadline/at, next_step=worktree, sofa:waiting label removed \u2014 tests/sofa/test_inbox.py:331-338.\nDecisive-fields assertion tautological at 2 fixtures: two rows are per-field all-equal or all-distinct, disjunction always true \u2014 tests/sofa/test_inbox.py:321-324.\nNo check reaches handler() do_GET/do_POST, form parse, page(), serve(), or decisions.py inbox dispatch \u2014 src/sofa/inbox.py:137-184; src/sofa/decisions.py:638-647. Criterion names stdlib web handler render + POST; test calls channel objects only.",
-              "review-readability": "Module docstring states one-store two-channel contract \u2014 src/sofa/inbox.py:1-7; protocol documented \u2014 src/sofa/inbox.py:26-35.\n_CliChannel and _WebChannel identical bodies, split intent unexplained \u2014 src/sofa/inbox.py:93-100.\nFIELDS single source for rows and table \u2014 src/sofa/inbox.py:23,115,118.\nCLI branch matches existing elif dispatch style \u2014 src/sofa/decisions.py:638-647.",
-              "review-error-handling": "POST guards: Content-Length ValueError \u2192 400, size capped 1..65536 \u2014 src/sofa/inbox.py:160-167.\nRefused \u2192 400; other store exceptions escape raw \u2014 src/sofa/inbox.py:169-177.\nUnknown handle: store.issue result unchecked for absence; promised named refusal unimplemented \u2014 src/sofa/inbox.py:70-73.\nneed() mapping checks in waiting_rows and _gate_id \u2014 src/sofa/inbox.py:47-50,76-79; CLI need(len(stores)==1) \u2014 src/sofa/decisions.py:643-644.\nNo Origin/CSRF check on /answer; loopback bind mitigates, drive-by form POST remains \u2014 src/sofa/inbox.py:156,182-184. Hypothesis, static reasoning."
+              "review-behavior": "One read feeds both channels: waiting_rows filters sofa:waiting label, guards shape, sorts stable (src/sofa/inbox.py:39-63). One write: _StoreChannel.answer resolves handle via _gate_id then calls decisions.answer (src/sofa/inbox.py:93-94, 66-81). cli_channel and web_channel both return _StoreChannel, so identical rows and decisive fields for one store hold by construction (src/sofa/inbox.py:97-104). CLI inbox dispatch renders same rows, answers same path, keeps decide sole decision writer (src/sofa/decisions.py:638-654). C5 test asserts row equality, content/order preservation, decide-equivalent decisive fields minus id/deadline/at, next_step=worktree, waiting label removed, returned record equals stored (tests/sofa/test_inbox.py:311-346). Both handle forms exercised: waiter id web+cli (test_inbox.py:332-333), gate id HTTP (test_inbox.py:383-388) and CLI --gate (test_inbox.py:447-448).",
+              "review-test-evidence": "C5 executable test present, asserts criterion expected values (tests/sofa/test_inbox.py:311-346). HTTP surface test runs served page end to end: 200 render with rows plus token, 404, missing-token 400, 303 redirect, approved state+actor+answer stored, gate closed, Content-Length 65537 -> 400, 'abc' -> 400, non-gate named refusal 'decision gate' (tests/sofa/test_inbox.py:348-414). CLI dispatch test: two-project JSON render matches waiting_rows, answer closes gate, two-project answer refused (tests/sofa/test_inbox.py:416-458). Refusal names failing project (tests/sofa/test_inbox.py:460-482). Gaps: deny over web untested, form hardcodes approved (src/sofa/inbox.py:117), minor at most, within stated scope; zero --project default path untested. Checks not executed this step, no checkout given; suite pass required by process, not observed.",
+              "review-readability": "Module docstring states one-store two-channel contract (src/sofa/inbox.py:1-7). Typed Protocol, docstrings on all public helpers (src/sofa/inbox.py:27-36, 39-45, 66-72, 97-98, 102-103, 107-108, 132-134, 195-197). Design comment at dispatch site (src/sofa/decisions.py:622-623). Local import matches existing report-branch style (src/sofa/decisions.py:639, 656). Named constants FIELDS/Row (src/sofa/inbox.py:23-24). Note: local variable inbox shadows module name, harmless, from .inbox import skips locals (src/sofa/decisions.py:627, 639). No dead code, no duplicated decision rule found.",
+              "review-error-handling": "Shape guards via need on waiter and decision metadata (src/sofa/inbox.py:49,51,78,80). Handle resolution gives named refusal 'decision gate' (src/sofa/inbox.py:81), asserted over HTTP (tests/sofa/test_inbox.py:409-414). CLI wraps per-project refusal with project name, chains cause (src/sofa/decisions.py:651-652), tested (tests/sofa/test_inbox.py:460-482). Web maps Refused->400, unexpected->500 (src/sofa/inbox.py:150-155, 182-187); constant-time token compare (src/sofa/inbox.py:176-179); Content-Length bounds 0<size<=65536 with TypeError/ValueError guard (src/sofa/inbox.py:166-173), tested at tests/sofa/test_inbox.py:396-407. Log suppression keeps operator data out of logs (src/sofa/inbox.py:141-142). Notes: 500 body carries str(exc), loopback tool, accepted; store.issue on unknown id assumed to raise named Refused, unverified hypothesis."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, static read, one sitting.",
-              "missing": "No checkout. Could not run tests/sofa/test_inbox.py or grep head for handler() callers. decisions.answer, planning helpers, Store.issue absent-id behavior outside supplied content.",
-              "wanted": "Head checkout plus pytest run. Would confirm decisions.answer exists and execute HTTP handler once.",
-              "cost": "Effort went to hunk line-numbering and re-deriving the 2-row tautology \u2014 tests/sofa/test_inbox.py:321-324.",
-              "friction": "Criterion names stdlib web handler render and POST; test touches channels only. Intent re-derived twice.",
+              "fit": "Right-sized. One diff, four perspectives, static scope.",
+              "missing": "Repo checkout. Test run capability. decisions.py import block absent from diff. gateway.py:321 handler absent from diff.",
+              "wanted": "Checkout at head 09aecca7 to run pytest tests/sofa/test_inbox.py and read src/sofa/decisions.py imports.",
+              "cost": "Effort went to line-number reconstruction from hunk headers and import-coverage reasoning.",
+              "friction": "Diff-only input forced assumptions on module-level imports and planning helper signatures.",
               "cheaper": "unsure",
-              "notes": "Prediction-only step; verdict withheld. Pivotal reading: unverified-surface rule on handler/dispatch."
+              "notes": "Round 1 review. No previous_findings input, no divergence check applicable. Verdict routing left to runner per step contract."
             },
             "handover": {
-              "done": "Reviewed head bc3a1c87 vs base 279f19f6, task sofa-9fe03bf518bcd2cab7ee5431cea6cc28. Findings: F1 HTTP handler/page/serve + CLI inbox dispatch executed by no check \u2014 src/sofa/inbox.py:113-184, src/sofa/decisions.py:638-647 \u2014 major per unverified-surface rule. F2 decisive-fields assertion dead at 2 fixtures \u2014 tests/sofa/test_inbox.py:321-324 \u2014 minor. F3 web deny missing, form hardcodes approved \u2014 src/sofa/inbox.py:122 \u2014 minor. F4 dead-handle named refusal promised, not implemented \u2014 src/sofa/inbox.py:70-73 \u2014 minor. F5 no Origin/CSRF check on /answer \u2014 src/sofa/inbox.py:156 \u2014 hypothesis.",
-              "remains": "Run pytest tests/sofa/test_inbox.py at head. Confirm decisions.answer and base helpers _store/_waiting/OWNER. Route verdict: strict reading rejects on F1; channel-level reading leaves minor-only \u2014 LGTM plus bounded polish pass.",
-              "next": "Run pytest tests/sofa/test_inbox.py -k test_channels_share_one_answer_path at head bc3a1c87.",
-              "decided": "Parity judged satisfied at channel level statically. Rejected alternative: reading web_channel render as the criterion's web-handler render \u2014 that reading makes F1 open-major and forces reject.",
-              "invariants": "decide stays sole decision writer. No transport invented beyond stdlib http.server. No verdict issued here; prediction only.",
-              "verified": "Static diff reading only. Nothing executed.",
-              "assumed": "decisions.answer exists at head. Base test helpers _store/_waiting/OWNER defined earlier in tests/sofa/test_inbox.py. Store.issue raises or returns absent-marker on unknown id \u2014 unseen. encode handles nested result dicts."
+              "done": "Static review of base 279f19f6 vs head 09aecca7 complete. Four perspectives mapped to evidence: behavior, test-evidence, readability, error-handling. Criterion C5 test located tests/sofa/test_inbox.py:311-346.",
+              "remains": "Execute test suite on head. Confirm src/sofa/decisions.py binds Path, need, Refused at module scope. Confirm planning.rows(store,'--label',label), planning.need, planning.text signatures. Confirm diwan issue() refusal semantics on unknown id.",
+              "next": "Run python -m pytest tests/sofa/test_inbox.py -q on head 09aecca7; then read imports at top of src/sofa/decisions.py.",
+              "decided": "No open criterion failure seen statically. Channel parity holds by construction via single _StoreChannel (src/sofa/inbox.py:97-104). Web form approve-only noted (src/sofa/inbox.py:117), within stated scope, optional follow-up, minor at most. Rejected alternative: raising CSRF or 500-message-leak findings, loopback tool, speculative.",
+              "invariants": "Criterion id C5 and test name fixed. Comparison boundary base 279f19f6 vs head 09aecca7. Findings restated per Process Definition.md \u00a72 record schema if reopened.",
+              "verified": "Nothing executed. Static diff read only. Line numbers derived from hunk headers, tolerance about two lines.",
+              "assumed": "decisions.py module scope already binds Path, need, Refused; diff's own tests would fail otherwise. planning.rows, planning.need, planning.text exist with used signatures. diwan store.issue raises named Refused on unknown id. decisions.answer signature parallels decide minus item. encode at decisions.py:318 prints JSON to stdout."
             }
           },
           "criteria": [
@@ -1978,11 +1981,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
-          "head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
+          "head": "09aecca7f7d35fc261ac9434fdde22c0447b42ad",
           "base": "279f19f62c5aee7ba171f78c7b0c2fe4667d574c",
           "opened": true,
           "number": 289,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/289"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/289",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "bc3a1c8752515089b985f29a8a13c1aa923dce04",
@@ -3177,7 +3181,29 @@
           }
         },
         "corrections": 1,
-        "last_correction": "review rejected: major src/sofa/inbox.py page()/handler()/serve(); src/sofa/decisions.py main() elif a.cmd == 'inbox' branch: Extend the C5 guard case or add one that executes the shipped surfaces at head: run decisions.main with `inbox` render argv and `inbox answer` argv against a fixture store, and drive handler(store) through do_GET (assert the rendered page carries the waiting_rows rows) and do_POST /answer (assert th | minor tests/sofa/test_inbox.py::test_channels_share_one_answer_path dec"
+        "last_correction": "review rejected: major src/sofa/inbox.py page()/handler()/serve(); src/sofa/decisions.py main() elif a.cmd == 'inbox' branch: Extend the C5 guard case or add one that executes the shipped surfaces at head: run decisions.main with `inbox` render argv and `inbox answer` argv against a fixture store, and drive handler(store) through do_GET (assert the rendered page carries the waiting_rows rows) and do_POST /answer (assert th | minor tests/sofa/test_inbox.py::test_channels_share_one_answer_path dec",
+        "review_responses": {
+          "06333b6a3b3616bfb364c1341d7eb672e592ccf36bd8e1341010abc8f50161ec": "decisions inbox render now wraps each store and re-raises Refused prefixed with st.workspace; guard test_inbox_render_names_the_failing_project asserts the project path.",
+          "1014eff59540354de3415e715d7fafb4161f773dde247a0f6122051af65e122a": "vacuous decisive-field disjunction replaced with direct equality to inbox.waiting_rows.",
+          "1e9c5723b2fc0a2dfd40bfb5d7f567c6b26a6ed28e45eed39e364b09f17c5533": "new HTTP test starts inbox.serve on loopback, GETs page, POSTs answer, checks 303/400/404, token, oversized and malformed Content-Length.",
+          "2dd49ce3bf3df8047b62a59e439eeb017088a86d9b131618c5cd95202fabcfd2": "same vacuous assertion replaced with exact waiting_rows equality.",
+          "2f45460a98d1f238143cad4604e701209f49038cb033e731c5196442073dcbff": "do_GET now maps Refused to 400 and other faults to 500; do_POST maps non-Refused faults to 500.",
+          "50d467459cf5e61cd293aebf092e3430a70a645a6d49ec2c2d9dcd5d66da405a": "per-serve random token rendered in every form and checked before answer; token-less POST is 400 and covered by the HTTP test.",
+          "55b6a1a3d4cdfea2868ca7928b30bae6942ea7b9d1ee4a45a73e0400cd0673e1": "CLI and HTTP surfaces now execute in tests: command dispatch, GET render, POST answer, failure statuses.",
+          "58838d4aa811743b9da8caaa22c0825b18e18085771247856f79e5ba3423223f": "test_inbox_cli_dispatch_renders_and_answers drives decisions.main for inbox render, answer and two-project refusal.",
+          "5e798ffd0a33344831b59db97734a915d2aa058e264fbaa6baa3ca22af574f32": "serve now uses ThreadingHTTPServer; Handler timeout 30; HTTP test holds an idle socket while GET succeeds.",
+          "604e1d49938a09a31a7518190477634e7b90a3b1364795bc356511ac54347de1": "Handler.timeout=30 and ThreadingHTTPServer prevent one idle connection blocking others.",
+          "62b010cbd4b86836081346837c3ceeb030c5323f5ce35c9312aea3e80053dc25": "transports now run under tests: decisions.main inbox render/answer and handler GET/POST.",
+          "6a29dda1f43281fe0d288ef131e23f4c1ebb7786f40afc5cdd9ca9450eb44a07": "added executable checks drive CLI dispatch and loopback HTTP GET/POST.",
+          "b09430cb0041554bfd836549c9284fb5cccb593b82eadce80b81d543c91ca51c": "HTTP test exercises render, decide-equivalent answer, bounded body, refusal mapping; CLI test exercises dispatch.",
+          "bb994934a535913a03082c6dd2876a55978577d47f243eb1ba1df41aa00579ae": "do_GET catches Refused and returns send_error(400, str(exc)).",
+          "d6417c9d17b41956145f0d71db6f8fade4905d0f017fdeed12b547c56ba8ac6e": "comprehension replaced by loop variable st, distinct from subparser s.",
+          "d8c3c97aa24ba26d61eae5449754d6d3fbe11b8a89c0b5cdae2ba32e87e1d521": "new tests execute page/handler/serve and inbox argv; handler mutation path remains covered by shared answer seam.",
+          "e55cd60762b70b93d2d5f1fe91fc1479c5cd46a8cef0e113dcaecd75d658b71a": "render hoisted onto _StoreChannel; duplicate CLI/web subclasses removed.",
+          "e61c70d66acfab1a0a546389b75d188c94732db9df6b233e7bdb7d5f0ceed264": "redundant decisive-field block replaced with exact row equality.",
+          "fd8558e0a5443c218eb48604a8144e5f940250a11e407747d3d117514256765d": "do_GET now catches Refused and answers 400 with the refusal text.",
+          "fdce8cf9a7c7ec43463f1ac4077e84282c0627926a6c1d551093781fd6db98fe": "vacuity removed; assertion now compares render output to waiting_rows output."
+        }
       }
     }
   },

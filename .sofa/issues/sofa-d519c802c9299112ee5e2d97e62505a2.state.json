@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d519c802c9299112ee5e2d97e62505a2",
-  "rev": 30,
+  "rev": 38,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "856f398c38a7ad9645da129e",
-    "expires": 1797452011.2848077
+    "token": "9f9340276cecc1267e660ea6",
+    "expires": 1797454038.4415238
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d519c802c9299112ee5e2d97e62505a2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T19:18:25Z",
+  "updated": "2026-12-16T19:49:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -94,14 +94,14 @@
         "tests/sofa/m12_sandbox.py:54-68",
         "tests/sofa/test_suite_integrity.py:109-125"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "00dba4be04e54bfeba9e7d99e905d2c1",
       "approval_required": false,
       "impl": {
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-d519c802c9299112ee5e2d97e62505a2",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d519c802c9299112ee5e2d97e62505a2",
-        "head": "66fab9b1bb3cf4a1d5d30086ab157f7d85e84cb0",
+        "head": "04b344b7ff6188cd177190a9bbf95743d15bee32",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -293,7 +293,7 @@
           "test_the_review_interrupt_case_is_staged_through_the_delivery_path",
           "test_the_review_resume_drill_writes_review_evidence_alongside_the_delivery_evidence"
         ],
-        "protection_head": "66fab9b1bb3cf4a1d5d30086ab157f7d85e84cb0",
+        "protection_head": "04b344b7ff6188cd177190a9bbf95743d15bee32",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1164,16 +1164,52 @@
         ],
         "guards": [
           {
+            "criterion": "build-full-suite",
+            "path": "config/process/process.sofa.yaml",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "profile narrows or drops the unit-tests command; the merge metric stops measuring the full unfiltered suite and a filtered run can pass as a merge (config/process/process.sofa.yaml:322-325)",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_delivery.py'\", expect: full-unfiltered-suite-passed }"
+            },
+            "evidence": "proof: scratch copy, narrowed discover pattern to 'test_delivery.py'. ran PYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard -v. pinned case failed: unit-tests command no longer pins the full unfiltered suite. reverted; diff vs head clean. registered case referenced, no duplicate added."
+          },
+          {
+            "criterion": "regression-existing-delivery",
+            "path": "tests/sofa/test_delivery.py",
+            "case": "tests.sofa.test_review_resume_guards.ExistingDeliverySuiteStands.test_the_existing_delivery_unit_module_still_passes",
+            "wrong_change": "an edit to tests/sofa/test_delivery.py breaks or alters an existing case; the delivery unit contract (cap park policy, merge evidence rejection, answer-shape registration) no longer stands green (tests/sofa/test_delivery.py:30)",
+            "mutation": {
+              "path": "tests/sofa/test_delivery.py",
+              "old": "        self.assertFalse(checks_pass(clean, head, \"check-build\"))",
+              "new": "        self.assertFalse(checks_pass(clean, head, \"merge\"))"
+            },
+            "evidence": "proof: scratch copy, flipped assertFalse(clean, head, 'check-build') to assertFalse(clean, head, 'merge') at tests/sofa/test_delivery.py:30 (assertTrue two lines up proves the mutated assertion is False). ran PYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards -v. ExistingDeliverySuiteStands failed: delivery unit module red. reverted; diff clean. registered case referenced."
+          },
+          {
+            "criterion": "no-devcontainer-signal",
+            "path": "tests/sofa/delivery_conformance.py",
+            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeSignalGuard.test_kills_target_only_the_forked_fixture_child",
+            "wrong_change": "stopped_child cleanup signals the process group or the parent instead of the forked child pid; os.kill can take down the devcontainer process (tests/sofa/delivery_conformance.py:233-235)",
+            "mutation": {
+              "path": "tests/sofa/delivery_conformance.py",
+              "old": "        os.kill(pid, signal.SIGKILL)\n        os.waitpid(pid, 0)",
+              "new": "        os.kill(os.getpgrp(), signal.SIGKILL)\n        os.waitpid(pid, 0)"
+            },
+            "evidence": "proof: scratch copy, replaced child-pid kill with group kill. ran PYTHONPATH=src python -m unittest tests.sofa.test_review_resume_sandbox_guards -v. ReviewResumeSignalGuard failed: 'os.kill must target the forked child pid'. reverted; diff clean. carries boundary promise of the new fixture: child pid only via os.fork, kill via paused_child finally, no SIGSTOP of the devcontainer."
+          },
+          {
             "criterion": "m14-registers-review-interrupt-fixture-as-delivery-pattern",
             "path": "tests/sofa/m14_sandbox.py",
             "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeStagingGuard.test_the_review_interrupt_case_is_staged_through_the_delivery_path",
-            "wrong_change": "m14_sandbox.py drops the recovery_conformance.py sandbox_case(delivery=True) registration; review-interrupt fixture never staged through delivery branch; m15 evidence contract loses producer (tests/sofa/m14_sandbox.py:7-10)",
+            "wrong_change": "m14_sandbox.py drops the recovery_conformance.py sandbox_case(delivery=True) registration; review-interrupt fixture never staged through the delivery branch; m15 evidence contract loses its producer (tests/sofa/m14_sandbox.py:7-10)",
             "mutation": {
               "path": "tests/sofa/m14_sandbox.py",
               "old": "    def test_candidate_delivery(self):\n        sandbox_case(\"delivery_conformance.py\", delivery=True)\n        sandbox_case(\"recovery_conformance.py\", delivery=True)",
               "new": "    def test_candidate_delivery(self):\n        sandbox_case(\"delivery_conformance.py\", delivery=True)"
             },
-            "evidence": "proof run: remove recovery line in scratch copy; discover command fails case (AssertionError 'recovery_conformance.py' not found in patterns). Reverted, diff clean. Registered case referenced, not duplicated."
+            "evidence": "proof: remove recovery line in scratch copy; targeted module run fails case (AssertionError 'recovery_conformance.py' not found in patterns). reverted, diff clean. registered case referenced, not duplicated."
           },
           {
             "criterion": "m15-recovery-evidence-emitted-alongside-delivery-evidence",
@@ -1185,47 +1221,35 @@
               "old": "    if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py', 'experiment_conformance.py'):",
               "new": "    if not rc and sys.argv[1] in ('delivery_conformance.py', 'experiment_conformance.py'):"
             },
-            "evidence": "proof run: drop 'recovery_conformance.py' from stage tuple in scratch copy; case fails assertIn \"'recovery_conformance.py'\". Reverted, diff clean. Carries task promise: keep DRILL_EVIDENCE stage tuple mapping for the new pattern."
+            "evidence": "proof: drop 'recovery_conformance.py' from the stage tuple in scratch copy; targeted module run fails assertIn \"'recovery_conformance.py'\". reverted, diff clean. carries task promise: keep DRILL_EVIDENCE stage-tuple mapping for the new pattern."
           },
           {
             "criterion": "drill-evidence-prefix-contract-kept-for-m15-recovery",
             "path": "tests/sofa/m12_sandbox.py",
             "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeEvidenceGuard.test_the_drill_evidence_prefix_contract_covers_the_review_interrupt_pattern",
-            "wrong_change": "prefix map drops recovery_conformance.py entry; evidence write raises KeyError after green drill; no m15-recovery-*.json artifact lands (tests/sofa/m12_sandbox.py:66-67)",
+            "wrong_change": "prefix map drops the recovery_conformance.py entry; evidence write raises KeyError after a green drill; no m15-recovery-*.json artifact lands (tests/sofa/m12_sandbox.py:66-67)",
             "mutation": {
               "path": "tests/sofa/m12_sandbox.py",
               "old": "        prefix = {\"experiment_conformance.py\": \"m16-fixture-\", \"recovery_conformance.py\": \"m15-recovery-\",\n                  \"delivery_conformance.py\": \"m14-fixture-\"}[pattern]",
               "new": "        prefix = {\"experiment_conformance.py\": \"m16-fixture-\",\n                  \"delivery_conformance.py\": \"m14-fixture-\"}[pattern]"
             },
-            "evidence": "proof run: delete mapping entry in scratch copy; case fails on missing m15-recovery- prefix assertion. Reverted, diff clean. Carries task promise: DRILL_EVIDENCE prefix contract for new pattern."
-          },
-          {
-            "criterion": "fixture-kill-stays-scoped-to-forked-child",
-            "path": "tests/sofa/delivery_conformance.py",
-            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeSignalGuard.test_kills_target_only_the_forked_fixture_child",
-            "wrong_change": "stopped_child cleanup signals process group or parent instead of forked child pid; kill can take down devcontainer process (tests/sofa/delivery_conformance.py:233-235)",
-            "mutation": {
-              "path": "tests/sofa/delivery_conformance.py",
-              "old": "        os.kill(pid, signal.SIGKILL)\n        os.waitpid(pid, 0)",
-              "new": "        os.kill(os.getpgrp(), signal.SIGKILL)\n        os.waitpid(pid, 0)"
-            },
-            "evidence": "proof run: replace child-pid kill with group kill in scratch copy; case fails 'os.kill must target the forked child pid'. Reverted, diff clean. Carries boundary promise tests/sofa/recovery_conformance.py:1-2."
+            "evidence": "proof: delete mapping entry in scratch copy; targeted module run fails on the missing m15-recovery- prefix assertion. reverted, diff clean. carries task promise: DRILL_EVIDENCE prefix contract for the new pattern."
           },
           {
             "criterion": "helpers-registry-stays-source-of-truth",
             "path": "tests/sofa/test_suite_integrity.py",
             "case": "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
-            "wrong_change": "HELPERS drops recovery_conformance.py; runner-owned helper escapes discovery check; registry no longer source of truth (tests/sofa/test_suite_integrity.py:109-125)",
+            "wrong_change": "HELPERS drops recovery_conformance.py; runner-owned helper escapes the discovery check; registry no longer source of truth for discovered scripts (tests/sofa/test_suite_integrity.py:109-125)",
             "mutation": {
               "path": "tests/sofa/test_suite_integrity.py",
               "old": "    \"recovery_conformance.py\",",
               "new": ""
             },
-            "evidence": "proof run: remove entry in scratch copy; case fails 'not collected by test_*.py: recovery_conformance.py'. Reverted, diff clean. Existing inventory case referenced, not duplicated."
+            "evidence": "proof: remove entry in scratch copy; targeted module run fails 'not collected by test_*.py: recovery_conformance.py'. reverted, diff clean. existing inventory case referenced, not duplicated."
           }
         ],
-        "corrections": 1,
-        "last_correction": "the guard test(s) tests/sofa/delivery_conformance.py are protected and outside this task's permitted files (tests/sofa/m12_sandbox.py, tests/sofa/m14_sandbox.py, tests/sofa/test_suite_integrity.py); protect-tests must extend them",
+        "corrections": 3,
+        "last_correction": "the guard test(s) tests/sofa/test_review_resume_sandbox_guards.py are protected and outside this task's permitted files (tests/sofa/m12_sandbox.py, tests/sofa/m14_sandbox.py, tests/sofa/test_suite_integrity.py); protect-tests must extend them",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1239,7 +1263,87 @@
             "at": "2026-12-15T22:39:53Z"
           }
         ],
-        "test_inventory_revision": "66fab9b1bb3cf4a1d5d30086ab157f7d85e84cb0"
+        "test_inventory_revision": "04b344b7ff6188cd177190a9bbf95743d15bee32",
+        "implement_head": "04b344b7ff6188cd177190a9bbf95743d15bee32",
+        "guard_proof_carry": {
+          "head": "04b344b7ff6188cd177190a9bbf95743d15bee32",
+          "digest": "c25726fbc52dd2c4c28cb485d0c37a21d3149ba1ae5e25a5c7254a1b4b2034ed",
+          "proofs": [
+            {
+              "criterion": "m14-registers-review-interrupt-fixture-as-delivery-pattern",
+              "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeStagingGuard.test_the_review_interrupt_case_is_staged_through_the_delivery_path",
+              "path": "tests/sofa/m14_sandbox.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "m15-recovery-evidence-emitted-alongside-delivery-evidence",
+              "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeEvidenceGuard.test_the_review_resume_drill_writes_review_evidence_alongside_the_delivery_evidence",
+              "path": "tests/sofa/m12_sandbox.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "drill-evidence-prefix-contract-kept-for-m15-recovery",
+              "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeEvidenceGuard.test_the_drill_evidence_prefix_contract_covers_the_review_interrupt_pattern",
+              "path": "tests/sofa/m12_sandbox.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "fixture-kill-stays-scoped-to-forked-child",
+              "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeSignalGuard.test_kills_target_only_the_forked_fixture_child",
+              "path": "tests/sofa/delivery_conformance.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "helpers-registry-stays-source-of-truth",
+              "case": "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+              "path": "tests/sofa/test_suite_integrity.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "m14-registers-review-interrupt-fixture-as-delivery-pattern",
+            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeStagingGuard.test_the_review_interrupt_case_is_staged_through_the_delivery_path",
+            "path": "tests/sofa/m14_sandbox.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "m15-recovery-evidence-emitted-alongside-delivery-evidence",
+            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeEvidenceGuard.test_the_review_resume_drill_writes_review_evidence_alongside_the_delivery_evidence",
+            "path": "tests/sofa/m12_sandbox.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "drill-evidence-prefix-contract-kept-for-m15-recovery",
+            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeEvidenceGuard.test_the_drill_evidence_prefix_contract_covers_the_review_interrupt_pattern",
+            "path": "tests/sofa/m12_sandbox.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "fixture-kill-stays-scoped-to-forked-child",
+            "case": "tests.sofa.test_review_resume_sandbox_guards.ReviewResumeSignalGuard.test_kills_target_only_the_forked_fixture_child",
+            "path": "tests/sofa/delivery_conformance.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "helpers-registry-stays-source-of-truth",
+            "case": "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+            "path": "tests/sofa/test_suite_integrity.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "guard_rejections": []
       },
       "park_reason": "Correction limit 3 reached: the guard edit did not apply: edit would overwrite an existing file: tests/sofa/test_review_resume_guards.py",
       "remediation": {

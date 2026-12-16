@@ -1,27 +1,27 @@
 {
   "schema": 1,
   "id": "sofa-5fccfb20e3564c38b705a24a136c2b5f",
-  "rev": 154,
+  "rev": 170,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c716a612ded96c4ff3f14613",
-    "expires": 1797452398.4046583
+    "token": "9237af7fa07e2222ea03a933",
+    "expires": 1797454420.0065968
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-5fccfb20e3564c38b705a24a136c2b5f",
     "sofa:deferred:implement.review-prepare:3",
     "sofa:deferred:validate-and-merge.adversarial-review:3",
-    "sofa:deferred:implement.verify-quality:3",
     "sofa:retry:validate-and-merge.merge-conflict:2",
     "sofa:deferred:validate-and-merge.merge-conflict:4",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:4",
-    "sofa:next-verify-done"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-verify-quality",
+    "sofa:deferred:implement.verify-quality:4"
   ],
-  "updated": "2026-12-16T19:22:58Z",
+  "updated": "2026-12-16T19:54:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,13 +92,13 @@
         "src/sofa/implement.py:419",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "4da20b45d0c244f8a38cd676ce7c49be",
       "approval_required": false,
       "impl": {
         "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
         "branch": "sofa/task-sofa-5fccfb20e3564c38b705a24a136c2b5f",
-        "head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
+        "head": "d82b4b195b04b7a989418b62c197d48020ad882f",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -243,8 +243,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1436,
-                "passed": 1436
+                "total": 1441,
+                "passed": 1441
               },
               "failures": [],
               "passed": true
@@ -1272,7 +1272,12 @@
           "tests.sofa.test_promote.ProjectionTests.test_reject_sends_the_task_back_to_implement",
           "tests.sofa.test_promote.PromptClauseUnchangedGuardTests.test_the_rework_prompt_clause_still_demands_resolved_lines",
           "tests.sofa.test_promote.PullRequestLookupTests.test_find_pull_request_walks_the_forge_pages",
+          "tests.sofa.test_promote.ReanchorUnitTests.test_a_file_gone_at_head_drops_the_stale_line",
           "tests.sofa.test_promote.ReanchorUnitTests.test_a_location_is_clamped_to_the_head_file",
+          "tests.sofa.test_promote.ReanchorUnitTests.test_a_malformed_location_degrades_instead_of_raising",
+          "tests.sofa.test_promote.ReanchorUnitTests.test_a_path_only_location_stays_a_bare_path",
+          "tests.sofa.test_promote.ReanchorUnitTests.test_a_range_end_is_clamped_to_the_head_file",
+          "tests.sofa.test_promote.ReanchorUnitTests.test_an_unreadable_head_file_degrades_to_the_bare_path",
           "tests.sofa.test_promote.ReanchorUnitTests.test_no_head_still_anchors_without_a_revision",
           "tests.sofa.test_promote.ReanchorUnitTests.test_no_tree_leaves_the_finding_alone",
           "tests.sofa.test_promote.RefusalBodyTests.test_a_bytes_error_body_never_reaches_the_json_log",
@@ -1782,7 +1787,7 @@
             "evidence": "New case reads inspect.getsource(Worker.model_turn) at head and asserts the `resolved` needle plus 'Address every finding'. Under the mutation the `resolved` needle is gone and the case fails. Preimage occurs exactly once in head implement.py model_turn."
           }
         ],
-        "implement_head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
+        "implement_head": "d82b4b195b04b7a989418b62c197d48020ad882f",
         "corrections": 2,
         "guard_proofs": [
           {
@@ -1820,64 +1825,87 @@
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "guard proof pass: ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement failed under mutation that removed the reanchored_findings call in send_to_rework (src/sofa/promote.py). case in test_inventory at head b6bb3fb3. full suite green: 888/888, exit 0. head source: send_to_rework writes self.reanchored_findings(impl.get(\"review_findings_to_address\") or {}, impl) before project_validate sets next_step=implement (promote.py:691). empty dict skipped (reanchor returns falsy input unchanged; test_rework_skips_reanchor_when_the_finding_dict_is_empty green)."
+              "evidence": "Guard case ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement in collected inventory at head d82b4b1 (tests/sofa/test_promote.py).\nFull suite green: 1441/1441, exit 0, unfiltered 'test_*.py' pattern.\nMutation proof pass: wrong change 'impl[\"review_findings_to_address\"] = findings' in send_to_rework (src/sofa/promote.py, task touchpoint :414) failed the guard case.\nhead_* keys present before project_validate sets next_step=implement.\nEmpty-dict skip green: ReworkReanchorTests.test_rework_skips_reanchor_when_the_finding_dict_is_empty."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "guard proof pass: ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored failed under mutation that passed the raw prior dict as previous_findings (src/sofa/promote.py review()). case in test_inventory at head b6bb3fb3. full suite green: 888/888, exit 0. head source: anchored_findings = reanchor(prior_findings, tree, head) (promote.py:198); context passes previous_findings=anchored_findings (promote.py:206), so every previous finding carries head_location."
+              "evidence": "Guard case ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored in collected inventory (tests/sofa/test_promote.py).\nFull suite green: 1441/1441, exit 0.\nMutation proof pass: reverting review() assembly (src/sofa/promote.py, task touchpoint :121) to 'previous_findings=previous_open' failed the guard case.\nprevious_findings carry head_location + head_revision for each previous finding; reviewer's own location text preserved."
             }
           ],
           "retrospective": {
-            "fit": "right-sized. two executable criteria. diff read whole. executed evidence complete.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "reading head sources and diff. matching four guard proofs to guard declarations. recounting inventory delta: 864+24=888 matches suite counts.",
+            "fit": "Right-sized. One diff, two criteria, four guard proofs.",
+            "missing": "Implement-commit diff not supplied. Only base..head diff given; guard additions mixed with implement edits.",
+            "wanted": "protection_head..implement_head diff or commit shas, so guard additions stay separable.",
+            "cost": "Reading dominated: diff, promote.py, test_promote.py, implement.py. No retries; no shell runs.",
             "friction": "none",
-            "cheaper": "yes",
-            "notes": "read: implement diff, head src/sofa/promote.py, head tests/sofa/test_promote.py, head src/sofa/implement.py, guard proofs and declarations, checks, baseline. runner executed: lint exit 0, mypy exit 0, unit 888/888 at head b6bb3fb3; baseline 864/864 at base 5ff6aa4; four mutation proofs, each own case failed. not reached: per-case stdout, other modules (delivery.py, decisions.py, diwan). no reproduction scenario bound: enhancement task, no defect criterion, none supplied. no unverifiable criterion."
+            "cheaper": "unsure",
+            "notes": "Suite grew 864 (baseline) to 1441 (head) from upstream merges; both green. Integrity verdict left to runner's implement-commit diff."
           },
           "handover": {
-            "done": "sofa-5fccfb20 verify-done: C6 pass, C7 pass with executed evidence. four guard proofs pass (C6, C7, polish-reanchor promise, prompt-clause promise). integrity sensors-intact.",
-            "remains": "verify-quality step, then adversarial-review.",
-            "next": "runner advances cursor to verify-quality; that step fills checklist and prediction from impl.verification.",
-            "decided": "integrity sensors-intact: test hunks in tests/sofa/test_promote.py are pure additions, 24 new cases, no existing acceptance test edited or deleted. rejected alternative: sensors-touched, no existing test preimage changed. scope: src/sofa/promote.py and tests/sofa/test_promote.py both within touchpoints; src/sofa/implement.py untouched so prompt clause (implement.py:419) preserved; polish path reanchors like rework (promote.py:676).",
-            "invariants": "acceptance tests in tests/sofa/test_promote.py unchanged by later rounds; prompt needles in src/sofa/implement.py Worker.model_turn; configured check commands unchanged.",
-            "verified": "by runner execution: lint 0, mypy 0, unit 888/888 at head b6bb3fb3 vs baseline 864/864 at 5ff6aa4, diagnostics empty both, no config change; four guards mutation-proved, own case failed each time; inventory collects C6/C7 cases at head.",
-            "assumed": "suite command is the full unfiltered discover pattern per configured checks; per-case output not inspected, only counts, failures lists and proof records."
-          }
+            "done": "Verified task sofa-5fccfb20e3564c38b705a24a136c2b5f: C6 pass, C7 pass; integrity sensors-intact. Four guard proofs executed pass at head d82b4b195b04b7a989418b62c197d48020ad882f. Checks: ruff exit 0, mypy exit 0, unittest 1441/1441.",
+            "remains": "Nothing for verify-done. No failed, weak or unverifiable criterion.",
+            "next": "Runner advances sofa-5fccfb20 to verify-quality; next agent reads impl.verification on the bead.",
+            "decided": "Scored C6/C7 from inventory + green suite + mutation proofs, not implementer claims. Rejected alternative: demanding a run at the exact commit each criterion cites \u2014 recorded baseline accepted per verify-done prompt. Integrity label sensors-intact: test-file diff purely additive (new test classes; import line gains reanchor); no existing test edited or deleted.",
+            "invariants": "Do not edit acceptance tests. Guard cases: ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement; ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored; PolishDispatchReanchorTests.test_polish_dispatch_writes_head_anchored_findings; PromptClauseUnchangedGuardTests.test_the_rework_prompt_clause_still_demands_resolved_lines. Prompt needles in src/sofa/implement.py model_turn: 'include `resolved`: a map', 'Address every finding'.",
+            "verified": "Read supplied diff and head sources of src/sofa/promote.py, tests/sofa/test_promote.py, src/sofa/implement.py. Runner-executed evidence: lint exit 0, mypy exit 0, full suite 1441/1441 exit 0, four mutation proofs pass with the guard case failed under each mutation.",
+            "assumed": "Supplied base..head diff folds protection-step test additions with implement edits; assumed the implement commit itself edits no existing test. Baseline 864-case suite assumed superseded by upstream merges; both runs green."
+          },
+          "unverified": [],
+          "scope": "No file outside touchpoints. Changed: src/sofa/promote.py, tests/sofa/test_promote.py \u2014 both declared. src/sofa/implement.py untouched, as the promise requires. Ruling belongs to review.",
+          "promises": [
+            {
+              "promise": "Prompt clause (src/sofa/implement.py:419) unchanged",
+              "kept_by": "Diff touches no implement.py line; head source keeps 'include `resolved`: a map' and 'Address every finding'; PromptClauseUnchangedGuardTests green, mutation proof pass."
+            },
+            {
+              "promise": "send_to_polish anchors findings like rework",
+              "kept_by": "src/sofa/promote.py send_to_polish (touchpoint :396) assigns self.reanchored_findings(impl['polish'], impl); PolishDispatchReanchorTests runs the real reanchor, mutation proof pass."
+            },
+            {
+              "promise": "Skip reanchor on empty dict (merge-failure rework paths)",
+              "kept_by": "src/sofa/promote.py send_to_rework 'if findings:' guard before anchoring; ReworkReanchorTests.test_rework_skips_reanchor_when_the_finding_dict_is_empty green."
+            },
+            {
+              "promise": "Reviewer's location text preserved, only head_* added",
+              "kept_by": "reanchor copies each finding; ReviewPreviousFindingsTests asserts location src/a.py:9 retained beside head_location src/a.py:2."
+            }
+          ],
+          "diagnostics": "Baseline (base 5ff6aa4): ruff exit 0, mypy exit 0, unittest 864/864. Head d82b4b1: ruff exit 0, mypy exit 0, unittest 1441/1441. No new compiler, analyzer or suite diagnostic; suite unfiltered; growth from upstream merges, both runs green.",
+          "reproduction": "No defect criterion; no reproduction test owed. No red-before/green-after pair applies to C6/C7.",
+          "coverage": "Read supplied diff and head sources of src/sofa/promote.py, tests/sofa/test_promote.py, src/sofa/implement.py. Runner executed: ruff, mypy, full 1441-case suite, four mutation proofs (all pass, guard case failed under each). No shell; nothing re-run. Not read: other project modules."
         },
         "prediction": {
-          "probability": 0.83,
+          "probability": 0.8,
           "checklist": {
-            "review-behavior": "clamps stale base line to head file, keeps original location, stamps head_revision (promote.py:50-104)\nreview() hands anchored previous_findings to reviewers (promote.py:197-206)\ncarried merge keeps prior entries, newest spelling wins (promote.py:219-227)\nPR report renders open findings only (promote.py:284-287)\nempty dict skipped at both dispatch sites (promote.py:650-659, 691-692)\nempty-skip matches merge-failure paths (promote.py:379, 384)\nbehavior matches task promise promote.py:396/410/414/121",
-            "review-test-evidence": "C6 = ReworkReanchorTests, C7 = ReviewPreviousFindingsTests present (test_promote.py:926-1040)\ndirect ReanchorUnitTests: clamp, missing file, unreadable, non-digit, non-dict, absolute, '..', NUL, oversize, no-tree, empty (test_promote.py:1181-1250)\nReworkDispatchExecutedTests executes live-tree anchoring, not stubs (test_promote.py:1080-1113)\nlimitation: tests not run here \u2014 no repo access; green run unverified\nuntested paths: '.git' component guard, ':0' line, empty file clamp",
-            "review-readability": "untrusted-input rationale commented at each guard (promote.py:47-56)\ndocstrings cite criteria C6/C7 and promise lines\ndense oversized-read line commented (promote.py:86-90)\nis_symlink after resolve() near-dead \u2014 harmless",
-            "review-error-handling": "reanchor catches OSError/RuntimeError/ValueError on resolve, OSError/UnicodeDecodeError on read, ValueError on int() (promote.py:57-99)\noversized read fails closed via second read(1) (promote.py:86-90)\nRefused rev-parse fallback dispatches without head_revision (test_promote.py:1120-1135)\nno raise path found; NUL ValueError regression pinned by test (test_promote.py:1237-1240)\nnon-Refused git errors propagate \u2014 consistent with unguarded rev-parse in review() (promote.py:197)"
+            "review-behavior": "- reanchor adds head_location/head_revision; original location preserved (src/sofa/promote.py:164, unit tests pin).\n- Dispatch anchors before project_validate: polish src/sofa/promote.py:1085, rework src/sofa/promote.py:1097.\n- Empty findings skip reanchor; merge-failure paths src/sofa/promote.py:379,384 untouched (test asserts no call).\n- review() passes anchored previous_findings (src/sofa/promote.py:271).\n- Prompt clause unchanged (src/sofa/implement.py:419, source-inspection guard test).\n- FINDING minor, open, likelihood rare, evidence static-reasoning: path-only location 'dir/file' becomes head_location 'dir/file:1' when head file exists. Cause: reanchor builds ':n' via int(match.group(\"line\") or 1) at src/sofa/promote.py:196, inventing a line for a whole-file finding. Reviewer contract permits path-only location. Original location field preserved, so recoverable. Fix: build ':line' only when line group matched.",
+            "review-test-evidence": "- Six new test classes, tests/sofa/test_promote.py:2106-2341: unit clamp/no-tree/no-head; rework dispatch stubbed (C6); rework executed real-reanchor incl. refused rev-parse plus tree clamp; review() previous_findings (C7); polish real-reanchor; prompt-clause guard.\n- Tests NOT run: no repo or check access in this step; results unknown.\n- ReworkReanchorTests stub ignores reanchor arguments; real-reanchor rework coverage only via ReworkDispatchExecutedTests (impl carries tree).",
+            "review-readability": "- Docstrings state clamp plus fallback intent (src/sofa/promote.py:164, 1057).\n- Gone-file branch commented (src/sofa/promote.py:201).\n- LOCATION regex documented (src/sofa/promote.py:162).\n- Dense conditional target expression acceptable. No dead code.",
+            "review-error-handling": "- OSError/UnicodeDecodeError caught, count=0 gives path-only fallback (src/sofa/promote.py:190).\n- Traversal guards: '..', absolute paths, symlinks excluded (src/sofa/promote.py:188).\n- Refused rev-parse: tree-clamped, unstamped, no crash (src/sofa/promote.py:1065); two tests pin fallback incl. tree clamp on lost tree.\n- Non-dict/empty findings pass through unchanged.\n- Degenerate inputs: 'end<start' range emits inverted range; trailing-colon and drive-letter locations fall back unchanged."
           },
           "handover": {
-            "done": "static review of diff base 5ff6aa4..head b6bb3fb complete. criteria C6, C7 verified present as executable tests (test_promote.py:926, 1042). four assigned perspectives checked.",
-            "remains": "run pytest tests/sofa/test_promote.py to confirm green. grep for other readers of impl.adversarial_review.findings outside promote.py.",
-            "next": "grep -rn \"adversarial_review\" src/ and check consumers of the findings key.",
-            "decided": "anchored copy keeps original location plus head_location \u2014 preserves original-location contract; rejected replacing location outright. carried merge over overwrite \u2014 next round needs entry history to anchor. empty-dict skip at dispatch matches merge-failure paths promote.py:379,384.",
-            "invariants": "implement.py:419 prompt clause unchanged. review_findings_to_address written before project_validate sets implement. stored round record stays unanchored.",
-            "verified": "static reading only. nothing executed in this step.",
-            "assumed": "test helpers finding/item/report/FakeStore and file imports exist. no other consumer of the findings key. test suite green as criteria claim."
+            "done": "Static review of diff, task sofa-5fccfb20e3564c38b705a24a136c2b5f, base 5ff6aa40 head 9eac3c87. Four perspectives covered from diff. One minor open finding: path-only location gains ':1' (src/sofa/promote.py:196).",
+            "remains": "1) Run tests/sofa/test_promote.py at head 9eac3c87. 2) Check promote.py imports re, Path, Refused. 3) Confirm production impl records carry 'tree' at send_to_rework/send_to_polish.",
+            "next": "Run: python -m pytest tests/sofa/test_promote.py -k 'Reanchor or ReworkDispatch or PolishDispatch or ReviewPrevious' at head 9eac3c87.",
+            "decided": "No-tree no-op treated as documented degradation (reanchor docstring), not defect; rejected option: open unknown-severity finding, would force reject on unverified hypothesis. Path-only ':1' reported minor/open, not trivial: contract permits path-only location, behavior-adjacent.",
+            "invariants": "Original 'location' preserved on anchored copies, test-pinned. Empty findings skip anchoring, merge-failure paths src/sofa/promote.py:379,384. Prompt clause src/sofa/implement.py:419 unchanged, guard test.",
+            "verified": "Nothing executed. Static diff reasoning only.",
+            "assumed": "promote.py already imports re, Path, Refused. Production impl carries 'tree'. Supplied diff covers all head changes."
           },
           "retrospective": {
-            "fit": "right-sized. one file plus tests. one-pass static review.",
-            "missing": "no repo access. no test-run output. cannot diff base..head directly.",
-            "wanted": "test execution result attached to review input.",
-            "cost": "effort went to tracing reanchor control flow. one re-read of oversized-read logic.",
-            "friction": "none.",
+            "fit": "Right-sized. One-purpose diff. Tests match C6, C7.",
+            "missing": "Repo access. Test run results. promote.py import block; re, Path, Refused usage unverified.",
+            "wanted": "Runnable head checkout. Context lines around promote.py:379,384.",
+            "cost": "Effort went to regex edge tracing. Clamp cases re-derived twice. Missing context forced assumption notes.",
+            "friction": "C6 permits stubbed reanchor; stub hides argument flow. Real coverage left to sibling tests.",
             "cheaper": "unsure",
-            "notes": "prediction step \u2014 verdict not issued. trivial nits seen: ':0' not clamped to 1, '.git' guard branch untested. imports tempfile/Path/patch not shown in test diff \u2014 presumed pre-existing. round 1, no previous_findings supplied, no divergence signal possible."
+            "notes": "Round 1; no previous_findings supplied; no signatures to recheck. Open set: one minor finding. Minor-only open set routes to bounded polish pass, no rework round. Unverified: imports, production impl['tree'] presence, test results."
           }
         },
         "review": {
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
-          "head": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1",
-          "stat": "src/sofa/promote.py        | 100 +++++++++++++-\n tests/sofa/test_promote.py | 323 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 418 insertions(+), 5 deletions(-)",
+          "head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
+          "stat": "src/sofa/promote.py        |  75 +++++++++++++-\n tests/sofa/test_promote.py | 237 ++++++++++++++++++++++++++++++++++++++++++++-\n 2 files changed, 309 insertions(+), 3 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1904,8 +1932,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 888,
-                  "passed": 888
+                  "total": 1436,
+                  "passed": 1436
                 },
                 "failures": [],
                 "passed": true
@@ -1919,58 +1947,58 @@
               {
                 "id": "C6",
                 "verdict": "pass",
-                "evidence": "guard proof pass: ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement failed under mutation that removed the reanchored_findings call in send_to_rework (src/sofa/promote.py). case in test_inventory at head b6bb3fb3. full suite green: 888/888, exit 0. head source: send_to_rework writes self.reanchored_findings(impl.get(\"review_findings_to_address\") or {}, impl) before project_validate sets next_step=implement (promote.py:691). empty dict skipped (reanchor returns falsy input unchanged; test_rework_skips_reanchor_when_the_finding_dict_is_empty green)."
+                "evidence": "Guard ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement: proof=pass, case failed under mutation 'impl[\"review_findings_to_address\"] = findings' (raw dict, no head_* keys). Case in collected inventory rev 9eac3c87; full unfiltered suite 1436/1436 green, exit 0. send_to_rework calls reanchored_findings and writes result before project_validate(task, m, 'implement') (promote.py:414; new file ~promote.py:1097-1100); empty dict skips reanchor (promote.py:379/384 paths), pinned by test_rework_skips_reanchor_when_the_finding_dict_is_empty."
               },
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "guard proof pass: ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored failed under mutation that passed the raw prior dict as previous_findings (src/sofa/promote.py review()). case in test_inventory at head b6bb3fb3. full suite green: 888/888, exit 0. head source: anchored_findings = reanchor(prior_findings, tree, head) (promote.py:198); context passes previous_findings=anchored_findings (promote.py:206), so every previous finding carries head_location."
+                "evidence": "Guard ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored: proof=pass, case failed under mutation 'previous_findings=previous_open)' (stored set fed unanchored). Case in inventory; suite 1436/1436 green. review() passes reanchor(previous_open, tree, head) (promote.py:121; new file ~promote.py:271): head_location clamped to head file, head_revision stamped, reviewer's location text preserved."
               }
             ],
             "retrospective": {
-              "fit": "right-sized. two executable criteria. diff read whole. executed evidence complete.",
-              "missing": "none",
-              "wanted": "none",
-              "cost": "reading head sources and diff. matching four guard proofs to guard declarations. recounting inventory delta: 864+24=888 matches suite counts.",
-              "friction": "none",
-              "cheaper": "yes",
-              "notes": "read: implement diff, head src/sofa/promote.py, head tests/sofa/test_promote.py, head src/sofa/implement.py, guard proofs and declarations, checks, baseline. runner executed: lint exit 0, mypy exit 0, unit 888/888 at head b6bb3fb3; baseline 864/864 at base 5ff6aa4; four mutation proofs, each own case failed. not reached: per-case stdout, other modules (delivery.py, decisions.py, diwan). no reproduction scenario bound: enhancement task, no defect criterion, none supplied. no unverifiable criterion."
+              "fit": "Right-sized. Two criteria, four executed proofs, one diff. One sitting.",
+              "missing": "No base-revision file bodies supplied; only diff and head sources. No shell, per step design.",
+              "wanted": "Baseline and head file bodies beside the diff. Would drop line-number re-derivation.",
+              "cost": "Reading diff, guard preimages, inventory match. Re-derived baseline count gap (864 vs 1436) by hand.",
+              "friction": "Task description cites base line numbers (396/410/414/121); head lines differ after insert. Minor.",
+              "cheaper": "unsure",
+              "notes": "Diagnostics before/after identical configuration: ruff exit 0, mypy exit 0, unittest discover exit 0; baseline 864/864 green, head 1436/1436 green, no new diagnostic in either. Count gap read as main-integration tests plus new guard classes, not lost sensors: diff deletes no test. Promises proved: polish dispatch anchors through real reanchor (PolishDispatchReanchorTests proof=pass); prompt clause unchanged (PromptClauseUnchangedGuardTests proof=pass; implement.py untouched by diff)."
             },
             "handover": {
-              "done": "sofa-5fccfb20 verify-done: C6 pass, C7 pass with executed evidence. four guard proofs pass (C6, C7, polish-reanchor promise, prompt-clause promise). integrity sensors-intact.",
-              "remains": "verify-quality step, then adversarial-review.",
-              "next": "runner advances cursor to verify-quality; that step fills checklist and prediction from impl.verification.",
-              "decided": "integrity sensors-intact: test hunks in tests/sofa/test_promote.py are pure additions, 24 new cases, no existing acceptance test edited or deleted. rejected alternative: sensors-touched, no existing test preimage changed. scope: src/sofa/promote.py and tests/sofa/test_promote.py both within touchpoints; src/sofa/implement.py untouched so prompt clause (implement.py:419) preserved; polish path reanchors like rework (promote.py:676).",
-              "invariants": "acceptance tests in tests/sofa/test_promote.py unchanged by later rounds; prompt needles in src/sofa/implement.py Worker.model_turn; configured check commands unchanged.",
-              "verified": "by runner execution: lint 0, mypy 0, unit 888/888 at head b6bb3fb3 vs baseline 864/864 at 5ff6aa4, diagnostics empty both, no config change; four guards mutation-proved, own case failed each time; inventory collects C6/C7 cases at head.",
-              "assumed": "suite command is the full unfiltered discover pattern per configured checks; per-case output not inspected, only counts, failures lists and proof records."
+              "done": "Verified sofa-5fccfb20e3564c38b705a24a136c2b5f: C6 pass, C7 pass with executed mutation proofs. Integrity sensors-intact. Scope clean: changed files src/sofa/promote.py and tests/sofa/test_promote.py, both declared touchpoints.",
+              "remains": "verify-quality, then review-prepare and adversarial review, per ORDER.",
+              "next": "Runner projects next_step=verify-quality; reviewer opens git diff base 5ff6aa40..head 9eac3c87 on src/sofa/promote.py.",
+              "decided": "Integrity sensors-intact: tests/sofa/test_promote.py edits are import-line expansion plus new guard classes; no existing test edited, deleted, or weakened; file is a declared touchpoint. Rejected alternative: labeling sensors-touched for the import edit \u2014 no assertion or fixture changed.",
+              "invariants": "Guard cases ReworkReanchorTests, ReviewPreviousFindingsTests, PolishDispatchReanchorTests, PromptClauseUnchangedGuardTests stay collected and green. reanchor(findings, tree, head) signature pinned by ReanchorUnitTests. implement.py:419 rework clause must keep `resolved` response contract.",
+              "verified": "Runner-executed evidence only: ruff exit 0, mypy exit 0, PYTHONPATH=src unittest discover 1436/1436 exit 0; four guard_proofs all pass (each guard case failed under its own mutation); all guard cases present in test_inventory_revision 9eac3c87.",
+              "assumed": "Baseline 864 to head 1436 growth explained by main integration and new tests, not sensor loss \u2014 inferred from diff scope, not separately executed."
             }
           },
           "prediction": {
-            "probability": 0.83,
+            "probability": 0.8,
             "checklist": {
-              "review-behavior": "clamps stale base line to head file, keeps original location, stamps head_revision (promote.py:50-104)\nreview() hands anchored previous_findings to reviewers (promote.py:197-206)\ncarried merge keeps prior entries, newest spelling wins (promote.py:219-227)\nPR report renders open findings only (promote.py:284-287)\nempty dict skipped at both dispatch sites (promote.py:650-659, 691-692)\nempty-skip matches merge-failure paths (promote.py:379, 384)\nbehavior matches task promise promote.py:396/410/414/121",
-              "review-test-evidence": "C6 = ReworkReanchorTests, C7 = ReviewPreviousFindingsTests present (test_promote.py:926-1040)\ndirect ReanchorUnitTests: clamp, missing file, unreadable, non-digit, non-dict, absolute, '..', NUL, oversize, no-tree, empty (test_promote.py:1181-1250)\nReworkDispatchExecutedTests executes live-tree anchoring, not stubs (test_promote.py:1080-1113)\nlimitation: tests not run here \u2014 no repo access; green run unverified\nuntested paths: '.git' component guard, ':0' line, empty file clamp",
-              "review-readability": "untrusted-input rationale commented at each guard (promote.py:47-56)\ndocstrings cite criteria C6/C7 and promise lines\ndense oversized-read line commented (promote.py:86-90)\nis_symlink after resolve() near-dead \u2014 harmless",
-              "review-error-handling": "reanchor catches OSError/RuntimeError/ValueError on resolve, OSError/UnicodeDecodeError on read, ValueError on int() (promote.py:57-99)\noversized read fails closed via second read(1) (promote.py:86-90)\nRefused rev-parse fallback dispatches without head_revision (test_promote.py:1120-1135)\nno raise path found; NUL ValueError regression pinned by test (test_promote.py:1237-1240)\nnon-Refused git errors propagate \u2014 consistent with unguarded rev-parse in review() (promote.py:197)"
+              "review-behavior": "- reanchor adds head_location/head_revision; original location preserved (src/sofa/promote.py:164, unit tests pin).\n- Dispatch anchors before project_validate: polish src/sofa/promote.py:1085, rework src/sofa/promote.py:1097.\n- Empty findings skip reanchor; merge-failure paths src/sofa/promote.py:379,384 untouched (test asserts no call).\n- review() passes anchored previous_findings (src/sofa/promote.py:271).\n- Prompt clause unchanged (src/sofa/implement.py:419, source-inspection guard test).\n- FINDING minor, open, likelihood rare, evidence static-reasoning: path-only location 'dir/file' becomes head_location 'dir/file:1' when head file exists. Cause: reanchor builds ':n' via int(match.group(\"line\") or 1) at src/sofa/promote.py:196, inventing a line for a whole-file finding. Reviewer contract permits path-only location. Original location field preserved, so recoverable. Fix: build ':line' only when line group matched.",
+              "review-test-evidence": "- Six new test classes, tests/sofa/test_promote.py:2106-2341: unit clamp/no-tree/no-head; rework dispatch stubbed (C6); rework executed real-reanchor incl. refused rev-parse plus tree clamp; review() previous_findings (C7); polish real-reanchor; prompt-clause guard.\n- Tests NOT run: no repo or check access in this step; results unknown.\n- ReworkReanchorTests stub ignores reanchor arguments; real-reanchor rework coverage only via ReworkDispatchExecutedTests (impl carries tree).",
+              "review-readability": "- Docstrings state clamp plus fallback intent (src/sofa/promote.py:164, 1057).\n- Gone-file branch commented (src/sofa/promote.py:201).\n- LOCATION regex documented (src/sofa/promote.py:162).\n- Dense conditional target expression acceptable. No dead code.",
+              "review-error-handling": "- OSError/UnicodeDecodeError caught, count=0 gives path-only fallback (src/sofa/promote.py:190).\n- Traversal guards: '..', absolute paths, symlinks excluded (src/sofa/promote.py:188).\n- Refused rev-parse: tree-clamped, unstamped, no crash (src/sofa/promote.py:1065); two tests pin fallback incl. tree clamp on lost tree.\n- Non-dict/empty findings pass through unchanged.\n- Degenerate inputs: 'end<start' range emits inverted range; trailing-colon and drive-letter locations fall back unchanged."
             },
             "handover": {
-              "done": "static review of diff base 5ff6aa4..head b6bb3fb complete. criteria C6, C7 verified present as executable tests (test_promote.py:926, 1042). four assigned perspectives checked.",
-              "remains": "run pytest tests/sofa/test_promote.py to confirm green. grep for other readers of impl.adversarial_review.findings outside promote.py.",
-              "next": "grep -rn \"adversarial_review\" src/ and check consumers of the findings key.",
-              "decided": "anchored copy keeps original location plus head_location \u2014 preserves original-location contract; rejected replacing location outright. carried merge over overwrite \u2014 next round needs entry history to anchor. empty-dict skip at dispatch matches merge-failure paths promote.py:379,384.",
-              "invariants": "implement.py:419 prompt clause unchanged. review_findings_to_address written before project_validate sets implement. stored round record stays unanchored.",
-              "verified": "static reading only. nothing executed in this step.",
-              "assumed": "test helpers finding/item/report/FakeStore and file imports exist. no other consumer of the findings key. test suite green as criteria claim."
+              "done": "Static review of diff, task sofa-5fccfb20e3564c38b705a24a136c2b5f, base 5ff6aa40 head 9eac3c87. Four perspectives covered from diff. One minor open finding: path-only location gains ':1' (src/sofa/promote.py:196).",
+              "remains": "1) Run tests/sofa/test_promote.py at head 9eac3c87. 2) Check promote.py imports re, Path, Refused. 3) Confirm production impl records carry 'tree' at send_to_rework/send_to_polish.",
+              "next": "Run: python -m pytest tests/sofa/test_promote.py -k 'Reanchor or ReworkDispatch or PolishDispatch or ReviewPrevious' at head 9eac3c87.",
+              "decided": "No-tree no-op treated as documented degradation (reanchor docstring), not defect; rejected option: open unknown-severity finding, would force reject on unverified hypothesis. Path-only ':1' reported minor/open, not trivial: contract permits path-only location, behavior-adjacent.",
+              "invariants": "Original 'location' preserved on anchored copies, test-pinned. Empty findings skip anchoring, merge-failure paths src/sofa/promote.py:379,384. Prompt clause src/sofa/implement.py:419 unchanged, guard test.",
+              "verified": "Nothing executed. Static diff reasoning only.",
+              "assumed": "promote.py already imports re, Path, Refused. Production impl carries 'tree'. Supplied diff covers all head changes."
             },
             "retrospective": {
-              "fit": "right-sized. one file plus tests. one-pass static review.",
-              "missing": "no repo access. no test-run output. cannot diff base..head directly.",
-              "wanted": "test execution result attached to review input.",
-              "cost": "effort went to tracing reanchor control flow. one re-read of oversized-read logic.",
-              "friction": "none.",
+              "fit": "Right-sized. One-purpose diff. Tests match C6, C7.",
+              "missing": "Repo access. Test run results. promote.py import block; re, Path, Refused usage unverified.",
+              "wanted": "Runnable head checkout. Context lines around promote.py:379,384.",
+              "cost": "Effort went to regex edge tracing. Clamp cases re-derived twice. Missing context forced assumption notes.",
+              "friction": "C6 permits stubbed reanchor; stub hides argument flow. Real coverage left to sibling tests.",
               "cheaper": "unsure",
-              "notes": "prediction step \u2014 verdict not issued. trivial nits seen: ':0' not clamped to 1, '.git' guard branch untested. imports tempfile/Path/patch not shown in test diff \u2014 presumed pre-existing. round 1, no previous_findings supplied, no divergence signal possible."
+              "notes": "Round 1; no previous_findings supplied; no signatures to recheck. Open set: one minor finding. Minor-only open set routes to bounded polish pass, no rework round. Unverified: imports, production impl['tree'] presence, test results."
             }
           },
           "criteria": [
@@ -1992,7 +2020,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-5fccfb20e3564c38b705a24a136c2b5f",
-          "head": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1",
+          "head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
           "opened": true,
           "number": 196,
@@ -2000,7 +2028,7 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "c6256981ba4fb7a5eaad8b7508ed6ed9cf00beaf",
+          "head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
           "decision": "polish",
           "reviewers": [
             "review-behavior",
@@ -2013,33 +2041,14 @@
             "review-error-handling": "LGTM"
           },
           "findings": {
-            "4e615f0e3690e87d7cdb7434ce1a5a22e15590ce3460db975e536210b67cf091": {
+            "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": {
               "attribution": "introduced",
-              "location": "src/sofa/promote.py reanchored_findings() (new in this diff) and its call sites send_to_rework (~promote.py:688) and send_to_polish (~promote.py:673)",
-              "scenario": "A rework or polish dispatch runs with real promotion metadata; the promised behavior is that impl['review_findings_to_address'] carries head-anchored locations derived from the worktree. In every executed check that asserts this output, sofa.promote.reanchor was patched and the impl metadata was defined without 'tree'/'head' keys, so the wrapper always executed with tree=None.",
-              "expected": "At least one executed, asserting check runs the real configuration - impl carrying a live 'tree' (and a resolvable head) - and fails if reanchored_findings derives a wrong or empty tree, so a wiring failure cannot ship green.",
-              "observed": "Addressed in head c6256981: ReworkDispatchExecutedTests runs the real reanchor without stubbing - impl carries a live tmp tree with a 3-line src/a.py; test_rework_derives_the_anchor_from_the_live_worktree clamps base line 40 to head_location 'src/a.py:3' and stamps head_revision 'HEAD1' while keeping the reviewed location; test_polish_derives_the_anchor_from_the_live_worktree mirrors it for send_to_polish; test_a_missing_head_is_read_from_the_worktree covers the git rev-parse branch with git stubbed to 'HEAD2'. All three cases are in the collected inventory and the suite is green. Residual assumption recorded, not a finding: that production impl carries a live 'tree' at dispatch is not separately runner-proven; the demanded executed-case closure was taken and the equivalent production-evidence route was optional.",
-              "evidence": "tests/sofa/test_promote.py ReworkDispatchExecutedTests (three cases), present in the collected inventory at head c6256981ba4fb7a5eaad8b7508ed6ed9cf00beaf; full suite 887/887 green, exit 0; lint and mypy exit 0.",
-              "impact": "If the wiring is wrong, the change silently no-ops on its primary path: every rework and polish implementer edits against stale base-anchored locations presented as head-anchored, with no diagnostic; the change's title purpose - attach anchors at dispatch - is not delivered.",
-              "likelihood": "regular",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "major",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-              "fix": "Add an executed case that runs the real configuration without stubbing reanchor: set impl to {'review_findings_to_address': {...}, 'tree': str(tmp tree with a 3-line file)} and call send_to_rework; assert out['sig']['head_location'] is derived from that tree and head_revision is stamped; mirror one case for send_to_polish. Done as ReworkDispatchExecutedTests in head.",
-              "cause": "dispatch-tree-wiring-unexecuted",
-              "signature": "4e615f0e3690e87d7cdb7434ce1a5a22e15590ce3460db975e536210b67cf091"
-            },
-            "3374c437a7290287198f9a1af095a19a2a2bbd9ad0ce610ef22166beb25d7ba0": {
-              "attribution": "introduced",
-              "location": "src/sofa/promote.py review() carried merge (~promote.py:216-219): carried = {**prior_findings, **in_scope}",
-              "scenario": "A later review round re-states an open finding and reports a genuinely new one under a new signature; the record must retain every earlier entry and let the newest spelling win under a shared signature, because the next round anchors its previous_findings on these entries.",
-              "expected": "A check fails if the merge order inverts so that prior_findings overwrite in_scope, erasing the newest spelling or dropping new signatures.",
-              "observed": "Addressed in head c6256981: ReviewCarriedFindingsTests.test_a_new_round_keeps_earlier_entries_and_the_newest_spelling_wins now supplies a non-empty second round (re-stated signature plus a fresh signature over a prior record holding that signature as addressed plus prior-only 'earlier-sig'); it asserts earlier-sig is kept, len(carried)==3, and the shared signature's newest spelling wins (status no longer 'addressed'), so inverting the merge to {**in_scope, **prior_findings} fails the assertion.",
-              "evidence": "tests/sofa/test_promote.py ReviewCarriedFindingsTests.test_a_new_round_keeps_earlier_entries_and_the_newest_spelling_wins, present in the collected inventory at head c6256981ba4fb7a5eaad8b7508ed6ed9cf00beaf; full suite 887/887 green (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0).",
-              "impact": "A future regression would silently rewrite the history the next review anchors on: previous_findings loses entries or reverts to stale spellings, and the PR record misreports what earlier rounds found.",
+              "location": "src/sofa/promote.py reanchored_findings() rev-parse fallback: `except Refused: head = None` (new in this diff)",
+              "scenario": "A rework or polish dispatch runs where impl carries a tree but no head and `git rev-parse HEAD` raises Refused; the wrapper must catch Refused and dispatch with tree-derived clamping and no head_revision stamp.",
+              "expected": "An executed, asserting check runs the Refused configuration and fails if the wrapper lets Refused propagate out of send_to_rework/send_to_polish or skips the tree-clamping fallback, so an error-tolerance regression cannot ship green.",
+              "observed": "Addressed in head: ReworkDispatchExecutedTests.test_refused_rev_parse_still_clamps_the_line_to_the_tree executes the except branch - impl carries base and tree with no head, p.git raises Refused on rev-parse, and the case asserts step 'implement', head_location 'src/a.py:3' (tree-clamped from the reviewer's 'src/a.py:99'), the reviewer's location preserved and head_revision absent. Strictly stronger than the demanded fix: the past-eof line catches a fallback that dropped the tree or propagated Refused, which the demanded 'src/a.py:2' shape alone would not have caught on the lost-tree variant.",
+              "evidence": "Case present in tests/sofa/test_promote.py at head and collected in test_inventory_revision 9eac3c87 (tests.sofa.test_promote.ReworkDispatchExecutedTests.test_refused_rev_parse_still_clamps_the_line_to_the_tree); full unfiltered suite 1436/1436 green, exit 0; implementer_responses matches the demanded fix. Previously the branch was dead in the collected inventory - only a success-path rev-parse stub was executed.",
+              "impact": "If the tolerance regressed to a propagating exception, a promotion round with a broken worktree would crash the dispatch instead of handing the implementer tree-clamped locations - a wasted round with an operator-visible error; no wrong data, recoverable on retry.",
               "likelihood": "rare",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
@@ -2047,18 +2056,18 @@
               "disposition": "assessed",
               "status": "addressed",
               "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-              "fix": "Extend ReviewPreviousFindingsTests (or add a guard case) with a model_turn returning one finding under a new signature plus one under a re-stated signature; assert the stored adversarial_review.findings retains both entries and the re-stated entry wins under the shared signature. Done as ReviewCarriedFindingsTests in head.",
-              "cause": "carried-history-merge-unpinned",
-              "signature": "3374c437a7290287198f9a1af095a19a2a2bbd9ad0ce610ef22166beb25d7ba0"
+              "fix": "Add one executed case in ReworkDispatchExecutedTests with a tree-only impl whose git stub raises Refused on rev-parse, asserting send_to_rework returns 'implement' with a tree-derived clamped head_location and no head_revision - done in head as test_refused_rev_parse_still_clamps_the_line_to_the_tree.",
+              "cause": "revparse-refused-branch-unexecuted",
+              "signature": "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643"
             },
-            "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": {
+            "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189": {
               "attribution": "introduced",
-              "location": "src/sofa/promote.py reanchored_findings() rev-parse fallback: `except Refused: head = None` (new in this diff)",
-              "scenario": "A rework or polish dispatch runs where impl carries a tree but no head and `git rev-parse HEAD` raises Refused; the wrapper must catch Refused and dispatch with tree-derived clamping and no head_revision stamp. No collected check executes the except branch: ReworkDispatchExecutedTests.test_a_missing_head_is_read_from_the_worktree stubs w.git to return 'HEAD2', and every other dispatch case either sets impl['head'] or omits impl['tree'], so the fallback never runs.",
-              "expected": "An executed, asserting check runs the Refused configuration and fails if the wrapper lets Refused propagate out of send_to_rework/send_to_polish or skips the tree-clamping fallback, so an error-tolerance regression cannot ship green.",
-              "observed": "The branch is dead in the collected inventory: a mutation removing the try/except would pass every check including the guards, because the only executed rev-parse case stubs git to succeed. Divergence call-out: genuinely new signature this round, not in the previous open set \u2014 both previous signatures are now addressed, and this is the sole open finding (minor), so the verdict stays LGTM via the bounded polish pass.",
-              "evidence": "tests/sofa/test_promote.py ReworkDispatchExecutedTests (success-path rev-parse only) and ReanchorUnitTests.test_no_tree_leaves_the_location_alone (covers reanchor with tree=None, not the wrapper's Refused path); runner-executed suite 887/887 green at c6256981 with no case red \u2014 static trace of which branches the inventory executes.",
-              "impact": "If the tolerance regresses to a propagating exception, a promotion round with a broken worktree crashes the dispatch instead of handing the implementer tree-clamped locations \u2014 a wasted round with an operator-visible error; no wrong data, recoverable on retry.",
+              "location": "src/sofa/promote.py reanchor() target-stamping block - start = min(max(1, int(match.group('line') or 1)), count) with the '%s:%d' else-branch (new in this diff)",
+              "scenario": "A finding's location is the documented path-only shape 'src/a.py' (no line) and the head file exists: reanchor clamps start from match.group('line') or 1, stamps head_location 'src/a.py:1' and hands the implementer a line anchor the reviewer never wrote; the same shape with the file gone at head stamps the bare path instead, so the two branches disagree.",
+              "expected": "A path-only location resolves to the path alone with no invented line, consistently whether or not the head file exists.",
+              "observed": "head_location becomes 'src/a.py:1' for an existing head file and 'src/a.py' when it is gone; an implementer scanning head_location first is pointed at line 1 of a whole-file finding.",
+              "evidence": "Static trace of reanchor() at head 9eac3c87: for a match with line group None and count>0 the first branch runs (match.group('line') or 1 evaluates to 1) and the else-branch formats '<path>:1'; the elif requiring match.group('line') only catches count==0. The reanchor docstring and the finding contract document '<path>' as a valid location shape. No collected case pins the path-only-with-existing-file shape (ReanchorUnitTests pins clamped-line and no-tree only); suite 1436/1436 green - the branch is unexecuted, not contradicted.",
+              "impact": "The implementer reads head_location '<path>:1' for a whole-file finding and may inspect only line 1 - a misdirected lookup, recoverable because the reviewer's original location key is preserved in the same record.",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
@@ -2066,20 +2075,115 @@
               "disposition": "assessed",
               "status": "open",
               "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-              "fix": "Add one executed case in ReworkDispatchExecutedTests: impl carries {'review_findings_to_address': {one finding with location 'src/a.py:2'}, 'tree': str(tmp tree)} with no 'head', and w.git stubbed to raise Refused; assert send_to_rework returns 'implement', the finding's head_location is tree-derived ('src/a.py:2') and 'head_revision' is absent.",
-              "cause": "revparse-refused-branch-unexecuted",
-              "signature": "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643"
+              "fix": "In reanchor(), stamp a line only when the reviewer wrote one: when match.group('line') is None, leave target as the bare path (no ':1'), matching the count==0 branch; pin with one ReanchorUnitTests case for location 'src/a.py' against an existing file.",
+              "cause": "path-only-location-fabricates-line-one",
+              "signature": "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189"
+            },
+            "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() first clamp branch: start = min(max(1, int(match.group('line') or 1)), count) and the target rewrite below it (new in this diff)",
+              "scenario": "A previous round's finding carries the contract-valid path-only location 'src/a.py' (no ':line') and the file exists and is non-empty at head: reanchor takes the first clamp branch, defaults the absent line to 1, and stamps head_location 'src/a.py:1'. No collected check executes a path-only location.",
+              "expected": "A path-only location has no line to clamp; head_location must stay the bare path, matching the file-gone branch's own stated intent of handing over the reviewer's path without an invented line number.",
+              "observed": "int(match.group('line') or 1) substitutes 1 for the absent line and the branch rewrites target to 'path:1', asserting a precision the reviewer never gave and contradicting the change's own no-invented-line comment; the wrong output ships green today because the branch is unexecuted.",
+              "evidence": "Static trace of reanchor against every new test location (all ':2' / ':9' / ':99' with the file present at head) in ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests and PolishDispatchReanchorTests; runner suite 1436/1436 green at 9eac3c87 with no case red under a mutation of the line-default expression.",
+              "impact": "The implementer is pointed at line 1 of the cited file by the anchor field that exists to survive rework line drift; the reviewer's original location preserved in the same record recovers the misdirection - degraded, recoverable.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Guard the first branch on the line being present, e.g. 'if match and count and match.group(\"line\"):', so path-only locations keep target = location; pin with one executed ReanchorUnitTests case: location 'src/a.py' against a non-empty head file asserts head_location 'src/a.py' with head_revision still stamped.",
+              "cause": "reanchor-fabricates-line-one-for-bare-path",
+              "signature": "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a"
+            },
+            "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() range end-clamp min(int(end), count) and file-gone fallback 'elif match and match.group(\"line\"): target = path' (new in this diff)",
+              "scenario": "A previous round's finding carries a range location 'src/a.py:9-12' whose end exceeds the head file's line count, or points at a file deleted at head; the range-clamp or file-gone branch decides head_location.",
+              "expected": "Executed, asserting cases run each branch and fail if range end-clamping or the missing-file fallback regresses, so neither can ship green.",
+              "observed": "Both branches are dead in the collected inventory: every new test location is single-line with the file present at head, so a mutation to either branch passes every check and every guard at 9eac3c87.",
+              "evidence": "Inventory of all reanchor call sites and test locations at 9eac3c87 (ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests, PolishDispatchReanchorTests); runner suite 1436/1436 green exit 0 - the same dead-branch class as the previous round's revparse-refused finding.",
+              "impact": "An unclamped range end hands the implementer a head_location ending past EOF and a broken missing-file fallback keeps a stale line number for a vanished file - misdirected anchors, recoverable via the preserved original location.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Add executed ReanchorUnitTests cases: location 'src/a.py:9-12' against a 3-line head file asserts head_location 'src/a.py:3-3'; location 'src/a.py:9' with the file absent at head asserts head_location 'src/a.py' with the stale line dropped.",
+              "cause": "reanchor-range-and-missing-file-branches-unexecuted",
+              "signature": "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326"
+            },
+            "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() clamp branch `if match and count:` (new in this diff), reached from reanchored_findings() and review()",
+              "scenario": "A review finding carries a contract-legal path-only location (the `<path>` form with no line) and the head file exists and reads; reanchor enters the `if match and count:` branch where group('line') is None, so start becomes 1 and head_location is written as '<path>:1'.",
+              "expected": "A path-only location re-anchors to itself \u2014 head_location '<path>' with head_revision stamped \u2014 never an invented line number; the gone-file branch (count==0) already preserves this form, so the two branches disagree.",
+              "observed": "head_location is '<path>:1': a line is invented where the reviewer named none, silently \u2014 a misleading success rather than a raised error. The original location text is preserved in the record, which bounds the damage.",
+              "evidence": "Static trace of head 9eac3c87: `start = min(max(1, int(match.group(\"line\") or 1)), count)` then `target = ... else \"%s:%d\" % (path, start)` runs whenever a line group is absent; no collected case covers a path-only location \u2014 ReanchorUnitTests exercises only 'src/a.py:9' and the no-tree pass-through.",
+              "impact": "The rework/polish implementer is pointed at an arbitrary line 1 instead of the whole file; worst case they anchor at line 1 or burn attention re-deriving the true spot. Recoverable because the reviewer's own location stays in the record.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Gate the clamp branch on the presence of a line \u2014 `if match and count and match.group(\"line\"):` \u2014 so a path-only location falls through unchanged, and add one ReanchorUnitTests case with location 'src/a.py' asserting head_location carries no ':1'.",
+              "cause": "reanchor-path-only-location-reanchored-to-line-1",
+              "signature": "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78"
+            },
+            "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() file probe `fp.is_file()` / `fp.is_symlink()` / `fp.read_text()` (new in this diff), reached from reanchored_findings() and review()",
+              "scenario": "A reviewer emits a malformed location whose extracted path contains a character the OS layer rejects \u2014 e.g. an embedded NUL ('src/a\\u0000.py:2') \u2014 during a rework, polish or review-context assembly; on interpreters where pathlib's is_file/is_symlink propagate ValueError from the stat, the probe raises and the dispatch step crashes instead of degrading.",
+              "expected": "A malformed location degrades like every other unreadable path: the probe returns False (or the ValueError family is caught) and the finding is handed over with its own location, matching the project's refused-not-raised precedent for unencodable paths (tests.sofa.test_citation_resolution.NullBytePathCase).",
+              "observed": "Only (OSError, UnicodeDecodeError) is caught, and only around read_text; the stat probe catches nothing. Whether Path.is_file()/is_symlink() swallow or propagate ValueError is interpreter-dependent and not pinned anywhere in the repo, so a malformed location can abort a whole dispatch round.",
+              "evidence": "Static trace of head 9eac3c87; the runtime's pathlib ValueError behavior is not recorded and no collected case feeds a NUL-bearing or otherwise unencodable location through reanchor.",
+              "impact": "One crashed promotion dispatch with an operator-visible error instead of a dispatched implementer turn; no wrong data, recoverable on retry.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Extend the probe to the ValueError family \u2014 wrap the is_file/is_symlink stat in try/except (OSError, ValueError), or pre-refuse unencodable paths the way citation resolution does \u2014 and pin it with one executed case for a NUL-bearing location asserting graceful degradation.",
+              "cause": "reanchor-valueerror-family-uncaught",
+              "signature": "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391"
+            },
+            "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() `except (OSError, UnicodeDecodeError): count = 0` read guard (new in this diff)",
+              "scenario": "A rework or polish dispatch anchors a finding whose location names a statable-but-unreadable head file (a mode-000 file, or non-UTF-8 bytes); the guard must set count=0 so head_location degrades to the path-only form; no collected check executes this configuration.",
+              "expected": "An executed, asserting check runs the read-failure configuration and fails if the guard is removed or the fallback stops passing the tree, so a crash regression cannot ship green \u2014 the same standard the just-addressed Refused case set for reanchored_findings().",
+              "observed": "The branch is dead in the collected inventory at 9eac3c87: every reanchor case reads a writable UTF-8 file; no case denies read permission or feeds undecodable bytes, so a mutation deleting the try/except would stay green.",
+              "evidence": "Scan of test_inventory_revision 9eac3c87: ReanchorUnitTests and ReworkDispatchExecutedTests cover only readable files, the no-tree pass-through and the Refused rev-parse branches; nothing exercises OSError or UnicodeDecodeError from read_text.",
+              "impact": "If the tolerance regresses to a propagating exception, a dispatch whose head file cannot be read crashes instead of degrading \u2014 one wasted, recoverable round.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Add one executed case in ReanchorUnitTests \u2014 write the anchored file then chmod 0o000 (or patch read_text to raise PermissionError) \u2014 asserting head_location degrades to the path-only form and head_revision is still stamped.",
+              "cause": "reanchor-read-failure-branch-unexecuted",
+              "signature": "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a"
             }
           },
           "open": {
-            "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": {
+            "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189": {
               "attribution": "introduced",
-              "location": "src/sofa/promote.py reanchored_findings() rev-parse fallback: `except Refused: head = None` (new in this diff)",
-              "scenario": "A rework or polish dispatch runs where impl carries a tree but no head and `git rev-parse HEAD` raises Refused; the wrapper must catch Refused and dispatch with tree-derived clamping and no head_revision stamp. No collected check executes the except branch: ReworkDispatchExecutedTests.test_a_missing_head_is_read_from_the_worktree stubs w.git to return 'HEAD2', and every other dispatch case either sets impl['head'] or omits impl['tree'], so the fallback never runs.",
-              "expected": "An executed, asserting check runs the Refused configuration and fails if the wrapper lets Refused propagate out of send_to_rework/send_to_polish or skips the tree-clamping fallback, so an error-tolerance regression cannot ship green.",
-              "observed": "The branch is dead in the collected inventory: a mutation removing the try/except would pass every check including the guards, because the only executed rev-parse case stubs git to succeed. Divergence call-out: genuinely new signature this round, not in the previous open set \u2014 both previous signatures are now addressed, and this is the sole open finding (minor), so the verdict stays LGTM via the bounded polish pass.",
-              "evidence": "tests/sofa/test_promote.py ReworkDispatchExecutedTests (success-path rev-parse only) and ReanchorUnitTests.test_no_tree_leaves_the_location_alone (covers reanchor with tree=None, not the wrapper's Refused path); runner-executed suite 887/887 green at c6256981 with no case red \u2014 static trace of which branches the inventory executes.",
-              "impact": "If the tolerance regresses to a propagating exception, a promotion round with a broken worktree crashes the dispatch instead of handing the implementer tree-clamped locations \u2014 a wasted round with an operator-visible error; no wrong data, recoverable on retry.",
+              "location": "src/sofa/promote.py reanchor() target-stamping block - start = min(max(1, int(match.group('line') or 1)), count) with the '%s:%d' else-branch (new in this diff)",
+              "scenario": "A finding's location is the documented path-only shape 'src/a.py' (no line) and the head file exists: reanchor clamps start from match.group('line') or 1, stamps head_location 'src/a.py:1' and hands the implementer a line anchor the reviewer never wrote; the same shape with the file gone at head stamps the bare path instead, so the two branches disagree.",
+              "expected": "A path-only location resolves to the path alone with no invented line, consistently whether or not the head file exists.",
+              "observed": "head_location becomes 'src/a.py:1' for an existing head file and 'src/a.py' when it is gone; an implementer scanning head_location first is pointed at line 1 of a whole-file finding.",
+              "evidence": "Static trace of reanchor() at head 9eac3c87: for a match with line group None and count>0 the first branch runs (match.group('line') or 1 evaluates to 1) and the else-branch formats '<path>:1'; the elif requiring match.group('line') only catches count==0. The reanchor docstring and the finding contract document '<path>' as a valid location shape. No collected case pins the path-only-with-existing-file shape (ReanchorUnitTests pins clamped-line and no-tree only); suite 1436/1436 green - the branch is unexecuted, not contradicted.",
+              "impact": "The implementer reads head_location '<path>:1' for a whole-file finding and may inspect only line 1 - a misdirected lookup, recoverable because the reviewer's original location key is preserved in the same record.",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
@@ -2087,23 +2191,118 @@
               "disposition": "assessed",
               "status": "open",
               "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-              "fix": "Add one executed case in ReworkDispatchExecutedTests: impl carries {'review_findings_to_address': {one finding with location 'src/a.py:2'}, 'tree': str(tmp tree)} with no 'head', and w.git stubbed to raise Refused; assert send_to_rework returns 'implement', the finding's head_location is tree-derived ('src/a.py:2') and 'head_revision' is absent.",
-              "cause": "revparse-refused-branch-unexecuted",
-              "signature": "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643"
+              "fix": "In reanchor(), stamp a line only when the reviewer wrote one: when match.group('line') is None, leave target as the bare path (no ':1'), matching the count==0 branch; pin with one ReanchorUnitTests case for location 'src/a.py' against an existing file.",
+              "cause": "path-only-location-fabricates-line-one",
+              "signature": "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189"
+            },
+            "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() first clamp branch: start = min(max(1, int(match.group('line') or 1)), count) and the target rewrite below it (new in this diff)",
+              "scenario": "A previous round's finding carries the contract-valid path-only location 'src/a.py' (no ':line') and the file exists and is non-empty at head: reanchor takes the first clamp branch, defaults the absent line to 1, and stamps head_location 'src/a.py:1'. No collected check executes a path-only location.",
+              "expected": "A path-only location has no line to clamp; head_location must stay the bare path, matching the file-gone branch's own stated intent of handing over the reviewer's path without an invented line number.",
+              "observed": "int(match.group('line') or 1) substitutes 1 for the absent line and the branch rewrites target to 'path:1', asserting a precision the reviewer never gave and contradicting the change's own no-invented-line comment; the wrong output ships green today because the branch is unexecuted.",
+              "evidence": "Static trace of reanchor against every new test location (all ':2' / ':9' / ':99' with the file present at head) in ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests and PolishDispatchReanchorTests; runner suite 1436/1436 green at 9eac3c87 with no case red under a mutation of the line-default expression.",
+              "impact": "The implementer is pointed at line 1 of the cited file by the anchor field that exists to survive rework line drift; the reviewer's original location preserved in the same record recovers the misdirection - degraded, recoverable.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Guard the first branch on the line being present, e.g. 'if match and count and match.group(\"line\"):', so path-only locations keep target = location; pin with one executed ReanchorUnitTests case: location 'src/a.py' against a non-empty head file asserts head_location 'src/a.py' with head_revision still stamped.",
+              "cause": "reanchor-fabricates-line-one-for-bare-path",
+              "signature": "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a"
+            },
+            "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() range end-clamp min(int(end), count) and file-gone fallback 'elif match and match.group(\"line\"): target = path' (new in this diff)",
+              "scenario": "A previous round's finding carries a range location 'src/a.py:9-12' whose end exceeds the head file's line count, or points at a file deleted at head; the range-clamp or file-gone branch decides head_location.",
+              "expected": "Executed, asserting cases run each branch and fail if range end-clamping or the missing-file fallback regresses, so neither can ship green.",
+              "observed": "Both branches are dead in the collected inventory: every new test location is single-line with the file present at head, so a mutation to either branch passes every check and every guard at 9eac3c87.",
+              "evidence": "Inventory of all reanchor call sites and test locations at 9eac3c87 (ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests, PolishDispatchReanchorTests); runner suite 1436/1436 green exit 0 - the same dead-branch class as the previous round's revparse-refused finding.",
+              "impact": "An unclamped range end hands the implementer a head_location ending past EOF and a broken missing-file fallback keeps a stale line number for a vanished file - misdirected anchors, recoverable via the preserved original location.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Add executed ReanchorUnitTests cases: location 'src/a.py:9-12' against a 3-line head file asserts head_location 'src/a.py:3-3'; location 'src/a.py:9' with the file absent at head asserts head_location 'src/a.py' with the stale line dropped.",
+              "cause": "reanchor-range-and-missing-file-branches-unexecuted",
+              "signature": "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326"
+            },
+            "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() clamp branch `if match and count:` (new in this diff), reached from reanchored_findings() and review()",
+              "scenario": "A review finding carries a contract-legal path-only location (the `<path>` form with no line) and the head file exists and reads; reanchor enters the `if match and count:` branch where group('line') is None, so start becomes 1 and head_location is written as '<path>:1'.",
+              "expected": "A path-only location re-anchors to itself \u2014 head_location '<path>' with head_revision stamped \u2014 never an invented line number; the gone-file branch (count==0) already preserves this form, so the two branches disagree.",
+              "observed": "head_location is '<path>:1': a line is invented where the reviewer named none, silently \u2014 a misleading success rather than a raised error. The original location text is preserved in the record, which bounds the damage.",
+              "evidence": "Static trace of head 9eac3c87: `start = min(max(1, int(match.group(\"line\") or 1)), count)` then `target = ... else \"%s:%d\" % (path, start)` runs whenever a line group is absent; no collected case covers a path-only location \u2014 ReanchorUnitTests exercises only 'src/a.py:9' and the no-tree pass-through.",
+              "impact": "The rework/polish implementer is pointed at an arbitrary line 1 instead of the whole file; worst case they anchor at line 1 or burn attention re-deriving the true spot. Recoverable because the reviewer's own location stays in the record.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Gate the clamp branch on the presence of a line \u2014 `if match and count and match.group(\"line\"):` \u2014 so a path-only location falls through unchanged, and add one ReanchorUnitTests case with location 'src/a.py' asserting head_location carries no ':1'.",
+              "cause": "reanchor-path-only-location-reanchored-to-line-1",
+              "signature": "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78"
+            },
+            "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() file probe `fp.is_file()` / `fp.is_symlink()` / `fp.read_text()` (new in this diff), reached from reanchored_findings() and review()",
+              "scenario": "A reviewer emits a malformed location whose extracted path contains a character the OS layer rejects \u2014 e.g. an embedded NUL ('src/a\\u0000.py:2') \u2014 during a rework, polish or review-context assembly; on interpreters where pathlib's is_file/is_symlink propagate ValueError from the stat, the probe raises and the dispatch step crashes instead of degrading.",
+              "expected": "A malformed location degrades like every other unreadable path: the probe returns False (or the ValueError family is caught) and the finding is handed over with its own location, matching the project's refused-not-raised precedent for unencodable paths (tests.sofa.test_citation_resolution.NullBytePathCase).",
+              "observed": "Only (OSError, UnicodeDecodeError) is caught, and only around read_text; the stat probe catches nothing. Whether Path.is_file()/is_symlink() swallow or propagate ValueError is interpreter-dependent and not pinned anywhere in the repo, so a malformed location can abort a whole dispatch round.",
+              "evidence": "Static trace of head 9eac3c87; the runtime's pathlib ValueError behavior is not recorded and no collected case feeds a NUL-bearing or otherwise unencodable location through reanchor.",
+              "impact": "One crashed promotion dispatch with an operator-visible error instead of a dispatched implementer turn; no wrong data, recoverable on retry.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Extend the probe to the ValueError family \u2014 wrap the is_file/is_symlink stat in try/except (OSError, ValueError), or pre-refuse unencodable paths the way citation resolution does \u2014 and pin it with one executed case for a NUL-bearing location asserting graceful degradation.",
+              "cause": "reanchor-valueerror-family-uncaught",
+              "signature": "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391"
+            },
+            "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reanchor() `except (OSError, UnicodeDecodeError): count = 0` read guard (new in this diff)",
+              "scenario": "A rework or polish dispatch anchors a finding whose location names a statable-but-unreadable head file (a mode-000 file, or non-UTF-8 bytes); the guard must set count=0 so head_location degrades to the path-only form; no collected check executes this configuration.",
+              "expected": "An executed, asserting check runs the read-failure configuration and fails if the guard is removed or the fallback stops passing the tree, so a crash regression cannot ship green \u2014 the same standard the just-addressed Refused case set for reanchored_findings().",
+              "observed": "The branch is dead in the collected inventory at 9eac3c87: every reanchor case reads a writable UTF-8 file; no case denies read permission or feeds undecodable bytes, so a mutation deleting the try/except would stay green.",
+              "evidence": "Scan of test_inventory_revision 9eac3c87: ReanchorUnitTests and ReworkDispatchExecutedTests cover only readable files, the no-tree pass-through and the Refused rev-parse branches; nothing exercises OSError or UnicodeDecodeError from read_text.",
+              "impact": "If the tolerance regresses to a propagating exception, a dispatch whose head file cannot be read crashes instead of degrading \u2014 one wasted, recoverable round.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+              "fix": "Add one executed case in ReanchorUnitTests \u2014 write the anchored file then chmod 0o000 (or patch read_text to raise PermissionError) \u2014 asserting head_location degrades to the path-only form and head_revision is still stamped.",
+              "cause": "reanchor-read-failure-branch-unexecuted",
+              "signature": "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a"
             }
           },
           "out_of_scope": {},
           "follow_ups": []
         },
         "review_findings_to_address": {
-          "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": {
+          "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189": {
             "attribution": "introduced",
-            "location": "src/sofa/promote.py reanchored_findings() rev-parse fallback: `except Refused: head = None` (new in this diff)",
-            "scenario": "A rework or polish dispatch runs where impl carries a tree but no head and `git rev-parse HEAD` raises Refused; the wrapper must catch Refused and dispatch with tree-derived clamping and no head_revision stamp. No collected check executes the except branch: ReworkDispatchExecutedTests.test_a_missing_head_is_read_from_the_worktree stubs w.git to return 'HEAD2', and every other dispatch case either sets impl['head'] or omits impl['tree'], so the fallback never runs.",
-            "expected": "An executed, asserting check runs the Refused configuration and fails if the wrapper lets Refused propagate out of send_to_rework/send_to_polish or skips the tree-clamping fallback, so an error-tolerance regression cannot ship green.",
-            "observed": "The branch is dead in the collected inventory: a mutation removing the try/except would pass every check including the guards, because the only executed rev-parse case stubs git to succeed. Divergence call-out: genuinely new signature this round, not in the previous open set \u2014 both previous signatures are now addressed, and this is the sole open finding (minor), so the verdict stays LGTM via the bounded polish pass.",
-            "evidence": "tests/sofa/test_promote.py ReworkDispatchExecutedTests (success-path rev-parse only) and ReanchorUnitTests.test_no_tree_leaves_the_location_alone (covers reanchor with tree=None, not the wrapper's Refused path); runner-executed suite 887/887 green at c6256981 with no case red \u2014 static trace of which branches the inventory executes.",
-            "impact": "If the tolerance regresses to a propagating exception, a promotion round with a broken worktree crashes the dispatch instead of handing the implementer tree-clamped locations \u2014 a wasted round with an operator-visible error; no wrong data, recoverable on retry.",
+            "location": "src/sofa/promote.py reanchor() target-stamping block - start = min(max(1, int(match.group('line') or 1)), count) with the '%s:%d' else-branch (new in this diff)",
+            "scenario": "A finding's location is the documented path-only shape 'src/a.py' (no line) and the head file exists: reanchor clamps start from match.group('line') or 1, stamps head_location 'src/a.py:1' and hands the implementer a line anchor the reviewer never wrote; the same shape with the file gone at head stamps the bare path instead, so the two branches disagree.",
+            "expected": "A path-only location resolves to the path alone with no invented line, consistently whether or not the head file exists.",
+            "observed": "head_location becomes 'src/a.py:1' for an existing head file and 'src/a.py' when it is gone; an implementer scanning head_location first is pointed at line 1 of a whole-file finding.",
+            "evidence": "Static trace of reanchor() at head 9eac3c87: for a match with line group None and count>0 the first branch runs (match.group('line') or 1 evaluates to 1) and the else-branch formats '<path>:1'; the elif requiring match.group('line') only catches count==0. The reanchor docstring and the finding contract document '<path>' as a valid location shape. No collected case pins the path-only-with-existing-file shape (ReanchorUnitTests pins clamped-line and no-tree only); suite 1436/1436 green - the branch is unexecuted, not contradicted.",
+            "impact": "The implementer reads head_location '<path>:1' for a whole-file finding and may inspect only line 1 - a misdirected lookup, recoverable because the reviewer's original location key is preserved in the same record.",
             "likelihood": "rare",
             "evidence-strength": "static-reasoning",
             "source-trust": "confirmed-in-code",
@@ -2111,9 +2310,104 @@
             "disposition": "assessed",
             "status": "open",
             "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-            "fix": "Add one executed case in ReworkDispatchExecutedTests: impl carries {'review_findings_to_address': {one finding with location 'src/a.py:2'}, 'tree': str(tmp tree)} with no 'head', and w.git stubbed to raise Refused; assert send_to_rework returns 'implement', the finding's head_location is tree-derived ('src/a.py:2') and 'head_revision' is absent.",
-            "cause": "revparse-refused-branch-unexecuted",
-            "signature": "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643"
+            "fix": "In reanchor(), stamp a line only when the reviewer wrote one: when match.group('line') is None, leave target as the bare path (no ':1'), matching the count==0 branch; pin with one ReanchorUnitTests case for location 'src/a.py' against an existing file.",
+            "cause": "path-only-location-fabricates-line-one",
+            "signature": "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189"
+          },
+          "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() first clamp branch: start = min(max(1, int(match.group('line') or 1)), count) and the target rewrite below it (new in this diff)",
+            "scenario": "A previous round's finding carries the contract-valid path-only location 'src/a.py' (no ':line') and the file exists and is non-empty at head: reanchor takes the first clamp branch, defaults the absent line to 1, and stamps head_location 'src/a.py:1'. No collected check executes a path-only location.",
+            "expected": "A path-only location has no line to clamp; head_location must stay the bare path, matching the file-gone branch's own stated intent of handing over the reviewer's path without an invented line number.",
+            "observed": "int(match.group('line') or 1) substitutes 1 for the absent line and the branch rewrites target to 'path:1', asserting a precision the reviewer never gave and contradicting the change's own no-invented-line comment; the wrong output ships green today because the branch is unexecuted.",
+            "evidence": "Static trace of reanchor against every new test location (all ':2' / ':9' / ':99' with the file present at head) in ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests and PolishDispatchReanchorTests; runner suite 1436/1436 green at 9eac3c87 with no case red under a mutation of the line-default expression.",
+            "impact": "The implementer is pointed at line 1 of the cited file by the anchor field that exists to survive rework line drift; the reviewer's original location preserved in the same record recovers the misdirection - degraded, recoverable.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Guard the first branch on the line being present, e.g. 'if match and count and match.group(\"line\"):', so path-only locations keep target = location; pin with one executed ReanchorUnitTests case: location 'src/a.py' against a non-empty head file asserts head_location 'src/a.py' with head_revision still stamped.",
+            "cause": "reanchor-fabricates-line-one-for-bare-path",
+            "signature": "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a"
+          },
+          "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() range end-clamp min(int(end), count) and file-gone fallback 'elif match and match.group(\"line\"): target = path' (new in this diff)",
+            "scenario": "A previous round's finding carries a range location 'src/a.py:9-12' whose end exceeds the head file's line count, or points at a file deleted at head; the range-clamp or file-gone branch decides head_location.",
+            "expected": "Executed, asserting cases run each branch and fail if range end-clamping or the missing-file fallback regresses, so neither can ship green.",
+            "observed": "Both branches are dead in the collected inventory: every new test location is single-line with the file present at head, so a mutation to either branch passes every check and every guard at 9eac3c87.",
+            "evidence": "Inventory of all reanchor call sites and test locations at 9eac3c87 (ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests, PolishDispatchReanchorTests); runner suite 1436/1436 green exit 0 - the same dead-branch class as the previous round's revparse-refused finding.",
+            "impact": "An unclamped range end hands the implementer a head_location ending past EOF and a broken missing-file fallback keeps a stale line number for a vanished file - misdirected anchors, recoverable via the preserved original location.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Add executed ReanchorUnitTests cases: location 'src/a.py:9-12' against a 3-line head file asserts head_location 'src/a.py:3-3'; location 'src/a.py:9' with the file absent at head asserts head_location 'src/a.py' with the stale line dropped.",
+            "cause": "reanchor-range-and-missing-file-branches-unexecuted",
+            "signature": "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326"
+          },
+          "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() clamp branch `if match and count:` (new in this diff), reached from reanchored_findings() and review()",
+            "scenario": "A review finding carries a contract-legal path-only location (the `<path>` form with no line) and the head file exists and reads; reanchor enters the `if match and count:` branch where group('line') is None, so start becomes 1 and head_location is written as '<path>:1'.",
+            "expected": "A path-only location re-anchors to itself \u2014 head_location '<path>' with head_revision stamped \u2014 never an invented line number; the gone-file branch (count==0) already preserves this form, so the two branches disagree.",
+            "observed": "head_location is '<path>:1': a line is invented where the reviewer named none, silently \u2014 a misleading success rather than a raised error. The original location text is preserved in the record, which bounds the damage.",
+            "evidence": "Static trace of head 9eac3c87: `start = min(max(1, int(match.group(\"line\") or 1)), count)` then `target = ... else \"%s:%d\" % (path, start)` runs whenever a line group is absent; no collected case covers a path-only location \u2014 ReanchorUnitTests exercises only 'src/a.py:9' and the no-tree pass-through.",
+            "impact": "The rework/polish implementer is pointed at an arbitrary line 1 instead of the whole file; worst case they anchor at line 1 or burn attention re-deriving the true spot. Recoverable because the reviewer's own location stays in the record.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Gate the clamp branch on the presence of a line \u2014 `if match and count and match.group(\"line\"):` \u2014 so a path-only location falls through unchanged, and add one ReanchorUnitTests case with location 'src/a.py' asserting head_location carries no ':1'.",
+            "cause": "reanchor-path-only-location-reanchored-to-line-1",
+            "signature": "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78"
+          },
+          "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() file probe `fp.is_file()` / `fp.is_symlink()` / `fp.read_text()` (new in this diff), reached from reanchored_findings() and review()",
+            "scenario": "A reviewer emits a malformed location whose extracted path contains a character the OS layer rejects \u2014 e.g. an embedded NUL ('src/a\\u0000.py:2') \u2014 during a rework, polish or review-context assembly; on interpreters where pathlib's is_file/is_symlink propagate ValueError from the stat, the probe raises and the dispatch step crashes instead of degrading.",
+            "expected": "A malformed location degrades like every other unreadable path: the probe returns False (or the ValueError family is caught) and the finding is handed over with its own location, matching the project's refused-not-raised precedent for unencodable paths (tests.sofa.test_citation_resolution.NullBytePathCase).",
+            "observed": "Only (OSError, UnicodeDecodeError) is caught, and only around read_text; the stat probe catches nothing. Whether Path.is_file()/is_symlink() swallow or propagate ValueError is interpreter-dependent and not pinned anywhere in the repo, so a malformed location can abort a whole dispatch round.",
+            "evidence": "Static trace of head 9eac3c87; the runtime's pathlib ValueError behavior is not recorded and no collected case feeds a NUL-bearing or otherwise unencodable location through reanchor.",
+            "impact": "One crashed promotion dispatch with an operator-visible error instead of a dispatched implementer turn; no wrong data, recoverable on retry.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Extend the probe to the ValueError family \u2014 wrap the is_file/is_symlink stat in try/except (OSError, ValueError), or pre-refuse unencodable paths the way citation resolution does \u2014 and pin it with one executed case for a NUL-bearing location asserting graceful degradation.",
+            "cause": "reanchor-valueerror-family-uncaught",
+            "signature": "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391"
+          },
+          "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() `except (OSError, UnicodeDecodeError): count = 0` read guard (new in this diff)",
+            "scenario": "A rework or polish dispatch anchors a finding whose location names a statable-but-unreadable head file (a mode-000 file, or non-UTF-8 bytes); the guard must set count=0 so head_location degrades to the path-only form; no collected check executes this configuration.",
+            "expected": "An executed, asserting check runs the read-failure configuration and fails if the guard is removed or the fallback stops passing the tree, so a crash regression cannot ship green \u2014 the same standard the just-addressed Refused case set for reanchored_findings().",
+            "observed": "The branch is dead in the collected inventory at 9eac3c87: every reanchor case reads a writable UTF-8 file; no case denies read permission or feeds undecodable bytes, so a mutation deleting the try/except would stay green.",
+            "evidence": "Scan of test_inventory_revision 9eac3c87: ReanchorUnitTests and ReworkDispatchExecutedTests cover only readable files, the no-tree pass-through and the Refused rev-parse branches; nothing exercises OSError or UnicodeDecodeError from read_text.",
+            "impact": "If the tolerance regresses to a propagating exception, a dispatch whose head file cannot be read crashes instead of degrading \u2014 one wasted, recoverable round.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Add one executed case in ReanchorUnitTests \u2014 write the anchored file then chmod 0o000 (or patch read_text to raise PermissionError) \u2014 asserting head_location degrades to the path-only form and head_revision is still stamped.",
+            "cause": "reanchor-read-failure-branch-unexecuted",
+            "signature": "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a"
           }
         },
         "referee_rounds": 2,
@@ -2140,9 +2434,9 @@
             "at": "2026-12-16T18:56:32Z"
           }
         ],
-        "test_inventory_revision": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
+        "test_inventory_revision": "d82b4b195b04b7a989418b62c197d48020ad882f",
         "guard_proof_carry": {
-          "head": "9eac3c872aba5cf67d66aa4cba9a8bd76389f3a6",
+          "head": "d82b4b195b04b7a989418b62c197d48020ad882f",
           "digest": "baf9952c30c041a8f276b46103df8a0f466c018d00fdaf29882c0519476e53ca",
           "proofs": [
             {
@@ -2177,7 +2471,12 @@
         },
         "guard_rejections": [],
         "review_responses": {
-          "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": "Added ReworkDispatchExecutedTests.test_refused_rev_parse_still_clamps_the_line_to_the_tree: tree-only impl, no head, git rev-parse raises Refused, asserts step 'implement', head_location 'src/a.py:3' (tree-clamped from 'src/a.py:99'), reviewer location preserved, head_revision absent. Fails if Refused propagates or the fallback drops the tree (tests/sofa/test_promote.py ReworkDispatchExecutedTests)."
+          "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a": "reanchor clamp branch gated on match.group('line'); path-only keeps bare path (src/sofa/promote.py reanchor); pinned by test_a_path_only_location_stays_a_bare_path.",
+          "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391": "stat probe wrapped in try/except (OSError, ValueError); read_text also catches ValueError; pinned by test_a_malformed_location_degrades_instead_of_raising.",
+          "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a": "read-failure branch now executed by test_an_unreadable_head_file_degrades_to_the_bare_path (PermissionError on read_text) asserting bare path plus head_revision.",
+          "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189": "same fix as 001240225f: no line group means no clamp; executed ReanchorUnitTests case added.",
+          "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78": "same fix as 001240225f: clamp branch requires a line group, so no ':1' is stamped for a path-only location.",
+          "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326": "range clamp and file-gone branches now executed: test_a_range_end_is_clamped_to_the_head_file ('src/a.py:3-3') and test_a_file_gone_at_head_drops_the_stale_line ('src/a.py')."
         },
         "merge_conflict": {
           "paths": [
@@ -2191,7 +2490,122 @@
           "outcome": "rejected",
           "rejected_head": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1"
         },
-        "last_correction": "guard proof failed: promise: send_to_polish reanchors findings into review_findings_to_address before dispatch, same as rework (task description, promote.py send_to_polish) (PolishReanchorTests.test_polish_dispatch_writes_head_anchored_findings, src/sofa/promote.py): the suite failed, but not on the guard's own case | and 1 more line(s) | criterion C6 has no executed guard proof | criterion C7 has no executed guard proof | stale guard proof: C6 (ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement, src/sofa/promote.py) at head db2a009e5f5decade2bdc4d0d19c4931f49296b2: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn),  | and 1 more stale guard(s)"
+        "polish": {
+          "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() target-stamping block - start = min(max(1, int(match.group('line') or 1)), count) with the '%s:%d' else-branch (new in this diff)",
+            "scenario": "A finding's location is the documented path-only shape 'src/a.py' (no line) and the head file exists: reanchor clamps start from match.group('line') or 1, stamps head_location 'src/a.py:1' and hands the implementer a line anchor the reviewer never wrote; the same shape with the file gone at head stamps the bare path instead, so the two branches disagree.",
+            "expected": "A path-only location resolves to the path alone with no invented line, consistently whether or not the head file exists.",
+            "observed": "head_location becomes 'src/a.py:1' for an existing head file and 'src/a.py' when it is gone; an implementer scanning head_location first is pointed at line 1 of a whole-file finding.",
+            "evidence": "Static trace of reanchor() at head 9eac3c87: for a match with line group None and count>0 the first branch runs (match.group('line') or 1 evaluates to 1) and the else-branch formats '<path>:1'; the elif requiring match.group('line') only catches count==0. The reanchor docstring and the finding contract document '<path>' as a valid location shape. No collected case pins the path-only-with-existing-file shape (ReanchorUnitTests pins clamped-line and no-tree only); suite 1436/1436 green - the branch is unexecuted, not contradicted.",
+            "impact": "The implementer reads head_location '<path>:1' for a whole-file finding and may inspect only line 1 - a misdirected lookup, recoverable because the reviewer's original location key is preserved in the same record.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "In reanchor(), stamp a line only when the reviewer wrote one: when match.group('line') is None, leave target as the bare path (no ':1'), matching the count==0 branch; pin with one ReanchorUnitTests case for location 'src/a.py' against an existing file.",
+            "cause": "path-only-location-fabricates-line-one",
+            "signature": "4812b1a9ce2b0176a3cb16fdba800a51e10de797e1c987889e111a5904dc6189"
+          },
+          "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() first clamp branch: start = min(max(1, int(match.group('line') or 1)), count) and the target rewrite below it (new in this diff)",
+            "scenario": "A previous round's finding carries the contract-valid path-only location 'src/a.py' (no ':line') and the file exists and is non-empty at head: reanchor takes the first clamp branch, defaults the absent line to 1, and stamps head_location 'src/a.py:1'. No collected check executes a path-only location.",
+            "expected": "A path-only location has no line to clamp; head_location must stay the bare path, matching the file-gone branch's own stated intent of handing over the reviewer's path without an invented line number.",
+            "observed": "int(match.group('line') or 1) substitutes 1 for the absent line and the branch rewrites target to 'path:1', asserting a precision the reviewer never gave and contradicting the change's own no-invented-line comment; the wrong output ships green today because the branch is unexecuted.",
+            "evidence": "Static trace of reanchor against every new test location (all ':2' / ':9' / ':99' with the file present at head) in ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests and PolishDispatchReanchorTests; runner suite 1436/1436 green at 9eac3c87 with no case red under a mutation of the line-default expression.",
+            "impact": "The implementer is pointed at line 1 of the cited file by the anchor field that exists to survive rework line drift; the reviewer's original location preserved in the same record recovers the misdirection - degraded, recoverable.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Guard the first branch on the line being present, e.g. 'if match and count and match.group(\"line\"):', so path-only locations keep target = location; pin with one executed ReanchorUnitTests case: location 'src/a.py' against a non-empty head file asserts head_location 'src/a.py' with head_revision still stamped.",
+            "cause": "reanchor-fabricates-line-one-for-bare-path",
+            "signature": "001240225f6c541f85cbd38174c24c2b469e0fdde1424817e24a7eae496c463a"
+          },
+          "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() range end-clamp min(int(end), count) and file-gone fallback 'elif match and match.group(\"line\"): target = path' (new in this diff)",
+            "scenario": "A previous round's finding carries a range location 'src/a.py:9-12' whose end exceeds the head file's line count, or points at a file deleted at head; the range-clamp or file-gone branch decides head_location.",
+            "expected": "Executed, asserting cases run each branch and fail if range end-clamping or the missing-file fallback regresses, so neither can ship green.",
+            "observed": "Both branches are dead in the collected inventory: every new test location is single-line with the file present at head, so a mutation to either branch passes every check and every guard at 9eac3c87.",
+            "evidence": "Inventory of all reanchor call sites and test locations at 9eac3c87 (ReanchorUnitTests, ReworkDispatchExecutedTests, ReviewPreviousFindingsTests, PolishDispatchReanchorTests); runner suite 1436/1436 green exit 0 - the same dead-branch class as the previous round's revparse-refused finding.",
+            "impact": "An unclamped range end hands the implementer a head_location ending past EOF and a broken missing-file fallback keeps a stale line number for a vanished file - misdirected anchors, recoverable via the preserved original location.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Add executed ReanchorUnitTests cases: location 'src/a.py:9-12' against a 3-line head file asserts head_location 'src/a.py:3-3'; location 'src/a.py:9' with the file absent at head asserts head_location 'src/a.py' with the stale line dropped.",
+            "cause": "reanchor-range-and-missing-file-branches-unexecuted",
+            "signature": "76d1cb5804d3d9f1b1faf90db24efc34942f90992e4c55c7f46c3b82b0dd0326"
+          },
+          "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() clamp branch `if match and count:` (new in this diff), reached from reanchored_findings() and review()",
+            "scenario": "A review finding carries a contract-legal path-only location (the `<path>` form with no line) and the head file exists and reads; reanchor enters the `if match and count:` branch where group('line') is None, so start becomes 1 and head_location is written as '<path>:1'.",
+            "expected": "A path-only location re-anchors to itself \u2014 head_location '<path>' with head_revision stamped \u2014 never an invented line number; the gone-file branch (count==0) already preserves this form, so the two branches disagree.",
+            "observed": "head_location is '<path>:1': a line is invented where the reviewer named none, silently \u2014 a misleading success rather than a raised error. The original location text is preserved in the record, which bounds the damage.",
+            "evidence": "Static trace of head 9eac3c87: `start = min(max(1, int(match.group(\"line\") or 1)), count)` then `target = ... else \"%s:%d\" % (path, start)` runs whenever a line group is absent; no collected case covers a path-only location \u2014 ReanchorUnitTests exercises only 'src/a.py:9' and the no-tree pass-through.",
+            "impact": "The rework/polish implementer is pointed at an arbitrary line 1 instead of the whole file; worst case they anchor at line 1 or burn attention re-deriving the true spot. Recoverable because the reviewer's own location stays in the record.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Gate the clamp branch on the presence of a line \u2014 `if match and count and match.group(\"line\"):` \u2014 so a path-only location falls through unchanged, and add one ReanchorUnitTests case with location 'src/a.py' asserting head_location carries no ':1'.",
+            "cause": "reanchor-path-only-location-reanchored-to-line-1",
+            "signature": "540e0b0aae49a1eb769d69cdbe9c7fffad5736de481fc96429db27d426736b78"
+          },
+          "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() file probe `fp.is_file()` / `fp.is_symlink()` / `fp.read_text()` (new in this diff), reached from reanchored_findings() and review()",
+            "scenario": "A reviewer emits a malformed location whose extracted path contains a character the OS layer rejects \u2014 e.g. an embedded NUL ('src/a\\u0000.py:2') \u2014 during a rework, polish or review-context assembly; on interpreters where pathlib's is_file/is_symlink propagate ValueError from the stat, the probe raises and the dispatch step crashes instead of degrading.",
+            "expected": "A malformed location degrades like every other unreadable path: the probe returns False (or the ValueError family is caught) and the finding is handed over with its own location, matching the project's refused-not-raised precedent for unencodable paths (tests.sofa.test_citation_resolution.NullBytePathCase).",
+            "observed": "Only (OSError, UnicodeDecodeError) is caught, and only around read_text; the stat probe catches nothing. Whether Path.is_file()/is_symlink() swallow or propagate ValueError is interpreter-dependent and not pinned anywhere in the repo, so a malformed location can abort a whole dispatch round.",
+            "evidence": "Static trace of head 9eac3c87; the runtime's pathlib ValueError behavior is not recorded and no collected case feeds a NUL-bearing or otherwise unencodable location through reanchor.",
+            "impact": "One crashed promotion dispatch with an operator-visible error instead of a dispatched implementer turn; no wrong data, recoverable on retry.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Extend the probe to the ValueError family \u2014 wrap the is_file/is_symlink stat in try/except (OSError, ValueError), or pre-refuse unencodable paths the way citation resolution does \u2014 and pin it with one executed case for a NUL-bearing location asserting graceful degradation.",
+            "cause": "reanchor-valueerror-family-uncaught",
+            "signature": "2590fc1c6c278a705aff799262c384be48375b46d516eed05c35e7e872d43391"
+          },
+          "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py reanchor() `except (OSError, UnicodeDecodeError): count = 0` read guard (new in this diff)",
+            "scenario": "A rework or polish dispatch anchors a finding whose location names a statable-but-unreadable head file (a mode-000 file, or non-UTF-8 bytes); the guard must set count=0 so head_location degrades to the path-only form; no collected check executes this configuration.",
+            "expected": "An executed, asserting check runs the read-failure configuration and fails if the guard is removed or the fallback stops passing the tree, so a crash regression cannot ship green \u2014 the same standard the just-addressed Refused case set for reanchored_findings().",
+            "observed": "The branch is dead in the collected inventory at 9eac3c87: every reanchor case reads a writable UTF-8 file; no case denies read permission or feeds undecodable bytes, so a mutation deleting the try/except would stay green.",
+            "evidence": "Scan of test_inventory_revision 9eac3c87: ReanchorUnitTests and ReworkDispatchExecutedTests cover only readable files, the no-tree pass-through and the Refused rev-parse branches; nothing exercises OSError or UnicodeDecodeError from read_text.",
+            "impact": "If the tolerance regresses to a propagating exception, a dispatch whose head file cannot be read crashes instead of degrading \u2014 one wasted, recoverable round.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
+            "fix": "Add one executed case in ReanchorUnitTests \u2014 write the anchored file then chmod 0o000 (or patch read_text to raise PermissionError) \u2014 asserting head_location degrades to the path-only form and head_revision is still stamped.",
+            "cause": "reanchor-read-failure-branch-unexecuted",
+            "signature": "46696bf086e2df16b44c91ab92196a6d90c5e2a31080f135cb95441f8f9e5e4a"
+          }
+        }
       },
       "remediation": {
         "actions": [
@@ -2203,5 +2617,5 @@
   },
   "acceptance_criteria": "unit test: send_to_rework with FakeStore and stub reanchor -> impl.review_findings_to_address carries head_* keys before project_validate sets next_step=implement\nunit test: review() context assembly -> previous_findings supplied to reviewers contain head_location for each previous finding",
   "master_sha256": "4b521a89626dacb9e2d12c402ab981ba5fa53ddf76a7624ab0602ff441ca2b86",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 4; no retry charged"
 }

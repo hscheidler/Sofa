@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-rwytkzpzqnxtteaj",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 24,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a6820e829f54d74204638b93",
-    "expires": 1797452232.9540615
+    "token": "755bc0fb95fa00d1d693ed01",
+    "expires": 1797454244.388999
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:2",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-diagnostic-coverage"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-16T19:17:12Z",
+  "updated": "2026-12-16T19:53:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,11 +40,15 @@
       "step_runs": [
         "d216ae5e4afb411c9cfd51d5fdbd85ba",
         "b72860519b9d4f878ab14d8aaf6ad76c",
-        "4f80bcfc35af4a9a869386128f51d653"
+        "4f80bcfc35af4a9a869386128f51d653",
+        "becf84bcac51403b8b485ba34d8e5590",
+        "d6fdb47d59394e508c22d4cf74362f9a",
+        "61f51183a3674b418d34809a54396d69",
+        "5bdb2514044941aaa9423c47f70c0748"
       ],
-      "last_step_run": "28dca535bb6a43aa8dabda983f8ab6f1",
+      "last_step_run": "70c0ac3c34bd49479e5c2cf00a31fe8d",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "diagnostic-coverage",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ":432 `front[\"expires\"] < _now()` compares against `'%Y-%m-%dT%H:%M:%SZ'` str. `_split_master` :53 uses `yaml.safe_load` returning `datetime.date` for unquoted date. TypeError escapes. No candidate describes this defect.",
@@ -312,9 +315,125 @@
           "notes": "Blame collapsed to the root commit, so a full bisect was unnecessary; history alone settled the boundary.",
           "wanted": "Add the runnable oracle as a test file already on disk, and expose the worktree path through the sandbox's approved writable dirs."
         }
-      }
+      },
+      "diagnostics": [
+        "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+        "sofa-020dc3923af626672bab9c657355bad2"
+      ],
+      "assessment": {
+        "basis": "- defect class. Wrong behavior, no new capability.\n- Trigger: hand-edited note, unquoted YAML date.\n- Ran `yaml.safe_load('expires: 2025-01-01')` -> `datetime.date(2025,1,1)`. Quoted form -> str.\n- src/ottoman/store.py:432 compares that date to `_now()` str (src/ottoman/store.py:31-32). TypeError.\n- No try/except in memory_search (src/ottoman/store.py:428-437). Loop aborts. Later notes lost.\n- Callers: src/sofa/storage.py:341,346. Runner gate src/sofa/runner.py:670 `store.memory_keys()`.\n- Impact degraded: graph truncated, not blocked. Workaround: `include_expired=True` skips compare (src/ottoman/store.py:432), or fix/delete note.\n- Likelihood rare: writer path safe_dump quotes (src/ottoman/store.py:57-59). Only hand edit hits it.\n- Minor boundary: secondary path + rare occurrence = minor. Matches reporter severity.\n- Risk medium: two touchpoints (store.py, tests/ottoman/test_store.py:155-158), one component, working tests pin well-formed search. Rejected low: no test pins bad-expires path. Rejected high: plain revert, no contract change.\n- Cost s: <=3 touchpoints, no API change, test added not rewritten.\n- Priority factors: impact low (secondary path, workaround) -> lowers; cost s -> raises; risk medium -> slightly lowers. Balance = low. Not backlog: caller identified.\n- Reporter cites head 3ffaed14/PR #287 catch-list. `git rev-parse --verify origin/sofa/task-sofa-rwytkzpzqnxtteaj` exit 1. Not in sandbox. At ab8c54b no catch list exists, so 'report and continue' contract unverified here.\n- Did not run the full memory_search repro myself; only yaml parse and code read. TypeError trace taken from metadata.evidence.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "metadata.evidence reproduction (runner measurement block empty)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "At the PR #287 head, does the catch list already swallow this, making the guard only a message-quality change?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert store.py guard; memory files untouched. Evidence: fix reads note front only, writes nothing.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Memory notes stay reachable. Bad note reported, not fatal."
+      },
+      "design": "- Fix memory_search so a non-string `expires` names the note and does not abort the scan.\n- Chosen: validate at the read site and report through the existing sweep.\n  - src/ottoman/store.py: add module helper `_expires_value(front)` -> str|None; raises IssueError for a non-str, non-None value.\n  - memory_search (src/ottoman/store.py:428-437): per-note try/except (IssueError, OSError, UnicodeDecodeError, TypeError); on hit, skip that note and continue the loop.\n  - reconcile memory sweep (src/ottoman/store.py:528-548): also reject a non-string `expires` as a problem string, same shape as the existing 'has a non-list links value' entry (:540).\n  - memory_get (src/ottoman/store.py:422) uses the helper too, so one note never returns an uncomparable expires.\n- Contract cited: the sweep comment at src/ottoman/store.py:522-526 states ill health is reported and the sweep continues; docs/design/issue-tracker-design.md:196-199 states expires is an optional timestamp, expired notes excluded from default recall.\n- Bad note is rejected (skipped), not served: aligned with filer suggestion and with the unreadable-front-matter treatment at src/ottoman/store.py:530-534.\n- Rejected: normalize datetime.date to a clock string. Loses writer intent, needs a guessed format, safe_load yields date vs datetime at different granularity.\n- Rejected: bare `try/except TypeError: continue` around the compare. Silent drop with no health report; symptom hidden.\n- Rejected: memory_search gains a `problems` out-param. Changes a hot path's report shape for a rare hand-edit; reconcile already owns the health report.\n- Boundaries: memory_search return shape unchanged (list of note dicts); reconcile still returns list[str]; _now() format '%Y-%m-%dT%H:%M:%SZ' unchanged; memory_put still accepts expires=None; no issue-master parsing change.\n- Touchpoints: src/ottoman/store.py, tests/ottoman/test_store.py, tests/ottoman/test_memory_search_bad_expires.py.",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "tests.ottoman.test_store.MemoryExpiresTests.test_non_string_expires_does_not_abort_scan (new; Tracker(tmpdir) fixture like tests/ottoman/test_store.py:155)",
+          "expected": "memory_search() returns keys [bad-free note A, note Z] with no TypeError; note sorted after bad note reachable; bad note skipped, not fatal",
+          "id": "C1-search-no-abort",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:528-548",
+          "check": "tests.ottoman.test_store.MemoryExpiresTests.test_reconcile_names_non_string_expires (new)",
+          "expected": "reconcile() returns one problem naming memory/bad.md (unquoted date) and no problem naming the well-formed note",
+          "id": "C2-reconcile-names-bad-note",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_memory_search_bad_expires.py",
+          "check": "tests.ottoman.test_memory_search_bad_expires.TestMemorySearchBadExpires.test_bad_expires_is_named_and_scan_continues (repaired: no `from ottoman.store import memory_search`; use Tracker)",
+          "expected": "module imports and test passes on new behavior; before change it is red (currently ImportError, not the defect)",
+          "id": "C3-reproduction-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:155-158",
+          "check": "existing test_memory plus new assertion: note with expires '2000-01-01T00:00:00Z' absent by default, present with include_expired=True",
+          "expected": "documented expiry still excludes string-dated notes (docs/design/issue-tracker-design.md:196-199); well-formed search unchanged",
+          "id": "C4-expiry-contract-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/storage.py:341,346",
+          "check": "new test driving Store.memory_keys() and Store.memory_linked() over a memory dir holding an unquoted-date note",
+          "expected": "both return results, neither raises",
+          "id": "C5-caller-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0; zero failures; >=1447 pass; no new ruff/mypy diagnostic; the 5 guard failures from the broken placeholder module are gone",
+          "id": "C6-build-no-new-diagnostic",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:428-437",
+          "check": "diff read: memory_search and its helpers write nothing; only front matter read; _now() format untouched",
+          "expected": "no memory/*.md or issues/* bytes modified by search or reconcile",
+          "id": "C7-read-only-fix",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-search-no-abort",
+            "C3-reproduction-sensor",
+            "C4-expiry-contract-guard",
+            "C7-read-only-fix"
+          ],
+          "depends_on": [],
+          "description": "Add module helper _expires_value(front) in src/ottoman/store.py returning str|None, raising IssueError for non-str non-None. Use it in memory_get (:422) and memory_search (:428-437) before the clock compare (:432). memory_search: per-note try/except (IssueError, OSError, UnicodeDecodeError, TypeError), skip bad note, continue loop, keep return shape list[dict]. Tests: tests/ottoman/test_store.py new MemoryExpiresTests (Tracker(tmpdir) style of :40-46) with test_non_string_expires_does_not_abort_scan (C1) and expiry assertion for '2000-01-01T00:00:00Z' absent by default, present with include_expired=True (C4). Repair tests/ottoman/test_memory_search_bad_expires.py import line only (Tracker, no from ottoman.store import memory_search); keep scenario assertions: memory_search skips bad note, later note returned, no TypeError; naming asserted via reconcile in T2 (C3). No writes; _now() format untouched (C7 checklist).",
+          "key": "task-search-skip-bad-expires",
+          "title": "Guard non-string expires in memory_get/memory_search and repair reproduction test",
+          "touchpoints": [
+            "src/ottoman/store.py:420-437",
+            "tests/ottoman/test_store.py:155-158",
+            "tests/ottoman/test_memory_search_bad_expires.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C2-reconcile-names-bad-note",
+            "C5-caller-path",
+            "C6-build-no-new-diagnostic"
+          ],
+          "depends_on": [
+            "task-search-skip-bad-expires"
+          ],
+          "description": "In reconcile memory sweep (src/ottoman/store.py:525-548) call _expires_value(front); on IssueError append 'memory/<name> has a non-string expires value' (shape of the non-list links entry :540) and continue. Returns list[str] unchanged. Tests: tests/ottoman/test_store.py MemoryExpiresTests.test_reconcile_names_non_string_expires over bad.md (unquoted date) plus well-formed note: one problem names memory/bad.md, none names the good note (C2). tests/sofa/test_storage.py MemoryTests: new test writing unquoted-date note via Path write, assert Store.memory_keys() and Store.memory_linked() return results without raising (C5). Then run ruff, mypy, full unittest discover; all exit 0, no new diagnostic, placeholder-caused guard failures gone (C6).",
+          "key": "task-reconcile-name-bad-expires",
+          "title": "Name non-string expires in reconcile sweep and pin caller paths",
+          "touchpoints": [
+            "src/ottoman/store.py:522-548",
+            "tests/ottoman/test_store.py:155-158",
+            "tests/sofa/test_storage.py:159-171"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7cf71189aed0b3a916da0c3075e9272c",
+        "sofa-25fbc596c7ecd55b4996b96feae2a0e9"
+      ]
     }
   },
   "master_sha256": "01264621c4217f5b18b721b5ff6c20f15a88170a5b1e1a074f60b4e7a8ecdd82",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }
