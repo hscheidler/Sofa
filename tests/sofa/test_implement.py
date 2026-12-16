@@ -1791,5 +1791,43 @@ class GuardProofCarryGateTests(unittest.TestCase):
         self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_one"])
 
 
+class PushAndOpenArgvTests(unittest.TestCase):
+    """C2: push_and_open's git argv is pinned through a recording fake git; no real git, no forge call."""
+
+    def test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read(self):
+        branch = "sofa/task-sofa-1"
+
+        def run(remote_answer):
+            w = worker()
+            calls = []
+
+            def fake_git(tree, *args):
+                calls.append(args)
+                if args[:1] == ("ls-remote",):
+                    return remote_answer
+                return ""
+            w.git = fake_git
+            w.remote = lambda: None
+            w.forge_token = lambda: None
+            info = w.push_and_open({"id": "sofa-1"},
+                                   {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
+            self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
+            self.assertEqual(len(calls), 2)           # one ls-remote read, one push — nothing else
+            return calls
+
+        # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
+        # sha it printed and still ends -u origin <branch>.
+        calls = run("a" * 40)
+        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                                    "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
+                                    "-u", "origin", branch))
+        # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
+        calls = run("")
+        self.assertEqual(calls[0], ("ls-remote", "--heads", "origin", "refs/heads/" + branch))
+        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
+        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+
+
 if __name__ == "__main__":
     unittest.main()
