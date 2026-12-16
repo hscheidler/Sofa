@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-42b60cc14d6af07406f758a63ebfc487",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-42b60cc14d6af07406f758a63ebfc487",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-16T13:51:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6374381ac4134cadb1fa72e15dfa2549",
+      "parent": "sofa-vdle7taoa2nahtcp",
+      "base": "6369ae209759ada1d1ff9e4644def8609c113617",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "src/diwan/__init__.py:527-528 mismatch keeps both operands: input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"]; control intact. ls tests/diwan/ -> only __init__.py at HEAD 6369ae2; item-named tests/diwan/test_ledger_max_input_units.py absent here, guard c5 uncheckable. tests/sofa/test_gateway_context.py:495 RefusingLedger.settle refuses on tin > booked only and never calls real diwan.settle; DenseGateway reports 10**6 input. Output direction untested. Real settle callers: src/sofa/gateway.py:630, src/sofa/implement.py:772. No threshold named this item: review-finding origin, no duplication/kill-rate/density statistic. Item cites line 523; observed 527.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete or revert one added test file. git revert on test-only patch. No consumers or data affected. Residual: prior gap returns. Verified only by reading tree; no run performed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: output operand visible but unpinned; reader must trace settle by hand. No number. - later work cheaper: one added case removes a mutation-survivor; fix risk stays nil. No number. - component weight: diwan.settle called from src/sofa/gateway.py:630 and src/sofa/implement.py:772; two live callers. - confusion cost: low; a dropped output operand would not be caught by any test. - spread: low; pattern is not copied elsewhere. - fix risk: very low; test-only change, no product code touched."
+      },
+      "pool": "chufu",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "done_criteria": [
+        {
+          "artifact": "test:tests/diwan/test_ledger_max_output_units.py (new)",
+          "check": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_output_units -v",
+          "expected": "PASS: Ledger.create(1,2); admit pinned route; begin_request(run, route, 10, 256); settle(rid, receipt, route, 10, 257) raises Refused matching 'unexpected identity or usage'. Input stays <= booked max.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "test:tests/diwan/test_ledger_max_output_units.py (new)",
+          "check": "Same case with settle(rid, receipt, route, 11, 256) (input 11 > booked 10, output within max); plus a second case settling at exactly (10, 256).",
+          "expected": "Input-over-booked still Refused 'unexpected identity or usage'; exact-at-max settles with no exception. Condition neither inverted nor over-tightened.",
+          "id": "C3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-vdle7taoa2nahtcp",
+          "parent-child"
+        ],
+        [
+          "sofa-2635898497ce976f125e4d8948d7d01c",
+          "validates"
+        ],
+        [
+          "sofa-cc1864e7993fcaac6d97aac5075a8e8a",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/diwan/test_ledger_max_output_units.py (new)",
+        "src/diwan/__init__.py:509-551 settle (read-only)",
+        "src/diwan/__init__.py:459-500 begin_request (read-only)",
+        "tests/sofa/test_runner.py:371-418 (shape reference)"
+      ],
+      "next_step": "worktree",
+      "released_by": "6374381ac4134cadb1fa72e15dfa2549",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_output_units -v -> PASS: Ledger.create(1,2); admit pinned route; begin_request(run, route, 10, 256); settle(rid, receipt, route, 10, 257) raises Refused matching 'unexpected identity or usage'. Input stays <= booked max.\nSame case with settle(rid, receipt, route, 11, 256) (input 11 > booked 10, output within max); plus a second case settling at exactly (10, 256). -> Input-over-booked still Refused 'unexpected identity or usage'; exact-at-max settles with no exception. Condition neither inverted nor over-tightened.",
+  "master_sha256": "6959033a22ff064f9b5d8eaf5296501c77b3b14b861ae0664a20ccca311695bf"
+}
