@@ -125,8 +125,49 @@ class ReviewResumeSignalGuard(unittest.TestCase):
                 self.assertTrue(ok, f"os.kill must target the forked child pid, saw {ast.dump(target)}")
 
 
+class ReviewResumeLoudFailureGuard(unittest.TestCase):
+    """A missing mandatory review record fails the drill loudly, naming the pattern."""
+
+    MANDATORY = "delivery_conformance.py"
+
+    def test_the_stage_fails_loudly_naming_the_pattern_when_the_review_record_is_missing(self):
+        text = (TESTS / "m12_sandbox.py").read_text(encoding="utf-8")
+        self.assertIn("sys.exit('review-evidence.json missing for ' + sys.argv[1])", text,
+                      "the stage must exit loudly naming the pattern when the mandatory record is absent")
+        self.assertIn("sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review)", text,
+                      "delivery_conformance.py must be pinned as the pattern that must emit the record")
+
+    def test_the_host_fails_loudly_naming_the_pattern_when_no_review_record_is_forwarded(self):
+        text = (TESTS / "m12_sandbox.py").read_text(encoding="utf-8")
+        self.assertIn('if pattern == "delivery_conformance.py" and not reviews:', text,
+                      "the host must treat delivery_conformance.py as the mandatory forwarder")
+        self.assertIn('raise SystemExit("no REVIEW_EVIDENCE forwarded for " + pattern)', text,
+                      "the host must fail loudly naming the pattern when no record was forwarded")
+
+
 class ReviewResumeEvidenceGuard(unittest.TestCase):
     """The drill records its evidence under the DRILL_EVIDENCE prefix contract."""
+
+    def test_the_review_record_carries_kind_perspectives_replayed_and_totals(self):
+        method = method_node(TESTS / DELIVERY, "ReviewResumeAfterKill",
+                             "test_killed_review_child_replays_only_unsettled_perspectives")
+        self.assertIsNotNone(method, "the review-resume case must stay registered in the fixture")
+        for w in (node for node in ast.walk(method)
+                  if isinstance(node, ast.Call) and call_name(node) == "write_text"):
+            if not (isinstance(w.func, ast.Attribute) and isinstance(w.func.value, ast.Call)):
+                continue
+            dump = w.func.value
+            if call_name(dump) != "dumps" or not dump.args:
+                continue
+            record = dump.args[0]
+            if not (isinstance(record, ast.Call) and call_name(record) == "dict"):
+                continue
+            self.assertEqual({k.arg for k in record.keywords if k.arg},
+                             {"kind", "perspectives", "replayed", "totals"},
+                             "review-evidence.json must carry exactly kind, perspectives, replayed, totals")
+            break
+        else:
+            self.fail("the review-resume drill must write review-evidence.json as a dict record")
 
     def test_the_drill_evidence_prefix_contract_covers_the_review_interrupt_pattern(self):
         text = (TESTS / "m12_sandbox.py").read_text(encoding="utf-8")

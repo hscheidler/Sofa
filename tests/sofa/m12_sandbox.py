@@ -63,6 +63,10 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
         # The review-resume drill writes review evidence beside the delivery evidence; forward it so a
         # killed-and-resumed review leaves a record the host keeps, not one that dies with the sandbox.
         review = os.path.join(src, 'review-evidence.json')
+        # delivery_conformance.py must always leave a review record behind; a silent skip would
+        # let the record-retention guarantee regress without any signal.
+        if sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):
+            sys.exit('review-evidence.json missing for ' + sys.argv[1])
         if os.path.exists(review):
             with open(review) as f:
                 print('REVIEW_EVIDENCE=' + f.read())
@@ -84,6 +88,8 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
             print("Compiled fixture evidence:", f.name)
         reviews = [json.loads(line.removeprefix(b"REVIEW_EVIDENCE=")) for line in proc.stdout.splitlines()
                    if line.startswith(b"REVIEW_EVIDENCE=")]
+        if pattern == "delivery_conformance.py" and not reviews:
+            raise SystemExit("no REVIEW_EVIDENCE forwarded for " + pattern)
         if reviews:
             with tempfile.NamedTemporaryFile(mode="w", prefix="review-" + prefix, suffix=".json", dir=output,
                                              delete=False, encoding="utf8") as f:
