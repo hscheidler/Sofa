@@ -39,6 +39,28 @@ def stamp_bytes(payload):
     return payload.encode()
 
 
+DECLARED_PROFILE_ENV = "SOFA_DECLARED_PROFILE"
+
+
+def declared_profile(declared):
+    '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
+
+    The runner stamps the profile it launched a step for; a workflow file on disk that names another profile, or
+    none at all, is a stale descriptor. Refuse by name instead of letting a later lookup raise KeyError (or,
+    worse, run another project's graph). The comparison is against the recomputed declared name, never against
+    the profile's project: a project name and a profile name are different axes. The signature takes only the
+    declared name; the gate reads the ambient environment, so no caller injects one.
+    '''
+    launched = str(os.environ.get(DECLARED_PROFILE_ENV) or "").strip()
+    if not launched:
+        raise Refused("SOFA_DECLARED_PROFILE is unset but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor whose declared profile it cannot confirm" % (declared,))
+    if launched != declared:
+        raise Refused("SOFA_DECLARED_PROFILE is %r but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor from another profile" % (launched, declared))
+    return declared
+
+
 def bindings(repo, cfg, template):
     private = state_dir(repo)
     op = read_json(local_file(private, "operator.json"))
@@ -454,6 +476,9 @@ def plan(repo, private, log, path):
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Before the stamp: a pin mismatch is the expected state during a drain and would otherwise mask a
+    # descriptor that belongs to another profile (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")

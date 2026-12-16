@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
-from diwan import CorrectionLimit, Refused, encode
+from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -403,7 +403,12 @@ class Delivery:
                              "AND state IN ('publishing','done')", (key,)).fetchone()
         from .recovery import current_operation
         op = current_operation.get()
-        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)])
+        # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
+        # delivery_key must remain byte-identical or the replay lookup above stops matching stored
+        # publishing/done runs and this run re-admits a second metered turn.
+        run = old[0] if old else self.ledger.admit(
+            [dict(pin, delivery_key=key, recovery_event=op.id if op else None,
+                  claim_actor=PROJECT_ACTOR)])
         if not old:
             try:
                 if op:

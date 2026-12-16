@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-864444728b2f4b5b266cde6b66570642",
-  "rev": 29,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
-  "priority": 3,
+  "rev": 56,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "45f8b7d4eb14e225e2bd1318",
+    "expires": 1797449658.8338776
+  },
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-864444728b2f4b5b266cde6b66570642",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-implement"
+    "sofa:deferred:implement.verify-done:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-15T21:58:36Z",
+  "updated": "2026-12-16T18:34:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,14 +73,14 @@
       "touchpoints": [
         "docs/design/process-definition.md:516-523"
       ],
-      "next_step": "implement",
+      "next_step": "verify-quality",
       "released_by": "2e575463aa5c45b490b5085d84f624c1",
       "approval_required": false,
       "impl": {
         "base": "12574b6be34b9645494290d0f578eb37222b27df",
         "branch": "sofa/task-sofa-864444728b2f4b5b266cde6b66570642",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-864444728b2f4b5b266cde6b66570642",
-        "head": "8013febcf787a67c24adcc1024ce7fb176a4050a",
+        "head": "845155230b570b556ed25d909393102e415c7bcf",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -256,7 +261,7 @@
           ],
           "passed": true
         },
-        "protection_head": "8013febcf787a67c24adcc1024ce7fb176a4050a",
+        "protection_head": "eca42c148d42bd90fb9519e2b5495226d3e01bb0",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1405,59 +1410,59 @@
         ],
         "guards": [
           {
+            "criterion": "C5",
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_max_parallel_requests_row_keeps_gateway_source_and_enforcement",
-            "criterion": "C5",
-            "evidence": "old re-based on merged head 8013febc (row :519 now carries `(fallback 1)`, which the stale preimage omitted); matches exactly once. Mutation drops `_ROW_SOURCE` and `_ROW_ENFORCEMENT` from the row; assertIn(_ROW_SOURCE, row) and assertIn(_ROW_ENFORCEMENT, row) both fail. Table shape intact (5 pipes) so only this case fails. Case green at head.",
+            "wrong_change": "future doc edit reverts the max_parallel_requests row value to the false 'other deployments 1' wording, or drops 'other catalog routes 8 (fallback 1)', while keeping the gateway source and enforcement tokens.",
             "mutation": {
-              "new": "| `max_parallel_requests` | deployment entry in the gateway | deepseek 8, glm 8, other catalog routes 8 | enforced by the controller |",
+              "path": "docs/design/process-definition.md",
               "old": "| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller |",
-              "path": "docs/design/process-definition.md"
+              "new": "| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other deployments 1 | enforced by the gateway, not by the controller |"
             },
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
-            "wrong_change": "row drops gateway/strata.yaml as documented-cap source, or claims controller enforcement. Breaks single-source promise, docs/design/process-definition.md:519."
+            "evidence": "old is the head :519 row, matches exactly once at head 1888725a. Mutation swaps the corrected value for the false claim; new assertIn(_ROW_CORRECTED_CLAIM, row) fails, and were the false wording merely re-added assertNotIn(_ROW_FALSE_CLAIM, row) fails. Extensions added this round per referee: named missing-row diagnostic plus corrected-claim pins; every existing assertion kept. Case green at head."
           },
           {
+            "criterion": "C5",
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_table_keeps_four_columns",
-            "criterion": "C5",
-            "evidence": "old matches head exactly once (table header, :513). Mutation: _table_block() lines.index(_HEADER) raises ValueError, case fails; changed row also has 3 pipes. Carries the 'Keep table columns' promise. Case green at head.",
+            "wrong_change": "doc edit rewrites the knob table as prose or adds/drops a column; promised four-column shape lost.",
             "mutation": {
-              "new": "| Knob | Where it is read and enforced |",
+              "path": "docs/design/process-definition.md",
               "old": "| Knob | Where it is read | Documented value | Enforced today |",
-              "path": "docs/design/process-definition.md"
+              "new": "| Knob | Where it is read and enforced |"
             },
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
-            "wrong_change": "doc edit rewrites knob table as prose or adds/drops a column; promised four-column shape lost."
+            "evidence": "old matches head exactly once (table header :513). _table_block's lines.index(_HEADER) raises ValueError, case fails. Untouched this round. Case green at head."
           },
           {
+            "criterion": "C5",
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values",
-            "criterion": "C5",
-            "evidence": "old matches head exactly once (row :516, inside touchpoint 516-523); test constant _PROVIDER_ROW equals head row byte for byte. Mutation makes assertIn(_PROVIDER_ROW, block) fail; row half pinned by assertIn('deepseek 8', row). Case green at head.",
+            "wrong_change": "per_provider row stops naming strata 4, or the max_parallel_requests row drops deepseek 8; profile-strata-4-below-catalog-cap-8 relation loses a pinned half.",
             "mutation": {
-              "new": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: copilot 1; Chufu 1 | declared and validated only |",
+              "path": "docs/design/process-definition.md",
               "old": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |",
-              "path": "docs/design/process-definition.md"
+              "new": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: copilot 1; Chufu 1 | declared and validated only |"
             },
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
-            "wrong_change": "per_provider row stops naming strata 4, or max_parallel_requests row drops deepseek 8. Profile-strata-4-below-catalog-cap-8 relation loses a pinned half."
+            "evidence": "old matches head exactly once (row :516); _PROVIDER_ROW constant equals head row byte for byte, so assertIn(_PROVIDER_ROW, block) fails. Extended this round with the named missing-row diagnostic. Case green at head."
           },
           {
-            "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations",
             "criterion": "C5",
-            "evidence": "old matches head exactly once (prose paragraph :521). Mutation removes the `gateway/strata.yaml:28` citation token; assertIn(_PROSE_CITATIONS[1], prose) fails. Guard pins citations only, not the corrected 'other deployments 1' wording, so it stays green through the planned correction. Case green at head.",
-            "mutation": {
-              "new": "from the gateway catalog (deepseek",
-              "old": "from `gateway/strata.yaml:28` (deepseek",
-              "path": "docs/design/process-definition.md"
-            },
             "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
-            "wrong_change": "prose edit drops one of three source citations (sofa profile, gateway/strata.yaml, mvp profile) the documented-value paragraph must keep."
+            "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations",
+            "wrong_change": "prose edit drops one of the three source citations (sofa profile, gateway/strata.yaml, mvp profile) the documented-value paragraph must keep.",
+            "mutation": {
+              "path": "docs/design/process-definition.md",
+              "old": "from `gateway/strata.yaml:28` (deepseek",
+              "new": "from the gateway catalog (deepseek"
+            },
+            "evidence": "old appears once at head (:521 prose). Mutation removes the _PROSE_CITATIONS[1] token; assertIn fails. Untouched this round. Case green at head."
           }
         ],
-        "implement_head": "8013febcf787a67c24adcc1024ce7fb176a4050a",
-        "test_inventory_revision": "8013febcf787a67c24adcc1024ce7fb176a4050a",
+        "implement_head": "845155230b570b556ed25d909393102e415c7bcf",
+        "test_inventory_revision": "845155230b570b556ed25d909393102e415c7bcf",
         "guard_proof_carry": {
-          "head": "8013febcf787a67c24adcc1024ce7fb176a4050a",
-          "digest": "c8e522d18b197e8470f2734f5f494019e2b2392255f435962fd82545db6f2701",
+          "head": "845155230b570b556ed25d909393102e415c7bcf",
+          "digest": "e1294d550c836283687b772435701f8db261a937ce6e82d7fb409b16fa4caff2",
           "proofs": [
             {
               "criterion": "C5",
@@ -1476,6 +1481,13 @@
             {
               "criterion": "C5",
               "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values",
+              "path": "docs/design/process-definition.md",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations",
               "path": "docs/design/process-definition.md",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
@@ -1508,17 +1520,377 @@
             "criterion": "C5",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations",
             "path": "docs/design/process-definition.md",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: # Process Definition\n2: \n3: The concrete form of \u00a71a\u2013\u00a71j and \u00a72a\u2013\u00a72d of [Requirements.md](Requirements.md): one registry of\n4: queues, one registry of steps, the step graph of each process, the gates, the budgets, and the\n5: division of labour between the work-item store and the process runner. Written so that every\n6: under-specified point shows up as a gap instead of being papered over in prose.\n7: \n8: Points where the requirements leave a choice are marked **Decision** with the reason. Points the\n9: requirements do not settle are marked **Gap** and collected in \u00a77. The subset the MVP runs is\n10: encoded in [Project Configuration/process.mvp.yaml](Project%20Configuration/process.mvp.yaml).\n11: \n12: ## 1. Queues\n13: \n14: A queue is a name, not a data structure: items wait in the work-item store and carry their queue\n15: as a label `sofa:q-<name>`. Queues exist to be measured (\u00a73a, \u00a73b) and to be the subject of\n16: triggers. Graphs below name queues, never positions.\n17: \n18: | Queue | Produced by | Consumed by | Goal |\n19: |---|---|---|---|\n20: | `external-input` | GitHub/Codeberg adapter (compute) | 1a | empty |"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 3,
-        "last_correction": "guard proof failed: C5 (tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations, docs/design/process-definition.md): mutation rejected (stale-old)"
+        "corrections": 2,
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Runner executed the bound check at head 8451552, same build configuration as baseline 12574b6: `python -m ruff check .` exit 0, `python -m mypy src/sofa src/ottoman src/diwan` exit 0, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1144/1144 passed, diagnostics empty before and after \u2014 no new diagnostic. Counts reconcile: baseline 1140 + the 4 new ConcurrencyKnobTableGuard cases in tests/sofa/test_concurrency_knob_doc_guard.py = 1144; all four ids present in the inventory at revision 8451552 and the unfiltered suite is green. Guard mutation proofs: all four cases failed under their declared docs/design/process-definition.md mutations (proof: pass), including test_max_parallel_requests_row_keeps_gateway_source_and_enforcement, which fails when the corrected row value 'other catalog routes 8 (fallback 1)' is reverted to the false 'other deployments 1' wording, and test_table_keeps_four_columns, which fails when a table column is dropped."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One doc file, one new guard file, one criterion.",
+            "missing": "gateway/strata.yaml body absent from sources.",
+            "wanted": "strata.yaml attached to verify-done context.",
+            "cost": "Reading diff, guard file, proofs only. No re-runs needed.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "Count check: 1140 + 4 new cases = 1144 head, matches. Scope: diff touches docs/design/process-definition.md:516-523 touchpoint plus new test file \u2014 scope graded by review. No criterion left unverifiable. Doc factual claims (strata.yaml caps) not independently checkable \u2014 recorded in handover.assumed."
+          },
+          "handover": {
+            "done": "verify-done run on task sofa-864444728b2f4b5b266cde6b66570642, head 8451552. docs/design/process-definition.md:519 row and :521-523 prose corrected per description; table columns kept. tests/sofa/test_concurrency_knob_doc_guard.py added, 4 cases, all green, all in inventory. Criterion C5 verified pass.",
+            "remains": "verify-quality, review-prepare, adversarial-review, merge \u2014 runner routes graph after verify-done pass. No implementer fix required.",
+            "next": "Runner advances to verify-quality. If review questions the doc's cap claims, open gateway/strata.yaml lines 28, 34, 56.",
+            "decided": "integrity sensors-intact: implement diff edits one declared doc file and adds one new test file; no existing test edited or deleted. C5 pass scored from runner-executed evidence, not implementer claims.",
+            "invariants": "Guard file pins four-column table, gateway/strata.yaml source token, gateway-not-controller enforcement token, corrected cap wording, three prose citations. Suite stays unfiltered: PYTHONPATH=src unittest discover -s tests -p 'test_*.py'.",
+            "verified": "Runner checks at head 8451552: lint exit 0, types exit 0, suite 1144/1144 pass, no diagnostics. Guard proofs 4/4 cases failed under their mutations. Baseline 12574b6: 1140/1144-comparable clean run.",
+            "assumed": "Doc claim that strata.yaml:28/34/56 each carry max_parallel_requests 8: read from diff prose only, file not supplied. Doc-claim correctness belongs to review, not criterion C5."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Docs-only + new guard test; no src/ file in diff, no entry point, no caller-visible change. doc:519 row corrected to deepseek 8, glm 8, other catalog routes 8 (fallback 1) \u2014 matches task facts (strata.yaml:34,56). doc:523 states relation profile per_provider strata 4 < catalog cap 8 \u2192 narrows; consistent with fail-narrow rule (concurrency() falls back to 1 on loader error, prose under table). Limitation: gateway/strata.yaml not supplied \u2014 cap values taken from task description, not read here. Guard's new path is executed by C5 discover pattern test_*.py under tests/. \u00b7 Finding F1 recorded under review-test-evidence.",
+            "review-test-evidence": "Guard checked line-by-line vs head doc: header/separator exact (test:23-24,67-68), 4-column pipe count=5 (test:70-74), row keeps gateway source + enforcement phrase (test:26-27,82-83), 'deepseek 8' pinned (test:28,90), per_provider row exact match (test:29-32,91), 3 prose citations (test:34-38,94-96). Static expectation: green on head doc. \u00b7 F1 (minor, open): guard never pins corrected claims 'glm 8'/'other catalog routes 8 (fallback 1)' nor doc:523 paragraph existence; reverting doc:519 to false 'other deployments 1' stays green \u2014 old prose carried same 3 citations \u2014 despite docstring:12-13 'keep failing for a wrong edit afterwards'. Doc guard gap, rare, human-review workaround \u2192 minor per severity vocabulary (dead-coverage class); does not force rework.",
+            "review-readability": "doc:519 keeps 4 columns; doc:521 single source-of-truth sentence; doc:523 new paragraph gives false-claim correction, 4<8 relation, names both guards. Test docstring explains pin policy incl. C5 (test:1-14); named constants; small helpers _table_block/_prose_paragraph (test:41-50,53-59). Accuracy slip folded into F1: doc:523 'pins this table and paragraph' overstates actual pin coverage.",
+            "review-error-handling": "No production error-path change; concurrency() fallback-to-1 untouched (prose under doc table). Guard failure modes loud: missing header \u2192 ValueError (test:44), missing prose paragraph \u2192 AssertionError (test:59), missing row \u2192 StopIteration via next() (test:79-81); all surface as errors under C5, none swallowed. Imports pathlib+unittest only (test:16-17); no subprocess, no network, no try/except."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, one new test, static review only.",
+            "missing": "No checkout, no shell \u2014 C5 not executable; gateway/strata.yaml, sibling guard test, doc lines outside hunk not readable.",
+            "wanted": "Criterion C5 run output plus gateway/strata.yaml:28,34,56 contents in input.",
+            "cost": "Effort went to mapping test constants against doc lines char-for-char; one re-read of hunk for line numbering.",
+            "friction": "Skill \u00a75 wants full \u00a72 finding records; output schema has no findings key \u2014 F1 folded into checklist evidence.",
+            "cheaper": "unsure",
+            "notes": "Round 1, converged: no previous_findings supplied; open set = F1 minor only \u2192 bounded polish pass per skill \u00a76. Missing evidence listed, not blocking: C5 not run this step; strata.yaml unread; test_concurrency_limit_single_source.py not supplied."
+          },
+          "handover": {
+            "done": "Reviewed task sofa-864444728b2f4b5b266cde6b66570642 'Update concurrency-knob doc table', base 12574b6, head 1888725. All four assigned perspectives applied to full diff: docs/design/process-definition.md:516-525 + tests/sofa/test_concurrency_knob_doc_guard.py:1-100.",
+            "remains": "1) F1 (minor, open): extend guard to pin corrected cap wording + doc:523 paragraph, or soften doc:523 'pins this table and paragraph' claim \u2014 bounded polish, no re-review. 2) Runner executes C5.",
+            "next": "Run: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 expect exit 0; merge, or apply F1 polish first.",
+            "decided": "No open major/critical/unknown finding \u2192 no rework demanded; minor-only open set routes to polish pass per skill \u00a76, merge without another review. F1 kept open, not addressed: guard genuinely cannot catch revert to false 'other deployments 1' (old prose passes all three citation asserts, test:34-38). Rejected alternative: treat guard gap as blocking \u2014 violates 'never reject on minor-only' rule. Round 1, converged: no previous open signatures existed.",
+            "invariants": "Doc table stays 4 columns (5 pipes/row, test:70-74); enforcement phrase 'enforced by the gateway, not by the controller' (test:27); per_provider row exact string (test:29-32); three prose citations (test:34-38); C5 command exactly as in criteria list.",
+            "verified": "Static only: test constants matched against head doc lines from diff (header, separator, provider row, citations) char-for-char; pipe counts on all hunk rows; demonstrated old prose satisfies citation asserts \u2192 basis of F1.",
+            "assumed": "gateway/strata.yaml:28,34,56 carry cap 8 with 1 as fallback (task description; file not supplied). Doc table header/separator lines outside hunk unchanged. tests/sofa importable by unittest discover (existing sibling guard test implies package). test_concurrency_limit_single_source.py exists and pins profile-vs-catalog relation (doc:523 claim; file not supplied)."
+          }
+        },
+        "review": {
+          "base": "12574b6be34b9645494290d0f578eb37222b27df",
+          "head": "1888725ad61e4d03ba719b64c733b556ed94f896",
+          "stat": "docs/design/process-definition.md             |   6 +-\n tests/sofa/test_concurrency_knob_doc_guard.py | 100 ++++++++++++++++++++++++++\n 2 files changed, 104 insertions(+), 2 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1144,
+                  "passed": 1144
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Runner executed the bound check: `python -m ruff check .` exit 0, no diagnostics; `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1144/1144 passed unfiltered. Baseline at base 12574b6: 1140/1140, same commands, lint+types clean \u2014 no new diagnostic; count delta is exactly the 4 new guard cases. All four cases of tests/sofa/test_concurrency_knob_doc_guard.py ConcurrencyKnobTableGuard are in the collected inventory at head 1888725a and green in the suite. Guard mutation proofs: all 4 pass \u2014 each case failed under its own mutation, e.g. mutation dropping the `gateway/strata.yaml` source and flipping enforcement on row docs/design/process-definition.md:519 fails test_max_parallel_requests_row_keeps_gateway_source_and_enforcement; header mutation at :513 fails test_table_keeps_four_columns; per_provider row mutation fails test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values; citation removal in prose :521 fails test_prose_keeps_the_source_citations. Diff touches only docs/design/process-definition.md:519-523 plus the new guard file; no existing test edited or deleted. New paragraph :523 names tests/sofa/test_concurrency_limit_single_source.py and states strata-4-below-cap-8 as tasked."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One criterion, doc-only diff, all evidence supplied.",
+              "missing": "gateway/strata.yaml absent from sources. Cannot confirm doc line citations 28/34/56 first-hand.",
+              "wanted": "strata.yaml body in sources. Would verify doc cap claims directly.",
+              "cost": "Effort went to reading diff, guard file, proof records. No reruns, no shell.",
+              "friction": "Guard evidence carried stale-preimage rebasing notes. Cost one extra pass to map cases to head.",
+              "cheaper": "yes",
+              "notes": "No reproduction test named in criteria. Docs-only task; scope verdict left to review per contract."
+            },
+            "handover": {
+              "done": "C5 scored pass at head 1888725a. docs/design/process-definition.md:519-523 corrected: catalog caps 8, fallback 1, strata-4-below-cap-8 relation, guard line naming tests/sofa/test_concurrency_limit_single_source.py. New guard tests/sofa/test_concurrency_knob_doc_guard.py green. Suite 1144/1144, ruff+mypy clean, no new diagnostic vs baseline 12574b6.",
+              "remains": "verify-quality, review-prepare, then merge steps. No failed or unverifiable criterion to rework.",
+              "next": "Runner proceeds to verify-quality with base 12574b6 and head 1888725a, this result attached.",
+              "decided": "integrity sensors-intact: implement diff edits no existing acceptance test; guard file is new. Rejected sensors-touched: no test preimage changed. Rejected unverifiable: C5's bound check executed green.",
+              "invariants": "tests/sofa/test_concurrency_knob_doc_guard.py and tests/sofa/test_concurrency_limit_single_source.py stay unweakened. Knob table at docs/design/process-definition.md:513 keeps four columns. Row :519 keeps gateway/strata.yaml source and gateway-enforced attribution.",
+              "verified": "Read diff, guard source, head doc, executed check results, all 4 guard_proofs. Matched 4 new cases to inventory at 1888725a. Counted suite 1140 to 1144.",
+              "assumed": "Doc's factual claims about gateway/strata.yaml:28,34,56 caps of 8 rest on executed suite plus pre-existing guard test_per_provider_stays_within_catalog_max_parallel_requests, not on reading strata.yaml directly."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Docs-only + new guard test; no src/ file in diff, no entry point, no caller-visible change. doc:519 row corrected to deepseek 8, glm 8, other catalog routes 8 (fallback 1) \u2014 matches task facts (strata.yaml:34,56). doc:523 states relation profile per_provider strata 4 < catalog cap 8 \u2192 narrows; consistent with fail-narrow rule (concurrency() falls back to 1 on loader error, prose under table). Limitation: gateway/strata.yaml not supplied \u2014 cap values taken from task description, not read here. Guard's new path is executed by C5 discover pattern test_*.py under tests/. \u00b7 Finding F1 recorded under review-test-evidence.",
+              "review-test-evidence": "Guard checked line-by-line vs head doc: header/separator exact (test:23-24,67-68), 4-column pipe count=5 (test:70-74), row keeps gateway source + enforcement phrase (test:26-27,82-83), 'deepseek 8' pinned (test:28,90), per_provider row exact match (test:29-32,91), 3 prose citations (test:34-38,94-96). Static expectation: green on head doc. \u00b7 F1 (minor, open): guard never pins corrected claims 'glm 8'/'other catalog routes 8 (fallback 1)' nor doc:523 paragraph existence; reverting doc:519 to false 'other deployments 1' stays green \u2014 old prose carried same 3 citations \u2014 despite docstring:12-13 'keep failing for a wrong edit afterwards'. Doc guard gap, rare, human-review workaround \u2192 minor per severity vocabulary (dead-coverage class); does not force rework.",
+              "review-readability": "doc:519 keeps 4 columns; doc:521 single source-of-truth sentence; doc:523 new paragraph gives false-claim correction, 4<8 relation, names both guards. Test docstring explains pin policy incl. C5 (test:1-14); named constants; small helpers _table_block/_prose_paragraph (test:41-50,53-59). Accuracy slip folded into F1: doc:523 'pins this table and paragraph' overstates actual pin coverage.",
+              "review-error-handling": "No production error-path change; concurrency() fallback-to-1 untouched (prose under doc table). Guard failure modes loud: missing header \u2192 ValueError (test:44), missing prose paragraph \u2192 AssertionError (test:59), missing row \u2192 StopIteration via next() (test:79-81); all surface as errors under C5, none swallowed. Imports pathlib+unittest only (test:16-17); no subprocess, no network, no try/except."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, one new test, static review only.",
+              "missing": "No checkout, no shell \u2014 C5 not executable; gateway/strata.yaml, sibling guard test, doc lines outside hunk not readable.",
+              "wanted": "Criterion C5 run output plus gateway/strata.yaml:28,34,56 contents in input.",
+              "cost": "Effort went to mapping test constants against doc lines char-for-char; one re-read of hunk for line numbering.",
+              "friction": "Skill \u00a75 wants full \u00a72 finding records; output schema has no findings key \u2014 F1 folded into checklist evidence.",
+              "cheaper": "unsure",
+              "notes": "Round 1, converged: no previous_findings supplied; open set = F1 minor only \u2192 bounded polish pass per skill \u00a76. Missing evidence listed, not blocking: C5 not run this step; strata.yaml unread; test_concurrency_limit_single_source.py not supplied."
+            },
+            "handover": {
+              "done": "Reviewed task sofa-864444728b2f4b5b266cde6b66570642 'Update concurrency-knob doc table', base 12574b6, head 1888725. All four assigned perspectives applied to full diff: docs/design/process-definition.md:516-525 + tests/sofa/test_concurrency_knob_doc_guard.py:1-100.",
+              "remains": "1) F1 (minor, open): extend guard to pin corrected cap wording + doc:523 paragraph, or soften doc:523 'pins this table and paragraph' claim \u2014 bounded polish, no re-review. 2) Runner executes C5.",
+              "next": "Run: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 expect exit 0; merge, or apply F1 polish first.",
+              "decided": "No open major/critical/unknown finding \u2192 no rework demanded; minor-only open set routes to polish pass per skill \u00a76, merge without another review. F1 kept open, not addressed: guard genuinely cannot catch revert to false 'other deployments 1' (old prose passes all three citation asserts, test:34-38). Rejected alternative: treat guard gap as blocking \u2014 violates 'never reject on minor-only' rule. Round 1, converged: no previous open signatures existed.",
+              "invariants": "Doc table stays 4 columns (5 pipes/row, test:70-74); enforcement phrase 'enforced by the gateway, not by the controller' (test:27); per_provider row exact string (test:29-32); three prose citations (test:34-38); C5 command exactly as in criteria list.",
+              "verified": "Static only: test constants matched against head doc lines from diff (header, separator, provider row, citations) char-for-char; pipe counts on all hunk rows; demonstrated old prose satisfies citation asserts \u2192 basis of F1.",
+              "assumed": "gateway/strata.yaml:28,34,56 carry cap 8 with 1 as fallback (task description; file not supplied). Doc table header/separator lines outside hunk unchanged. tests/sofa importable by unittest discover (existing sibling guard test implies package). test_concurrency_limit_single_source.py exists and pins profile-vs-catalog relation (doc:523 claim; file not supplied)."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "config/process/process.sofa.yaml:426-428; docs/design/process-definition.md:521-523",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "exit 0, full suite pass, no new diagnostic",
+              "id": "C5",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-864444728b2f4b5b266cde6b66570642",
+          "head": "1888725ad61e4d03ba719b64c733b556ed94f896",
+          "base": "12574b6be34b9645494290d0f578eb37222b27df",
+          "opened": true,
+          "number": 286,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/286"
+        },
+        "adversarial_review": {
+          "head": "1888725ad61e4d03ba719b64c733b556ed94f896",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_concurrency_knob_doc_guard.py:23-38,82-83,90 (constants and row assertions of ConcurrencyKnobTableGuard)",
+              "scenario": "A future doc edit reverts the max_parallel_requests row value to the false 'other deployments 1' wording, or drops 'glm 8' / 'other catalog routes 8 (fallback 1)', while keeping the four-column shape, the gateway/strata.yaml source token and the gateway-enforced attribution.",
+              "expected": "At least one guard case fails, since the file's docstring promises the guards 'keep failing for a wrong edit afterwards' and the correction of exactly that false claim is the point of this change.",
+              "observed": "All four guard cases stay green: no assertion pins the corrected value tokens and none forbids the false wording; the asserted set covers only table shape, _ROW_SOURCE, _ROW_ENFORCEMENT, 'deepseek 8', the per_provider row and the three prose citations. The new correction paragraph (:523) is likewise unpinned.",
+              "evidence": "Guard source read from the head diff (constants lines 23-38; assertions lines 82-83 and 90); the four guard_proofs entries mutate only shape, source, enforcement, per-provider and citation tokens, matching the asserted set, and none mutates the corrected value wording, so no proof contradicts the gap.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In ConcurrencyKnobTableGuard, pin the corrected claim: in test_max_parallel_requests_row_keeps_gateway_source_and_enforcement add self.assertNotIn('other deployments 1', row) and self.assertIn('other catalog routes 8', row) (optionally also '(fallback 1)'), or add a case asserting the row and the new paragraph no longer contain 'other deployments 1' and state strata 4 below catalog cap 8.",
+              "cause": "doc-guard-unpinned-corrected-claim",
+              "signature": "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e"
+            },
+            "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_concurrency_knob_doc_guard.py:79-81 and :89 (the two bare next() row lookups in ConcurrencyKnobTableGuard)",
+              "scenario": "A later doc edit deletes or renames the pinned max_parallel_requests table row, so no line of the table block contains _ROW_MARKER, and the guard case runs.",
+              "expected": "The case fails with a named diagnostic identifying the missing pinned row - the file's own standard, cf. the named AssertionError('documented-values paragraph missing') raised by _prose_paragraph in the same file.",
+              "observed": "next() over the generator expression raises a bare StopIteration; unittest records an error whose message is just the exception name plus a traceback pointing at the lookup line, so the guard's intent is recoverable only by reading the test source.",
+              "evidence": "Guard source supplied in the diff: test_max_parallel_requests_row_keeps_gateway_source_and_enforcement and test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values both call next() with no default and no named error, while _prose_paragraph raises a named AssertionError. Static reading of the supplied source; the row-vanish path is not covered by any supplied mutation proof.",
+              "impact": "indirect - diagnostics-only delay for a developer triaging a future guard failure; the suite still fails loudly, so no wrong merge can result.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Give both lookups a named failure: row = next((line for line in block if _ROW_MARKER in line), None) followed by self.assertIsNotNone(row, 'max_parallel_requests row missing from the knob table') - or raise a named AssertionError from a shared helper - so a vanished row reports its name instead of StopIteration.",
+              "cause": "guard-row-lookup-bare-stopiteration",
+              "signature": "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5"
+            }
+          },
+          "open": {
+            "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_concurrency_knob_doc_guard.py:23-38,82-83,90 (constants and row assertions of ConcurrencyKnobTableGuard)",
+              "scenario": "A future doc edit reverts the max_parallel_requests row value to the false 'other deployments 1' wording, or drops 'glm 8' / 'other catalog routes 8 (fallback 1)', while keeping the four-column shape, the gateway/strata.yaml source token and the gateway-enforced attribution.",
+              "expected": "At least one guard case fails, since the file's docstring promises the guards 'keep failing for a wrong edit afterwards' and the correction of exactly that false claim is the point of this change.",
+              "observed": "All four guard cases stay green: no assertion pins the corrected value tokens and none forbids the false wording; the asserted set covers only table shape, _ROW_SOURCE, _ROW_ENFORCEMENT, 'deepseek 8', the per_provider row and the three prose citations. The new correction paragraph (:523) is likewise unpinned.",
+              "evidence": "Guard source read from the head diff (constants lines 23-38; assertions lines 82-83 and 90); the four guard_proofs entries mutate only shape, source, enforcement, per-provider and citation tokens, matching the asserted set, and none mutates the corrected value wording, so no proof contradicts the gap.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In ConcurrencyKnobTableGuard, pin the corrected claim: in test_max_parallel_requests_row_keeps_gateway_source_and_enforcement add self.assertNotIn('other deployments 1', row) and self.assertIn('other catalog routes 8', row) (optionally also '(fallback 1)'), or add a case asserting the row and the new paragraph no longer contain 'other deployments 1' and state strata 4 below catalog cap 8.",
+              "cause": "doc-guard-unpinned-corrected-claim",
+              "signature": "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e"
+            },
+            "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_concurrency_knob_doc_guard.py:79-81 and :89 (the two bare next() row lookups in ConcurrencyKnobTableGuard)",
+              "scenario": "A later doc edit deletes or renames the pinned max_parallel_requests table row, so no line of the table block contains _ROW_MARKER, and the guard case runs.",
+              "expected": "The case fails with a named diagnostic identifying the missing pinned row - the file's own standard, cf. the named AssertionError('documented-values paragraph missing') raised by _prose_paragraph in the same file.",
+              "observed": "next() over the generator expression raises a bare StopIteration; unittest records an error whose message is just the exception name plus a traceback pointing at the lookup line, so the guard's intent is recoverable only by reading the test source.",
+              "evidence": "Guard source supplied in the diff: test_max_parallel_requests_row_keeps_gateway_source_and_enforcement and test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values both call next() with no default and no named error, while _prose_paragraph raises a named AssertionError. Static reading of the supplied source; the row-vanish path is not covered by any supplied mutation proof.",
+              "impact": "indirect - diagnostics-only delay for a developer triaging a future guard failure; the suite still fails loudly, so no wrong merge can result.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Give both lookups a named failure: row = next((line for line in block if _ROW_MARKER in line), None) followed by self.assertIsNotNone(row, 'max_parallel_requests row missing from the knob table') - or raise a named AssertionError from a shared helper - so a vanished row reports its name instead of StopIteration.",
+              "cause": "guard-row-lookup-bare-stopiteration",
+              "signature": "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "polish": {
+          "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_concurrency_knob_doc_guard.py:23-38,82-83,90 (constants and row assertions of ConcurrencyKnobTableGuard)",
+            "scenario": "A future doc edit reverts the max_parallel_requests row value to the false 'other deployments 1' wording, or drops 'glm 8' / 'other catalog routes 8 (fallback 1)', while keeping the four-column shape, the gateway/strata.yaml source token and the gateway-enforced attribution.",
+            "expected": "At least one guard case fails, since the file's docstring promises the guards 'keep failing for a wrong edit afterwards' and the correction of exactly that false claim is the point of this change.",
+            "observed": "All four guard cases stay green: no assertion pins the corrected value tokens and none forbids the false wording; the asserted set covers only table shape, _ROW_SOURCE, _ROW_ENFORCEMENT, 'deepseek 8', the per_provider row and the three prose citations. The new correction paragraph (:523) is likewise unpinned.",
+            "evidence": "Guard source read from the head diff (constants lines 23-38; assertions lines 82-83 and 90); the four guard_proofs entries mutate only shape, source, enforcement, per-provider and citation tokens, matching the asserted set, and none mutates the corrected value wording, so no proof contradicts the gap.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In ConcurrencyKnobTableGuard, pin the corrected claim: in test_max_parallel_requests_row_keeps_gateway_source_and_enforcement add self.assertNotIn('other deployments 1', row) and self.assertIn('other catalog routes 8', row) (optionally also '(fallback 1)'), or add a case asserting the row and the new paragraph no longer contain 'other deployments 1' and state strata 4 below catalog cap 8.",
+            "cause": "doc-guard-unpinned-corrected-claim",
+            "signature": "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e"
+          },
+          "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_concurrency_knob_doc_guard.py:79-81 and :89 (the two bare next() row lookups in ConcurrencyKnobTableGuard)",
+            "scenario": "A later doc edit deletes or renames the pinned max_parallel_requests table row, so no line of the table block contains _ROW_MARKER, and the guard case runs.",
+            "expected": "The case fails with a named diagnostic identifying the missing pinned row - the file's own standard, cf. the named AssertionError('documented-values paragraph missing') raised by _prose_paragraph in the same file.",
+            "observed": "next() over the generator expression raises a bare StopIteration; unittest records an error whose message is just the exception name plus a traceback pointing at the lookup line, so the guard's intent is recoverable only by reading the test source.",
+            "evidence": "Guard source supplied in the diff: test_max_parallel_requests_row_keeps_gateway_source_and_enforcement and test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values both call next() with no default and no named error, while _prose_paragraph raises a named AssertionError. Static reading of the supplied source; the row-vanish path is not covered by any supplied mutation proof.",
+            "impact": "indirect - diagnostics-only delay for a developer triaging a future guard failure; the suite still fails loudly, so no wrong merge can result.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Give both lookups a named failure: row = next((line for line in block if _ROW_MARKER in line), None) followed by self.assertIsNotNone(row, 'max_parallel_requests row missing from the knob table') - or raise a named AssertionError from a shared helper - so a vanished row reports its name instead of StopIteration.",
+            "cause": "guard-row-lookup-bare-stopiteration",
+            "signature": "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5"
+          }
+        },
+        "review_findings_to_address": {
+          "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_concurrency_knob_doc_guard.py:23-38,82-83,90 (constants and row assertions of ConcurrencyKnobTableGuard)",
+            "scenario": "A future doc edit reverts the max_parallel_requests row value to the false 'other deployments 1' wording, or drops 'glm 8' / 'other catalog routes 8 (fallback 1)', while keeping the four-column shape, the gateway/strata.yaml source token and the gateway-enforced attribution.",
+            "expected": "At least one guard case fails, since the file's docstring promises the guards 'keep failing for a wrong edit afterwards' and the correction of exactly that false claim is the point of this change.",
+            "observed": "All four guard cases stay green: no assertion pins the corrected value tokens and none forbids the false wording; the asserted set covers only table shape, _ROW_SOURCE, _ROW_ENFORCEMENT, 'deepseek 8', the per_provider row and the three prose citations. The new correction paragraph (:523) is likewise unpinned.",
+            "evidence": "Guard source read from the head diff (constants lines 23-38; assertions lines 82-83 and 90); the four guard_proofs entries mutate only shape, source, enforcement, per-provider and citation tokens, matching the asserted set, and none mutates the corrected value wording, so no proof contradicts the gap.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In ConcurrencyKnobTableGuard, pin the corrected claim: in test_max_parallel_requests_row_keeps_gateway_source_and_enforcement add self.assertNotIn('other deployments 1', row) and self.assertIn('other catalog routes 8', row) (optionally also '(fallback 1)'), or add a case asserting the row and the new paragraph no longer contain 'other deployments 1' and state strata 4 below catalog cap 8.",
+            "cause": "doc-guard-unpinned-corrected-claim",
+            "signature": "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e"
+          },
+          "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_concurrency_knob_doc_guard.py:79-81 and :89 (the two bare next() row lookups in ConcurrencyKnobTableGuard)",
+            "scenario": "A later doc edit deletes or renames the pinned max_parallel_requests table row, so no line of the table block contains _ROW_MARKER, and the guard case runs.",
+            "expected": "The case fails with a named diagnostic identifying the missing pinned row - the file's own standard, cf. the named AssertionError('documented-values paragraph missing') raised by _prose_paragraph in the same file.",
+            "observed": "next() over the generator expression raises a bare StopIteration; unittest records an error whose message is just the exception name plus a traceback pointing at the lookup line, so the guard's intent is recoverable only by reading the test source.",
+            "evidence": "Guard source supplied in the diff: test_max_parallel_requests_row_keeps_gateway_source_and_enforcement and test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values both call next() with no default and no named error, while _prose_paragraph raises a named AssertionError. Static reading of the supplied source; the row-vanish path is not covered by any supplied mutation proof.",
+            "impact": "indirect - diagnostics-only delay for a developer triaging a future guard failure; the suite still fails loudly, so no wrong merge can result.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Give both lookups a named failure: row = next((line for line in block if _ROW_MARKER in line), None) followed by self.assertIsNotNone(row, 'max_parallel_requests row missing from the knob table') - or raise a named AssertionError from a shared helper - so a vanished row reports its name instead of StopIteration.",
+            "cause": "guard-row-lookup-bare-stopiteration",
+            "signature": "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5"
+          }
+        },
+        "last_correction": "the guard test(s) tests/sofa/test_concurrency_knob_doc_guard.py are protected and outside this task's permitted files (docs/design/process-definition.md); protect-tests must extend them",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Both open findings need extending guard file tests/sofa/test_concurrency_knob_doc_guard.py \u2014 named failure for bare next() row lookups at :79-81 and :89, pin corrected claim at :82-90 per finding ba6338ae. Task permits only docs/design/process-definition.md, so 3 corrections could not touch guard file and loop exhausted. Requested cursor protect-tests exists exactly for guard extension. Extensions strengthen guard, weaken nothing.",
+            "instruction": "Resume at protect-tests and extend tests/sofa/test_concurrency_knob_doc_guard.py: give both bare next() row lookups named missing-row diagnostics and pin the corrected claim (assert 'other deployments 1' absent and 'other catalog routes 8' present in the max_parallel_requests row) while keeping every existing assertion intact.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: the guard test(s) tests/sofa/test_concurrency_knob_doc_guard.py are protected and outside this task's permitted files (docs/design/process-definition.md); protect-tests must extend them",
+            "at": "2026-12-16T18:16:16Z"
+          }
+        ],
+        "review_responses": {
+          "2333441117a622c42dcc944418cfdcaca1cac40144c6cda4455cc98ecd083ac5": "Already fixed at head: both row lookups use `next(..., None)` then named `self.fail(\"max_parallel_requests row missing from the knob table\")`, tests/sofa/test_concurrency_knob_doc_guard.py:79-81,90. No bare StopIteration remains. Guard file protected and already correct, so not edited again.",
+          "ba6338ae5162c3a9abbca69b7a3e8d398c631b52ef01b07fb91d3169ab47fe7e": "Already fixed at head: guard asserts `assertNotIn(_ROW_FALSE_CLAIM, row)` and `assertIn(_ROW_CORRECTED_CLAIM, row)` with constants `other deployments 1` / `other catalog routes 8`, tests/sofa/test_concurrency_knob_doc_guard.py:31-32,83-84. Doc paragraph now also names the row case that fails on reversion, docs/design/process-definition.md:523."
+        }
       }
     }
   },
   "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full suite pass, no new diagnostic",
   "master_sha256": "18f2874b47699593c375d795edd66ac3cb993a9649c635fb42dca266d3a9a8ed",
-  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

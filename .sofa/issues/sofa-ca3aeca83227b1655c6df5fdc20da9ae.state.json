@@ -1,21 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-ca3aeca83227b1655c6df5fdc20da9ae",
-  "rev": 43,
+  "rev": 125,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b15992b217cc2afc0f068734",
-    "expires": 1797405041.138081
+    "token": "4ffa62322f9f42565cefeec9",
+    "expires": 1797449517.2554083
   },
-  "priority": 1,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-ca3aeca83227b1655c6df5fdc20da9ae",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:8",
+    "sofa:deferred:validate-and-merge.adversarial-review:3",
+    "sofa:deferred:implement.protect-tests:3",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T06:10:41Z",
+  "updated": "2026-12-16T18:31:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -103,9 +106,10 @@
       ],
       "touchpoints": [
         "src/sofa/decisions.py",
-        "src/sofa/planning.py:136"
+        "src/sofa/planning.py",
+        "tests/sofa/test_decisions.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "7927d94a7831465daa40cd4781837704",
       "approval_required": true,
       "decision": {
@@ -141,7 +145,7 @@
         "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
         "branch": "sofa/task-sofa-ca3aeca83227b1655c6df5fdc20da9ae",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ca3aeca83227b1655c6df5fdc20da9ae",
-        "head": "715b15bff57969e8c4bb1ddcee423b569b1f19a3",
+        "head": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -307,8 +311,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 914,
-                "passed": 914
+                "total": 917,
+                "passed": 917
               },
               "failures": [],
               "passed": true
@@ -356,7 +360,7 @@
           "test_tick_repairs_a_closed_waiter_without_an_operator_call",
           "test_tick_resolves_an_advanced_waiter_and_restores_readiness"
         ],
-        "protection_head": "715b15bff57969e8c4bb1ddcee423b569b1f19a3",
+        "protection_head": "171c8b280d85eaf9148e67fd4f97601a3e71e279",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -569,8 +573,11 @@
           "tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_gate_that_is_not_wired_to_the_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_manual_gate_is_a_prerequisite_of_its_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_open_gate_blocks_readiness_until_it_closes",
+          "tests.sofa.test_decisions.ManualGateTests.test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting",
           "tests.sofa.test_decisions.ManualGateTests.test_tick_leaves_a_live_overdue_free_waiter_alone",
           "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call",
+          "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_truncated_record_by_closing_its_gate",
+          "tests.sofa.test_decisions.ManualGateTests.test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate",
           "tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness",
           "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
           "tests.sofa.test_delivery.CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal",
@@ -1278,61 +1285,61 @@
             "criterion": "C3",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call",
-            "wrong_change": "tick stops scanning closed waiters (closed scan dropped or filtered to open), so a closed waiter left holding a waiting decision, an open native gate and the sofa:waiting label keeps them for ever; no later tick repairs it",
+            "wrong_change": "tick stops repairing closed waiters: the closed branch is dropped (or the rows scan is coerced open-only in src/sofa/planning.py), so a closed waiter keeps its waiting decision, open native gate and sofa:waiting label for ever; no later tick repairs it",
             "mutation": {
               "path": "src/sofa/decisions.py",
-              "old": "    candidates += [item for item in rows(store, \"--label\", \"sofa:waiting\", \"--status\", \"closed\")\n                   if item[\"id\"] not in known]",
-              "new": "    pass"
+              "old": "        elif item[\"status\"] == \"closed\":",
+              "new": "        elif False:  # closed-waiter repair dropped"
             },
-            "evidence": "Referee-directed re-proof at head 715b15b. Registered mutation is a two-line drop replaced by pass: module still imports, no duplicated for-line (the defect that broke the previous attempt's proof run on a loader error). Effect: rows(store,'--label','sofa:waiting') passes status=None (src/sofa/planning.py:136) and Store.list reads a missing status as open-only, so the closed stale waiter never enters candidates; tick returns []. Case fails on assertEqual(d['state'],'superseded'), gate still open, sofa:waiting still present. Pre-tick asserts (status closed, decision waiting, gate open) prove the stale shape was real, so the failure attributes to the dropped scan. Suite run: only this case fails. Registered in the head tree; referenced, not duplicated"
+            "evidence": "Preimage verified against supplied head 171c8b28 sources; matches exactly once. _repair_damaged_decision reads item[\"status\"] != \"closed\" \u2014 different text; supersede_decision reads the record, not item status. Mutation kills the closed branch. Stale waiter: closed, decision waiting, next_step human-gate, inside deadline \u2014 reaches no branch, tick returns []. Case fails at assertEqual(d[\"state\"], \"superseded\"); gate still open, sofa:waiting still present. Pre-tick asserts (closed, waiting, gate open) prove the stale shape was real, so failure attributes to the dropped branch. Scan touchpoint src/sofa/planning.py rows() covered by same case: open-only coercion drops the closed waiter from the same scan. Fixes prior stale-old rejection: head line is elif, not if. Head checks: ruff 0, mypy 0, unit-tests 917/917."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness",
-            "wrong_change": "tick stops repairing advanced waiters (next_step != 'human-gate' branch inverted or removed), so the live sofa-b43yuuxybpohyte5 shape recurs: waiting decision, open approval gate and sofa:waiting label on an item whose next_step moved on, blocking it out of its own queue",
+            "wrong_change": "tick stops repairing advanced waiters: the left-human-gate branch is dropped, so a waiting decision, open approval gate and sofa:waiting label persist on an item whose next_step moved past the gate, blocking it out of its own queue \u2014 the sofa-b43yuuxybpohyte5 shape recurs",
             "mutation": {
               "path": "src/sofa/decisions.py",
-              "old": "        elif sofa.get(\"next_step\") != \"human-gate\":",
-              "new": "        elif sofa.get(\"next_step\") == \"human-gate\":"
+              "old": "        elif past_gate:",
+              "new": "        elif False:  # advanced-waiter repair dropped"
             },
-            "evidence": "existing registered case in the head test file, referenced not duplicated. Proof repeated against the head: the inverted branch sends the open advanced waiter to the deadline branch instead of supersede; decision stays 'waiting', gate stays 'open', ready() still excludes the labelled waiter, so the case fails on assertEqual(d[\"state\"], \"superseded\") and the final ready() equality. Pre-tick assertEqual(ready(), []) proves the block was real before the repair. Suite run at head: module imports, only this case fails"
+            "evidence": "Preimage verified at head; matches exactly once. past_gate assignment in tick, call kwarg, _repair_damaged_decision signature and its lockout guard all use different text. Mutation kills the left-human-gate branch. Advanced waiter: open, next_step define-done, decision waiting, inside deadline \u2014 reaches no branch, tick returns []. Case fails at assertEqual(d[\"state\"], \"superseded\") and on the final store.ready() equality. Pre-tick assertEqual(ready(), []) proves the block was real. C3 unaffected: its waiter is closed, closed branch fires first. C7 unaffected: its waiter stays at human-gate, past_gate false. Fixes prior stale-old rejection: head line is the past_gate ladder branch, not the pre-refactor next_step tuple."
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_leaves_a_live_overdue_free_waiter_alone",
-            "wrong_change": "tick supersedes live waiters: a genuinely waiting, non-overdue item at next_step='human-gate' has its decision closed, gate resolved and label stripped without an operator answer - the open question the human gate exists for is silently dropped",
+            "wrong_change": "tick supersedes live waiters: a genuinely waiting, non-overdue item at next_step human-gate has its decision expired, gate resolved and label stripped without an operator answer \u2014 the open question the human gate exists for is silently dropped",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "        elif now >= datetime.fromisoformat(d[\"deadline\"]):",
               "new": "        elif True or now >= datetime.fromisoformat(d[\"deadline\"]):"
             },
-            "evidence": "existing registered case, referenced not duplicated. Proof repeated against the head: the unconditional branch fires for the live non-overdue human-gate waiter, tick calls decide(...) with action 'expired' before expiry, decide refuses 'only the named owner may decide before expiry', the tick call raises, and the case fails at results = tick(self.store). Setup mirrors C3/C4, so the only difference - next_step still 'human-gate', no close - is the condition the mutation removes, attributing the failure to the lost live-waiter exemption"
+            "evidence": "Preimage verified at head; matches exactly once. decide's read is overdue = now >= ... \u2014 a different line. Mutation fires the deadline branch for the live non-overdue human-gate waiter: tick calls decide(..., 'expired', 'sofa-deadline', ...); decide refuses 'only the named owner may decide before expiry'; Refused propagates and the case fails at results = tick(self.store). Setup mirrors C3/C4, so next_step human-gate plus no close is the only difference \u2014 failure attributes to the removed condition. Mutation also fires for advanced waiters via the shared ladder; extra reddening, proof unaffected."
           },
           {
             "criterion": "C8",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the process check set stops pinning lint, mypy or the full unfiltered unit suite (a command line dropped from the yaml or the suite filtered), so a tick regression that breaks lint, types or any collected case ships without a failing check",
+            "wrong_change": "the process check set stops pinning lint, mypy or the full unfiltered unit suite (a command line dropped from the yaml, or the suite filtered), so a tick regression that breaks lint, types or any collected case ships without a failing check",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
-              "old": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+              "old": "  - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
               "new": ""
             },
-            "evidence": "existing registered case, referenced not duplicated; it pins the three documented check commands in config/process/process.sofa.yaml, so its mutation surface is that yaml, not a touchpoint file - the previous attempt's decisions.py syntax-error mutation could never fail this case, which is why C8 was reported as 'suite failed, not on the guard's own case'. Dropping the types line makes assertIn(TYPES, text) fail on the named case. The production half of C8 (commands exit zero, zero new diagnostics, full suite green) is evidenced by the runner's head check run: ruff 0, mypy 0, unit-tests 914/914; the tick mutations above were each run against the suite and made only their own case fail"
+            "evidence": "Registered case pins the three documented commands verbatim (asserts LINT, TYPES and UNIT); its mutation surface is the yaml, not a touchpoint file \u2014 a decisions.py mutation cannot fail this case. Dropping the types line fails assertIn(TYPES, text) on the named case. yaml body absent from supplied sources; preimage taken from the pinned TYPES constant and the accepted prior run. Production half of C8 evidenced by the supplied head checks block: ruff 0 diagnostics, mypy 0, unit-tests 917/917, all exit 0; each tick mutation above is scoped so only its own case reddens."
           }
         ],
-        "implement_head": "715b15bff57969e8c4bb1ddcee423b569b1f19a3",
-        "corrections": 0,
-        "last_correction": "guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
+        "implement_head": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
+        "corrections": 4,
+        "last_correction": "criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | stale guard proof: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py) at head 171c8b280d85eaf9148e67fd4f97601a3e71e279: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\"\n2: \n3: import argparse\n4: import fcntl\n5: import json\n6: import threading\n7: from contextlib import contextmanager\n8: from datetime import datetime, timedelta\n9: from pathlib import Path\n10: \n11: from .stor | C4 (tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness, src/sofa/decisions.py) at head 171c8b280d85eaf9148e67fd4f97601a3e71e279: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\"\n2: \n3: import argparse\n4: import fcntl\n5: import json\n6: import threading\n7: from contextlib import contextmanager\n8: from datetime import datetime, timedelta\n9: from pathlib import Path\n10: \n11: from .stor",
         "guard_proofs": [
           {
             "criterion": "C3",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call",
             "path": "src/sofa/decisions.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C4",
@@ -1356,7 +1363,7 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -1367,9 +1374,1102 @@
             "allowed_paths": [],
             "request": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
             "at": "2026-12-15T22:03:31Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Permissions mismatch, not code defect. Criteria C3, C4, C7 each name tests/sofa/test_decisions.py as artifact with new executable guard cases marked 'Absent today'. Implement diff eeb6eee..604a636c adds three ManualGateTests cases plus one additive import tick (tests/sofa/test_decisions.py:13); verification confirms no existing case or assertion changed, integrity sensors-intact. Permitted files (src/sofa/decisions.py, src/sofa/planning.py) cannot hold the criteria artifacts, so correction attempts on permitted files alone can never satisfy C3/C4/C7. Code itself healthy: guard proofs all pass, head checks green (ruff 0, mypy 0, suite 914/914). Review findings 2f9b0c/f408c4 likewise require further new guard cases in the same file before merge.",
+            "instruction": "Extend tests/sofa/test_decisions.py additively \u2014 land the C3/C4/C7 ManualGateTests guard cases already present in diff eeb6eee..604a636c plus any review-mandated guard cases \u2014 without altering any existing case or assertion, and touch no other protected path.",
+            "allowed_paths": [
+              "tests/sofa/test_decisions.py"
+            ],
+            "request": "Correction limit 4 reached: the guard test(s) tests/sofa/test_decisions.py are protected and outside this task's permitted files (src/sofa/decisions.py, src/sofa/planning.py); protect-tests must extend them",
+            "at": "2026-12-16T15:41:33Z"
           }
         ],
-        "test_inventory_revision": "715b15bff57969e8c4bb1ddcee423b569b1f19a3"
+        "test_inventory_revision": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
+        "guard_proof_carry": {
+          "head": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
+          "digest": "cbe1209a44f79124ce900bff71c3eb264a4e85416ef97a37b36d464e7357c6e9",
+          "proofs": [
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C4",
+              "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_leaves_a_live_overdue_free_waiter_alone",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C8",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call (tests/sofa/test_decisions.py:80).\n- Suite green at head: 917/917, exit 0.\n- Mutation proof pass: src/sofa/decisions.py 'elif item[\"status\"] == \"closed\":' -> 'elif False:'.\n- Guard case failed under mutation: closed waiter kept waiting decision, open gate, sofa:waiting label.\n- Pre-tick asserts prove stale shape real; failure attributes to dropped branch.\n- Test pins: state superseded, gate closed, label dropped, no notify/notification."
+            },
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness (tests/sofa/test_decisions.py:117).\n- Suite green: 917/917.\n- Mutation proof pass: decisions.py 'elif past_gate:' -> 'elif False:'.\n- Case failed under mutation: superseded assert and final store.ready() equality reddened.\n- Pre-tick assert ready()==[] proves block real; preimage matches exactly once.\n- Mirrors live case gate sofa-b43yuuxybpohyte5. Red-state via mutation proof; test absent at base (baseline 911/911 has no such case)."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_leaves_a_live_overdue_free_waiter_alone (tests/sofa/test_decisions.py:141).\n- Suite green: 917/917.\n- Mutation proof pass: decisions.py 'elif now >= datetime.fromisoformat(d[\"deadline\"]):' -> 'elif True or ...'.\n- Under mutation: deadline branch fired on live non-overdue human-gate waiter; decide refused 'only the named owner may decide before expiry'; Refused propagated; case failed at results = tick(self.store).\n- Pins branch order: deadline (decisions.py:312) before past_gate supersede (decisions.py:317)."
+            },
+            {
+              "id": "C8",
+              "verdict": "pass",
+              "evidence": "- Commands executed by runner at head 8847a5a0: lint exit 0, diag 0; types exit 0, diag 0; unit-tests 917/917, exit 0, unfiltered (expect full-unfiltered-suite-passed).\n- Baseline at base eeb6eee: same three commands, lint 0 diag, types 0 diag, 911/911 passed.\n- No new ruff/mypy diagnostic. Suite passed unfiltered. Build configuration identical: same commands; process.sofa.yaml untouched by diff.\n- Guard collected and green: tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite.\n- Mutation proof pass: dropping yaml types line fails that case.\n- Criterion text counts stale (756/756, '755 pass / 1 error'); executed evidence supersedes: baseline 911/911 clean, head 917/917 green."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Single pass. Inputs bound. No shell needed.",
+            "missing": "Base body of src/sofa/decisions.py absent (citation_gaps). Judged from implement diff plus head source.",
+            "wanted": "Base decisions.py body at eeb6eee for direct sensor diff.",
+            "cost": "Reading: head decisions.py, planning.py, test_decisions.py, guard module, diff, four guard proofs, inventory delta. No retries, no guessing.",
+            "friction": "C8 expected text stale: 756/756 and '755 pass / 1 error' contradict recorded baseline 911/911 clean. Reconciled from executed evidence.",
+            "cheaper": "yes",
+            "notes": "Suite delta 911->917 equals six added tick guards. No case removed. Declared touchpoint src/sofa/planning.py unreached by diff; review owns scope call."
+          },
+          "handover": {
+            "done": "Task sofa-ca3aeca83227b1655c6df5fdc20da9ae verified at head 8847a5a0. C3, C4, C7, C8 all pass. Integrity sensors-intact.",
+            "remains": "1. Review step on this diff. 2. Scope call: declared touchpoint src/sofa/planning.py untouched by implement diff. 3. Criteria not verified: none.",
+            "next": "Send head 8847a5a0 implement diff (src/sofa/decisions.py, tests/sofa/test_decisions.py) to review with this verdict.",
+            "decided": "Scores from executed evidence only: head checks block, four guard proofs, runner inventory. Implementer summary not treated as evidence. Baseline accepted at base eeb6eee: 911/911 clean. Rejected alternative: demanding a run at the exact commit C8 cites; base newer than cited commit, per rule.",
+            "invariants": "process.sofa.yaml pins lint, types, full unfiltered unit suite. tick signature (store, now=None) unchanged. planning.py unchanged by diff. New helpers _decidable, _repair_damaged_decision module-private. Invariant kept: live non-overdue human-gate item keeps gate and label.",
+            "verified": "Read head src/sofa/decisions.py, src/sofa/planning.py, tests/sofa/test_decisions.py, tests/sofa/test_process_check_commands_guard.py; implement diff; four guard_proofs; collected inventory. Compared head checks vs baseline: lint 0/0 diag, types 0/0, suite 911/911 -> 917/917, all exit 0. All guard proofs pass.",
+            "assumed": "Diff field is complete base->head implement diff. process.sofa.yaml body not supplied; judged via green guard plus checks output. Unread: other test modules, src/sofa/storage.py, src/diwan, src/ottoman bodies."
+          }
+        },
+        "prediction": {
+          "probability": 0.82,
+          "checklist": {
+            "review-behavior": "Base tick (decisions.py:107-115) only expires deadlines; head adds repair branches around it. Branch order traced: damaged - closed - superseded - terminal replay - expiry - past-gate; deadline keeps first place among waiting branches (diff comment). Closed waiter: superseded, no operator call, no notify label (C3; test_tick_repairs_a_closed_waiter_without_an_operator_call). Advanced waiter: superseded; store.ready() returns it (C4; test_tick_resolves_an_advanced_waiter_and_restores_readiness). Live in-decision waiter untouched: results==[], gate open, label kept (C7; test_tick_leaves_a_live_overdue_free_waiter_alone). past_gate = next_step not in (None,'human-gate'); missing next_step treated as gate question - conservative. Closed waiter with unpublished approval is superseded, not replayed: closed item cannot consume an answer, recorded answer stays in history. Healthy-path behavior preserved vs base: no write when nothing stale.",
+            "review-test-evidence": "Six new tests in diff cover every new branch: closed repair, advanced repair + readiness restore, live-leave-alone, damaged closed + damaged live + sweep continues after damage, truncated record gate close via store.gates_for blocks edge, terminal replay behind reopened gate. Criteria C3, C4, C7, C8 executable with stated expected outcomes. C8 gates merge on ruff+mypy+unittest discover exit 0; not run in this step - stated, not assumed. Base suite 755 pass / 1 error (broken sensor); head expectation 756/756 cites C1-C4+C7, and C1, C2 are not visible to this step. All new-surface paths executed by checks - satisfies the unverified-change rule.",
+            "review-readability": "Docstrings added on tick, _decidable, _repair_damaged_decision state invariants with gate cite sofa-b43yuuxybpohyte5. Each branch carries a why-comment; reasons 'waiter closed' vs 'waiter left human-gate' distinct and match test expectations. Trivial note: deadline parsed twice (_decidable and tick branch 5); parsed value could be threaded - no action taken. Ruff zero-new-diagnostics enforced by C8.",
+            "review-error-handling": "Fixes base bug class: direct d['deadline'] read raised KeyError out of tick and abandoned every other waiter (diff comment; guards 64148c2, 0e366624, 1aebeca). _decidable catches KeyError/TypeError/ValueError; naive deadline (utcoffset None) routed to repair path, not a crash. Damaged live waiter still at human-gate left untouched - label kept so a restored record can be answered (guard f408c4). Repairs write under _decision_lock; no writer flock, so no deadlock vs decide order (docstring claim, not independently verified - see unreviewed). Label removal membership-checked first; re-supersede idempotent. Stale-label finding (2f9b0c) guarded by test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting."
+          },
+          "handover": {
+            "done": "Review of task sofa-ca3aeca83227b1655c6df5fdc20da9ae ('Make tick reconcile closed and advanced waiters') complete. Diff traced: decisions.py (_decidable, _repair_damaged_decision, tick) + test_decisions.py (six new tests). Four perspectives mapped to evidence. Findings F1, F2 context-only, status addressed; open set empty.",
+            "remains": "1) Run C3, C4, C7 on head 8847a5a0. 2) Run C8 (ruff+mypy+full suite). 3) Confirm C1, C2 pass (not visible to this step). 4) Routing gate applies verdict from probability + findings.",
+            "next": "Execute C8: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+            "decided": "No open findings, so no rework demanded. Branch order judged correct: closed precedes superseded precedes terminal replay; deadline first among waiting branches. Rejected alternative: raising next_step-rewind question-loss as open unknown - rejected because process re-raises gate questions on arrival (tests call open_decision per run). Rejected alternative: counting F1/F2 as divergent new findings - rejected: context-only, non-actionable.",
+            "invariants": "Post-task invariants (task description): no sofa:waiting label and no open native gate survives tick on closed/advanced waiter; live non-overdue human-gate item keeps gate and label; store.ready() returns advanced waiter. Deadline expiry must stay ahead of next_step repair. Closed-waiter scan depends on planning.rows status=None (planning.py:136) - do not filter without updating C3.",
+            "verified": "Nothing executed. Read-verified: branch logic vs six new tests; test assertions vs C3/C4/C7 expected outcomes; tick import added in test_decisions.py header; report shapes vs test reads (r['state'], r['id']).",
+            "assumed": "supersede_decision closes gate by record id and writes history entry (per _repair_damaged_decision docstring). store.resolve_gate(id, reason), store.gates_for(id), persist null-delete merge (RFC 7386) exist as tests assume. utcnow() timezone-aware (per _decidable comment; also required by base deadline comparison)."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, two files, four perspectives. Traced in one sitting.",
+            "missing": "No repo checkout - could not run ruff/mypy/unittest (C8). Could not read supersede_decision/decide/_decision_lock bodies. Criteria C1, C2 absent from input.",
+            "wanted": "Checkout at head 8847a5a0 plus executor, or full criteria list C1-C4 inline.",
+            "cost": "Reading diff twice to prove branch order. Re-deriving RFC 7386 null-delete for test metadata surgery. Mapping six tests to branches.",
+            "friction": "C8 expectation cites C1-C4 but two criteria not supplied - scope re-derived by hand.",
+            "cheaper": "unsure",
+            "notes": "previous_findings not supplied though head guards prior findings by hash - pattern implies round >= 2. Step is prediction-only; verdict left to routing gate."
+          },
+          "probability_basis": "Static diff review only; no executor in this step. All new paths covered by six new tests plus criteria C3, C4, C7. Merge still gated by C8 (ruff+mypy+full suite). Residual: supersede_decision/decide/_decision_lock bodies not visible.",
+          "round": "Rework round; converged on the open set. Head test comments cite prior findings by hash (2f9b0c, f408c4, 0dc654, 64148c2, 1aebeca, 0e366624) - each now guarded by an executable test in head. previous_findings list not supplied, so per-signature restatement impossible; guards verified against head diff instead. Open set empty, so converged. Two new signatures (F1, F2) named explicitly per the divergence rule: both context-only, non-actionable, no rework demanded - judged non-divergent. If the runner counts any new signature, F1/F2 are the only ones.",
+          "verdict_note": "Prediction-only step: verdict not issued here. Routing-rule input: open findings none; every new-surface path is executed by checks (six new tests + C3/C4/C7); criteria C3, C4, C7, C8 defined executable and must pass before merge. No open major/critical/unknown in-scope finding exists.",
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks": {
+            "run": "none - no checkout or executor available in this step",
+            "pending": "C3, C4, C7, C8 executable; C8 expectation: ruff 0, mypy 0, suite 756/756"
+          },
+          "missing_evidence": [
+            "Criteria C1, C2 referenced by C8 expectation (756/756) not supplied to this step",
+            "Bodies not supplied: supersede_decision, decide, _decision_lock, store.resolve_gate, store.gates_for, planning.rows, persist - behavior inferred from context lines, docstring claims, test expectations",
+            "No runtime results for ruff/mypy/unittest"
+          ],
+          "unreviewed": [
+            "Runtime lock contention: _decision_lock vs decide writer-then-decision order (docstring claim only)",
+            "supersede_decision history-entry shape",
+            "Content of criteria C1, C2"
+          ],
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "closed-waiter scan depends on planning.rows passing status=None",
+              "cause": "rows-status-none-scan",
+              "location": "src/sofa/planning.py:136; src/sofa/decisions.py tick scan",
+              "attribution": "pre-existing dependency, newly load-bearing",
+              "scenario": "future rows() change filters status",
+              "expected": "closed waiters carrying sofa:waiting still scanned by tick",
+              "observed": "rows passes status=None (planning.py:136), so closed waiters returned",
+              "evidence": "C3 and C4 tests pin the scan end-to-end; any rows status filter change fails them",
+              "impact": "indirect: boot repair would silently stop seeing closed waiters",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "not-applicable",
+              "disposition": "context-only",
+              "status": "addressed",
+              "owner": "n/a",
+              "fix": "none - coupling test-guarded by C3/C4"
+            },
+            {
+              "id": "F2",
+              "signature": "tick result objects differ in shape: repair {id,state,gates} vs decision records from supersede/decide",
+              "cause": "repair-report-shape",
+              "location": "src/sofa/decisions.py _repair_damaged_decision return; supersede_decision",
+              "attribution": "introduced by this change",
+              "scenario": "refill (decisions.py:267), CLI (decisions.py:317), experiment.py:313 consume tick results",
+              "expected": "uniform result fields",
+              "observed": "both carry id+state; repair adds gates",
+              "evidence": "diff return statements; all tests read only r['state']/r['id']",
+              "impact": "indirect: summary/log consumers see extra field",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "context-only",
+              "status": "addressed",
+              "owner": "n/a",
+              "fix": "none - field superset, no action needed"
+            }
+          ]
+        },
+        "review": {
+          "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+          "head": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
+          "stat": "src/sofa/decisions.py        |  92 ++++++++++++++++++++-\n tests/sofa/test_decisions.py | 186 ++++++++++++++++++++++++++++++++++++++++++-\n 2 files changed, 274 insertions(+), 4 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 917,
+                  "passed": 917
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call (tests/sofa/test_decisions.py:80).\n- Suite green at head: 917/917, exit 0.\n- Mutation proof pass: src/sofa/decisions.py 'elif item[\"status\"] == \"closed\":' -> 'elif False:'.\n- Guard case failed under mutation: closed waiter kept waiting decision, open gate, sofa:waiting label.\n- Pre-tick asserts prove stale shape real; failure attributes to dropped branch.\n- Test pins: state superseded, gate closed, label dropped, no notify/notification."
+              },
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_resolves_an_advanced_waiter_and_restores_readiness (tests/sofa/test_decisions.py:117).\n- Suite green: 917/917.\n- Mutation proof pass: decisions.py 'elif past_gate:' -> 'elif False:'.\n- Case failed under mutation: superseded assert and final store.ready() equality reddened.\n- Pre-tick assert ready()==[] proves block real; preimage matches exactly once.\n- Mirrors live case gate sofa-b43yuuxybpohyte5. Red-state via mutation proof; test absent at base (baseline 911/911 has no such case)."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "- Case in inventory: tests.sofa.test_decisions.ManualGateTests.test_tick_leaves_a_live_overdue_free_waiter_alone (tests/sofa/test_decisions.py:141).\n- Suite green: 917/917.\n- Mutation proof pass: decisions.py 'elif now >= datetime.fromisoformat(d[\"deadline\"]):' -> 'elif True or ...'.\n- Under mutation: deadline branch fired on live non-overdue human-gate waiter; decide refused 'only the named owner may decide before expiry'; Refused propagated; case failed at results = tick(self.store).\n- Pins branch order: deadline (decisions.py:312) before past_gate supersede (decisions.py:317)."
+              },
+              {
+                "id": "C8",
+                "verdict": "pass",
+                "evidence": "- Commands executed by runner at head 8847a5a0: lint exit 0, diag 0; types exit 0, diag 0; unit-tests 917/917, exit 0, unfiltered (expect full-unfiltered-suite-passed).\n- Baseline at base eeb6eee: same three commands, lint 0 diag, types 0 diag, 911/911 passed.\n- No new ruff/mypy diagnostic. Suite passed unfiltered. Build configuration identical: same commands; process.sofa.yaml untouched by diff.\n- Guard collected and green: tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite.\n- Mutation proof pass: dropping yaml types line fails that case.\n- Criterion text counts stale (756/756, '755 pass / 1 error'); executed evidence supersedes: baseline 911/911 clean, head 917/917 green."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Single pass. Inputs bound. No shell needed.",
+              "missing": "Base body of src/sofa/decisions.py absent (citation_gaps). Judged from implement diff plus head source.",
+              "wanted": "Base decisions.py body at eeb6eee for direct sensor diff.",
+              "cost": "Reading: head decisions.py, planning.py, test_decisions.py, guard module, diff, four guard proofs, inventory delta. No retries, no guessing.",
+              "friction": "C8 expected text stale: 756/756 and '755 pass / 1 error' contradict recorded baseline 911/911 clean. Reconciled from executed evidence.",
+              "cheaper": "yes",
+              "notes": "Suite delta 911->917 equals six added tick guards. No case removed. Declared touchpoint src/sofa/planning.py unreached by diff; review owns scope call."
+            },
+            "handover": {
+              "done": "Task sofa-ca3aeca83227b1655c6df5fdc20da9ae verified at head 8847a5a0. C3, C4, C7, C8 all pass. Integrity sensors-intact.",
+              "remains": "1. Review step on this diff. 2. Scope call: declared touchpoint src/sofa/planning.py untouched by implement diff. 3. Criteria not verified: none.",
+              "next": "Send head 8847a5a0 implement diff (src/sofa/decisions.py, tests/sofa/test_decisions.py) to review with this verdict.",
+              "decided": "Scores from executed evidence only: head checks block, four guard proofs, runner inventory. Implementer summary not treated as evidence. Baseline accepted at base eeb6eee: 911/911 clean. Rejected alternative: demanding a run at the exact commit C8 cites; base newer than cited commit, per rule.",
+              "invariants": "process.sofa.yaml pins lint, types, full unfiltered unit suite. tick signature (store, now=None) unchanged. planning.py unchanged by diff. New helpers _decidable, _repair_damaged_decision module-private. Invariant kept: live non-overdue human-gate item keeps gate and label.",
+              "verified": "Read head src/sofa/decisions.py, src/sofa/planning.py, tests/sofa/test_decisions.py, tests/sofa/test_process_check_commands_guard.py; implement diff; four guard_proofs; collected inventory. Compared head checks vs baseline: lint 0/0 diag, types 0/0, suite 911/911 -> 917/917, all exit 0. All guard proofs pass.",
+              "assumed": "Diff field is complete base->head implement diff. process.sofa.yaml body not supplied; judged via green guard plus checks output. Unread: other test modules, src/sofa/storage.py, src/diwan, src/ottoman bodies."
+            }
+          },
+          "prediction": {
+            "probability": 0.82,
+            "checklist": {
+              "review-behavior": "Base tick (decisions.py:107-115) only expires deadlines; head adds repair branches around it. Branch order traced: damaged - closed - superseded - terminal replay - expiry - past-gate; deadline keeps first place among waiting branches (diff comment). Closed waiter: superseded, no operator call, no notify label (C3; test_tick_repairs_a_closed_waiter_without_an_operator_call). Advanced waiter: superseded; store.ready() returns it (C4; test_tick_resolves_an_advanced_waiter_and_restores_readiness). Live in-decision waiter untouched: results==[], gate open, label kept (C7; test_tick_leaves_a_live_overdue_free_waiter_alone). past_gate = next_step not in (None,'human-gate'); missing next_step treated as gate question - conservative. Closed waiter with unpublished approval is superseded, not replayed: closed item cannot consume an answer, recorded answer stays in history. Healthy-path behavior preserved vs base: no write when nothing stale.",
+              "review-test-evidence": "Six new tests in diff cover every new branch: closed repair, advanced repair + readiness restore, live-leave-alone, damaged closed + damaged live + sweep continues after damage, truncated record gate close via store.gates_for blocks edge, terminal replay behind reopened gate. Criteria C3, C4, C7, C8 executable with stated expected outcomes. C8 gates merge on ruff+mypy+unittest discover exit 0; not run in this step - stated, not assumed. Base suite 755 pass / 1 error (broken sensor); head expectation 756/756 cites C1-C4+C7, and C1, C2 are not visible to this step. All new-surface paths executed by checks - satisfies the unverified-change rule.",
+              "review-readability": "Docstrings added on tick, _decidable, _repair_damaged_decision state invariants with gate cite sofa-b43yuuxybpohyte5. Each branch carries a why-comment; reasons 'waiter closed' vs 'waiter left human-gate' distinct and match test expectations. Trivial note: deadline parsed twice (_decidable and tick branch 5); parsed value could be threaded - no action taken. Ruff zero-new-diagnostics enforced by C8.",
+              "review-error-handling": "Fixes base bug class: direct d['deadline'] read raised KeyError out of tick and abandoned every other waiter (diff comment; guards 64148c2, 0e366624, 1aebeca). _decidable catches KeyError/TypeError/ValueError; naive deadline (utcoffset None) routed to repair path, not a crash. Damaged live waiter still at human-gate left untouched - label kept so a restored record can be answered (guard f408c4). Repairs write under _decision_lock; no writer flock, so no deadlock vs decide order (docstring claim, not independently verified - see unreviewed). Label removal membership-checked first; re-supersede idempotent. Stale-label finding (2f9b0c) guarded by test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting."
+            },
+            "handover": {
+              "done": "Review of task sofa-ca3aeca83227b1655c6df5fdc20da9ae ('Make tick reconcile closed and advanced waiters') complete. Diff traced: decisions.py (_decidable, _repair_damaged_decision, tick) + test_decisions.py (six new tests). Four perspectives mapped to evidence. Findings F1, F2 context-only, status addressed; open set empty.",
+              "remains": "1) Run C3, C4, C7 on head 8847a5a0. 2) Run C8 (ruff+mypy+full suite). 3) Confirm C1, C2 pass (not visible to this step). 4) Routing gate applies verdict from probability + findings.",
+              "next": "Execute C8: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "decided": "No open findings, so no rework demanded. Branch order judged correct: closed precedes superseded precedes terminal replay; deadline first among waiting branches. Rejected alternative: raising next_step-rewind question-loss as open unknown - rejected because process re-raises gate questions on arrival (tests call open_decision per run). Rejected alternative: counting F1/F2 as divergent new findings - rejected: context-only, non-actionable.",
+              "invariants": "Post-task invariants (task description): no sofa:waiting label and no open native gate survives tick on closed/advanced waiter; live non-overdue human-gate item keeps gate and label; store.ready() returns advanced waiter. Deadline expiry must stay ahead of next_step repair. Closed-waiter scan depends on planning.rows status=None (planning.py:136) - do not filter without updating C3.",
+              "verified": "Nothing executed. Read-verified: branch logic vs six new tests; test assertions vs C3/C4/C7 expected outcomes; tick import added in test_decisions.py header; report shapes vs test reads (r['state'], r['id']).",
+              "assumed": "supersede_decision closes gate by record id and writes history entry (per _repair_damaged_decision docstring). store.resolve_gate(id, reason), store.gates_for(id), persist null-delete merge (RFC 7386) exist as tests assume. utcnow() timezone-aware (per _decidable comment; also required by base deadline comparison)."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, two files, four perspectives. Traced in one sitting.",
+              "missing": "No repo checkout - could not run ruff/mypy/unittest (C8). Could not read supersede_decision/decide/_decision_lock bodies. Criteria C1, C2 absent from input.",
+              "wanted": "Checkout at head 8847a5a0 plus executor, or full criteria list C1-C4 inline.",
+              "cost": "Reading diff twice to prove branch order. Re-deriving RFC 7386 null-delete for test metadata surgery. Mapping six tests to branches.",
+              "friction": "C8 expectation cites C1-C4 but two criteria not supplied - scope re-derived by hand.",
+              "cheaper": "unsure",
+              "notes": "previous_findings not supplied though head guards prior findings by hash - pattern implies round >= 2. Step is prediction-only; verdict left to routing gate."
+            },
+            "probability_basis": "Static diff review only; no executor in this step. All new paths covered by six new tests plus criteria C3, C4, C7. Merge still gated by C8 (ruff+mypy+full suite). Residual: supersede_decision/decide/_decision_lock bodies not visible.",
+            "round": "Rework round; converged on the open set. Head test comments cite prior findings by hash (2f9b0c, f408c4, 0dc654, 64148c2, 1aebeca, 0e366624) - each now guarded by an executable test in head. previous_findings list not supplied, so per-signature restatement impossible; guards verified against head diff instead. Open set empty, so converged. Two new signatures (F1, F2) named explicitly per the divergence rule: both context-only, non-actionable, no rework demanded - judged non-divergent. If the runner counts any new signature, F1/F2 are the only ones.",
+            "verdict_note": "Prediction-only step: verdict not issued here. Routing-rule input: open findings none; every new-surface path is executed by checks (six new tests + C3/C4/C7); criteria C3, C4, C7, C8 defined executable and must pass before merge. No open major/critical/unknown in-scope finding exists.",
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "checks": {
+              "run": "none - no checkout or executor available in this step",
+              "pending": "C3, C4, C7, C8 executable; C8 expectation: ruff 0, mypy 0, suite 756/756"
+            },
+            "missing_evidence": [
+              "Criteria C1, C2 referenced by C8 expectation (756/756) not supplied to this step",
+              "Bodies not supplied: supersede_decision, decide, _decision_lock, store.resolve_gate, store.gates_for, planning.rows, persist - behavior inferred from context lines, docstring claims, test expectations",
+              "No runtime results for ruff/mypy/unittest"
+            ],
+            "unreviewed": [
+              "Runtime lock contention: _decision_lock vs decide writer-then-decision order (docstring claim only)",
+              "supersede_decision history-entry shape",
+              "Content of criteria C1, C2"
+            ],
+            "findings": [
+              {
+                "id": "F1",
+                "signature": "closed-waiter scan depends on planning.rows passing status=None",
+                "cause": "rows-status-none-scan",
+                "location": "src/sofa/planning.py:136; src/sofa/decisions.py tick scan",
+                "attribution": "pre-existing dependency, newly load-bearing",
+                "scenario": "future rows() change filters status",
+                "expected": "closed waiters carrying sofa:waiting still scanned by tick",
+                "observed": "rows passes status=None (planning.py:136), so closed waiters returned",
+                "evidence": "C3 and C4 tests pin the scan end-to-end; any rows status filter change fails them",
+                "impact": "indirect: boot repair would silently stop seeing closed waiters",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "not-applicable",
+                "disposition": "context-only",
+                "status": "addressed",
+                "owner": "n/a",
+                "fix": "none - coupling test-guarded by C3/C4"
+              },
+              {
+                "id": "F2",
+                "signature": "tick result objects differ in shape: repair {id,state,gates} vs decision records from supersede/decide",
+                "cause": "repair-report-shape",
+                "location": "src/sofa/decisions.py _repair_damaged_decision return; supersede_decision",
+                "attribution": "introduced by this change",
+                "scenario": "refill (decisions.py:267), CLI (decisions.py:317), experiment.py:313 consume tick results",
+                "expected": "uniform result fields",
+                "observed": "both carry id+state; repair adds gates",
+                "evidence": "diff return statements; all tests read only r['state']/r['id']",
+                "impact": "indirect: summary/log consumers see extra field",
+                "likelihood": "always",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "context-only",
+                "status": "addressed",
+                "owner": "n/a",
+                "fix": "none - field superset, no action needed"
+              }
+            ]
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_decisions.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-closed-waiter test>",
+              "expected": "Given closed waiter with waiting decision and open gate, decisions.tick(store) returns it repaired: decision.state=='superseded', gate closed, label removed, no operator call. Absent today; tick only expires deadlines (decisions.py:107-115).",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-advanced-waiter test>",
+              "expected": "Waiter at next_step='define-done' with waiting decision and open gate resolves on tick: decision terminal, gate closed, and store.ready() returns the waiter. Mirrors live case sofa-prrwsyxjvdv3fmzj/gate sofa-b43yuuxybpohyte5. Absent today.",
+              "id": "C4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-keeps-live-gate test>",
+              "expected": "A non-overdue item at next_step='human-gate' with a waiting decision keeps its gate open and its label after tick; no premature supersede. Absent today; must pass before the change changes nothing here.",
+              "id": "C7",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/decisions.py",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "All exit 0, zero new ruff/mypy diagnostics, full suite green (756/756 once C1-C4,C7 are valid). Base: ruff 0, mypy 0, 755 pass / 1 error (broken sensor).",
+              "id": "C8",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-ca3aeca83227b1655c6df5fdc20da9ae",
+          "head": "8847a5a04fa2a34e78b0cedb631f1588d4697c3e",
+          "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+          "opened": true,
+          "number": 275,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/275",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "604a636c039b7595d98a483a4e4e576e23d51c61",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "reject",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "reject",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, rewritten tick: the replay branch (elif d.get(\"state\") != \"waiting\") and the malformed-record branch (not isinstance(d, dict))",
+              "scenario": "Audit of the rewritten tick with the change's own guard standard: a future edit deletes the replay branch or the malformed-record branch, the suite stays green, and the guarantees die silently \u2014 a half-published answer (state written, native gate still open) never resumes its waiter, and a sofa:waiting label on a record without a decision block is stripped or kept regardless of the closed/next_step condition the branch exists to evaluate.",
+              "expected": "Every new branch of the rewritten tick is executed by at least one collected case that fails under a branch-deletion mutation, matching the evidence bar the change itself set for the closed, advanced and live-waiter branches.",
+              "observed": "No supplied case constructs a sofa:waiting item whose decision block is absent or not a mapping, and none constructs one with a terminal decision and open gate; the four supplied mutations cover the closed branch, the advanced branch, the deadline condition and the yaml check set only. The stranded terminal-decision shape is real \u2014 DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close proves close repairs it when close runs its unwind \u2014 but no case drives tick's replay of it.",
+              "evidence": "Head diff eeb6eee..604a636c: both branches are new (+) lines. Runner inventory at 604a636c: the only tick-driving cases are the three new ManualGateTests (all installing a waiting dict decision) and DecisionsTickTimerTest (body not among this review's inputs; presumed spy-based from name and pacing assertion). guard_proofs list four mutations, none targeting these branches.",
+              "impact": "A regression in either branch strands items with no failing check: a waiter blocked out of its own queue behind an unanswered half-published gate, or a corrupt record's stale label wrongly stripped or kept forever.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add ManualGateTests guards mirroring the C3 metadata surgery, each with a declared preimage and a branch-deletion mutation like the supplied four: (1) sofa:waiting closed item whose metadata.sofa.decision is absent or a non-dict \u2014 assert tick removes the label and writes nothing else; (2) sofa:waiting open item at next_step='human-gate' with a non-dict decision block \u2014 assert the label is kept; (3) sofa:waiting open item whose decision state is terminal with the native gate still open \u2014 assert tick replays it through decide, closes the gate and resumes the waiter; optionally (4) closed item already carrying a terminal decision plus label \u2014 pin the closed branch's idempotence as the docstring claims.",
+              "cause": "tick-new-branches-unexecuted",
+              "signature": "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32"
+            },
+            "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick(): defensive-read comment above the loop body and the malformed-decision branch (isinstance continue), together with the replay branch's decide(...) call (d[\"id\"], d.get(\"state\")) and the deadline branch's d[\"deadline\"] read",
+              "scenario": "A maintainer extending tick or judging error containment for the boot-repair sweep reads the added comment 'the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep' and concludes every damaged record shape is contained. Tracing a decision block that is a dict with a missing field - a shape the code's own threat model names as 'a hand edit' - shows it is not contained: the replay branch reads d[\"id\"] directly, the deadline branch reads d[\"deadline\"] directly, and a dict with no 'state' reaches decide with state=None even though the branch comment says 'A decision already made but not yet published'. The reader cannot tell from the comment where the containment guarantee ends.",
+              "expected": "The comment should state the boundary it actually implements: only an absent or not-a-dict decision block (and absent metadata/sofa) is contained and skipped; a mapping-shaped record still requires its fields and can raise out of the sweep, and the replay branch also catches a record with no state, not only a decision 'already made'.",
+              "observed": "The comment promises blanket per-item containment while the code guards only shape (isinstance(d, dict)) and presence (sofa.get), leaving the direct key reads and the None-state replay outside the described guarantee; a trusting maintainer misjudges which malformed shapes abort the sweep.",
+              "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the comment pair around the for-loop and the 'if not isinstance(d, dict): ... continue' guard versus 'results.append(decide(store, item[\"id\"], d[\"id\"], d.get(\"state\"), ...))' in the replay branch and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):' in the deadline branch. Static reading only; the runner suite is green (914/914), so this is a documentation-precision defect, not an observed failure.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Scope the defensive-read comment to the shapes it contains (absent metadata/sofa, absent or not-a-dict decision block) and state that a dict record missing its fields still raises out of tick; reword the replay-branch comment to include a record with no state (decide receives state=None) or state why that shape cannot occur. No behavior change required.",
+              "cause": "defensive-read-containment-overstated",
+              "signature": "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c"
+            },
+            "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick(): the malformed-decision branch condition 'item[\"status\"] == \"closed\" or sofa.get(\"next_step\") not in (None, \"human-gate\")' versus the same next_step predicate repeated as the final 'elif sofa.get(\"next_step\") not in (None, \"human-gate\")' ladder branch",
+              "scenario": "A maintainer adding a next_step value that counts as past the gate, or changing closed handling, edits the main ladder but not the malformed-decision branch, so the two encodings of 'waiter stopped waiting' drift and a damaged-record item is then treated inconsistently with the same-shaped healthy item. A reader answering 'which waiters lose the sofa:waiting label when the decision block is damaged?' must mentally diff the two sites, roughly twenty lines apart, because the parallelism lives only in the comments.",
+              "expected": "One shared definition of the stranded-waiter predicate used by both sites, so the parallel outcomes stay parallel by construction.",
+              "observed": "The same boolean predicate is written out twice within one function with different actions attached, and the matching threat-model comment ('a sofa:waiting label can outlive...') is also restated at both sites, lengthening the scan without adding information.",
+              "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the label-drop condition inside 'if not isinstance(d, dict):' duplicates the next_step tuple that reappears in the last ladder branch; behavior itself is pinned green by the runner (C3/C4/C7 mutations each fail only their own case). Static reading.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Introduce one local name for the shared predicate, e.g. past_gate = sofa.get(\"next_step\") not in (None, \"human-gate\"), and use it in both the malformed-decision branch and the final elif, keeping the closed check as its own branch; a one-line cross-reference comment tying the two sites is the lighter alternative.",
+              "cause": "stranded-waiter-predicate-duplicated",
+              "signature": "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f"
+            },
+            "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, not-a-dict decision branch (store.update(item[\"id\"], remove=[\"sofa:waiting\"]) with no supersede/decide call)",
+              "scenario": "A waiter advanced past the human gate (next_step='define-done') carrying a waiting decision and an open native gate - the live sofa-b43yuuxybpohyte5 shape - then loses its decision block to a hand edit or partial write before the next tick; the branch drops the label and continues.",
+              "expected": "The task invariant: no open native gate survives a tick on a closed or advanced waiter, and a stranded item keeps the sofa:waiting marker that makes it discoverable.",
+              "observed": "The label is removed without any gate close: supersede_decision and decide both need the decision id that lived only in the lost block, so the open gate survives and the item stays blocked out of store.ready() with no marker; the identical shape on a closed waiter leaves the gate open to resurface and block readiness after a reopen.",
+              "evidence": "Branch code in the diff: the only gate-closing paths in tick are supersede_decision and decide, both keyed on the decision record; no case in tests/sofa/test_decisions.py covers a non-dict decision with a surviving gate record, so this shape is unexecuted and rests on static reading.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Keep sofa:waiting when the decision record is unusable on a not-closed waiter (narrow the drop condition to closed waiters), and check whether the gate record links back to the waiter (store.links) so a surviving gate can be closed - or at least named in a diagnostic - before the only marker is dropped.",
+              "cause": "damaged-record-label-drop-strands-open-gate",
+              "signature": "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30"
+            },
+            "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, not-a-dict decision branch: store.update return discarded, nothing appended to results before continue",
+              "scenario": "tick performs a damaged-record label repair; the CLI (decisions.py:317) and experiment (experiment.py:313) display tick's returned results as the record of what tick did.",
+              "expected": "Every repair tick performs appears in its returned results, as every other mutation path in tick does.",
+              "observed": "The label drop mutates the store but appends nothing, so an auditor of tick output cannot see that a stale sofa:waiting label - the only trace that a record was damaged - was force-removed.",
+              "evidence": "Diff: store.update(item[\"id\"], remove=[\"sofa:waiting\"]) is followed by continue with no results.append, while the closed, replay, deadline and next_step branches all append their records.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Append a compact record for the label drop (item id plus a repaired reason) to tick's results so the silent mutation is observable where tick's other repairs are.",
+              "cause": "silent-label-drop-missing-from-tick-results",
+              "signature": "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00"
+            },
+            "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, damaged-record branch (the new not-isinstance branch between the rows scan and the closed check: store.update(item['id'], remove=['sofa:waiting']) then continue)",
+              "scenario": "A waiter's metadata.sofa.decision block is missing or not a dict (hand edit or corruption - the diff's own comment names 'a partial unwind, a hand edit') while item['status'] == 'closed' or sofa.next_step has moved past human-gate, and the native gate item created alongside the now-lost decision record is still status open. tick reaches the damaged-record branch, removes the sofa:waiting label and continues; it cannot close the gate because the gate id was carried in the lost record and the branch does not resolve the waiter's prerequisite link.",
+              "expected": "The task's own invariant - no sofa:waiting label AND no open native gate survives a tick on a closed or advanced waiter - holds for the damaged-record shape too: the gate is resolved and closed (for example through the waiter's prerequisite link) or the label is kept until the repair can actually complete.",
+              "observed": "The label is removed but the open gate is left standing with no reachable id. For an advanced waiter the open prerequisite gate keeps store.ready() from returning the item, so the waiter stays stranded out of its own queue while the change strips the very label that marked it for repair; base behavior for this shape was a loud KeyError aborting the sweep, so head quietly downgrades it to an invisible strand.",
+              "evidence": "Diff text of the new branch (remove=['sofa:waiting'] with no gate handling and no link lookup); the task invariant sentence; tests/sofa/test_decisions.py reading the gate id out of metadata.sofa.decision.id (test_tick_repairs_a_closed_waiter_without_an_operator_call), so the id is unavailable once that record is gone; inventory cases test_manual_gate_is_a_prerequisite_of_its_waiter and test_open_gate_blocks_readiness_until_it_closes pin that an open gate blocks readiness.",
+              "impact": "degraded - an advanced waiter with a damaged record stays blocked out of its queue indefinitely and invisibly: the label that every repair and report path keys on is gone, so no later tick, scan or dashboard shows the strand. Delayed workflow, not a wrong result.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In the damaged-record branch, resolve the gate through the waiter's prerequisite/link edge before dropping the label and close it when found; alternatively keep the sofa:waiting label whenever the waiter is unclosed and its readiness is still gate-blocked, so the item stays visible to the next repair sweep. Small change inside the new branch; bounded polish.",
+              "cause": "tick-damaged-record-label-strip-leaks-open-gate",
+              "signature": "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073"
+            },
+            "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, damaged-record branch: the store.update(item['id'], remove=['sofa:waiting']) call outside decisions._decision_lock",
+              "scenario": "A waiter in the damaged-record branch is written by another path between the rows() snapshot and tick's store.update; the ottoman stale-write guard refuses the write and the exception propagates out of the tick loop.",
+              "expected": "The repair sweep survives contention on one damaged item, as the branch's own comment promises ('one damaged item skips its own repair instead of aborting every other waiter in this sweep').",
+              "observed": "The decide and supersede branches are serialized by the decision lock (inventory: test_lock_is_exclusive_across_threads, test_lock_is_reentrant_in_one_thread), but the new direct store.update is taken lockless and unguarded, so a refused stale write raises out of tick and abandons the remaining waiters in the sweep until the next refill cycle; the controller latches a fault for that cycle.",
+              "evidence": "Diff (only the new branch calls store.update directly; every other mutation goes through supersede_decision/decide); tests.ottoman.test_store.TrackerTests.test_guard_refuses_a_stale_write pinning that stale writes raise; tests.sofa.test_controller_tick.ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success pinning the latched fault and one-cycle recovery.",
+              "impact": "indirect - one refill cycle's repairs for the remaining waiters are skipped and a fault is latched; the next successful tick repairs them, so no permanent damage.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Wrap the branch's store.update in the decision lock or tolerate a refused stale write (re-read and skip), matching the defensive intent already written in the branch comment.",
+              "cause": "tick-label-strip-outside-decision-lock",
+              "signature": "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31"
+            },
+            "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick, the `if not isinstance(d, dict):` branch with its nested `store.update(item[\"id\"], remove=[\"sofa:waiting\"])` - new at head 604a636c; at base eeb6eee the same shape raised KeyError at `item[\"metadata\"][\"sofa\"][\"decision\"]`",
+              "scenario": "A sofa:waiting label outlives its decision record (hand edit, or a shape from before the gate step) on an item that is closed or has moved past human-gate; the next tick must take the defensive branch, drop the stale label and repair every other waiter in the same sweep.",
+              "expected": "Every new branch of tick is driven by a guard case that fails when that branch is dropped, as C3/C4/C7 do for the three main branches; the project rule rates an unexecuted new path a merge blocker.",
+              "observed": "No collected case reaches the branch: base tick dereferenced metadata[\"sofa\"][\"decision\"] directly and raised on this shape, so no green base test can drive it (911/911 at eeb6eee), all three new cases build record-bearing waiters, and none of the four supplied mutation proofs targets this branch.",
+              "evidence": "Head hunk and base removed lines in the supplied diff; guard-proof inventory at 604a636c (closed branch to False, advanced branch to False, deadline unconditional, yaml types-line dropped) - none mutates the isinstance branch; suite counts 914/914 head vs 911/911 base. Static read; I ran nothing. Severity follows the project rule that an unexecuted new path rates major or unknown when it must block, not the degraded x rare impact reading.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer of this pull request",
+              "fix": "Add one guard case (C3-style metadata surgery: issue a closed item carrying sofa:waiting with no decision block) asserting tick removes the label, repairs nothing else for that item, and still repairs the other waiters in the sweep; it must be added before merge because the branch is new damage-tolerance surface that no check executes.",
+              "cause": "damaged-record-branch-unexecuted",
+              "signature": "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a"
+            },
+            "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick defensive read and repair branches (head 604a636c)",
+              "scenario": "An open waiter carries the sofa:waiting label and a metadata decision block that is a dict but lacks a key the repair reads \u2014 e.g. 'id' on a record with a non-waiting state, or 'deadline' on a waiting record \u2014 left by a partial unwind or a hand edit, the same damage class the new code names.",
+              "expected": "Per the shipped guard's own stated intent ('the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep'), that one item skips its repair and the rest of the sweep completes.",
+              "observed": "The guard covers only non-dict blocks (isinstance check). The decide-replay branch still indexes d['id'] and the deadline branch indexes d['deadline'] directly, so such a record raises KeyError inside tick and aborts the entire sweep \u2014 the same failure shape as base, contradicting the promise the new comment makes.",
+              "evidence": "Diff eeb6eee..604a636c src/sofa/decisions.py tick: 'if not isinstance(d, dict):' is the only shape guard; the subsequent 'decide(store, item[\"id\"], d[\"id\"], ...)' and 'datetime.fromisoformat(d[\"deadline\"])' are unguarded direct reads. None of the four supplied mutations exercises a dict-shaped damaged record (they cover branch removal and the unconditional deadline), so the gap is untested as well as unpinned.",
+              "impact": "Degraded: one damaged record stops repair of every waiter in that cycle and repeats every tick until the record is hand-fixed, leaving other stranded waiters blocked out of their queues; the fault is loud (a repeating tick error), not silent.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Extend the defensive read to the remaining key accesses \u2014 use d.get('id')/d.get('deadline') and route a record missing them through the same skip path as the non-dict branch (dropping the label when the item is closed or has left human-gate) \u2014 or, at minimum, narrow the comment to claim isolation from non-dict damage only.",
+              "cause": "tick-damaged-decision-guard-incomplete",
+              "signature": "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403"
+            }
+          },
+          "open": {
+            "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, rewritten tick: the replay branch (elif d.get(\"state\") != \"waiting\") and the malformed-record branch (not isinstance(d, dict))",
+              "scenario": "Audit of the rewritten tick with the change's own guard standard: a future edit deletes the replay branch or the malformed-record branch, the suite stays green, and the guarantees die silently \u2014 a half-published answer (state written, native gate still open) never resumes its waiter, and a sofa:waiting label on a record without a decision block is stripped or kept regardless of the closed/next_step condition the branch exists to evaluate.",
+              "expected": "Every new branch of the rewritten tick is executed by at least one collected case that fails under a branch-deletion mutation, matching the evidence bar the change itself set for the closed, advanced and live-waiter branches.",
+              "observed": "No supplied case constructs a sofa:waiting item whose decision block is absent or not a mapping, and none constructs one with a terminal decision and open gate; the four supplied mutations cover the closed branch, the advanced branch, the deadline condition and the yaml check set only. The stranded terminal-decision shape is real \u2014 DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close proves close repairs it when close runs its unwind \u2014 but no case drives tick's replay of it.",
+              "evidence": "Head diff eeb6eee..604a636c: both branches are new (+) lines. Runner inventory at 604a636c: the only tick-driving cases are the three new ManualGateTests (all installing a waiting dict decision) and DecisionsTickTimerTest (body not among this review's inputs; presumed spy-based from name and pacing assertion). guard_proofs list four mutations, none targeting these branches.",
+              "impact": "A regression in either branch strands items with no failing check: a waiter blocked out of its own queue behind an unanswered half-published gate, or a corrupt record's stale label wrongly stripped or kept forever.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add ManualGateTests guards mirroring the C3 metadata surgery, each with a declared preimage and a branch-deletion mutation like the supplied four: (1) sofa:waiting closed item whose metadata.sofa.decision is absent or a non-dict \u2014 assert tick removes the label and writes nothing else; (2) sofa:waiting open item at next_step='human-gate' with a non-dict decision block \u2014 assert the label is kept; (3) sofa:waiting open item whose decision state is terminal with the native gate still open \u2014 assert tick replays it through decide, closes the gate and resumes the waiter; optionally (4) closed item already carrying a terminal decision plus label \u2014 pin the closed branch's idempotence as the docstring claims.",
+              "cause": "tick-new-branches-unexecuted",
+              "signature": "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32"
+            },
+            "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick(): defensive-read comment above the loop body and the malformed-decision branch (isinstance continue), together with the replay branch's decide(...) call (d[\"id\"], d.get(\"state\")) and the deadline branch's d[\"deadline\"] read",
+              "scenario": "A maintainer extending tick or judging error containment for the boot-repair sweep reads the added comment 'the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep' and concludes every damaged record shape is contained. Tracing a decision block that is a dict with a missing field - a shape the code's own threat model names as 'a hand edit' - shows it is not contained: the replay branch reads d[\"id\"] directly, the deadline branch reads d[\"deadline\"] directly, and a dict with no 'state' reaches decide with state=None even though the branch comment says 'A decision already made but not yet published'. The reader cannot tell from the comment where the containment guarantee ends.",
+              "expected": "The comment should state the boundary it actually implements: only an absent or not-a-dict decision block (and absent metadata/sofa) is contained and skipped; a mapping-shaped record still requires its fields and can raise out of the sweep, and the replay branch also catches a record with no state, not only a decision 'already made'.",
+              "observed": "The comment promises blanket per-item containment while the code guards only shape (isinstance(d, dict)) and presence (sofa.get), leaving the direct key reads and the None-state replay outside the described guarantee; a trusting maintainer misjudges which malformed shapes abort the sweep.",
+              "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the comment pair around the for-loop and the 'if not isinstance(d, dict): ... continue' guard versus 'results.append(decide(store, item[\"id\"], d[\"id\"], d.get(\"state\"), ...))' in the replay branch and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):' in the deadline branch. Static reading only; the runner suite is green (914/914), so this is a documentation-precision defect, not an observed failure.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Scope the defensive-read comment to the shapes it contains (absent metadata/sofa, absent or not-a-dict decision block) and state that a dict record missing its fields still raises out of tick; reword the replay-branch comment to include a record with no state (decide receives state=None) or state why that shape cannot occur. No behavior change required.",
+              "cause": "defensive-read-containment-overstated",
+              "signature": "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c"
+            },
+            "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick(): the malformed-decision branch condition 'item[\"status\"] == \"closed\" or sofa.get(\"next_step\") not in (None, \"human-gate\")' versus the same next_step predicate repeated as the final 'elif sofa.get(\"next_step\") not in (None, \"human-gate\")' ladder branch",
+              "scenario": "A maintainer adding a next_step value that counts as past the gate, or changing closed handling, edits the main ladder but not the malformed-decision branch, so the two encodings of 'waiter stopped waiting' drift and a damaged-record item is then treated inconsistently with the same-shaped healthy item. A reader answering 'which waiters lose the sofa:waiting label when the decision block is damaged?' must mentally diff the two sites, roughly twenty lines apart, because the parallelism lives only in the comments.",
+              "expected": "One shared definition of the stranded-waiter predicate used by both sites, so the parallel outcomes stay parallel by construction.",
+              "observed": "The same boolean predicate is written out twice within one function with different actions attached, and the matching threat-model comment ('a sofa:waiting label can outlive...') is also restated at both sites, lengthening the scan without adding information.",
+              "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the label-drop condition inside 'if not isinstance(d, dict):' duplicates the next_step tuple that reappears in the last ladder branch; behavior itself is pinned green by the runner (C3/C4/C7 mutations each fail only their own case). Static reading.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Introduce one local name for the shared predicate, e.g. past_gate = sofa.get(\"next_step\") not in (None, \"human-gate\"), and use it in both the malformed-decision branch and the final elif, keeping the closed check as its own branch; a one-line cross-reference comment tying the two sites is the lighter alternative.",
+              "cause": "stranded-waiter-predicate-duplicated",
+              "signature": "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f"
+            },
+            "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, not-a-dict decision branch (store.update(item[\"id\"], remove=[\"sofa:waiting\"]) with no supersede/decide call)",
+              "scenario": "A waiter advanced past the human gate (next_step='define-done') carrying a waiting decision and an open native gate - the live sofa-b43yuuxybpohyte5 shape - then loses its decision block to a hand edit or partial write before the next tick; the branch drops the label and continues.",
+              "expected": "The task invariant: no open native gate survives a tick on a closed or advanced waiter, and a stranded item keeps the sofa:waiting marker that makes it discoverable.",
+              "observed": "The label is removed without any gate close: supersede_decision and decide both need the decision id that lived only in the lost block, so the open gate survives and the item stays blocked out of store.ready() with no marker; the identical shape on a closed waiter leaves the gate open to resurface and block readiness after a reopen.",
+              "evidence": "Branch code in the diff: the only gate-closing paths in tick are supersede_decision and decide, both keyed on the decision record; no case in tests/sofa/test_decisions.py covers a non-dict decision with a surviving gate record, so this shape is unexecuted and rests on static reading.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Keep sofa:waiting when the decision record is unusable on a not-closed waiter (narrow the drop condition to closed waiters), and check whether the gate record links back to the waiter (store.links) so a surviving gate can be closed - or at least named in a diagnostic - before the only marker is dropped.",
+              "cause": "damaged-record-label-drop-strands-open-gate",
+              "signature": "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30"
+            },
+            "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, not-a-dict decision branch: store.update return discarded, nothing appended to results before continue",
+              "scenario": "tick performs a damaged-record label repair; the CLI (decisions.py:317) and experiment (experiment.py:313) display tick's returned results as the record of what tick did.",
+              "expected": "Every repair tick performs appears in its returned results, as every other mutation path in tick does.",
+              "observed": "The label drop mutates the store but appends nothing, so an auditor of tick output cannot see that a stale sofa:waiting label - the only trace that a record was damaged - was force-removed.",
+              "evidence": "Diff: store.update(item[\"id\"], remove=[\"sofa:waiting\"]) is followed by continue with no results.append, while the closed, replay, deadline and next_step branches all append their records.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Append a compact record for the label drop (item id plus a repaired reason) to tick's results so the silent mutation is observable where tick's other repairs are.",
+              "cause": "silent-label-drop-missing-from-tick-results",
+              "signature": "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00"
+            },
+            "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, damaged-record branch (the new not-isinstance branch between the rows scan and the closed check: store.update(item['id'], remove=['sofa:waiting']) then continue)",
+              "scenario": "A waiter's metadata.sofa.decision block is missing or not a dict (hand edit or corruption - the diff's own comment names 'a partial unwind, a hand edit') while item['status'] == 'closed' or sofa.next_step has moved past human-gate, and the native gate item created alongside the now-lost decision record is still status open. tick reaches the damaged-record branch, removes the sofa:waiting label and continues; it cannot close the gate because the gate id was carried in the lost record and the branch does not resolve the waiter's prerequisite link.",
+              "expected": "The task's own invariant - no sofa:waiting label AND no open native gate survives a tick on a closed or advanced waiter - holds for the damaged-record shape too: the gate is resolved and closed (for example through the waiter's prerequisite link) or the label is kept until the repair can actually complete.",
+              "observed": "The label is removed but the open gate is left standing with no reachable id. For an advanced waiter the open prerequisite gate keeps store.ready() from returning the item, so the waiter stays stranded out of its own queue while the change strips the very label that marked it for repair; base behavior for this shape was a loud KeyError aborting the sweep, so head quietly downgrades it to an invisible strand.",
+              "evidence": "Diff text of the new branch (remove=['sofa:waiting'] with no gate handling and no link lookup); the task invariant sentence; tests/sofa/test_decisions.py reading the gate id out of metadata.sofa.decision.id (test_tick_repairs_a_closed_waiter_without_an_operator_call), so the id is unavailable once that record is gone; inventory cases test_manual_gate_is_a_prerequisite_of_its_waiter and test_open_gate_blocks_readiness_until_it_closes pin that an open gate blocks readiness.",
+              "impact": "degraded - an advanced waiter with a damaged record stays blocked out of its queue indefinitely and invisibly: the label that every repair and report path keys on is gone, so no later tick, scan or dashboard shows the strand. Delayed workflow, not a wrong result.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In the damaged-record branch, resolve the gate through the waiter's prerequisite/link edge before dropping the label and close it when found; alternatively keep the sofa:waiting label whenever the waiter is unclosed and its readiness is still gate-blocked, so the item stays visible to the next repair sweep. Small change inside the new branch; bounded polish.",
+              "cause": "tick-damaged-record-label-strip-leaks-open-gate",
+              "signature": "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073"
+            },
+            "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py tick, damaged-record branch: the store.update(item['id'], remove=['sofa:waiting']) call outside decisions._decision_lock",
+              "scenario": "A waiter in the damaged-record branch is written by another path between the rows() snapshot and tick's store.update; the ottoman stale-write guard refuses the write and the exception propagates out of the tick loop.",
+              "expected": "The repair sweep survives contention on one damaged item, as the branch's own comment promises ('one damaged item skips its own repair instead of aborting every other waiter in this sweep').",
+              "observed": "The decide and supersede branches are serialized by the decision lock (inventory: test_lock_is_exclusive_across_threads, test_lock_is_reentrant_in_one_thread), but the new direct store.update is taken lockless and unguarded, so a refused stale write raises out of tick and abandons the remaining waiters in the sweep until the next refill cycle; the controller latches a fault for that cycle.",
+              "evidence": "Diff (only the new branch calls store.update directly; every other mutation goes through supersede_decision/decide); tests.ottoman.test_store.TrackerTests.test_guard_refuses_a_stale_write pinning that stale writes raise; tests.sofa.test_controller_tick.ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success pinning the latched fault and one-cycle recovery.",
+              "impact": "indirect - one refill cycle's repairs for the remaining waiters are skipped and a fault is latched; the next successful tick repairs them, so no permanent damage.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Wrap the branch's store.update in the decision lock or tolerate a refused stale write (re-read and skip), matching the defensive intent already written in the branch comment.",
+              "cause": "tick-label-strip-outside-decision-lock",
+              "signature": "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31"
+            },
+            "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick, the `if not isinstance(d, dict):` branch with its nested `store.update(item[\"id\"], remove=[\"sofa:waiting\"])` - new at head 604a636c; at base eeb6eee the same shape raised KeyError at `item[\"metadata\"][\"sofa\"][\"decision\"]`",
+              "scenario": "A sofa:waiting label outlives its decision record (hand edit, or a shape from before the gate step) on an item that is closed or has moved past human-gate; the next tick must take the defensive branch, drop the stale label and repair every other waiter in the same sweep.",
+              "expected": "Every new branch of tick is driven by a guard case that fails when that branch is dropped, as C3/C4/C7 do for the three main branches; the project rule rates an unexecuted new path a merge blocker.",
+              "observed": "No collected case reaches the branch: base tick dereferenced metadata[\"sofa\"][\"decision\"] directly and raised on this shape, so no green base test can drive it (911/911 at eeb6eee), all three new cases build record-bearing waiters, and none of the four supplied mutation proofs targets this branch.",
+              "evidence": "Head hunk and base removed lines in the supplied diff; guard-proof inventory at 604a636c (closed branch to False, advanced branch to False, deadline unconditional, yaml types-line dropped) - none mutates the isinstance branch; suite counts 914/914 head vs 911/911 base. Static read; I ran nothing. Severity follows the project rule that an unexecuted new path rates major or unknown when it must block, not the degraded x rare impact reading.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer of this pull request",
+              "fix": "Add one guard case (C3-style metadata surgery: issue a closed item carrying sofa:waiting with no decision block) asserting tick removes the label, repairs nothing else for that item, and still repairs the other waiters in the sweep; it must be added before merge because the branch is new damage-tolerance surface that no check executes.",
+              "cause": "damaged-record-branch-unexecuted",
+              "signature": "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a"
+            },
+            "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py, tick defensive read and repair branches (head 604a636c)",
+              "scenario": "An open waiter carries the sofa:waiting label and a metadata decision block that is a dict but lacks a key the repair reads \u2014 e.g. 'id' on a record with a non-waiting state, or 'deadline' on a waiting record \u2014 left by a partial unwind or a hand edit, the same damage class the new code names.",
+              "expected": "Per the shipped guard's own stated intent ('the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep'), that one item skips its repair and the rest of the sweep completes.",
+              "observed": "The guard covers only non-dict blocks (isinstance check). The decide-replay branch still indexes d['id'] and the deadline branch indexes d['deadline'] directly, so such a record raises KeyError inside tick and aborts the entire sweep \u2014 the same failure shape as base, contradicting the promise the new comment makes.",
+              "evidence": "Diff eeb6eee..604a636c src/sofa/decisions.py tick: 'if not isinstance(d, dict):' is the only shape guard; the subsequent 'decide(store, item[\"id\"], d[\"id\"], ...)' and 'datetime.fromisoformat(d[\"deadline\"])' are unguarded direct reads. None of the four supplied mutations exercises a dict-shaped damaged record (they cover branch removal and the unconditional deadline), so the gap is untested as well as unpinned.",
+              "impact": "Degraded: one damaged record stops repair of every waiter in that cycle and repeats every tick until the record is hand-fixed, leaving other stranded waiters blocked out of their queues; the fault is loud (a repeating tick error), not silent.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Extend the defensive read to the remaining key accesses \u2014 use d.get('id')/d.get('deadline') and route a record missing them through the same skip path as the non-dict branch (dropping the label when the item is closed or has left human-gate) \u2014 or, at minimum, narrow the comment to claim isolation from non-dict damage only.",
+              "cause": "tick-damaged-decision-guard-incomplete",
+              "signature": "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403"
+            }
+          },
+          "out_of_scope": {
+            "eb464d0a2eda572a27e7ce8f26243fc026bd5b8c2818d4bed39cce194a021f29": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py tick loop (present at base eeb6eee6332c0cd75dbc92d6787dee06108ee572; the head loop retains the same direct accesses outside the newly guarded shapes)",
+              "scenario": "A sofa:waiting item whose decision block is a dict missing 'id' or 'state', or whose deadline is not an ISO datetime, is scanned during the refill tick.",
+              "expected": "Following the defensive standard this change itself sets for a non-dict decision block, one damaged item should be skipped (or have its stale label dropped) so the remaining waiters are still repaired in the same sweep.",
+              "observed": "Direct indexing d['id'] and d['state'] and datetime.fromisoformat(d['deadline']) raise, propagating out of tick and aborting the whole waiter sweep; because refill calls tick every cycle, a persistently damaged record keeps the boot repair from completing for any waiter.",
+              "evidence": "Base tick body recovered from the diff's removed lines (d = item['metadata']['sofa']['decision']; d['state']; d['id']; datetime.fromisoformat(d['deadline'])) and the head loop show no try/except around the per-item repair; the new isinstance guard covers only a non-dict decision block, and no test exercises a dict-shaped damaged record.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned - file as a separate-defects hardening item",
+              "fix": "Wrap the per-item repair so a KeyError/ValueError (or decide refusal) for a single damaged record is logged and skipped instead of aborting the whole waiter sweep and the refill cycle; the not-a-dict branch in this change is the pattern to extend.",
+              "cause": "tick-sweep-abort-on-damaged-record",
+              "signature": "eb464d0a2eda572a27e7ce8f26243fc026bd5b8c2818d4bed39cce194a021f29"
+            },
+            "ac9824c2e932c44e841c5c20a673699271d5e238723c243b23e17dc8ab5094d2": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py tick deadline branch (unchanged context lines carried verbatim from base eeb6eee)",
+              "scenario": "A waiting decision past its deadline must expire through decide with the sofa-deadline notification and close its gate \u2014 the one behavior base tick performed, which this change promises to preserve ('The deadline keeps its place ahead of the next_step repair').",
+              "expected": "A positive guard: overdue waiting-labeled item, tick expires it with notification, gate closed, label dropped \u2014 failing if the deadline branch is deleted or reordered behind the next_step repair.",
+              "observed": "All three new fixtures are non-overdue or closed, so none drives the deadline branch at head; base ManualGateTests had no tick case; the C7 guard mutation only makes the branch fire early and would not notice its deletion.",
+              "evidence": "Deadline branch appears in the diff as unchanged context lines; runner inventory at 604a636c lists no expiry-driving tick case; supplied guard proofs cover the other branches only.",
+              "impact": "If a future edit to the rewritten chain drops or reorders the deadline branch, operator questions silently stop expiring and waiters strand with open gates.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "separate work item (filed by runner; must not hold this pull request)",
+              "fix": "File a standalone diagnostic item: add a positive expiry guard for decisions.tick (overdue waiter expires with notification, gate closed, label dropped), mutation-guarded against deletion or demotion of the deadline branch.",
+              "cause": "tick-expiry-path-unpinned",
+              "signature": "ac9824c2e932c44e841c5c20a673699271d5e238723c243b23e17dc8ab5094d2"
+            },
+            "eb9cdd34544bc8a2695603ac6b73c200f77c10264291e8a96bc80286cc6b958b": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py tick per-item body: replay reads d[\"id\"] and the deadline branch parses datetime.fromisoformat(d[\"deadline\"]) unguarded",
+              "scenario": "A labeled waiter whose decision block is a dict but damaged - missing \"id\", missing \"state\", or a malformed deadline string - is reached inside the tick sweep; the first such item raises.",
+              "expected": "Per the change's own stated rationale (\"one damaged item skips its own repair instead of aborting every other waiter in this sweep\"), the remaining waiters in the same sweep are still repaired.",
+              "observed": "Only the not-a-dict shape is defended. A dict without \"id\" or \"state\", or with an unparsable deadline, still raises KeyError/ValueError and aborts every later waiter's repair until the record is fixed; base tick (removed lines of the diff) crashed identically on these shapes, so the residual abort is on main and not caused by this change, which strictly narrows it.",
+              "evidence": "Diff eeb6eee..604a636c: defensive read covers only sofa.get(\"decision\") not being a dict; d[\"id\"] and d[\"deadline\"] remain unguarded exactly as in base; no case in tests/sofa/test_decisions.py exercises a damaged dict record, so the suite stays green over this gap.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "implementer",
+              "fix": "File as its own work item: contain per-item failures in tick (try/except around the per-item body, or extend the defensive read to validate the decision dict's required keys) so one malformed record cannot abort the remaining waiters' repair in the same tick.",
+              "cause": "per-item-exception-aborts-tick-sweep",
+              "signature": "eb9cdd34544bc8a2695603ac6b73c200f77c10264291e8a96bc80286cc6b958b"
+            },
+            "2a020f6ae30104615b6d1e47ee68163e9d308ed79061998b0dbdcca24efe2ef6": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py tick loop at head 604a636c (hunk after line 223): guard 'if not isinstance(d, dict): ... continue' followed by 'elif d.get(\"state\") != \"waiting\": results.append(decide(store, item[\"id\"], d[\"id\"], ...))' and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):'",
+              "scenario": "A waiter carries the sofa:waiting label and its metadata.sofa.decision is a dict that is missing a key a branch reads directly \u2014 for example an empty dict {} left by a partial merge-style unwind \u2014 with the item open.",
+              "expected": "Per the stated purpose of the introduced guard ('one damaged item skips its own repair instead of aborting every other waiter in this sweep'), the damaged record is contained and the remaining waiters in the sweep are still repaired.",
+              "observed": "The isinstance check only excludes non-dict blocks. Any dict-shaped block passes it, and the replay branch evaluates d['id'] and the expiry branch d['deadline'] as direct subscripts, so tick raises KeyError and the whole sweep aborts, stranding the other waiters until the damaged metadata is fixed by hand. This is unchanged from base, whose removed lines read d['state'] and d['actor'] as direct subscripts and aborted identically; this change narrowed the damage family it contains but did not introduce or worsen the residual one.",
+              "evidence": "Static read of the supplied implement diff (removed base lines 'd = item[\"metadata\"][\"sofa\"][\"decision\"]; if d[\"state\"] != \"waiting\":' versus the head guard and d['id']/d['deadline'] subscripts). Not executed: no own shell by design, and no damaged-metadata reproduction was run.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own hardening work item on src/sofa/decisions.py: extend the introduced damaged-record guard beyond isinstance(d, dict) so that an open waiter whose decision block is a dict lacking the key the branch needs (d['id'] in the replay branch, d['deadline'] at the expiry parse) routes to the same skip-or-drop-label containment instead of a KeyError aborting the sweep; reproduce the abort on a fixture with metadata.sofa.decision == {} first. This item does not block the present pull request.",
+              "cause": "tick-sweep-abort-on-incomplete-decision-dict",
+              "signature": "2a020f6ae30104615b6d1e47ee68163e9d308ed79061998b0dbdcca24efe2ef6"
+            },
+            "6bcfb04254cb8dfe51b2191ee0e0d5a0b0bb9dc89b40f27b76a53240f44d7cf1": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py, tick deadline branch `datetime.fromisoformat(d[\"deadline\"])` - identical direct read at base eeb6eee; this diff preserves it unchanged",
+              "scenario": "A sofa:waiting item carries a decision block with state waiting whose deadline field is missing or unparseable; the next tick reaches the deadline branch and raises KeyError or ValueError, aborting the repair of every remaining waiter.",
+              "expected": "One damaged record skips its own repair, as the new missing-decision-block case already does, and the remaining waiters in the sweep are still repaired.",
+              "observed": "The defensive isinstance(d, dict) guard covers a missing block only; d[\"deadline\"] is read directly inside datetime.fromisoformat, so the exception propagates and ends the sweep. Base tick had the identical exposure, so this change neither caused nor widened it.",
+              "evidence": "Head hunk and base lines from the supplied diff: the base code read the same d[\"deadline\"] subscript at the same branch position. Static read of both revisions; not executed.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "separate-defects (own work item)",
+              "fix": "Extend the defensive read so a waiting decision whose deadline is missing or unparseable skips its own repair instead of raising, keeping the boot-repair sweep alive for the other waiters. File as its own defect on pre-existing code; it must not hold this pull request.",
+              "cause": "sweep-aborts-on-unreadable-deadline",
+              "signature": "6bcfb04254cb8dfe51b2191ee0e0d5a0b0bb9dc89b40f27b76a53240f44d7cf1"
+            },
+            "45a172429ca8158d6dc6c9c32c2eddd1179cb89bfba4a5a83012a42698df798a": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/decisions.py, tick replay branch `elif d.get(\"state\") != \"waiting\": results.append(decide(...))` - present and unchanged at base eeb6eee",
+              "scenario": "A crash between the writes of a tick repair leaves a partial unwind (terminal decision state written, native gate still open, sofa:waiting label present); recovery depends on the next tick replaying the terminal state through decide to close the gate and drop the label.",
+              "expected": "The replay path is pinned by a guard case, so the crash-recovery convergence the new tick repairs rely on is established evidence rather than a code comment.",
+              "observed": "No collected case pins decide replaying a terminal state against an open gate: the closest inventory entry, test_terminal_decision_with_open_gate_is_repaired_on_close, pins Store.close, not decide, and no new case or mutation proof covers the replay branch.",
+              "evidence": "Static read of head tick; the full test-inventory listing at revision 604a636c; the branch preimage in the diff's base lines shows the replay branch shipped at base. Static reasoning; not executed.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "separate-defects (own work item)",
+              "fix": "Add a guard case that builds the crash-mid-repair shape (decision superseded, gate open, label present) and asserts the next tick's replay closes the gate and removes the label, pinning the convergence path. Pre-existing branch; file separately, not part of this pull request.",
+              "cause": "terminal-replay-path-unpinned",
+              "signature": "45a172429ca8158d6dc6c9c32c2eddd1179cb89bfba4a5a83012a42698df798a"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-o2y4uouxbawkekz5",
+              "title": "Wrap the per-item repair so a KeyError/ValueError (or decide refusal) for a\u2026"
+            },
+            {
+              "id": "sofa-nic3vrh3h3vsqdku",
+              "title": "File a standalone diagnostic item: add a positive expiry guard for\u2026"
+            },
+            {
+              "id": "sofa-ijr43qfhhebgf2cw",
+              "title": "File as its own work item: contain per-item failures in tick (try/except around\u2026"
+            },
+            {
+              "id": "sofa-6knzfmjphfqxyd65",
+              "title": "File as its own hardening work item on src/sofa/decisions.py: extend the\u2026"
+            },
+            {
+              "id": "sofa-n2n7pcohz24dxenf",
+              "title": "Extend the defensive read so a waiting decision whose deadline is missing or\u2026"
+            },
+            {
+              "id": "sofa-ds4pffaghqs23d3h",
+              "title": "Add a guard case that builds the crash-mid-repair shape (decision superseded,\u2026"
+            }
+          ],
+          "survived": {}
+        },
+        "review_findings_to_address": {
+          "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py, rewritten tick: the replay branch (elif d.get(\"state\") != \"waiting\") and the malformed-record branch (not isinstance(d, dict))",
+            "scenario": "Audit of the rewritten tick with the change's own guard standard: a future edit deletes the replay branch or the malformed-record branch, the suite stays green, and the guarantees die silently \u2014 a half-published answer (state written, native gate still open) never resumes its waiter, and a sofa:waiting label on a record without a decision block is stripped or kept regardless of the closed/next_step condition the branch exists to evaluate.",
+            "expected": "Every new branch of the rewritten tick is executed by at least one collected case that fails under a branch-deletion mutation, matching the evidence bar the change itself set for the closed, advanced and live-waiter branches.",
+            "observed": "No supplied case constructs a sofa:waiting item whose decision block is absent or not a mapping, and none constructs one with a terminal decision and open gate; the four supplied mutations cover the closed branch, the advanced branch, the deadline condition and the yaml check set only. The stranded terminal-decision shape is real \u2014 DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close proves close repairs it when close runs its unwind \u2014 but no case drives tick's replay of it.",
+            "evidence": "Head diff eeb6eee..604a636c: both branches are new (+) lines. Runner inventory at 604a636c: the only tick-driving cases are the three new ManualGateTests (all installing a waiting dict decision) and DecisionsTickTimerTest (body not among this review's inputs; presumed spy-based from name and pacing assertion). guard_proofs list four mutations, none targeting these branches.",
+            "impact": "A regression in either branch strands items with no failing check: a waiter blocked out of its own queue behind an unanswered half-published gate, or a corrupt record's stale label wrongly stripped or kept forever.",
+            "likelihood": "unknown",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "unknown",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add ManualGateTests guards mirroring the C3 metadata surgery, each with a declared preimage and a branch-deletion mutation like the supplied four: (1) sofa:waiting closed item whose metadata.sofa.decision is absent or a non-dict \u2014 assert tick removes the label and writes nothing else; (2) sofa:waiting open item at next_step='human-gate' with a non-dict decision block \u2014 assert the label is kept; (3) sofa:waiting open item whose decision state is terminal with the native gate still open \u2014 assert tick replays it through decide, closes the gate and resumes the waiter; optionally (4) closed item already carrying a terminal decision plus label \u2014 pin the closed branch's idempotence as the docstring claims.",
+            "cause": "tick-new-branches-unexecuted",
+            "signature": "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32"
+          },
+          "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py, tick(): defensive-read comment above the loop body and the malformed-decision branch (isinstance continue), together with the replay branch's decide(...) call (d[\"id\"], d.get(\"state\")) and the deadline branch's d[\"deadline\"] read",
+            "scenario": "A maintainer extending tick or judging error containment for the boot-repair sweep reads the added comment 'the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep' and concludes every damaged record shape is contained. Tracing a decision block that is a dict with a missing field - a shape the code's own threat model names as 'a hand edit' - shows it is not contained: the replay branch reads d[\"id\"] directly, the deadline branch reads d[\"deadline\"] directly, and a dict with no 'state' reaches decide with state=None even though the branch comment says 'A decision already made but not yet published'. The reader cannot tell from the comment where the containment guarantee ends.",
+            "expected": "The comment should state the boundary it actually implements: only an absent or not-a-dict decision block (and absent metadata/sofa) is contained and skipped; a mapping-shaped record still requires its fields and can raise out of the sweep, and the replay branch also catches a record with no state, not only a decision 'already made'.",
+            "observed": "The comment promises blanket per-item containment while the code guards only shape (isinstance(d, dict)) and presence (sofa.get), leaving the direct key reads and the None-state replay outside the described guarantee; a trusting maintainer misjudges which malformed shapes abort the sweep.",
+            "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the comment pair around the for-loop and the 'if not isinstance(d, dict): ... continue' guard versus 'results.append(decide(store, item[\"id\"], d[\"id\"], d.get(\"state\"), ...))' in the replay branch and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):' in the deadline branch. Static reading only; the runner suite is green (914/914), so this is a documentation-precision defect, not an observed failure.",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Scope the defensive-read comment to the shapes it contains (absent metadata/sofa, absent or not-a-dict decision block) and state that a dict record missing its fields still raises out of tick; reword the replay-branch comment to include a record with no state (decide receives state=None) or state why that shape cannot occur. No behavior change required.",
+            "cause": "defensive-read-containment-overstated",
+            "signature": "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c"
+          },
+          "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py, tick(): the malformed-decision branch condition 'item[\"status\"] == \"closed\" or sofa.get(\"next_step\") not in (None, \"human-gate\")' versus the same next_step predicate repeated as the final 'elif sofa.get(\"next_step\") not in (None, \"human-gate\")' ladder branch",
+            "scenario": "A maintainer adding a next_step value that counts as past the gate, or changing closed handling, edits the main ladder but not the malformed-decision branch, so the two encodings of 'waiter stopped waiting' drift and a damaged-record item is then treated inconsistently with the same-shaped healthy item. A reader answering 'which waiters lose the sofa:waiting label when the decision block is damaged?' must mentally diff the two sites, roughly twenty lines apart, because the parallelism lives only in the comments.",
+            "expected": "One shared definition of the stranded-waiter predicate used by both sites, so the parallel outcomes stay parallel by construction.",
+            "observed": "The same boolean predicate is written out twice within one function with different actions attached, and the matching threat-model comment ('a sofa:waiting label can outlive...') is also restated at both sites, lengthening the scan without adding information.",
+            "evidence": "Supplied head diff of src/sofa/decisions.py tick(): the label-drop condition inside 'if not isinstance(d, dict):' duplicates the next_step tuple that reappears in the last ladder branch; behavior itself is pinned green by the runner (C3/C4/C7 mutations each fail only their own case). Static reading.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Introduce one local name for the shared predicate, e.g. past_gate = sofa.get(\"next_step\") not in (None, \"human-gate\"), and use it in both the malformed-decision branch and the final elif, keeping the closed check as its own branch; a one-line cross-reference comment tying the two sites is the lighter alternative.",
+            "cause": "stranded-waiter-predicate-duplicated",
+            "signature": "560ff7d6dc446d412f56cf3c5d6446bec0a547b77057b0193eab40c87c41f98f"
+          },
+          "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py tick, not-a-dict decision branch (store.update(item[\"id\"], remove=[\"sofa:waiting\"]) with no supersede/decide call)",
+            "scenario": "A waiter advanced past the human gate (next_step='define-done') carrying a waiting decision and an open native gate - the live sofa-b43yuuxybpohyte5 shape - then loses its decision block to a hand edit or partial write before the next tick; the branch drops the label and continues.",
+            "expected": "The task invariant: no open native gate survives a tick on a closed or advanced waiter, and a stranded item keeps the sofa:waiting marker that makes it discoverable.",
+            "observed": "The label is removed without any gate close: supersede_decision and decide both need the decision id that lived only in the lost block, so the open gate survives and the item stays blocked out of store.ready() with no marker; the identical shape on a closed waiter leaves the gate open to resurface and block readiness after a reopen.",
+            "evidence": "Branch code in the diff: the only gate-closing paths in tick are supersede_decision and decide, both keyed on the decision record; no case in tests/sofa/test_decisions.py covers a non-dict decision with a surviving gate record, so this shape is unexecuted and rests on static reading.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Keep sofa:waiting when the decision record is unusable on a not-closed waiter (narrow the drop condition to closed waiters), and check whether the gate record links back to the waiter (store.links) so a surviving gate can be closed - or at least named in a diagnostic - before the only marker is dropped.",
+            "cause": "damaged-record-label-drop-strands-open-gate",
+            "signature": "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30"
+          },
+          "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py tick, not-a-dict decision branch: store.update return discarded, nothing appended to results before continue",
+            "scenario": "tick performs a damaged-record label repair; the CLI (decisions.py:317) and experiment (experiment.py:313) display tick's returned results as the record of what tick did.",
+            "expected": "Every repair tick performs appears in its returned results, as every other mutation path in tick does.",
+            "observed": "The label drop mutates the store but appends nothing, so an auditor of tick output cannot see that a stale sofa:waiting label - the only trace that a record was damaged - was force-removed.",
+            "evidence": "Diff: store.update(item[\"id\"], remove=[\"sofa:waiting\"]) is followed by continue with no results.append, while the closed, replay, deadline and next_step branches all append their records.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Append a compact record for the label drop (item id plus a repaired reason) to tick's results so the silent mutation is observable where tick's other repairs are.",
+            "cause": "silent-label-drop-missing-from-tick-results",
+            "signature": "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00"
+          },
+          "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py tick, damaged-record branch (the new not-isinstance branch between the rows scan and the closed check: store.update(item['id'], remove=['sofa:waiting']) then continue)",
+            "scenario": "A waiter's metadata.sofa.decision block is missing or not a dict (hand edit or corruption - the diff's own comment names 'a partial unwind, a hand edit') while item['status'] == 'closed' or sofa.next_step has moved past human-gate, and the native gate item created alongside the now-lost decision record is still status open. tick reaches the damaged-record branch, removes the sofa:waiting label and continues; it cannot close the gate because the gate id was carried in the lost record and the branch does not resolve the waiter's prerequisite link.",
+            "expected": "The task's own invariant - no sofa:waiting label AND no open native gate survives a tick on a closed or advanced waiter - holds for the damaged-record shape too: the gate is resolved and closed (for example through the waiter's prerequisite link) or the label is kept until the repair can actually complete.",
+            "observed": "The label is removed but the open gate is left standing with no reachable id. For an advanced waiter the open prerequisite gate keeps store.ready() from returning the item, so the waiter stays stranded out of its own queue while the change strips the very label that marked it for repair; base behavior for this shape was a loud KeyError aborting the sweep, so head quietly downgrades it to an invisible strand.",
+            "evidence": "Diff text of the new branch (remove=['sofa:waiting'] with no gate handling and no link lookup); the task invariant sentence; tests/sofa/test_decisions.py reading the gate id out of metadata.sofa.decision.id (test_tick_repairs_a_closed_waiter_without_an_operator_call), so the id is unavailable once that record is gone; inventory cases test_manual_gate_is_a_prerequisite_of_its_waiter and test_open_gate_blocks_readiness_until_it_closes pin that an open gate blocks readiness.",
+            "impact": "degraded - an advanced waiter with a damaged record stays blocked out of its queue indefinitely and invisibly: the label that every repair and report path keys on is gone, so no later tick, scan or dashboard shows the strand. Delayed workflow, not a wrong result.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In the damaged-record branch, resolve the gate through the waiter's prerequisite/link edge before dropping the label and close it when found; alternatively keep the sofa:waiting label whenever the waiter is unclosed and its readiness is still gate-blocked, so the item stays visible to the next repair sweep. Small change inside the new branch; bounded polish.",
+            "cause": "tick-damaged-record-label-strip-leaks-open-gate",
+            "signature": "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073"
+          },
+          "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py tick, damaged-record branch: the store.update(item['id'], remove=['sofa:waiting']) call outside decisions._decision_lock",
+            "scenario": "A waiter in the damaged-record branch is written by another path between the rows() snapshot and tick's store.update; the ottoman stale-write guard refuses the write and the exception propagates out of the tick loop.",
+            "expected": "The repair sweep survives contention on one damaged item, as the branch's own comment promises ('one damaged item skips its own repair instead of aborting every other waiter in this sweep').",
+            "observed": "The decide and supersede branches are serialized by the decision lock (inventory: test_lock_is_exclusive_across_threads, test_lock_is_reentrant_in_one_thread), but the new direct store.update is taken lockless and unguarded, so a refused stale write raises out of tick and abandons the remaining waiters in the sweep until the next refill cycle; the controller latches a fault for that cycle.",
+            "evidence": "Diff (only the new branch calls store.update directly; every other mutation goes through supersede_decision/decide); tests.ottoman.test_store.TrackerTests.test_guard_refuses_a_stale_write pinning that stale writes raise; tests.sofa.test_controller_tick.ControllerTickTests.test_a_raised_fault_latches_then_recovers_on_the_next_success pinning the latched fault and one-cycle recovery.",
+            "impact": "indirect - one refill cycle's repairs for the remaining waiters are skipped and a fault is latched; the next successful tick repairs them, so no permanent damage.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Wrap the branch's store.update in the decision lock or tolerate a refused stale write (re-read and skip), matching the defensive intent already written in the branch comment.",
+            "cause": "tick-label-strip-outside-decision-lock",
+            "signature": "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31"
+          },
+          "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py, tick, the `if not isinstance(d, dict):` branch with its nested `store.update(item[\"id\"], remove=[\"sofa:waiting\"])` - new at head 604a636c; at base eeb6eee the same shape raised KeyError at `item[\"metadata\"][\"sofa\"][\"decision\"]`",
+            "scenario": "A sofa:waiting label outlives its decision record (hand edit, or a shape from before the gate step) on an item that is closed or has moved past human-gate; the next tick must take the defensive branch, drop the stale label and repair every other waiter in the same sweep.",
+            "expected": "Every new branch of tick is driven by a guard case that fails when that branch is dropped, as C3/C4/C7 do for the three main branches; the project rule rates an unexecuted new path a merge blocker.",
+            "observed": "No collected case reaches the branch: base tick dereferenced metadata[\"sofa\"][\"decision\"] directly and raised on this shape, so no green base test can drive it (911/911 at eeb6eee), all three new cases build record-bearing waiters, and none of the four supplied mutation proofs targets this branch.",
+            "evidence": "Head hunk and base removed lines in the supplied diff; guard-proof inventory at 604a636c (closed branch to False, advanced branch to False, deadline unconditional, yaml types-line dropped) - none mutates the isinstance branch; suite counts 914/914 head vs 911/911 base. Static read; I ran nothing. Severity follows the project rule that an unexecuted new path rates major or unknown when it must block, not the degraded x rare impact reading.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer of this pull request",
+            "fix": "Add one guard case (C3-style metadata surgery: issue a closed item carrying sofa:waiting with no decision block) asserting tick removes the label, repairs nothing else for that item, and still repairs the other waiters in the sweep; it must be added before merge because the branch is new damage-tolerance surface that no check executes.",
+            "cause": "damaged-record-branch-unexecuted",
+            "signature": "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a"
+          },
+          "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py, tick defensive read and repair branches (head 604a636c)",
+            "scenario": "An open waiter carries the sofa:waiting label and a metadata decision block that is a dict but lacks a key the repair reads \u2014 e.g. 'id' on a record with a non-waiting state, or 'deadline' on a waiting record \u2014 left by a partial unwind or a hand edit, the same damage class the new code names.",
+            "expected": "Per the shipped guard's own stated intent ('the repair reads the block defensively so one damaged item skips its own repair instead of aborting every other waiter in this sweep'), that one item skips its repair and the rest of the sweep completes.",
+            "observed": "The guard covers only non-dict blocks (isinstance check). The decide-replay branch still indexes d['id'] and the deadline branch indexes d['deadline'] directly, so such a record raises KeyError inside tick and aborts the entire sweep \u2014 the same failure shape as base, contradicting the promise the new comment makes.",
+            "evidence": "Diff eeb6eee..604a636c src/sofa/decisions.py tick: 'if not isinstance(d, dict):' is the only shape guard; the subsequent 'decide(store, item[\"id\"], d[\"id\"], ...)' and 'datetime.fromisoformat(d[\"deadline\"])' are unguarded direct reads. None of the four supplied mutations exercises a dict-shaped damaged record (they cover branch removal and the unconditional deadline), so the gap is untested as well as unpinned.",
+            "impact": "Degraded: one damaged record stops repair of every waiter in that cycle and repeats every tick until the record is hand-fixed, leaving other stranded waiters blocked out of their queues; the fault is loud (a repeating tick error), not silent.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Extend the defensive read to the remaining key accesses \u2014 use d.get('id')/d.get('deadline') and route a record missing them through the same skip path as the non-dict branch (dropping the label when the item is closed or has left human-gate) \u2014 or, at minimum, narrow the comment to claim isolation from non-dict damage only.",
+            "cause": "tick-damaged-decision-guard-incomplete",
+            "signature": "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403"
+          }
+        },
+        "review_responses": {
+          "0dc6543620eaa741ee1bc11387cd1aca28f6d42f86bd263c552bc9747d751e30": "_repair_damaged_decision resolves open gates via store.gates_for blocks edge before any label drop (src/sofa/decisions.py:242-250).",
+          "0e366624a49eb528dcdb3911595cbbf1e25eff7fa433cfce70f6d31de0986d00": "Damaged-record repair returns a result record {id,state,gates}; tick extends results, no silent drop (src/sofa/decisions.py:251).",
+          "1aebeca3473113afa386eecb44444ca088061ed67cf00e16cc0802cbb89da403": "_decidable now validates id, deadline, actor, answer; this edit also rejects an unparseable or zone-less deadline, so no KeyError/TypeError aborts the sweep (src/sofa/decisions.py:225-243).",
+          "2f9b0c915d6bb2d94497856e03634873017b96dbc7b651935714eec0d4ded56a": "Executable guards added: test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting and test_tick_repairs_a_truncated_record_by_closing_its_gate (tests/sofa/test_decisions.py).",
+          "3fddf3877f433f53b7886980fbe86a0a15a23d4659ecdca57ef0ffae407b3b4c": "_decidable docstring scopes containment to the shapes it contains; replay comment names dict-shaped damage (src/sofa/decisions.py:225-243, 305-309).",
+          "64148c201be85c41edec89b5fa904b937b4448e4778872fbf5504482c80f3073": "Gate found through the waiter's blocks edge and resolved; label dropped only after gate close (src/sofa/decisions.py:242-250).",
+          "ed6b5c4057799a11ca9509ac25ec6f98ec452c0a547cdff3ec59e1ea69afee31": "Damaged-record gate resolve and label update both run under _decision_lock, no writer flock (src/sofa/decisions.py:241-250).",
+          "f408c4769095da19f54755f6990a84948ba37f99a058eb2205d923018b4f4e32": "Replay branch guard test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate plus two damaged-record guards added (tests/sofa/test_decisions.py).",
+          "560ff7d6dc446d412f56cf3c5d64446bec0a547b77057b0193eab40c87c41f98f": "One predicate, past_gate, shared by damaged repair and the final branch (src/sofa/decisions.py:288-292, 316-317)."
+        }
       },
       "park_reason": "Correction limit 4 reached: guard proof failed: C3 (tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter_without_an_operator_call, src/sofa/decisions.py): the suite failed, but not on the guard's own case",
       "remediation": {
@@ -1381,5 +2481,6 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-closed-waiter test> -> Given closed waiter with waiting decision and open gate, decisions.tick(store) returns it repaired: decision.state=='superseded', gate closed, label removed, no operator call. Absent today; tick only expires deadlines (decisions.py:107-115).\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-repairs-advanced-waiter test> -> Waiter at next_step='define-done' with waiting decision and open gate resolves on tick: decision terminal, gate closed, and store.ready() returns the waiter. Mirrors live case sofa-prrwsyxjvdv3fmzj/gate sofa-b43yuuxybpohyte5. Absent today.\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.<new tick-keeps-live-gate test> -> A non-overdue item at next_step='human-gate' with a waiting decision keeps its gate open and its label after tick; no premature supersede. Absent today; must pass before the change changes nothing here.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit 0, zero new ruff/mypy diagnostics, full suite green (756/756 once C1-C4,C7 are valid). Base: ruff 0, mypy 0, 755 pass / 1 error (broken sensor).",
-  "master_sha256": "45e304fb2dd8ebef2475f4a5dbef3350e5ef4c52ad26d2cf61c31d4f92eab18d"
+  "master_sha256": "45e304fb2dd8ebef2475f4a5dbef3350e5ef4c52ad26d2cf61c31d4f92eab18d",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 8; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply is missing these required keys: edits. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged"
 }
