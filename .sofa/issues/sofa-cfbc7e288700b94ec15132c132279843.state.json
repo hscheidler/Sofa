@@ -1,21 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-cfbc7e288700b94ec15132c132279843",
-  "rev": 33,
+  "rev": 38,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "33e7dc8c77df4b1a4d7529b0",
-    "expires": 1797366017.9496953
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-cfbc7e288700b94ec15132c132279843",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T19:23:36Z",
+  "updated": "2026-12-16T01:53:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -172,7 +169,7 @@
         "tests/sofa/test_operator_json_directory_binding.py (repair filed sensor)",
         "tests/sofa/test_project_config_pair_guard.py (new directory case)"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "7c0f8822bc004762ae6f6a8809b2a489",
       "approval_required": false,
       "impl": {
@@ -816,10 +813,34 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 4,
-        "last_correction": "guard proof failed: c1-directory-not-a-binding-pair-guard (tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding, src/sofa/project_config.py): mutation rejected (stale-old) | c7-reuse-path-is-file-preserved (tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding, src/sofa/project_config.py): mutation rejected (stale-old)"
+        "corrections": 0,
+        "last_correction": "guard proof failed: c1-directory-not-a-binding-pair-guard (tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding, src/sofa/project_config.py): mutation rejected (stale-old) | c7-reuse-path-is-file-preserved (tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding, src/sofa/project_config.py): mutation rejected (stale-old)",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard proof failed on stale preimage. Not code, not tests.\nc1/c7 mutation 'old' strings name `_operator_binding` helper with `.is_file()`.\nHelper absent at head d880fc77: src/sofa/project_config.py:448, :528 still inline `(private/\"operator.json\").exists()`.\nMutation apply rejected 'stale-old' twice. Correction limit 3 hit on harness mismatch, not on a real defect.\nguards array contradicts guard_proofs: both mutations re-proven this round, preimage rewritten to inline head predicate, cases failed under mutation, reverted unchanged.\nNo implementation defect. No permission gap. No widening needed.",
+            "instruction": "Rewrite the c1/c7 guard mutation preimages against head d880fc77's inline predicates at src/sofa/project_config.py:448 and :528 (no `_operator_binding` helper exists at head), re-apply both mutations in a scratch checkout, confirm both guard cases fail, then resume protect-tests.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: guard proof failed: c1-directory-not-a-binding-pair-guard (tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding, src/sofa/project_config.py): mutation rejected (stale-old) | c7-reuse-path-is-file-preserved (tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding, src/sofa/project_config.py): mutation rejected (stale-old)",
+            "at": "2026-12-16T00:32:53Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard proof failed on stale preimage. Not code, not tests.\nc1/c7 mutation 'old' strings name `_operator_binding` helper with `.is_file()`.\nHelper absent at head d880fc77: src/sofa/project_config.py:448, :528 still inline `(private/\"operator.json\").exists()`.\nMutation apply rejected 'stale-old' twice. Correction limit 3 hit on harness mismatch, not on a real defect.\nguards array contradicts guard_proofs: both mutations re-proven this round, preimage rewritten to inline head predicate, cases failed under mutation, reverted unchanged.\nNo implementation defect. No permission gap. No widening needed.",
+          "instruction": "Rewrite the c1/c7 guard mutation preimages against head d880fc77's inline predicates at src/sofa/project_config.py:448 and :528 (no `_operator_binding` helper exists at head), re-apply both mutations in a scratch checkout, confirm both guard cases fail, then resume protect-tests.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 3 reached: guard proof failed: c1-directory-not-a-binding-pair-guard (tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding, src/sofa/project_config.py): mutation rejected (stale-old) | c7-reuse-path-is-file-preserved (tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding, src/sofa/project_config.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "Original reproduction sensor, as filed: tests/sofa/test_operator_json_directory_binding.py::OperatorJsonDirectoryIsNotABinding::test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory -> RED before fix, by the binding path: init raises IsADirectoryError at src/sofa/project_config.py:528 instead of the ledger-without-binding refusal. The sensor as written cannot reach green: it calls the missing attribute `init` (function is `initialize_config` at :434) and asserts the refusal fires before any prompt, but the ledger block at :569,:574 runs after the interview, so prompt-abort fires first. Repair sensor to call `initialize_config(repo, \"chufu\")` and drop the pre-prompt assertion; prompt-ordering belongs to sofa-k5f3cecz7tnmlgzh.\nNew unittest case test_directory_operator_json_is_not_a_binding: Ledger.create(self.db, SOFT, HARD); (self.private/'operator.json').mkdir(); assertRaises ValueError around self._run(); message contains 'ledger exists but operator binding is missing' and str(self.db); assert not IsADirectoryError -> RED now (IsADirectoryError at src/sofa/project_config.py:528), GREEN after fix\nSame new case asserts ledger bytes unchanged (read_bytes before/after), operator.json still a directory, project.json absent -> GREEN after fix; ledger byte-identical to pinned bytes\nRun unittest test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses and InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned -> GREEN before and after: exact text 'operator binding exists but ledger is missing; restore it before running'\nRun unittest for ledger-present, no binding at all -> GREEN before and after: refunds message, db bytes unchanged, no project.json\nRun unittest asserting carried defaults 77 / 10.0 / 99.0 from a real operator.json file -> GREEN: a real file still supplies carried timing and limits (helper must not make :528 ignore files)\nRun unittest: fresh init writes operator.json as a file, Ledger.create(db, 25.0, 50.0) -> GREEN before and after\ngrep/static read that the reuse path keeps its is_file() binding test (same shared helper if introduced) -> Reuse path with project.json containing planner plus real operator.json returns path without interview; behaviour unchanged\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Exit 0, no new diagnostic (ruff select E4,E9,F; mypy files src/sofa,src/ottoman,src/diwan)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All green on candidate revision; no failure outside a deliberately red pre-implementation sensor",

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-54b8ee6313db7ccf802aa4b49075add1",
-  "rev": 20,
+  "rev": 24,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-54b8ee6313db7ccf802aa4b49075add1",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T15:38:31Z",
+  "updated": "2026-12-16T01:07:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -109,11 +110,10 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/project.py:177-230",
-        "src/sofa/project.py:182-229",
-        "src/sofa/project.py:189,196,207"
+        "src/sofa/project.py",
+        "tests/sofa/test_project_optional_arg.py"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "d8e21509db044f42bb86b2ca68750c48",
       "approval_required": false,
       "impl": {
@@ -607,7 +607,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 3,
+        "corrections": 0,
         "last_correction": "check-build failed: unit-tests: FAIL: test_every_other_changed_command_help_offers_the_default (tests.sofa.test_project_optional_arg.ChangedCommandHelpTests.test_every_other_changed_command_help_offers_the_default) (command='status') | AssertionError: 'the project root (default: the current directory)' not found in 'usage: sofa status [-h] [project]\\n\\npositional arguments:\\n  project\\n\\noptions:\\n  -h, --help  show ",
         "guard_pending": "unit-tests: ERROR: test_c4_subcommand_help_output_matches_the_base_contract (tests.sofa.test_project_argument_guards.HelpOutputGuard.test_c4_subcommand_help_output_matches_the_base_contract) (action='init', surface='parser') | AttributeError: module 'sofa.project' has no attribute 'build_parser' | ERROR: test_c4_subcommand_help_output_matches_the_base_contract (tests.sofa.test_project_argument_gua",
         "pending_guard_cases": [
@@ -679,9 +679,37 @@
             "evidence": "case parses src/sofa/project.py and asserts every add_parser call is a plain statement (its parent statement carries no .add_argument continuation) - the C8 checklist contract. The mutation re-adds a chained add_parser(...).add_argument(...) node, so the case fails. Red at base (the base line IS chained) until implement binds the parser to a name."
           }
         ],
-        "implement_head": "50f27bf805f5b753f763c613502c710efb38ee37"
+        "implement_head": "50f27bf805f5b753f763c613502c710efb38ee37",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Task deliberately changes help contract. Criteria C4: required sites (init, import-chufu-todo, launch, shutdown, status) drop root help sentence; optional sites keep it. New guard tests/sofa/test_project_argument_guards.py HelpOutputGuard pins sentence absent on required sites (assertNotIn). Existing protected test tests/sofa/test_project_optional_arg.py pins old help: asserts sentence present for status, shutdown, init, import-chufu-todo, launch. Unit-tests check: exactly 5 failures, all in that file's help assertions. Implement loop cannot edit protected test, so loop deadlocked. Note: task description says 'keep help text', but diff + C4 + new guard agree sentence drops on required sites. Legitimate behavior change, narrow exception needed. Regression core (project arg present, optional, Path('.') default) stays pinned.",
+            "instruction": "Update tests/sofa/test_project_optional_arg.py so its help assertions match the new contract \u2014 root sentence present only for file/report/dashboard, absent for init/import-chufu-todo/launch/shutdown/status \u2014 while keeping its [project] usage-token and parse-behavior assertions unchanged.",
+            "allowed_paths": [
+              "tests/sofa/test_project_optional_arg.py"
+            ],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_other_changed_command_help_offers_the_default (tests.sofa.test_project_optional_arg.ChangedCommandHelpTests.test_every_other_changed_command_help_offers_the_default) (command='status') | AssertionError: 'the project root (default: the current directory)' not found in 'usage: sofa status [-h] [project]\\n\\npositional arguments:\\n  project\\n\\noptions:\\n  -h, --help  show ",
+            "at": "2026-12-16T00:06:59Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Task deliberately changes help contract. Criteria C4: required sites (init, import-chufu-todo, launch, shutdown, status) drop root help sentence; optional sites keep it. New guard tests/sofa/test_project_argument_guards.py HelpOutputGuard pins sentence absent on required sites (assertNotIn). Existing protected test tests/sofa/test_project_optional_arg.py pins old help: asserts sentence present for status, shutdown, init, import-chufu-todo, launch. Unit-tests check: exactly 5 failures, all in that file's help assertions. Implement loop cannot edit protected test, so loop deadlocked. Note: task description says 'keep help text', but diff + C4 + new guard agree sentence drops on required sites. Legitimate behavior change, narrow exception needed. Regression core (project arg present, optional, Path('.') default) stays pinned.",
+          "instruction": "Update tests/sofa/test_project_optional_arg.py so its help assertions match the new contract \u2014 root sentence present only for file/report/dashboard, absent for init/import-chufu-todo/launch/shutdown/status \u2014 while keeping its [project] usage-token and parse-behavior assertions unchanged.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_project_optional_arg.py"
+          ]
+        }
       },
-      "park_reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_other_changed_command_help_offers_the_default (tests.sofa.test_project_optional_arg.ChangedCommandHelpTests.test_every_other_changed_command_help_offers_the_default) (command='status') | AssertionError: 'the project root (default: the current directory)' not found in 'usage: sofa status [-h] [project]\\n\\npositional arguments:\\n  project\\n\\noptions:\\n  -h, --help  show "
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "AST count in src/sofa/project.py: `ast.Call` nodes with func attr `add_argument` and first arg == Constant(\"project\"), report all; compare with HEAD 9ae0515 -> 6 at base; exactly 2 after, both inside `_add_project_argument` body, zero elsewhere\n`grep -c 'the project root (default: the current directory)' src/sofa/project.py` -> 3 at base (measured); 1 after, on the `_PROJECT_HELP` line\nNew test tests/sofa/test_project_arguments.py: `project.build_parser().parse_args([...])` for each subcommand, project token omitted and given; plus one `main()` parse path -> file/report/dashboard omitted project -> Path('.'); given -> that Path; init/import-chufu-todo/launch/shutdown/status/_plan omitted -> SystemExit code 2, given -> Path; identical to base behaviour\nSubprocess probe `PYTHONPATH=src python3 -m sofa.project <sub> --help` for init, import-chufu-todo, file, report, dashboard, launch; assert exit 0 and presence/absence of the root sentence and `[project]` -> file/report/dashboard and any optional site: `[project]` and the root sentence present; required sites: `[project]` present, root sentence absent; no other help diff vs base capture\nRead src/sofa/project.py:184-188; confirm `import-chufu-todo` parser is a named binding, not `add_parser(...).add_argument(...)` -> named binding present; no `add_parser(` call with an `.add_argument(` continuation in the file",

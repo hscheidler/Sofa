@@ -229,6 +229,28 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def merge_patch_removed(old, new):
+    """RFC 7386 replace semantics for a dict tree: keys removed from ``new`` become explicit nulls.
+
+    Store.update merges metadata with a JSON merge patch, so assigning a smaller map (for example a new
+    review round's findings/open set, or the implementer's resolved responses) would otherwise leave every
+    removed key from earlier rounds behind in storage and re-present stale findings forever.
+    """
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out, changed = dict(new), False
+    for key in old:
+        if key not in new:
+            out[key] = None
+            changed = True
+        elif isinstance(old.get(key), dict) and isinstance(new.get(key), dict):
+            cleaned = merge_patch_removed(old[key], new[key])
+            if cleaned is not new[key]:
+                out[key] = cleaned
+                changed = True
+    return out if changed else new
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -788,14 +810,60 @@ class Worker:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
+        recorded_tree = impl.get("tree")
+        if tree.exists() and recorded_tree != str(tree):
+            # cleanup marked the task tree removed, so an existing directory here is an unrecorded tree from an
+            # interrupted recreation or a first attempt that failed before projection. Keep a valid fresh tree,
+            # but when the
+            # task has a recorded head that is not an ancestor of the directory's HEAD, an older recovery built
+            # it from main: preserve it aside and rebuild from the pushed branch/recorded head below.
+            recorded_head = impl.get("head")
+            stale = False
+            if recorded_head:
+                actual = self.git(tree, "rev-parse", "HEAD")
+                if actual != recorded_head:
+                    try:
+                        self.git(self.repo, "merge-base", "--is-ancestor", recorded_head, actual)
+                    except Refused:
+                        stale = True
+            if stale:
+                self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            base = self.git(self.repo, "rev-parse", "HEAD")
-            if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+            start = None
+            for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                if not ref:
+                    continue
+                try:
+                    start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                    break
+                except Refused:
+                    continue
+            local = branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split()
+            if local:
+                if recorded_tree != str(tree) and start is not None:
+                    tip = self.git(self.repo, "rev-parse", branch)
+                    if tip != start:
+                        # The local branch was recreated from main by an older recovery; point it back at the
+                        # pushed task tip or recorded head before checking it out.
+                        self.git(self.repo, "branch", "-f", branch, start)
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
-                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
-            impl["base"] = base
+                # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
+                # reviewed HEAD still exist (remote-tracking ref or the recorded impl.head). Rebuilding the branch
+                # from the repository's current HEAD would silently replace the task change with main and make
+                # the recorded base..head diff include every commit since the old base. Prefer the existing work;
+                # fall back to the recorded base, and only then to the current HEAD.
+                if start is None:
+                    start = self.git(self.repo, "rev-parse", "HEAD")
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
+        if not impl.get("base"):
+            anchor = self.git(tree, "rev-parse", "HEAD")
+            try:
+                impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                        self.git(self.repo, "rev-parse", "HEAD"))
+            except Refused:
+                impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
@@ -1240,6 +1308,23 @@ class Worker:
             return base
         return upstream or base
 
+    def integrity_boundary(self, task, tree, impl, head):
+        """The commit the implement diff is judged against. A recorded protection head is used only while
+        it is still an ancestor of the implement commit: after a worktree/branch recovery the record can be
+        a commit from a discarded attempt, and diffing that stale tip against head sweeps unrelated main
+        history into the test-integrity check as if the implementer edited those sensors."""
+        boundary = impl.get("protection_head")
+        if boundary and head:
+            try:
+                self.git(tree, "merge-base", "--is-ancestor", boundary, head)
+            except Refused:
+                self.log("implement.protection_boundary_stale", issue=task["id"],
+                         protection_head=boundary, head=head)
+                boundary = None
+        if not boundary and head:
+            boundary = head + "^"
+        return boundary
+
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
         are unknown so the model's label is left alone.
@@ -1509,8 +1594,9 @@ class Worker:
             need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
             paths = []
             for raw in raw_paths:
-                normalized = safe_path(str(raw))
-                path = touchpoint_path(normalized)
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check.
+                path = safe_path(touchpoint_path(str(raw)))
                 if path and path not in paths:
                     paths.append(path)
             for path in paths:
@@ -1530,8 +1616,11 @@ class Worker:
             if decision == "allow_exception" and paths:
                 allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
                 m["touchpoints"] = sorted(allowed | set(paths))
-            if req.get("kind") == "correction_limit" or decision == "retry":
-                impl["corrections"] = 0
+            # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
+            # round, not a fresh full budget: the next correction lands at the configured cap and a further
+            # one returns to the referee (bounded by REFEREE_LIMIT) or parks. This holds for protected-test
+            # exception requests too, which are created by triage with corrections already over the cap.
+            impl["corrections"] = max(0, self.correction_limit(m) - 1)
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
             impl["referee_request"] = None
@@ -1659,7 +1748,7 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
-            boundary = impl.get("protection_head") or (head + "^" if head else None)
+            boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
             if computed and computed != out.get("integrity"):
@@ -1928,6 +2017,25 @@ class Worker:
         before_cases = set(self.test_inventory(tree))
         output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
                                       process="internal-defect")
+        decision = str(output.get("decision") or "reproduced").strip().lower().replace("_", "-")
+        if decision in ("not-reproduced", "not reproduced"):
+            allowed = (self.p.get("steps", {}).get("reproduce", {}).get("not_reproduced_kinds")
+                       or ["missing-information", "environment-mismatch", "not-in-current-build"])
+            kind = str(output.get("not_reproduced_kind") or "").strip().lower().replace("_", "-")
+            need(kind in allowed, "invalid not_reproduced_kind: " + repr(kind))
+            detail = output.get("observed") or output.get("scenario") or "not reproduced"
+            m["reproduction"] = dict(
+                status="not-reproduced", kind=kind, reason=kind + ": " + detail, test_ref=None,
+                observation=detail, scenario=output.get("scenario"), expected=output.get("expected"),
+                observed=output.get("observed"), diagnostic_gaps=output.get("diagnostic_gaps") or [],
+                environment_facts=output.get("environment_facts"),
+                questions=output.get("questions_for_reporter"),
+                external_info_needed=output.get("external_info_needed"),
+                attempts=impl.get("reproduce_attempts", 0))
+            self.log("implement.reproduce", issue=task["id"], status="not-reproduced", kind=kind,
+                     detail=detail, attempts=m["reproduction"]["attempts"])
+            self.finalize(run, output)
+            return self.project_reproduce(task, m, "unreproducible-defects")
         edits = output.get("edits") or []
         need(edits, "reproduce returned no test")
         before = self.git(tree, "rev-parse", "HEAD")
@@ -2000,10 +2108,32 @@ class Worker:
             m["next_step"] = "bisect-blame"
             add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
+
+    def store_metadata(self, task, m):
+        """Build the metadata patch for Store.update, nulling impl subkeys removed from the in-memory tree.
+
+        The patch is computed against the stored impl so removed review findings/open entries/responses are
+        actually deleted by the RFC merge instead of lingering as stale open work.
+        """
+        new_impl = m.get("impl")
+        if not isinstance(new_impl, dict):
+            return task["metadata"]
+        try:
+            old = ((self.store.issue(task["id"]).get("metadata") or {}).get("sofa") or {}).get("impl")
+        except Exception:
+            old = None
+        if not isinstance(old, dict):
+            return task["metadata"]
+        cleaned = merge_patch_removed(old, new_impl)
+        if cleaned is new_impl:
+            return task["metadata"]
+        metadata = dict(task["metadata"])
+        metadata["sofa"] = {**m, "impl": cleaned}
+        return metadata
 
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
@@ -2024,7 +2154,7 @@ class Worker:
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
         self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]

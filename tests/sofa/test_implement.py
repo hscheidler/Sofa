@@ -1162,6 +1162,22 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "rework")
             self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
 
+    def test_a_stale_protection_head_falls_back_to_the_implement_parent(self):
+        w = worker()
+        w.log = lambda *args, **kwargs: None
+        t = task()
+
+        def fake_git(tree, *args):
+            if args[:2] == ("merge-base", "--is-ancestor"):
+                raise Refused("git merge-base exited 1: not an ancestor")
+            raise AssertionError(args)
+
+        w.git = fake_git
+        self.assertEqual(w.integrity_boundary(t, ".", {"protection_head": "STALE"}, "HEAD"), "HEAD^")
+        # A live protection commit remains the boundary when it is still in head's history.
+        w.git = lambda tree, *args: None
+        self.assertEqual(w.integrity_boundary(t, ".", {"protection_head": "PROTECT"}, "HEAD"), "PROTECT")
+
     def test_a_loader_placeholder_is_the_signal_a_pending_guard_needs(self):
         # A module the change will create cannot import yet, so its case is absent from the inventory and the
         # module shows as a _FailedTest placeholder. That placeholder is what pending_guard matches; dropping it
