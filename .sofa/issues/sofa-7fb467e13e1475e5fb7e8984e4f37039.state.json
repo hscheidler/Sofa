@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-7fb467e13e1475e5fb7e8984e4f37039",
-  "rev": 220,
+  "rev": 226,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a6bb0ea3286e02327ec1aff9",
-    "expires": 1797415341.0920124
+    "token": "2c04ad73e3bf1625764d5801",
+    "expires": 1797418409.4013498
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-7fb467e13e1475e5fb7e8984e4f37039",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:deferred:implement.implement:1",
-    "sofa:q-pull-request",
-    "sofa:next-merge-conflict"
+    "sofa:deferred:validate-and-merge.merge-conflict:1",
+    "sofa:next-implement",
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:2"
   ],
-  "updated": "2026-12-16T09:02:21Z",
+  "updated": "2026-12-16T09:53:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -106,7 +107,7 @@
         "src/sofa/promote.py:480-491",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "merge-conflict",
+      "next_step": "implement",
       "released_by": "5c9ba8b169de4f6887a29200a39bb465",
       "approval_required": true,
       "decision": {
@@ -1217,7 +1218,7 @@
           }
         ],
         "implement_head": "4b2abb08f8206d513c6f1010c319c23d3f01acd6",
-        "corrections": 3,
+        "corrections": 4,
         "guard_proof_carry": {
           "head": "4b2abb08f8206d513c6f1010c319c23d3f01acd6",
           "digest": "cd0b6a113a3ac57dd5967ff8816140f56569a38f097ad20c6e2c07e378d2c400",
@@ -2103,217 +2104,6 @@
           "out_of_scope": {},
           "follow_ups": []
         },
-        "polish": {
-          "c64caaceb0c8c00cee93ef4f98ebe465bd47af2cb984e2d27f147e1f7120101f": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py conflict_cursor(), the changed_paths computation between previous_theirs and latest_theirs - its bare `except Refused: changed_paths = list(conflicts)` branch (head 189daee9)",
-            "scenario": "A task reaches the CONFLICT_ROUNDS cap on a conflict with main; origin/main has advanced, and the git diff between the stored previous_theirs and the new tip cannot run - e.g. the older revision's objects are absent (shallow/pruned local history) or the diff is refused for another git-level reason.",
-            "expected": "The cap holds when the conflicted paths' change cannot be determined: the conflict parks for a person (or consecutive fresh-base grants are bounded), so paid merge/review cycles stay bounded as the CONFLICT_ROUNDS contract promises.",
-            "observed": "The Refused branch treats every conflicted path as changed, resets the round and grants a fresh resolver round; in an environment where that diff persistently fails while main advances, every cap attempt grants another round and the mechanical park never happens. The branch is also untested: the two main-moving guard cases exercise only a successful diff.",
-            "evidence": "Diff hunk at head 189daee9 (conflict_cursor except-Refused branch); guard cases test_main_moving_without_conflicted_path_change_keeps_the_round_cap and test_main_moving_a_conflicted_path_grants_one_fresh_resolution_round cover only the successful-diff path; CONFLICT_ROUNDS contract comment promises a mechanical stop instead of cycling paid rounds.",
-            "impact": "Unbounded paid resolver/merge/review cycles in a persistent-diff-failure environment, each iteration a full resolver turn plus review - the exact waste the round cap exists to stop. Localized to conflicted tasks, operator-visible via logs; rare because this deployment keeps full local history (both rev-parses succeed in every exercised path).",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (bounded polish pass)",
-            "fix": "Fail closed or bound it: on Refused computing the path diff treat the change as undetermined-and-unchanged (changed_paths = [] so the cap parks), or limit consecutive fresh-base grants per task (e.g. one reset per task), and add a guard case for Refused on this diff.",
-            "cause": "conflict-fresh-base-diff-refused-fails-open",
-            "signature": "c64caaceb0c8c00cee93ef4f98ebe465bd47af2cb984e2d27f147e1f7120101f"
-          },
-          "2287a5f7b64db1d5a44204db5a44b4ac9d7f44b06cd3a1e0515f6f145364b6f8": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_promote.py MergeConflictTests.test_forge_refusal_with_local_conflict_uses_conflict_outcome, test_conflict_paths_never_push_or_force_push_main (reject turn), test_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route, test_probe_failures_are_unknown_never_a_conflict (fetch and diff variants)",
-            "scenario": "Run any probe-path test; the production trial_merge_conflicts finally-branch relies on git worktree remove --force to delete the scratch worktree directory, but the fake git returns success for worktree add/remove without touching the filesystem, so the real mkdtemp'd empty directory is never deleted.",
-            "expected": "Each probe test leaves no scratch directory behind (or the fake pairs with a real cleanup), so repeated suite runs do not accumulate /tmp/sofa-trial-merge-* dirs.",
-            "observed": "The fakes answer 'worktree add' and 'worktree remove' with SHA0 without creating or removing anything, while mkdtemp really creates the directory; the finally branch calls git worktree remove (fake success) and therefore skips shutil.rmtree, leaving an empty sofa-trial-merge-* directory per run.",
-            "evidence": "tests/sofa/test_promote.py fake git in the listed cases returns success for 'worktree add' and 'worktree remove' without touching the filesystem; tempfile.mkdtemp(prefix='sofa-trial-merge-') in trial_merge_conflicts is real, so the finally-branch's worktree-remove success path never rmtree's the real empty directory. Confirmed by reading the fake returns and the finally logic; not run (no shell authorization in this review step).",
-            "impact": "Slow disk-clutter accumulation on machines running the suite repeatedly; no behavioral effect on the code under test.",
-            "likelihood": "always",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "none",
-            "status": "open",
-            "owner": "none",
-            "fix": "In the three fakes, make 'worktree add' create a marker file inside the scratch dir and 'worktree remove' delete it, or assert the scratch dir is gone after merge() returns (e.g. glob tempfile.gettempdir() for sofa-trial-merge-* remnants); alternatively have the test stub trial_merge_conflicts where the probe's internals are not the subject.",
-            "cause": "trial-merge-probe-tests-leak-empty-scratch-dirs",
-            "signature": "2287a5f7b64db1d5a44204db5a44b4ac9d7f44b06cd3a1e0515f6f145364b6f8"
-          },
-          "4ff5c45ad7de1290e2ba08dbe60a7808a620dc826612b4b784386fb16b67f463": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_promote.py MergeConflictTests (resolve-turn cases all enter through the integrate_main conflicted() fixture; no case enters resolve_conflict via the c6 forge-refusal route)",
-            "scenario": "A forge 405 refusal with a conflicting local trial merge routes to merge-conflict; the subsequent resolver turn then operates on a task tree that was never merge-attempted (the trial merge ran in a scratch worktree).",
-            "expected": "A resolve turn reached via the forge-refusal route (task tree never merge-attempted) applies the resolver edits, passes checks, refreshes the inventory, pushes only the task refspec and re-enters review \u2014 the same guarantees pinned for the integration route.",
-            "observed": "Every resolve-turn test seeds the conflict through self.conflicted(), which represents the integration path where the task tree itself was merge-attempted. The forge-refusal path writes the same record shape (pinned by test_first_conflict_writes_the_exact_record_key_set) but from a probe in a scratch worktree, leaving the task tree un-merged; no test drives resolve_conflict from that entry state.",
-            "evidence": "tests/sofa/test_promote.py: the conflicted() fixture used by every resolve-turn test enters via integrate_main's conflict; no test constructs a merge_conflict record via trial_merge_conflicts/conflict_cursor on the forge-refusal branch and then runs a resolved turn against it.",
-            "impact": "If the two routes ever diverge in record content or tree state assumptions, the resolver could apply edits against an unexpected tree state and only integration-route regressions would be caught.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "none",
-            "status": "open",
-            "owner": "none",
-            "fix": "Add one case that seeds impl.merge_conflict through the forge-refusal route (merge_pull_request False + conflicting probe) and then drives validate() with a resolved resolver turn, asserting the same invariants as test_resolved_conflict_reenters_review_not_merge.",
-            "cause": "no-resolve-turn-test-from-forge-refusal-route",
-            "signature": "4ff5c45ad7de1290e2ba08dbe60a7808a620dc826612b4b784386fb16b67f463"
-          },
-          "58fd0eb5f46444a776002730d6abbda1fe01b3e632ab6b16ef42c412e861964c": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_promote.py OperatorMergeApprovalTests.test_review_honors_a_prior_operator_merge_approval",
-            "scenario": "A reviewer rejects with an open major finding while operator_merge_approved is set; review() overrides the decision to accept and routes to merge.",
-            "expected": "The audit trail keeps the reviewer's reject and its findings visible on the review record even when routing overrides the verdict, so the acceptance report can name the overridden findings.",
-            "observed": "The test stubs a reject verdict with a major finding and operator_merge_approved True and asserts validate returns 'merge' and the log event; it does not assert that the rejected findings remain recorded in impl['adversarial_review'] (open set/verdicts) for the record.",
-            "evidence": "tests/sofa/test_promote.py OperatorMergeApprovalTests.test_review_honors_a_prior_operator_merge_approval asserts only the returned next step; no assertion binds the rejected report to the stored impl['adversarial_review'] record under this override path.",
-            "impact": "Reduced auditability: a reviewer-rejected round that was overridden to accept could leave no stored trace of the rejected findings in the review record, weakening later convergence and operator reporting.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "none",
-            "status": "open",
-            "owner": "none",
-            "fix": "Extend the existing operator-approval case (or ReviewContextTests) to assert the overridden reject's findings are present in the persisted adversarial_review record after validate() returns 'merge'.",
-            "cause": "operator-approval-accept-does-not-assert-findings-recorded",
-            "signature": "58fd0eb5f46444a776002730d6abbda1fe01b3e632ab6b16ef42c412e861964c"
-          },
-          "f2fb5c16d486953ffb015fe13be62f935f79c9940364535ca69778db55fb7411": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py, _RESOLVED_FORMS definition and the fix/observed fallback branches of finding_status()",
-            "scenario": "A maintainer extending resolution detection reads finding_status and predicts that fix-text matching and observed-prefix matching share one vocabulary; the same phrase (e.g. 'fixed in head') closes a finding when it opens `observed` but not when it sits in `fix`, so closure behavior is mispredicted during future edits or review.",
-            "expected": "The two marker lists are visibly derived from one another, or each deliberate difference carries a comment naming which field it applies to and by what matching rule, so the asymmetry is a stated decision.",
-            "observed": "_RESOLVED_FORMS is a separate hand-maintained tuple overlapping _ADDRESSED_MARKERS: it omits 'applied' and 'separate work item' and adds 'fixed'. finding_status applies _ADDRESSED_MARKERS by substring to the `fix` text and _RESOLVED_FORMS by prefix to `observed`; only the tests (FindingStatusTests.test_a_none_status_reads_the_observed_or_fix_text, .test_marker_prose_in_the_observed_text_keeps_a_finding_open) pin which field closes which phrase.",
-            "evidence": "Static reading of the supplied diff vs base f8a4a0a5 and surrounding promote.py context; no check run by this perspective. The cumulative diff also carries sibling-task hunks and no implement-commit-scoped diff was supplied, so the finding is attributed to the diff as reviewed.",
-            "impact": "Recurring maintenance comprehension cost confined to one component; a future marker addition can silently diverge between the fields and closure behavior; no customer-facing wrong result.",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (implement step)",
-            "fix": "At each list definition add one comment line naming its field and matching rule (substring in fix vs prefix on lowered observed), or derive _RESOLVED_FORMS from _ADDRESSED_MARKERS with the deliberate additions ('fixed') and removals ('applied', 'separate work item') spelled out; no behavior change required.",
-            "cause": "derived-status-marker-lists-drift",
-            "signature": "f2fb5c16d486953ffb015fe13be62f935f79c9940364535ca69778db55fb7411"
-          },
-          "92c4b2b9e75cd93db48b26e8e1b9f134ba3dbe99d948f5888736657c371e8c13": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py, Promoter.review() previous_open construction and Promoter.review_convergence() previous_open assignment",
-            "scenario": "A maintainer changes how the previous round's still-open set is read (renaming the stored key or adding a third record shape) and updates one of the two sites; the reviewer prompt context and the escalation comparison then read different sets, so review_convergence compares the open count against a set the reviewers were never handed, silently.",
-            "expected": "One definition of 'the previous round's open set' serves both the prompt context and the convergence comparison.",
-            "observed": "review() derives prior_source with previous['open'] if 'open' in previous else (previous.get('findings') or {}) plus signature/cause backfill, and review_convergence() re-derives the same expression as prior['open'] if 'open' in prior else (prior.get('findings') or {}); both sites carry near-identical comments describing the same membership-not-truthiness legacy rule.",
-            "evidence": "Static reading of the supplied diff vs base f8a4a0a5: the expression pre-exists in review_convergence and this diff adds the second copy in review(). ReviewContextTests and DecisionTests pin each site independently, so a one-site edit passes the suite silently today. No check run by this perspective; sibling-hunk caveat as in the other finding.",
-            "impact": "Recurring maintenance cost in one component: a single-site change produces divergent prompt versus escalation views of the same data with no diagnostic; no direct customer workflow break.",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (implement step)",
-            "fix": "Extract a small helper (for example a staticmethod previous_open_set(record) returning the mapping) and call it from both review() and review_convergence(), keeping the signature/cause backfill at the prompt-construction site only.",
-            "cause": "previous-open-set-selection-duplicated",
-            "signature": "92c4b2b9e75cd93db48b26e8e1b9f134ba3dbe99d948f5888736657c371e8c13"
-          },
-          "470c2ba5e468b2ff0c3129ce5ef0a70ca2608566c651de38c6d3ccf62d22b25f": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py conflict_cursor, except Refused fallback in the fresh-base check (changed_paths = list(conflicts))",
-            "scenario": "A conflict has survived CONFLICT_ROUNDS (round >= 2), main advances to a new tip (the runner commits snapshots to main constantly), and the git diff between the previous and latest main tips on the conflicted paths fails (for example a transient git fault or lock).",
-            "expected": "An unmeasurable staleness check must not grant a fresh resolution round: on a failed diff the code should keep the documented park (the round cap exists precisely to stop mechanical cycling) or surface the unknown to a person, per the code's own comment that only a change to a conflicted path can change the hunks.",
-            "observed": "On Refused from the diff, changed_paths is set to all conflicted paths, prior_round is reset to 0 and the resolver turn is granted again with round 1; if the diff keeps failing while main keeps moving, the cap never engages and paid resolver/review cycles continue indefinitely.",
-            "evidence": "Diff hunk of conflict_cursor: 'except Refused: changed_paths = list(conflicts)' directly before 'prior_round = 0'; contrast with the fail-closed rev-parse guard above it (latest_theirs None -> park). No test in tests/sofa/test_promote.py exercises the except branch; tests cover only the diff-success outcomes (test_main_moving_without_conflicted_path_change_keeps_the_round_cap, test_main_moving_a_conflicted_path_grants_one_fresh_resolution_round).",
-            "impact": "Degraded: the operator's round cap against unresolvable conflicts can be bypassed, extending paid merge/resolver/review cycles; a person stop is deferred.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of this change",
-            "fix": "Fail closed on the measurement failure: on Refused from the staleness diff leave changed_paths empty so the park cap holds (or park naming the unmeasurable check), and add a test executing the except branch that asserts the cap still parks.",
-            "cause": "conflict-fresh-round-granted-when-staleness-diff-fails",
-            "signature": "470c2ba5e468b2ff0c3129ce5ef0a70ca2608566c651de38c6d3ccf62d22b25f"
-          },
-          "e84f032b6a962dd22e71d2816a8283e7c06a273600a16919e6ca869759cebe85": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py, trial_merge_conflicts finally block (worktree remove --force fallback to shutil.rmtree)",
-            "scenario": "A forge 405/423 refusal triggers the local trial-merge probe; the scratch worktree is created via git worktree add --detach, then its removal is refused (locked or contended admin entry), so the finally block falls back to shutil.rmtree and deletes the directory.",
-            "expected": "The scratch worktree is fully deregistered: no git worktree admin entry outlives its directory, so the shared repo's worktree list stays free of phantom entries.",
-            "observed": "The directory is deleted but the repo-level .git/worktrees/<name> admin entry remains until git worktree prune runs; git worktree list reports a phantom worktree at the deleted path, and the guard test test_probe_failures_are_unknown_never_a_conflict pins only the merge.trial_merge_cleanup_failed log event, not deregistration. Litter accumulates at the cleanup-failure rate; unique mkdtemp paths prevent collisions, and git prune cleans it, so no functional breakage.",
-            "evidence": "Head code at 189daee9: finally block branches on added, calls git worktree remove --force, catches Refused, logs merge.trial_merge_cleanup_failed and calls shutil.rmtree(scratch, ignore_errors=True) \u2014 no git worktree prune anywhere in the function. Static reading of git worktree semantics: rmtree does not remove the registered admin entry.",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (bounded polish pass)",
-            "fix": "In the finally fallback after shutil.rmtree, also invoke git worktree prune at repo level (or git worktree remove after the directory delete) so no admin entry outlives its directory; keep the merge.trial_merge_cleanup_failed log event unchanged.",
-            "cause": "trial-merge-cleanup-leaves-stale-worktree-admin-entry",
-            "signature": "e84f032b6a962dd22e71d2816a8283e7c06a273600a16919e6ca869759cebe85"
-          },
-          "7b7833bd565b66e8bc73142bf84cfb2bfeac033680d4afbdc35fe4f392855f89": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py, store_metadata except branch (best-effort store.issue read)",
-            "scenario": "The store read inside store_metadata raises transiently (store fault or lease flake) while the following guarded store.update succeeds; the returned plain current payload lacks the explicit null deletes the accepted review just wrote.",
-            "expected": "When the stored snapshot cannot be read, the metadata write must not silently degrade to a key-by-key merge that keeps removed keys such as review_findings_to_address and polish.",
-            "observed": "The exception is logged as implement.metadata_read_failed and the plain payload is written; the RFC 7386 deletes are dropped, so stale routing keys persist in storage and a later implement correction can chase findings the accepted review already cleared \u2014 one wasted paid correction round in a rare fault window. No data corruption and the event names the cause.",
-            "evidence": "Head code at 189daee9: store_metadata catches Exception around self.store.issue, logs, and returns current unchanged; callers pass the result to store.update metadata. Static reasoning; the guard test MetadataPatchTests pins the healthy path only.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (bounded polish pass)",
-            "fix": "Fail closed: re-raise from the except branch (or return a sentinel that aborts the update) so the guarded update is never written without the computed null deletes; keep the implement.metadata_read_failed log event.",
-            "cause": "store-metadata-read-failure-writes-plain-payload-without-null-deletes",
-            "signature": "7b7833bd565b66e8bc73142bf84cfb2bfeac033680d4afbdc35fe4f392855f89"
-          },
-          "3ad243bd4dbcecc3caea33a4c516420e1e9da8c6326719bc8872192c94ffc925": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py trial_merge_conflicts finally block (worktree remove cleanup)",
-            "scenario": "The probe body guards every call with except (Refused, OSError) and returns None so any probe failure is reported as unknown, but the finally's cleanup call self.git(self.repo, 'worktree', 'remove', '--force', scratch) catches only Refused. If the git wrapper signals the cleanup refusal (or spawn failure) as OSError instead \u2014 the body's own clause treats git-raised OSError as plausible \u2014 the exception escapes the finally, discards the already-computed tri-state result (conflicts or []), and surfaces as an unhandled step failure instead of the promised None-or-result contract.",
-            "expected": "A cleanup failure in the finally never masks a computed probe result: cleanup catches the same failure set the body does, so the caller always receives the tri-state (conflicts / [] / None) and a persistent cleanup failure degrades to the logged rmtree fallback, not an escaping exception.",
-            "observed": "except Refused only; an OSError from the cleanup git call propagates out of the finally and replaces the probe's return value with an exception, which the merge step then reports as a failed step rather than routing on the probe's answer.",
-            "evidence": "Static reading of the diff: trial_merge_conflicts body ends with 'except (Refused, OSError) as exc: ... return None' while its finally contains 'except Refused as exc: self.log(...merge.trial_merge_cleanup_failed...); shutil.rmtree(...)'. tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict exercises only Refused on the remove path, so the OSError variant of the same cleanup refusal is unpinned and unguarded.",
-            "impact": "A worktree whose cleanup fails with an OSError-representable error makes the whole merge step raise instead of returning to rework or recording the conflict; the runner's step-failure handling retries it, costing a paid retry round for a condition the probe was specifically built to classify gracefully. No data loss: the record and refs stay consistent.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (implement step)",
-            "fix": "In trial_merge_conflicts' finally, catch (Refused, OSError) around the worktree remove exactly as the body does, so cleanup failure logs merge.trial_merge_cleanup_failed and falls back to rmtree without discarding the probe's result; optionally extend test_probe_failures_are_unknown_never_a_conflict's fake to raise OSError on worktree remove for one case and assert the return value is still the computed result.",
-            "cause": "trial-merge-probe-finally-cleanup-catches-only-refused",
-            "signature": "3ad243bd4dbcecc3caea33a4c516420e1e9da8c6326719bc8872192c94ffc925"
-          },
-          "c90de5bf593859678de5018e8154e79517a9ccee725b054ab703fdcbedda0e79": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py trial_merge_conflicts finally block (shutil.rmtree fallback branches)",
-            "scenario": "When git worktree remove --force is refused (locked worktree, transient repo state) the fallback shutil.rmtree(scratch, ignore_errors=True) deletes the directory but never unregisters it, leaving a stale .git/worktrees/<sofa-trial-merge-*> entry pointing at a vanished path in the shared repository. The failure is logged, but nothing prunes the registration, so every later worktree listing carries the dangling entry until someone runs git worktree prune.",
-            "expected": "Either the registration is removed when the directory is force-deleted (a git worktree prune after the rmtree), or the log event names the leftover registration so the operator's one-command recovery is discoverable without re-deriving it.",
-            "observed": "The rmtree fallback (both the not-added branch and the cleanup-failed branch) leaves the git worktree administrative entry in place; merge.trial_merge_cleanup_failed records the path but not that a stale registration now exists in .git/worktrees.",
-            "evidence": "Static reading of the diff's finally block: both fallback paths end at shutil.rmtree(..., ignore_errors=True) with no git worktree prune and no mention of the leftover registration; the shared repo is the one used by every task worktree, so the stale entry accumulates there. Recoverable by git worktree prune; no project data affected.",
-            "impact": "Cosmetic-to-operations only: dangling worktree entries clutter git worktree list and can confuse a later operator inspecting worktrees after a probe failure; git tolerates and can prune them, and the tracked path is a throwaway temp dir, so no workflow is blocked.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-7fb467e13e1475e5fb7e8984e4f37039 (implement step)",
-            "fix": "After the rmtree fallback in the finally, best-effort self.git(self.repo, 'worktree', 'prune') (or append the dangling registration to the merge.trial_merge_cleanup_failed log payload) so the shared repository is left without dangling worktree entries.",
-            "cause": "rmtree-fallback-leaves-stale-git-worktree-registration",
-            "signature": "c90de5bf593859678de5018e8154e79517a9ccee725b054ab703fdcbedda0e79"
-          }
-        },
         "review_findings_to_address": {
           "c64caaceb0c8c00cee93ef4f98ebe465bd47af2cb984e2d27f147e1f7120101f": {
             "attribution": "introduced",
@@ -2547,11 +2337,67 @@
           "ours": "4b2abb08f8206d513c6f1010c319c23d3f01acd6",
           "theirs": "ba41302ad8e994d043d7017357ce0255fb7fc775",
           "round": 1
-        }
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_review_context_carries_the_advance_guard_proofs_in_order (tests.sofa.test_implement.GuardProofsCompositionTests.test_review_context_carries_the_advance_guard_proofs_in_order)",
+                "AttributeError: 'FakeStore' object has no attribute 'issue'",
+                "FAIL: test_absent_remote_branch_pushes_without_expect (tests.sofa.test_promote_publish_divergence_guard.AbsentRemoteBranchTests.test_absent_remote_branch_pushes_without_expect)",
+                "AssertionError: True is not false",
+                "FAIL: test_publish_path_tolerates_diverged_remote (tests.sofa.test_promote_publish_divergence_guard.PublishDivergenceTests.test_publish_path_tolerates_diverged_remote)",
+                "AssertionError: 0 != 1",
+                "FAIL: test_push_argv_carries_explicit_lease_expect (tests.sofa.test_promote_publish_divergence_guard.PublishDivergenceTests.test_push_argv_carries_explicit_lease_expect)",
+                "AssertionError: '--force-with-lease=refs/heads/sofa/task-demo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' not found in ['-c', 'core.sshCommand=ssh -F /dev/null', 'push', '--quiet', '--force-with-lease', 'origin', 'HEAD:refs/heads/sofa/task-demo']",
+                "FAILED (failures=3, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1303,
+                "passed": 1299,
+                "failed": 4
+              },
+              "failures": [
+                "test_review_context_carries_the_advance_guard_proofs_in_order",
+                "test_absent_remote_branch_pushes_without_expect",
+                "test_publish_path_tolerates_diverged_remote",
+                "test_push_argv_carries_explicit_lease_expect"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_review_context_carries_the_advance_guard_proofs_in_order (tests.sofa.test_implement.GuardProofsCompositionTests.test_review_context_carries_the_advance_guard_proofs_in_order) | AttributeError: 'FakeStore' object has no attribute 'issue' | FAIL: test_absent_remote_branch_pushes_without_expect (tests.sofa.test_promote_publish_divergence_guard.AbsentRemoteBranchTests.test_abse"
       }
     }
   },
   "acceptance_criteria": "tests.sofa.test_promote.MergeConflictTests.test_conflict_paths_never_push_or_force_push_main -> git argv recorded across resolve/reject turns contains no push to refs/heads/main and no --force onto main; only HEAD:refs/heads/sofa/task-* refspecs\ntests.sofa.test_promote.MergeConflictTests.test_forge_refusal_with_local_conflict_uses_conflict_outcome -> merge_pull_request HTTP 405 with local trial merge conflicting routes to merge-conflict outcome, not generic rework reason 'pull request could not be merged (conflict or checks)'\noperator gate review of route change -> human gate approval recorded on closing task (risk high -> human_gate required)\npython -m ruff check . ; python -m mypy sofa ; python -m unittest discover -s tests -p 'test_*.py' -> exit 0; full unfiltered suite passed with no new ruff/mypy diagnostic; total == passed",
   "master_sha256": "a7a0645d1927ac54a23166bab49fed29632372605e23588d9034a2820bfc2d1c",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 5; no retry charged\nPlanning paused: unreconciled provider request; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply is missing these required keys: change_risk. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; change_risk: ?; evidence: ?; findings: ?.; deferred 7; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 8; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 9; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; change_risk: ?; evidence: ?; findings: ?.; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: budget-exhausted; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 5; no retry charged\nPlanning paused: unreconciled provider request; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply is missing these required keys: change_risk. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; change_risk: ?; evidence: ?; findings: ?.; deferred 7; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 8; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 9; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; change_risk: ?; evidence: ?; findings: ?.; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: budget-exhausted; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged"
 }
