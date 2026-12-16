@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "sofa-26ec23f27f852304d0615d943671b7bc",
+  "rev": 3,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "59b0576fbc6625d767876dbc",
+    "expires": 1797452580.5745757
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-26ec23f27f852304d0615d943671b7bc",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-16T19:23:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "96ee5e836f214ca190266c74a1c8e316",
+      "parent": "sofa-roygwoqmvjr4d2ho",
+      "base": "b5eeda2eff41a67b06547a181813abba485df85d",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Checked /source at repo HEAD b5eeda2. src/sofa/deploy.py 99 lines, defines only _git, head, installed_revision, pending, state_path, read_state, write_state. No settings(). grep -rn after_merges src tests config -> 0. grep -rn self_deploy config -> 0. No caller of the key anywhere. Reporter claim 'reader unconfirmed' matches code. Reporter's PR #282 diff claim (process.sofa.yaml, profile.py, test_deploy.py only) not verifiable here: b81173b3 and task branch absent from checkout. Item work tree check supplied by runner record at base 84eb2f2: tests/sofa/test_deploy_settings_reader.py red, AttributeError 'sofa.deploy' has no attribute 'settings', 4 fails / 1417 pass. Severity criteria matched: minor = real defect, rare occurrence, localized blast radius, no identified affected caller; boundary 'wrong results never minor' not matched, no wrong result observable because no consumer reads the key. Likelihood unknown: zero call sites, frequency not measurable. Risk medium: change adds a new public seam in deploy.py, boundary raises public API addition one level over low. Rollback: delete added settings() and its test.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should settings(profile_doc) ship with this item, or wait for the self-deploy feature item sofa-mlzbts3ak35nyz2v that would add the consumer?",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete added deploy.settings() and tests/sofa/test_deploy_settings_reader.py. No state file, no migration, no consumer. git revert restores prior behavior.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Self-deploy threshold key has no reader. Config knob inert. Feature cannot fire."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_deploy_settings_reader.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy_settings_reader -v",
+          "expected": "4/4 green: absent block => 1, present 0 => 0, positive 2 => 2, reader exists. Red today: 4 fail / 1417 pass, AttributeError module 'sofa.deploy' has no attribute 'settings'",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/deploy.py",
+          "check": "PYTHONPATH=src python -c 'from sofa import deploy; assert deploy.settings({})==1; assert deploy.settings({\"self_deploy\":{\"after_merges\":0}})==0; assert deploy.settings({\"self_deploy\":{\"after_merges\":2}})==2'",
+          "expected": "calls settings(profile_doc) three times, absent=>1, explicit 0 preserved, 2 passes through, exit 0",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_deploy.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy.PendingTests",
+          "expected": "green before and after: pending() deployable-set counting and bootstrap unchanged. Not run in /source; state unverified",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "0 diagnostics, exit 0, no new code added to ignore lists",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite exit 0 with no new diagnostic; 1421 pass at base 84eb2f2 once the 4 reader legs turn green (1417 pass + 4 fail today)",
+          "id": "C5",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-roygwoqmvjr4d2ho",
+          "parent-child"
+        ],
+        [
+          "sofa-0e5c27a95346eec8eb53390a05305d92",
+          "validates"
+        ],
+        [
+          "sofa-40742a42f67b730731404fd61615a6a0",
+          "validates"
+        ],
+        [
+          "sofa-11231a25ad42be0071084c7fbe0f62e0",
+          "validates"
+        ],
+        [
+          "sofa-8f2bf93b6264781cec850c27769de889",
+          "validates"
+        ],
+        [
+          "sofa-f0131af45be37c5b853fb2d0b2e4322b",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/deploy.py:90 (insert settings after write_state)",
+        "tests/sofa/test_deploy_settings_reader.py (protected, read-only)",
+        "tests/sofa/test_deploy.py:43 (pending guard, behavior unchanged)"
+      ],
+      "next_step": "worktree",
+      "released_by": "96ee5e836f214ca190266c74a1c8e316",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy_settings_reader -v -> 4/4 green: absent block => 1, present 0 => 0, positive 2 => 2, reader exists. Red today: 4 fail / 1417 pass, AttributeError module 'sofa.deploy' has no attribute 'settings'\nPYTHONPATH=src python -c 'from sofa import deploy; assert deploy.settings({})==1; assert deploy.settings({\"self_deploy\":{\"after_merges\":0}})==0; assert deploy.settings({\"self_deploy\":{\"after_merges\":2}})==2' -> calls settings(profile_doc) three times, absent=>1, explicit 0 preserved, 2 passes through, exit 0\nPYTHONPATH=src python -m unittest tests.sofa.test_deploy.PendingTests -> green before and after: pending() deployable-set counting and bootstrap unchanged. Not run in /source; state unverified\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> 0 diagnostics, exit 0, no new code added to ignore lists\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite exit 0 with no new diagnostic; 1421 pass at base 84eb2f2 once the 4 reader legs turn green (1417 pass + 4 fail today)",
+  "master_sha256": "b52dd7eadb58ae152e1214cef311e4f1f6192b2333dc018a283d9495927f6b2b"
+}
