@@ -539,12 +539,6 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
-# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, merge()'s first-conflict
-# branch) must write exactly these keys; a key it drops, renames or adds breaks every consumer of the
-# record - the resolver turn, the round cap and a resumed run all read named keys.
-CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
-
-
 class FindingCausePreservationTests(unittest.TestCase):
     def test_cause_and_signature_survive_normalization_and_stabilize_the_key(self):
         signature = "a" * 64
@@ -580,6 +574,23 @@ class OperatorMergeApprovalTests(unittest.TestCase):
         # The overridden reject stays recorded for audit: routing accepts, but the findings remain visible.
         self.assertEqual(m["impl"]["adversarial_review"]["decision"], "accept")
         self.assertTrue(m["impl"]["adversarial_review"]["findings"])
+
+
+# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, merge()'s first-conflict
+# branch) must write exactly these keys; a key it drops, renames or adds breaks every consumer of the
+# record - the resolver turn, the round cap and a resumed run all read named keys.
+# c1 guard constant: the exact key set a merge_conflict record must carry through every hand-off.
+# The fresh record writer (src/sofa/promote.py, merge()'s first-conflict branch) must write exactly
+# these keys; a key it drops, renames or adds breaks every consumer - the resolver turn, the round cap
+# and a resumed run all read named keys. The park spread (src/sofa/promote.py merge, the
+# CONFLICT_ROUNDS cap at :414) rewrites it, and the resolver turn (resolve_conflict, context
+# built at :466-473) reads it into the turn context. A key dropped or added at either side is the
+# drift caught below: a park spread replaced by a fresh {"paths": ...} record loses
+# base/ours/theirs/round, and a reader-side rename loses the value before the turn sees it. Both
+# writers are pinned by the exact set, never by the fields one test happens to read. Which
+# criterion each case answers: c2 pins the park writer, c3 pins the resolver hand-off, and c7
+# keeps both cases at the exact-set strength so neither can be weakened to the fields it reads.
+CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
 
 class MergeConflictTests(unittest.TestCase):
@@ -806,6 +817,79 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
+    def test_park_rewrite_keeps_the_exact_record_key_set(self):
+        # c2. Writer pinned: the park spread at src/sofa/promote.py (round cap). Drift caught: the
+        # spread replaced by a fresh {"paths": ...} record, dropping base/ours/theirs/round, so the
+        # parked record no longer tells what conflicted. The exact key set is asserted, not just the
+        # fields the park test reads, because a dropped base/ours/theirs parks green today.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "parked")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
+        self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])
+        self.assertIn("merge conflict", m["park_reason"])
+
+    def test_resolver_turn_receives_the_exact_record_key_set(self):
+        # c3. Reader pinned: resolve_conflict (src/sofa/promote.py) turning the recorded record into
+        # the resolver turn's context. Drift caught: a record key lost or read under a drifted name
+        # before the hand-off, so the turn no longer sees the same 5-key record it reconciles from.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append((step, context))
+            return {"outcome": "resolved", "edits": [], "note": "ok"}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "adversarial-review")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS,
+                         "the record survives the hand-off")   # same 5-key record after the hand-off
+        _step, ctx = turns[0]
+        for key in ("base", "ours", "theirs", "round", "conflicts"):
+            self.assertIn(key, ctx)                             # every record key reaches the turn
+        self.assertEqual(ctx["base"], mc["base"])
+        self.assertEqual(ctx["ours"], mc["ours"])
+        self.assertEqual(ctx["theirs"], mc["theirs"])
+        self.assertEqual(ctx["round"], mc["round"])
+        self.assertEqual(ctx["conflicts"], mc["paths"])
+
+    def test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read(self):
+        # c7. Meta-guard over the two key-set cases: each must still assert the exact record
+        # key set, never a weaker subset read. A case weakened to the fields it happens to
+        # check stops guarding the writer or the reader hand-off; this goes red on that.
+        import inspect
+        # The needle keeps the `self.` receiver: the lines matched are stripped statements, so an
+        # assertEqual-only needle never matched an executed call and this guard went red on both
+        # cases it protects (the defect this rework fixes). It still stops before the closing
+        # paren, so the resolver case's message argument on the next line does not weaken the match.
+        needle = "self.assertEqual(set(mc), CONFLICT_RECORD_KEYS"
+        for name in ("test_park_rewrite_keeps_the_exact_record_key_set",
+                     "test_resolver_turn_receives_the_exact_record_key_set"):
+            src = inspect.getsource(getattr(MergeConflictTests, name))
+            # Comment-only lines are dropped before matching. inspect.getsource returns comments verbatim, so a
+            # case that comments out its exact-set call still carried the needle as text and this guard stayed
+            # green: the drift caught is a case weakened by commenting the assertion, not only by replacing it.
+            # The needle stops before the closing paren so one needle pins both cases: the resolver case passes a
+            # message argument on the following line, while a bare call and a commented-out call are told apart.
+            executed = [line.strip() for line in src.splitlines()
+                        if line.strip() and not line.strip().startswith("#")]
+            self.assertTrue(any(line.startswith(needle) for line in executed),
+                            "%s no longer executes the exact-set assertion" % name)
 
     def test_main_moving_without_conflicted_path_change_keeps_the_round_cap(self):
         store, log = FakeStore(), {}
