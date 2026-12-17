@@ -715,3 +715,79 @@ The effective concurrency and agent pools.** Limits per project, queue, model pr
 | G14 | Effort-proportional verification: nothing let a low-risk change get less verification than a high-risk one | §2, §5 | Deferred, out of MVP scope: `check-build`, `verify-done` and `adversarial-review` stay on at every level. Proportionality is expressed by the severity's and risk's sensor set, reviewer cap, perspective list and round cap. The encoding must not change when the switch comes into scope |
 | G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized: no step said where a measured value replaces the default, and there was no record of what a measured value measured or when it reverts | `classify-indirect`, §2a, `review-prediction` | Settled: the Coordinator owns `threshold_record` artifacts (value, measure, sample size, setting run, revert condition — Work Item Schema.md §3) and updates them from the step-run traces joined to the work item (§6.7, §6.16); the ledger's estimate-versus-actual cost per run is the measurement, and the classifier records the criteria and evidence it matched as what a measured threshold is compared against (§6.14). M1 still runs empirical first: it configures no measured threshold for `verify-quality`, only a prediction plus Coordinator judgement, so every record starts at the default with no revert condition yet |
 | G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | README § Effect keys, `risk.yaml`, §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |
+
+## 8. Operations runbook
+
+Operator-facing facts a deployment needs. Root README.md keeps its own copy until the cleanup step that owns removing it; this section is the design copy that the later README cleanup points at.
+
+### 8.1 First run in Chufu
+
+In Bash inside the Linux devcontainer:
+
+```bash
+unset -f sofa 2>/dev/null       # only if an older experiment defined a shell function
+cd /workspaces/b-tree
+sofa init .
+sofa import-chufu-todo .        # optional; unchanged entries are reused
+sofa status .
+sofa launch .
+```
+
+`sofa init .` proposes the **Chufu intake and planning** workflow in this checkout, confirms the local OpenAI-compatible API base (default `http://host.docker.internal:8080/v1`), picks a model from its `/models` inventory, and confirms the decision owner and step timeout. Discovery sends neither an API key nor issue text. `sofa launch .`, not `init`, authorizes processing with the saved binding. No separate gateway virtualenv or manual ledger setup is needed. `sofa init . --workflow chufu` selects this workflow in another project or changes a model; `sofa init . --workflow none` gives a database with no model work.
+
+`sofa status .` reports the resolved workflow, eligible count, active issues and steps, the log path and health. `sofa shutdown .` stops taking new work, names the active steps and waits for them; Ctrl-C while waiting (or `--force`) cancels the remaining worker trees and holds interrupted issues for inspection.
+
+### 8.2 Controller log and step transcripts
+
+To choose log destinations:
+
+```bash
+sofa launch . -v --step-logs "$HOME/sofa-logs/steps" --controller-log "$HOME/sofa-logs/controller.log"
+```
+
+Both paths are optional and relative paths use the caller's current directory. Missing directories are created. Choose a step directory other users cannot write to and a private, regular controller log (new files use mode `600`). `-v`/`--verbose` sends startup progress to stderr; successful launch JSON stays on stdout. A fresh launch renames the previous controller log to `<logfilename>.YYYY-MM-DD` (UTC) and starts the new one with a `controller.startup` banner naming the installed build ID and the kernel, Python, SQLite, PyYAML, Git, OpenCode and `unshare` versions.
+
+`sofa status .` reports `log` (controller activity), `step_logs` (attempt files), and `active_steps[].step_log` (the file to follow now). In the devcontainer:
+
+```bash
+status=$(sofa status .)    # still prints JSON when a health check fails
+tail -F "$(jq -r .log <<<"$status")"
+step=$(sofa status . | jq -r '.active_steps[0].step_log // empty')
+if [[ -n $step ]]; then tail -F "$step"; fi
+```
+
+The controller logs claims, starts, completions, retries, holds, idle periods, shutdowns, failures and the returned retrospective. Each model attempt gets its own timestamped JSONL transcript in the step directory: `provider.request` for the prompt, `provider.response` for the answer and reasoning, `tool.result` for each command's exit status and bounded output, and the `bridge.*` records for the local socket. When a result is published its retrospective is written beside the same transcript, so `step-abc.jsonl` gets `step-abc.retro.jsonl`. By default logs stay in private operator state, not Git; they include full issue text and model output, so treat them as sensitive.
+
+### 8.3 Where files live
+
+| Location | Contents |
+| --- | --- |
+| `~/devtools/bin/sofa` | Installed executable; no staging-directory symlink |
+| `~/devtools/libexec/sofa/` | CLI implementation and private Python dependencies |
+| `~/devtools/share/sofa/` | Workflow templates, skills, model defaults and vocabularies |
+| `<project>/.sofa/project.json` | Project settings; can be committed. `init` never stages or commits files. |
+| `<project>/.sofa/issues/` | Project-owned ottoman issue store |
+| `$XDG_STATE_HOME/sofa/projects/<id>/` | Operator-approved endpoint, ledger, worktrees, traces and log; defaults under `~/.local/state` |
+
+`workflow` in the project config can be `shared:chufu-intake.json`, `shared:sofa-native.json`, `shared:spec-driven.json`, or a JSON filename relative to `.sofa/`. `skills` maps skill IDs to files under `.sofa/` or `shared:<skill-id>`; an empty mapping uses installed skills. `models` names the approved planner, a local JSON file or `shared:static.json`. Project settings cannot authorize a new network endpoint. Concurrency knobs stay as documented in §6 item 4, including `scheduling.concurrency` and `per_provider`.
+
+### 8.4 Classifiers, pool models and daily budgets
+
+The workflow chooses the step; the controller assigns different ready issues to idle models. The local planner has one slot. To propose another, add a `classifiers` list beside `planner` and `providers` in the model declaration. Each entry must already be registered under `providers.openrouter` and have an installed zero-price deployment with fallback disabled. An omitted or empty list keeps single-worker behavior. Catalog registration is not approval.
+
+For a project where the operator wants hosted classification, run `sofa init . --workflow chufu` to review the selected models and bind an operator-managed local LiteLLM gateway. That gateway must serve the installed aliases, expose `/v1/models` and return `x-litellm-model-id` on completions. Sofa does not start it. For an authenticated gateway, place a scoped LiteLLM client key in `classifier-gateway.key` beside the private `operator.json`, readable only by the operator (mode `600`); Sofa sends it only to the selected gateway. Changing the list requires fresh approval, and the project file cannot change the gateway endpoint.
+
+`sofa status .` reports registered catalog entries under `health.planner.registered_providers`; they are catalog entries, not fallbacks and not a claim that the gateway is running. Only `internal-intake.separate-defects` uses the additional slots. An unavailable pool member is shown under `unavailable_models` and checked again after a minute; it does not take down a healthy peer.
+
+OpenRouter limits `:free` models per UTC day (50 requests, or 1000 once at least 9 credits have been purchased) across every key on the account. Set the limit for a pool member beside `classifiers`:
+
+```json
+"classifiers": ["nvidia/nemotron-3-ultra-550b-a55b:free"],
+"daily_requests": {"nvidia/nemotron-3-ultra-550b-a55b:free": 50}
+```
+
+Sofa counts the requests it sent to that model since 00:00 UTC. At the limit it stops offering the model work until the next 00:00 UTC (`model.budget_exhausted`; `sofa status` lists it under `unavailable_models`). Sofa can see only its own requests, so the count is a lower bound; the provider stays authoritative. A 429 whose body says `limit_source: openrouter_free_tier_daily` means the budget is spent, whoever spent it: Sofa treats the remaining budget as zero until the reset time in `X-RateLimit-Reset` and records that in the ledger, so a restart does not probe again. Any other 429 (per-minute, upstream capacity) keeps the one-minute retry. Changing `daily_requests` changes the workflow version; drain and relaunch to apply it.
+
+### 8.5 Install prerequisites
+
+On Linux, run `python3 src/install/install.py --prefix "$HOME/devtools"` from the Sofa source tree using Python 3.10+ with PyYAML, then put the prefix's `bin` on `PATH`. The controller requires Git, `unshare` with user/PID namespaces, and OpenCode for model workflows. Offline source inspection requires Bubblewrap (`bwrap`, with `--disable-userns` support), `prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer (Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`). Launch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`. If isolation is unavailable, launch reports the failed check; Sofa never falls back to running a command in the live checkout.
