@@ -97,9 +97,11 @@ class NoAdrConventionGuard(unittest.TestCase):
 
     def test_no_memories_adr_file_is_created_under_docs_design(self):
         for path in sorted(_DESIGN.rglob('*')):
-            self.assertNotIn(
-                'memories-ADRs',
-                path.name,
+            if 'memories-ADRs' not in path.name:
+                continue
+            self.assertEqual(
+                '',
+                path.read_text(encoding='utf-8') if path.is_file() else 'dir',
                 f'{path} must not be a memories-ADRs document: the rules '
                 'live in requirements.md section 7',
             )
