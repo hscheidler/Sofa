@@ -120,6 +120,7 @@ class ProfileTests(unittest.TestCase):
                 "implement.protect-tests",
                 "implement.related-tasks",
                 "implement.worktree",
+                "self-improvement.compare-actual-to-estimate",
                 "self-improvement.scan-retrospectives",
                 "imported-ktlo.plan-tasks",
                 "imported-ktlo.define-done",
@@ -1026,6 +1027,9 @@ class ProfileTests(unittest.TestCase):
         command = step.get("command")
         self.assertIn(type(command), (str, list))
         self.assertTrue(command)
+        tokens = command.split() if isinstance(command, str) else list(command)
+        self.assertIn("sofa.self_improvement", tokens)
+        self.assertIn("scan-retrospectives", tokens)
         proc = next(item for item in p["processes"]
                     if item["name"] == "self-improvement")
         self.assertEqual([s.strip() for s in proc["graph"].split("->")],
