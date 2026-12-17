@@ -1368,8 +1368,9 @@ class Controller:
                     recorded = read_state(self.repo) or {}
                     if not isinstance(recorded, dict):
                         recorded = {}
-                    if (threshold and pending(self.repo) >= threshold
-                            and recorded.get("state") != "deploying"):
+                    count = pending(self.repo)
+                    if (threshold and isinstance(threshold, int) and isinstance(count, int)
+                            and count >= threshold and recorded.get("state") != "deploying"):
                         target = head(self.repo)
                         write_state(self.repo, {"state": "deploying", "target": target})
                         self.draining = True
