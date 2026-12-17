@@ -759,7 +759,12 @@ def checked_output(pin, item, output, ctx, *, tree=None):
         # refused by name. The list is bounded, and the free text is bounded, because a retrospective field is
         # model output that reaches a tracker title and body.
         findings = seq(output.get("findings") or [], "findings", empty=True)
-        limit = policy.get("finding_limit") or 50
+        # An explicit 0 is a configuration ("file nothing"), not an absent key: `or 50` would widen it back to
+        # the default bound. Only a missing key takes the default, and a configured value that is not a
+        # non-negative integer (a bool, a numeric string, a float) is refused by name, never coerced.
+        configured = policy.get("finding_limit")
+        limit = 50 if configured is None else configured
+        need(type(limit) is int and limit >= 0, "invalid finding limit")
         need(len(findings) <= limit, "finding limit")
         for f in findings:
             need(isinstance(f, dict), "finding must be an object")
@@ -1154,21 +1159,30 @@ def project(store, iid, run, actor, trace, pin, out):
                     # The watermark is this run's ordinal: the item records which run last saw the finding
                     # without a timestamp a replay could not reproduce.
                     watermark = len(m.get("step_runs", [])) + 1
+                    # Create first, and read the record only on the store's "already exists" answer (the same
+                    # contract ensure() reads). Reading first would fold a failed read into the StoreError
+                    # channel a missing id answers on, so a finding whose record could not be read would be
+                    # bumped as if it were a repeat. Any other create error is a fault: it fails the step
+                    # instead of being read as a never-filed finding.
                     try:
+                        store.create(id=fid, title=f["title"], description=f["body"], issue_type="chore",
+                                     external_ref="sofa:finding:" + fid,
+                                     labels=["sofa:q-internal-enhancements"],
+                                     metadata={"sofa": {
+                                         "schema_version": 1, "origin_run": run,
+                                         "producer": "sofa-self-improvement",
+                                         "finding_kind": f["kind"], "step": f["step"],
+                                         "finding_key": f["key"],
+                                         # The evidence grounds the finding, so the filed item carries it. Bounded
+                                         # like the body: it is model output that reaches the tracker record. The
+                                         # repeat arm below never rewrites it.
+                                         "finding_evidence": str(f["evidence"])[:1000],
+                                         "first_run": run, "last_run": run, "watermark": watermark,
+                                         "seen_count": 1}})
+                    except StoreError as exc:
+                        if "already exists" not in str(exc):
+                            raise
                         prior = store.issue(fid)
-                    except StoreError:
-                        prior = None
-                    if prior is None:
-                        ensure(store, id=fid, title=f["title"], description=f["body"], issue_type="chore",
-                               external_ref="sofa:finding:" + fid,
-                               labels=["sofa:q-internal-enhancements"],
-                               metadata={"sofa": {
-                                   "schema_version": 1, "origin_run": run,
-                                   "producer": "sofa-self-improvement",
-                                   "finding_kind": f["kind"], "step": f["step"], "finding_key": f["key"],
-                                   "first_run": run, "last_run": run, "watermark": watermark,
-                                   "seen_count": 1}})
-                    else:
                         # The body is the item's digested source, so a repeat must not rewrite it; the repeat is
                         # recorded in the metadata the runner owns instead.
                         seen = prior["metadata"]["sofa"]

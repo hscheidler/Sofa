@@ -711,6 +711,77 @@ class PlanningRules(unittest.TestCase):
             with self.assertRaises(Refused):
                 checked_output(pin, item, {"findings": "retrospective"}, {})
 
+    def test_c6_finding_shape_guards_are_pinned(self):
+        # One leg per failure guarantee of the shared finding shape: the configured limit (an explicit zero
+        # included), a non-integer limit, a non-object entry, the count, the default count, and both bounds.
+        item = {"metadata": {"sofa": {}}}
+        finding = {"kind": "retrospective", "step": "plan-tasks", "key": "read-twice",
+                   "title": "Read the same file twice in one sitting",
+                   "body": "The plan named a file the tree does not have.",
+                   "evidence": "retro of the plan step", "count": 1}
+
+        def check(payload, **policy):
+            pin = {"step": "scan-retrospectives", "policy": {**self.policy, **policy}}
+            return checked_output(pin, item, payload, {})
+
+        self.assertEqual(check({"findings": []}, finding_limit=0)["findings"], [])
+        with self.assertRaisesRegex(Refused, "finding limit"):
+            check({"findings": [dict(finding)]}, finding_limit=0)
+        self.assertEqual(len(check({"findings": [dict(finding)]}, finding_limit=1)["findings"]), 1)
+        with self.assertRaisesRegex(Refused, "finding limit"):
+            check({"findings": [dict(finding, key="a"), dict(finding, key="b")]}, finding_limit=1)
+        for bad in ("3", True, -1, 2.5):
+            with self.assertRaisesRegex(Refused, "invalid finding limit"):
+                check({"findings": [dict(finding)]}, finding_limit=bad)
+        with self.assertRaisesRegex(Refused, "finding must be an object"):
+            check({"findings": ["retrospective"]})
+        for bad in (0, -1, True, "x"):
+            with self.assertRaisesRegex(Refused, "invalid finding count"):
+                check({"findings": [dict(finding, count=bad)]})
+        lean = {k: v for k, v in finding.items() if k != "count"}
+        self.assertEqual(check({"findings": [dict(lean)]})["findings"][0]["count"], 1)
+        bounded = check({"findings": [dict(finding, title="  a  " * 100, body="b" * 5000)]})["findings"][0]
+        self.assertEqual(len(bounded["title"]), 120)
+        self.assertTrue(bounded["title"].startswith("a a a"))
+        self.assertEqual(len(bounded["body"]), 1000)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_c3_projection_failure_arms_keep_filed_once_semantics(self):
+        # The branch's failure arms: a create fault that is not the store's "already exists" answer fails the
+        # step instead of reading as a repeat, a persist fault on the update arm surfaces, and the finding
+        # filed before either failure stays filed exactly once.
+        from sofa.storage import Store, StoreError
+        finding = {"kind": "retrospective", "step": "plan-tasks", "key": "keep", "title": "First finding",
+                   "body": "The first finding body.", "evidence": "retro one", "count": 1}
+        pin = {"step": "scan-retrospectives", "queue": "internal-enhancements",
+               "next": "compare-actual-to-estimate", "process": "self-improvement", "version": "v1",
+               "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+        fid = planning_module.derived("sofa-self-improvement", "finding", [finding["kind"], finding["key"]])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            (Path(tmp) / ".sofa").mkdir(exist_ok=True)
+            parent = store.create(title="Scan retrospectives", issue_type="chore",
+                                  metadata={"sofa": {"next_step": "scan-retrospectives"}})
+            claim = {"status": "in_progress", "assignee": "sofa"}
+            store.update(parent["id"], set=dict(claim))
+            with patch.object(Store, "create", side_effect=StoreError("disk full")):
+                with self.assertRaisesRegex(StoreError, "disk full"):
+                    planning_module.project(store, parent["id"], "run-1", "sofa", "trace-1", pin,
+                                            {"findings": [dict(finding)]})
+            self.assertNotIn(fid, [r["id"] for r in store.list()])
+            self.assertNotIn("step_runs", store.issue(parent["id"])["metadata"]["sofa"])
+            planning_module.project(store, parent["id"], "run-2", "sofa", "trace-2", pin,
+                                    {"findings": [dict(finding)]})
+            meta = store.issue(fid)["metadata"]["sofa"]
+            self.assertEqual(meta["finding_evidence"], "retro one")
+            self.assertEqual(meta["seen_count"], 1)
+            store.update(parent["id"], set=dict(claim))
+            with patch.object(planning_module, "persist", side_effect=StoreError("write fault")):
+                with self.assertRaisesRegex(StoreError, "write fault"):
+                    planning_module.project(store, parent["id"], "run-3", "sofa", "trace-3", pin,
+                                            {"findings": [dict(finding)]})
+            self.assertEqual([r["id"] for r in store.list()].count(fid), 1)
+
 
 class CitationGateTests(unittest.TestCase):
     """The citation gate on checked_output (sofa-149376b75bc2f7eb9c27fd8a39b1671c).
