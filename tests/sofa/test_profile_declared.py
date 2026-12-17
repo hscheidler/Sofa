@@ -17,7 +17,7 @@ from unittest.mock import DEFAULT, patch
 from diwan import Refused, encode
 from sofa.implement import plan as implement_plan
 from sofa.profile import digest, profile_name
-from sofa.project import file_issue
+from sofa.project import declared_profile, file_issue
 from sofa.project_config import ledger_path, state_dir
 from sofa.project_planner import bindings, plan as planner_plan
 from sofa.promote import Promoter
@@ -283,6 +283,24 @@ class NoSilentMvpDefaultTest(unittest.TestCase):
                 offenders.append(name)
         self.assertEqual(offenders, [],
                          "silent mvp default remains in: " + ", ".join(offenders))
+
+
+class DeclaredNameIsNotTheProfileProjectTest(unittest.TestCase):
+    """dc-11: the only mismatch rule is declared-name vs env recomputation.
+
+    A workflow may declare `mvp` while that profile's project is `chufu`; that
+    divergence is legitimate and no call site refuses it (decision
+    sofa-jvxga37z2lmggg3e). Wrong change caught: project.declared_profile (or a
+    caller) loading the profile and comparing the declared name with
+    profile['project'], refusing the divergence.
+    """
+
+    def test_declared_name_is_returned_without_loading_a_profile(self):
+        with patch("sofa.profile.load_profile") as load_profile:
+            load_profile.side_effect = AssertionError(
+                "profile project must not decide the declared name")
+            self.assertEqual(declared_profile({"profile": "mvp"}), "mvp")
+            self.assertEqual(declared_profile({"planner": "sofa"}), "sofa")
 
 
 if __name__ == "__main__":
