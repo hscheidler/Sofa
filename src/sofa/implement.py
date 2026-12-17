@@ -1699,13 +1699,24 @@ class Worker:
         with origin/main is the newest main commit the branch contains in both the merged and restacked cases.
 
         With no origin/main ref (a detached fixture), first-parent merges still name the upstream tip. Missing
-        origin/main on a branch without merges falls back to the recorded base."""
+        origin/main on a branch without merges falls back to the recorded base.
+
+        A merge-base that is an ancestor of the recorded base is not a tip the branch merged: the base can be a
+        local store-only commit that origin/main does not contain, so merge-base(base, origin/main) is the base's
+        parent and diffing from it would sweep an entire store snapshot into the branch's own diff. Only an
+        upstream not already contained in the recorded base counts."""
         try:
             upstream = self.git(tree, "merge-base", head, "origin/main")
         except Refused:
             merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
             return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
-        return upstream if upstream and upstream != base else None
+        if not upstream or upstream == base:
+            return None
+        try:
+            self.git(tree, "merge-base", "--is-ancestor", upstream, base)
+        except Refused:
+            return upstream
+        return None
 
     def diff_base(self, tree, base, head):
         """The base a branch's own change is diffed against.

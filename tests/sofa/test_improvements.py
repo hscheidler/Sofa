@@ -268,6 +268,7 @@ class RiskAuditTests(unittest.TestCase):
         self.assertEqual(processes["risk-audit"], "validate-and-merge")
         self.assertEqual(processes["adversarial-review"], "validate-and-merge")
         self.assertEqual(processes["implement"], "implement")
+        self.assertEqual(processes["reproduce"], "internal-defect")
 
 
 class DriveByTests(unittest.TestCase):
