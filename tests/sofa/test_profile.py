@@ -632,6 +632,12 @@ class ProfileTests(unittest.TestCase):
     def test_sofa_profile_declares_memory_and_checks(self):
         p, _ = load_profile(name="sofa")
         self.assertEqual(p["project_memory"]["source"], "memory-notes")
+        # c9: the required list names exactly the four committed notes under
+        # .sofa/memory; exact-list equality fails a partial rename, a leftover
+        # stale key or a retargeted rename.
+        self.assertEqual(p["project_memory"]["required"],
+                         ["architecture", "inventory", "conventions",
+                          "build-and-check-commands"])
         self.assertIn("project_memory", p["steps"]["implement"]["requires"])
         commands = {c["name"]: c["cmd"] for c in p["project_checks"]["sofa"]["commands"]}
         self.assertIn("unit-tests", commands)
