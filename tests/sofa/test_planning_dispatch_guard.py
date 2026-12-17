@@ -13,15 +13,23 @@ These guards are part of the protected set: the implementing agent may not edit 
 - C10: park_failed, child_task and project stay patchable module-level symbols in
   sofa.planning, and release_task stays importable from sofa.decisions, so the
   conformance sandbox patches keep resolving.
+- replay finish: a replayed trace whose persisted next_step is 'closed' finishes the
+  interrupted projection — store.close runs once with the default reason and the pre-branch
+  `reason` binding is never read unbound.
 
-The guard parses the source instead of executing it, so it is green before the change
-(project() still owns the block) and stays green after a correct extraction
+The shape guards parse the source instead of executing it, so they are green before the
+change (project() still owns the block) and stay green after a correct extraction
 (_project_dispatch owns it at module level), while a nested helper, a dropped comment or
-a drifted signature turns it red.
+a drifted signature turns them red. The replay-finish case instead executes project() over
+a mock store: it pins the replay branch — a trace already in step_runs finishes the
+interrupted, persisted-closed projection with the default close reason.
 """
 import ast
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 
 def _planning_source():
@@ -75,8 +83,7 @@ class DispatchShapeGuard(unittest.TestCase):
         self.assertEqual(len(calls), 1, "the gate block must raise the decision itself")
         call = calls[0]
         self.assertLessEqual(call.col_offset, 12, "the open_decision call must stay shallow")
-        self.assertEqual([ast.unload(a) if False else a for a in ()] or
-                         [getattr(a, "id", None) for a in call.args],
+        self.assertEqual([getattr(a, "id", None) for a in call.args],
                          ["store", "item", "run", "question", "policy", "q", "resume"],
                          "the decision call keeps the promised argument list, no writer-scoped extras")
 
@@ -91,6 +98,24 @@ class DispatchShapeGuard(unittest.TestCase):
         storage = _storage_source().read_text(encoding="utf-8")
         self.assertIn("return project(self, item, run, actor, trace, pin, output)", storage,
                       "the storage.py caller must keep passing all seven arguments")
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_replayed_trace_finishes_the_interrupted_close_projection(self):
+        # Finding 7b9d33: a replayed trace (one already in step_runs) settles nothing new, but the
+        # interrupted projection with persisted next_step == 'closed' must still be finished: store.close
+        # runs once with the default reason, never an UnboundLocalError from an unbound `reason`.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "open", "assignee": None, "labels": [],
+                    "metadata": {"sofa": {"next_step": "closed", "step_runs": ["trace-1"]}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            planning.project(store, "sofa-x", "run-2", "sofa", "trace-1",
+                             {"step": "dedupe", "policy": {}}, {})
+            # The close reason lives only on the close event: the replay carries no reason of its own, so
+            # the persisted marker closes the item with the pipeline's default reason.
+            store.close.assert_called_once_with("sofa-x", "closed by the planning pipeline")
 
 
 if __name__ == "__main__":
