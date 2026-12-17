@@ -56,9 +56,18 @@ def _pull_requests(issues):
     """Local PR records only: no forge call, no network. Oldest updated first, capped."""
     records = []
     for issue in issues:
+        # A store that yields a non-mapping row must not raise out of the report: skip it, the same way a
+        # malformed sofa metadata mapping is skipped below.
+        if not isinstance(issue, dict):
+            continue
         if issue.get("status") == "closed":
             continue
-        pr = _meta(issue).get("pull_request")
+        meta = _meta(issue)
+        # Malformed sofa metadata (a string or list where a mapping belongs) must not raise out of the report:
+        # skip that record, so one bad item cannot blank every other figure build() computes.
+        if not isinstance(meta, dict):
+            continue
+        pr = meta.get("pull_request")
         if not isinstance(pr, dict):
             continue
         state = str(pr.get("state") or "").strip().lower()
@@ -70,7 +79,8 @@ def _pull_requests(issues):
             continue
         records.append({"id": issue.get("id"), "number": pr.get("number"),
                         "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
-    records.sort(key=_pr_sort_key)
+    # Ties break on the item id, so the block orders the same whatever order the store lists its issues in.
+    records.sort(key=lambda record: (_pr_sort_key(record), str(record.get("id") or "")))
     return records[:_PR_SHOWN_MAX]
 
 
