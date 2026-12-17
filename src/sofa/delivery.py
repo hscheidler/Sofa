@@ -634,6 +634,10 @@ class Delivery:
         # the label existed reads as unknown, never as the candidate head this round is reviewing.
         if d.get("open_findings"):
             d["open_findings"] = labelled(d["open_findings"])
+        # The stored review snapshot carries the same labels; an entry written before the label existed
+        # reads as unknown here too, so a resumed blocked review never borrows the candidate head.
+        if d.get("review", {}).get("findings"):
+            d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":

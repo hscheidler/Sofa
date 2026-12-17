@@ -178,7 +178,10 @@ class CompiledDelivery(unittest.TestCase):
                         # so the rework round can tell which revision the demand was made against.
                         self.assertEqual([f["head"] for f in meta()["delivery"]["open_findings"].values()],
                                          [rejected_head])
-                        self.assertEqual({f["head"] for f in meta()["delivery"]["review"]["findings"].values()},
+                        # correct() pops delivery['review'] before persisting, so the labelled review snapshot
+                        # is read from the correction receipt it retained, not from the live delivery record.
+                        stored = json.loads(Path(meta()["delivery"]["history"][-1]["evidence"]).read_text())
+                        self.assertEqual({f["head"] for f in stored["review"]["findings"].values()},
                                          {rejected_head})
                         self.assertEqual({p["head"] for p in meta()["delivery"]["proofs"]}, {base})
                         self.assertEqual(worker.claim()["item"], iid)
