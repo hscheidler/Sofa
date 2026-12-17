@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-ae0171e6cbc74b9a153685910098cfbc",
-  "rev": 19,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7d9ac31fcc55715b996301b7",
-    "expires": 1797502153.8657498
+    "token": "889438f4de7a687085ca7a47",
+    "expires": 1797505205.95951
   },
   "priority": 2,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T09:09:46Z",
+  "updated": "2026-12-17T10:02:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -127,7 +127,7 @@
         "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
         "branch": "sofa/task-sofa-ae0171e6cbc74b9a153685910098cfbc",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ae0171e6cbc74b9a153685910098cfbc",
-        "head": "220f7f542f0ada92ea58851be4cecc079d6dbc06",
+        "head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -286,25 +286,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_runner_does_not_reopen_gate_for_answered_thread (tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread)",
-                "KeyError: 'version'",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1718,
-                "passed": 1717,
-                "failed": 1
+                "passed": 1718
               },
-              "failures": [
-                "test_runner_does_not_reopen_gate_for_answered_thread"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -345,7 +337,7 @@
         "pending_guard_cases": [
           "test_runner_does_not_reopen_gate_for_answered_thread"
         ],
-        "protection_head": "77b4d9b47e11291613692a20910ae96a64cbb704",
+        "protection_head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2066,14 +2058,26 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "77b4d9b47e11291613692a20910ae96a64cbb704",
+        "test_inventory_revision": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
         "guards": [
           {
-            "criterion": "C12",
+            "criterion": "C10",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the diff breaks the build gate: a touched module gains a lint diagnostic (the proof shows an F401 unused import), a type diagnostic, or a red case that the pinned ruff/mypy/unittest triple must reject",
+            "evidence": "registered inventory case at head 0f196f0f; executes the pinned repository-wide ruff check over pyproject.toml's rule set. Passes at head; fails under the declared mutation (ruff exits nonzero on src/sofa/runner.py, F401). Type leg pinned by MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, suite leg is the C10 check command itself, command triple pinned by ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite. Referenced, not duplicated.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from decimal import ROUND_CEILING, Decimal",
+              "new": "import decimal\nfrom decimal import ROUND_CEILING, Decimal"
+            }
+          },
+          {
+            "criterion": "C11",
             "path": "tests/sofa/test_gates.py",
-            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
-            "wrong_change": "runner.dispatch calls sofa.decisions.open_decision again for a thread whose metadata.sofa.decision.state is approved and whose operator_answer is already bound, re-asking the answered human-gate question behind a fresh waiting gate",
-            "evidence": "case passes at head 5aa34ba7: dispatch exercised hermetically (ledger, store, gateway, transport, worktree and the subprocess capacity probe faked; sofa.runner.result stubbed; sofa.decisions.open_decision patched and asserted uncalled). Under the declared mutation the patched open_decision receives the re-open call and the case fails. No inventory case covers dispatch gate handling, so this is new, not a duplicate.",
+            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
+            "wrong_change": "a second native-gate construction or re-open path enters the coordinator: an open_decision call or import added to src/sofa/runner.py or src/sofa/controller.py, or a duplicate def open_decision in src/sofa/decisions.py",
+            "evidence": "static source pin of the C11 grep, new case present at head 0f196f0f: token open_decision absent from src/sofa/runner.py and src/sofa/controller.py, exactly one 'def open_decision(' in src/sofa/decisions.py. Under the declared mutation the token enters runner.py and assertNotIn fails the case; at head the case passes (verified against supplied sources). src/sofa/gates.py was not supplied, so the gates.raise_gate leg stays with the C11 checklist review. The C12 mutation also trips this case.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")",
@@ -2081,16 +2085,58 @@
             }
           },
           {
-            "criterion": "C11",
+            "criterion": "C12",
             "path": "tests/sofa/test_gates.py",
-            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
-            "wrong_change": "a second native-gate construction or re-open path appears in the coordinator: an open_decision call or import added to src/sofa/runner.py or src/sofa/controller.py, or a duplicate def open_decision in src/sofa/decisions.py",
-            "evidence": "static source pin of the C11 grep: token open_decision absent from src/sofa/runner.py and src/sofa/controller.py, exactly one def open_decision in src/sofa/decisions.py at head 5aa34ba7; any textual introduction fails the case. The gates.raise_gate leg stays with the C11 checklist review: src/sofa/gates.py was not supplied to this step and is not asserted. The C12 mutation also trips this case (its import line carries the token)."
+            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "wrong_change": "runner.dispatch re-opens the answered gate: for a thread whose metadata.sofa.decision.state is approved with a bound operator_answer, dispatch calls sofa.decisions.open_decision again behind a fresh waiting gate instead of consuming the recorded answer",
+            "evidence": "case passes hermetically at head 0f196f0f: ledger, store, gateway, transport, worktree and the subprocess capacity probe faked; sofa.runner.result stubbed; sofa.decisions.open_decision patched and asserted uncalled; the transport receives session ses_answered and the work-item prompt. Runner proof recorded at this head: method mutation, proof pass. Under the declared mutation the patched open_decision receives the re-open call and the case fails. No inventory case covered dispatch gate handling, so this is new, not a duplicate.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")",
+              "new": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")\n    if (item[\"metadata\"][\"sofa\"].get(\"decision\") or {}).get(\"state\") == \"approved\":\n        from .decisions import open_decision as _reopen\n        _reopen(store, item, None, \"Re-open the answered gate?\", {}, bundle[\"queue\"], bundle[\"step\"])"
+            }
           }
         ],
-        "implement_head": "220f7f542f0ada92ea58851be4cecc079d6dbc06",
+        "implement_head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
         "corrections": 1,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_runner_does_not_reopen_gate_for_answered_thread (tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread) | KeyError: 'version' | FAILED (errors=1)"
+        "last_correction": "guard proof failed: C11 (OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback | criterion C10 has no executed guard proof",
+        "guard_proof_carry": {
+          "head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
+          "digest": "a8c3e0caa8c2b7f844c6237b0b83cce397645c388c928d2c332e159bf46eb120",
+          "proofs": [
+            {
+              "criterion": "C12",
+              "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C12",
+            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f"
+          },
+          {
+            "criterion": "C11",
+            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "110d6c79506a53a08e806f02c31cb536f6c0197148f246686cf5099cf27d831b"
+        ]
       }
     }
   },

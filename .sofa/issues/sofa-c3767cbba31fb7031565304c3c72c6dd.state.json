@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-c3767cbba31fb7031565304c3c72c6dd",
-  "rev": 38,
+  "rev": 48,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2748fe2664271d9575be115b",
-    "expires": 1797502726.2297115
+    "token": "c7d704bc89668e4fa0220d47",
+    "expires": 1797505824.396825
   },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-c3767cbba31fb7031565304c3c72c6dd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T09:22:48Z",
+  "updated": "2026-12-17T10:12:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -102,7 +102,7 @@
       "touchpoints": [
         "tests/sofa/test_decisions.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "7927d94a7831465daa40cd4781837704",
       "approval_required": true,
       "decision": {
@@ -138,7 +138,7 @@
         "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
         "branch": "sofa/task-sofa-c3767cbba31fb7031565304c3c72c6dd",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-c3767cbba31fb7031565304c3c72c6dd",
-        "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3",
+        "head": "a8d7f0ed80bdd677be017e13818984077c355e6e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -307,8 +307,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1720,
-                "passed": 1720
+                "total": 1721,
+                "passed": 1721
               },
               "failures": [],
               "passed": true
@@ -351,8 +351,8 @@
           ],
           "passed": true
         },
-        "corrections": 0,
-        "protection_head": "81452a738ac537c128e61efec70b099ba463d79e",
+        "corrections": 1,
+        "protection_head": "a8d7f0ed80bdd677be017e13818984077c355e6e",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -709,6 +709,7 @@
           "tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair",
           "tests.sofa.test_decision_unwind_in_writer.DecisionUnwindInsideWriterTest.test_closing_under_the_writer_does_not_re_take_the_flock",
           "tests.sofa.test_decision_unwind_in_writer.DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close",
+          "tests.sofa.test_decisions.ManualGateTests.test_a_live_gate_keeps_blocking_readiness_after_a_repair",
           "tests.sofa.test_decisions.ManualGateTests.test_a_reopened_gate_does_not_inherit_the_previous_answer",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_accepts_an_identical_replay_and_stays_unchanged",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
@@ -2075,14 +2076,14 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "68bbb3131a30c0a7a10010b44952aec5490dcee3",
+        "test_inventory_revision": "a8d7f0ed80bdd677be017e13818984077c355e6e",
         "guards": [
           {
             "criterion": "C3",
-            "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_closed_waiter",
-            "wrong_change": "tick skips the closed-waiter repair: a close path that forgot to unwind leaves the closed waiter carrying a waiting decision, an open native gate and sofa:waiting, and tick strands them",
-            "evidence": "criterion-named case, present in inventory at head; asserts results ids [waiter], decision state 'superseded', gate closed, sofa:waiting and sofa:notify dropped, no notification key (test_decisions.py:481-506)",
+            "path": "tests/sofa/test_decisions.py",
+            "wrong_change": "tick skips the closed-waiter repair branch, stranding the waiting decision, open native gate and sofa:waiting label on a closed waiter",
+            "evidence": "criterion-named case registered in inventory; asserts results ids [waiter], decision state superseded, gate closed, sofa:waiting/sofa:notify dropped, no notification key (test_decisions.py:561-587); proved by mutation at head a8d7f0ed in the prior round",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "        elif item[\"status\"] == \"closed\":",
@@ -2091,10 +2092,10 @@
           },
           {
             "criterion": "C4",
-            "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_repairs_a_waiter_that_left_human_gate",
-            "wrong_change": "tick leaves a waiter whose next_step moved past human-gate waiting: decision stays waiting, gate stays open, store.ready() keeps the item blocked out of its queue",
-            "evidence": "criterion-named case, present in inventory at head; asserts ready() blocked before tick, then repair state 'superseded', gate closed, sofa:waiting dropped and ready() returns the waiter (test_decisions.py:507-530)",
+            "path": "tests/sofa/test_decisions.py",
+            "wrong_change": "tick leaves an advanced waiter waiting: decision stays waiting, gate stays open, store.ready() keeps the item blocked out of its own queue",
+            "evidence": "criterion-named case registered in inventory; asserts ready() blocked before tick, then superseded, gate closed, label dropped, ready() returns the waiter (test_decisions.py:588-610); proved by mutation at head a8d7f0ed in the prior round",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "        elif past_gate:",
@@ -2103,10 +2104,10 @@
           },
           {
             "criterion": "C5",
-            "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
+            "path": "tests/sofa/test_decisions.py",
             "wrong_change": "decide records the approval but does not resume the waiter: next_step stays human-gate, resume queue label never added, gate left open",
-            "evidence": "asserts state 'approved', next_step 'worktree', sofa:q-ready-for-implementation added, sofa:waiting removed, gate closed (test_decisions.py:48-64)",
+            "evidence": "existing case green at head and base; asserts state approved, next_step worktree, sofa:q-ready-for-implementation added, sofa:waiting removed, gate closed (test_decisions.py:52-75); proved by mutation at head a8d7f0ed in the prior round",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "                m[\"next_step\"] = d[\"resume\"]",
@@ -2114,11 +2115,18 @@
             }
           },
           {
-            "criterion": "C7",
+            "criterion": "C6",
+            "case": "tests.sofa.test_decisions.ManualGateTests.test_a_live_gate_keeps_blocking_readiness_after_a_repair",
             "path": "tests/sofa/test_decisions.py",
+            "wrong_change": "an open native manual gate stops blocking readiness, or the sweep stops closing the stale gate: an unanswered gate no longer holds the waiter out of its queue and only the gate close releases it",
+            "evidence": "retarget from the failed prior proof. The prior C6 case (test_open_gate_blocks_readiness_until_it_closes, test_decisions.py:40) is green at both base and head, so it admits no differential proof and has no exact mutation preimage (manual_gate/ready live outside the supplied sources). The replacement case is red at base by design: base tick only expires deadlines (decisions.py:107-115 at 5aa34ba), leaves the stale gate open and returns no repair record, so the mid-case assertion [r['id'] for r in tick(self.store)] == [w['id']] fails against the reverted implementation; at head it passes and then pins gate-blocking end to end: tick closes the stale gate and ready() returns the waiter, a fresh open gate blocks ready() again, and only decide() closing the live gate releases it (test_decisions.py:776-810). Differential proof (revert to base 5aa34ba vs head a8d7f0ed); no mutation declared"
+          },
+          {
+            "criterion": "C7",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_keeps_a_live_gate",
-            "wrong_change": "tick prematurely supersedes a live, non-overdue waiter still sitting at human-gate: closes its gate, strips sofa:waiting, records a decision",
-            "evidence": "criterion-named case, present in inventory at head; asserts results==[], decision still 'waiting', gate open, label kept (test_decisions.py:531-551)",
+            "path": "tests/sofa/test_decisions.py",
+            "wrong_change": "tick prematurely supersedes a live, non-overdue waiter still sitting at human-gate: closes its gate, strips sofa:waiting, records a decision without an operator answer",
+            "evidence": "criterion-named case registered in inventory; asserts results==[], decision still waiting, gate open, label kept (test_decisions.py:624-646); proved by mutation at head a8d7f0ed in the prior round",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "        past_gate = sofa.get(\"next_step\") not in (None, \"human-gate\")",
@@ -2127,10 +2135,10 @@
           },
           {
             "criterion": "C8",
-            "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the profile narrows the unit discovery pattern, so the configured build rule stops running the full unfiltered suite",
-            "evidence": "guard asserts the three pinned command lines verbatim; configured run at head green: ruff exit 0, mypy exit 0, unittest 1719/1719",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "the profile narrows the unit discovery pattern or drops a pinned command, so the configured build rule stops running the full unfiltered suite",
+            "evidence": "existing guard asserts the three pinned command lines verbatim; proved by mutation at head a8d7f0ed in the prior round",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -2138,10 +2146,10 @@
             }
           }
         ],
-        "implement_head": "68bbb3131a30c0a7a10010b44952aec5490dcee3",
+        "implement_head": "a8d7f0ed80bdd677be017e13818984077c355e6e",
         "guard_proof_carry": {
-          "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3",
-          "digest": "57379395ddeb377f248bb115f10818163bde8e0bf11d9c03546d5e7794b4422b",
+          "head": "a8d7f0ed80bdd677be017e13818984077c355e6e",
+          "digest": "f2f5dcd8cc4e92293c7f4400656df3d57e2cb221fc218ccd0b5817a49af31777",
           "proofs": [
             {
               "criterion": "C3",
@@ -2150,7 +2158,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+              "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
             },
             {
               "criterion": "C4",
@@ -2159,7 +2167,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+              "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
             },
             {
               "criterion": "C5",
@@ -2168,7 +2176,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+              "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
             },
             {
               "criterion": "C7",
@@ -2177,7 +2185,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+              "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
             },
             {
               "criterion": "C8",
@@ -2186,7 +2194,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+              "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
             }
           ]
         },
@@ -2198,7 +2206,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+            "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
           },
           {
             "criterion": "C4",
@@ -2207,7 +2215,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+            "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
           },
           {
             "criterion": "C5",
@@ -2216,7 +2224,14 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+            "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
+          },
+          {
+            "criterion": "C6",
+            "case": "tests.sofa.test_decisions.ManualGateTests.test_open_gate_blocks_readiness_until_it_closes",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
           },
           {
             "criterion": "C7",
@@ -2225,7 +2240,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+            "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
           },
           {
             "criterion": "C8",
@@ -2234,15 +2249,16 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "68bbb3131a30c0a7a10010b44952aec5490dcee3"
+            "head": "a8d7f0ed80bdd677be017e13818984077c355e6e"
           }
         ],
         "guard_rejections": [],
         "guard_repair_seen": [
           "7028c23dbe1bf9f01edc37044cd5bc4e85c9d18beb2f3b57552085b0263db2ff",
-          "c9e1ed6f8b40984aa5e3ca6d45da5e2117e0c1179a25afafa74013cc7925d81b"
+          "c9e1ed6f8b40984aa5e3ca6d45da5e2117e0c1179a25afafa74013cc7925d81b",
+          "eed83faf867866be3a542aae24bdbc303d20645bf68985288573488a436f1294"
         ],
-        "last_correction": "criterion C6 has no executed guard proof"
+        "last_correction": "the edit(s) src/sofa/decisions.py are outside the task's permitted files (tests/sofa/test_decisions.py); implement only the linked criteria there, or add a new test file"
       },
       "remediation": {
         "actions": [
