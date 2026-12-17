@@ -10,8 +10,11 @@ on the candidate.
   the pause clears inside one ledger_gate call, with no operator action.
 - test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id
   guards C2: a run whose worker is alive is left reserved with its request pending
-  across repeated ledger_gate calls, whether the worker map keys run ids or issue
-  ids. Red at base: base checks only run['item'] in self.workers.
+  across repeated ledger_gate calls, whether the worker map keys run ids, issue ids
+  or the pin's family. Red at base: base checks only run['item'] in self.workers.
+- test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep guards review finding
+  unhashable-pin-member: a non-string pin item/family never reaches a membership test
+  unguarded, and the sweep retires the run instead of raising out of ledger_gate.
 - test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named
   guards C3: a pin without claim_actor (or with a foreign one) stays reserved, the
   pause stays, and the refusal is named in the controller log. Red at base: base
@@ -45,7 +48,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from diwan import Ledger, PROJECT_ACTOR
+from diwan import Ledger, PROJECT_ACTOR, Refused
 
 from sofa import controller
 from sofa.controller import Controller
@@ -110,6 +113,39 @@ class WedgeSweepTests(unittest.TestCase):
         self.assertEqual(self.ledger.usage(run)[0]["state"], "interrupted")
         self.assertIn("ledger.recovered", [event for event, _fields in events])
         self.assertIn("step.reservation_reconciled", [event for event, _fields in events])
+
+    def test_the_retirement_event_keeps_its_pinned_name_and_fields(self):
+        # Guards review finding sweep-retirement-event-unpinned: the sweep emits
+        # step.reservation_reconciled with the issue and run, never a renamed event,
+        # so log and alarm consumers keep reading the name the base path emits.
+        run, _request = self.reserve_with_pending("event-item")
+        Store(self.path.parent).create(id="event-item", title="event item", issue_type="task")
+        c = self.controller()
+        _allowed, events = self.gate(c)
+        retired = [fields for event, fields in events if event == "step.reservation_reconciled"]
+        self.assertEqual(len(retired), 1)
+        self.assertEqual(retired[0]["issue"], "event-item")
+        self.assertEqual(retired[0]["run"], run)
+        self.assertNotIn("step.reservation_retired", [event for event, _fields in events])
+
+    def test_the_release_failure_names_the_issue_directly(self):
+        # Guards review finding orphaned-claim-release-failure-silent and the failed
+        # guard proof: the helper's except branch itself names the issue, not only a
+        # sweep. Deleting the issue.release_blocked call fails this case directly.
+        class RefusingStore:
+            def issue(self, item):
+                raise KeyError("no such issue: unreadable-item")
+
+        c = self.controller()
+        events = []
+        with patch.object(controller, "_store", lambda repo: RefusingStore()), \
+                patch.object(controller, "activity",
+                             lambda event, **fields: events.append((event, fields))):
+            self.assertFalse(c.release_orphaned_claim("unreadable-item"))
+        blocked = [fields for event, fields in events if event == "issue.release_blocked"]
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["issue"], "unreadable-item")
+        self.assertEqual(blocked[0]["error_class"], "KeyError")
 
     def test_the_claim_release_hands_an_owned_item_back(self):
         _run, _request = self.reserve_with_pending("owned-item")
@@ -187,7 +223,9 @@ class WedgeSweepTests(unittest.TestCase):
 
             def update(self, item, *, guard, set):
                 self.calls = (item, guard, set)
-                raise KeyError("notes changed")
+                # A stale compare-and-set is refused with the refusal class the ledger names Refused, which
+                # controller.ERRORS carries; model that instead of a KeyError outside the refusal vocabulary.
+                raise Refused("notes changed by a concurrent writer")
 
         fake = RacingStore()
         c = self.controller()
@@ -198,11 +236,14 @@ class WedgeSweepTests(unittest.TestCase):
         self.assertEqual(log.call_args.args[0], "issue.release_blocked")
 
     def test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id(self):
-        # C2: a live run is untouched whether the worker map keys run ids or issue ids.
-        # Red at base: base only checks run['item'] in self.workers.
+        # C2: a live run is untouched whether the worker map keys run ids, issue ids, or the pin's family
+        # name. Red at base: base only checks run['item'] in self.workers. The family map is its own subTest
+        # (review finding family-keyed-liveness-unpinned): dropping the family half of the liveness check
+        # retires this live run, so this case fails.
         run, _request = self.reserve_with_pending("live-item")
-        for workers in ({run: object()}, {"live-item": object()}):
-            with self.subTest(keys="run-id" if run in workers else "issue-id"):
+        for label, workers in (("run-id", {run: object()}), ("issue-id", {"live-item": object()}),
+                               ("family", {"fixture-family": object()})):
+            with self.subTest(keys=label):
                 self.ledger.pause("unreconciled provider request")
                 c = self.controller(workers=workers)
                 allowed, _events = self.gate(c)
@@ -214,6 +255,24 @@ class WedgeSweepTests(unittest.TestCase):
                 allowed, _events = self.gate(c)
                 self.assertEqual(self.ledger.get(run)["state"], "reserved")
                 self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
+
+    def test_a_malformed_pin_member_does_not_crash_or_wedge_the_sweep(self):
+        # Review finding unhashable-pin-member: a stored pin whose item/family is not a string must not reach
+        # a membership test as-is. The sweep skips the malformed member, retires the worker-less run and
+        # clears the pause, so ledger_gate raises no TypeError and the factory is not wedged by the shape.
+        # Mutating the isinstance guards to a bare `x in self.workers` makes this case raise TypeError.
+        run, _request = self.reserve_with_pending("shape-item")
+        Store(self.path.parent).create(id="shape-item", title="shape item", issue_type="task")
+        with self.ledger.transaction() as db:
+            stored = json.loads(db.execute("SELECT pin FROM runs WHERE id=?", (run,)).fetchone()[0])
+            stored["item"], stored["family"] = ["not-a-string"], {"family": "not-a-string"}
+            db.execute("UPDATE runs SET pin=? WHERE id=?", (json.dumps(stored), run))
+        c = self.controller()
+        allowed, events = self.gate(c)
+        self.assertTrue(allowed)
+        self.assertIsNone(self.ledger.paused_reason())
+        self.assertEqual(self.ledger.get(run)["state"], "failed")
+        self.assertIn("step.reservation_reconciled", [event for event, _fields in events])
 
     def test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named(self):
         # C3: ownership-scoped retirement; a refused run is named, not swallowed. Red at
