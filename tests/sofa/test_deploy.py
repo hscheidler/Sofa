@@ -722,5 +722,176 @@ class StatusFaultTests(unittest.TestCase):
                           "a missing entry point must read None, never raise")
 
 
+class _NoRequestStub:
+    """A deploy module exposing the five probes and no request action.
+
+    getattr must miss both spellings for real, so the gate's action
+    resolution has nothing to ask.
+    """
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def pending(self, repo):
+        return 5
+
+    def settings(self, doc):
+        return 1
+
+    def read_state(self, repo):
+        return {}
+
+    def write_state(self, repo, payload):
+        self.calls["write"].append(dict(payload))
+
+    def head(self, repo):
+        return "t" * 40
+
+
+class SafePointRecoveryTests(unittest.TestCase):
+    """C5 recovery legs the supplied set did not execute (c42a09e3).
+
+    A request that did not go out must leave the record marked failed and
+    the drain clear, so the suppression gate re-arms and the next idle
+    probe re-issues. A module with no request action must record no
+    deploying intent at all.
+    """
+
+    def _under_patches(self, stub, holder, request_fn, run):
+        """Run callback(fake, controller) with the safe-point seam patched."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: stub.calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", request_fn))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        patchers.append(mock.patch.object(controller_mod, "_store",
+                                          lambda repo: _StubStore()))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                run(fake, controller_mod)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        return fake
+
+    def test_a_failed_request_is_marked_failed_and_the_next_probe_re_issues(self):
+        """C5: a request that did not go out marks the record failed, clears
+        the drain, and the next idle probe re-issues the request."""
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {}}
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        def run(fake, controller_mod):
+            controller_mod.Controller.advance(fake)
+            self.assertFalse(fake.draining, "a failed request must clear the drain")
+            self.assertEqual(len(calls["request"]), 1)
+            self.assertEqual(len(calls["write"]), 2)
+            self.assertEqual(calls["write"][0]["state"], "deploying")
+            self.assertEqual(calls["write"][1]["state"], "failed")
+            self.assertEqual(calls["write"][1]["target"], "t" * 40)
+            holder["record"] = dict(calls["write"][1])
+            fake.deploy_probe_at = 0
+            controller_mod.Controller.advance(fake)
+
+        self._under_patches(stub, holder, failing_request, run)
+        self.assertEqual(len(calls["request"]), 2,
+                         "the next idle probe must re-issue the request")
+        self.assertEqual(calls["write"][3]["state"], "failed")
+
+    def test_a_module_without_a_request_action_records_no_deploying_intent(self):
+        """C5: the five probes without a request action record no deploying
+        intent and begin no drain."""
+        calls = {"write": [], "request": []}
+
+        def advance(fake, controller_mod):
+            controller_mod.Controller.advance(fake)
+
+        fake = self._under_patches(_NoRequestStub(calls), {"record": {}},
+                                   lambda *args, **kwargs: None, advance)
+        self.assertEqual(calls["write"], [],
+                         "no request action means no deploying intent")
+        self.assertEqual(calls["request"], [])
+        self.assertFalse(fake.draining)
+
+
+class LifecycleStatusFaultTests(unittest.TestCase):
+    """C4 outermost guard (be64cd5d): status answers one JSON document even
+    when diagnostics faults."""
+
+    def test_a_diagnostics_fault_still_prints_one_json_report(self):
+        """C4: lifecycle('status') with a raising diagnostics still prints one
+        JSON document with health.diagnostics.ok false and self_deploy."""
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C4 status surface must exist")
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("diagnostics fault")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            patchers = [
+                mock.patch.object(controller_mod, "request", lambda repo, action: None),
+                mock.patch.object(controller_mod, "launching", lambda repo: False),
+                mock.patch.object(controller_mod, "diagnostics", boom),
+                mock.patch.object(controller_mod, "activity",
+                                  lambda *args, **kwargs: None),
+            ]
+            out = io.StringIO()
+            for patcher in patchers:
+                patcher.start()
+            try:
+                with redirect_stdout(out):
+                    controller_mod.lifecycle("status", Path(tmp), {})
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["state"], "unresponsive")
+        self.assertFalse(payload["health"]["diagnostics"]["ok"])
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "the report must still carry self_deploy")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+
+
+class RealDeployRequestWiringTests(unittest.TestCase):
+    """C5 trigger seam (00f22909): the safe point asks the real module."""
+
+    def test_the_real_deploy_module_exposes_a_request_action(self):
+        """C5: the controller's either-spelling disjunction resolves to a
+        callable on the real imported sofa.deploy module."""
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C5 trigger seam must exist")
+        action = controller_mod._deploy_request_action()
+        self.assertIsNotNone(
+            action,
+            "the shipped sofa.deploy module must expose a request entry point")
+        self.assertTrue(callable(action),
+                        "the resolved request action must be callable")
+
+
 if __name__ == "__main__":
     unittest.main()
