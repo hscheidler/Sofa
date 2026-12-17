@@ -104,6 +104,34 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(data["internal"]["ready_for_implementation"], 1)
         self.assertEqual(data["internal"]["human_gate"], 0)
 
+    def test_human_gate_counts_only_live_questions(self):
+        # The human-gate figure counts live questions, not sofa:waiting labels: a closed waiter whose
+        # decision still reads "waiting" carries a stale label, an open waiter is the live question.
+        def build_over(issues):
+            class Store:
+                def list(self, **kw):
+                    return issues
+
+                def ready(self, **kw):
+                    return []
+
+            with tempfile.TemporaryDirectory() as tmp:
+                return report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+
+        stale = {"id": "sofa-stale", "status": "closed", "labels": ["sofa:waiting"],
+                 "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
+        live = {"id": "sofa-live", "status": "open", "labels": ["sofa:waiting"],
+                "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
+        # A label left behind after the decision stopped waiting is not counted either: counting labels alone
+        # would report a question nobody can answer, so the decision state decides on an open item too. This is
+        # the case that separates the fix from the label-only count (open + sofa:waiting + decision approved).
+        answered = {"id": "sofa-answered", "status": "open", "labels": ["sofa:waiting"],
+                    "metadata": {"sofa": {"decision": {"state": "approved"}}}}
+        self.assertEqual(build_over([stale, live])["internal"]["human_gate"], 1)
+        self.assertEqual(build_over([stale])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([answered])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([stale, live, answered])["internal"]["human_gate"], 1)
+
     def test_abandoned_is_a_clean_outcome_category(self):
         self.assertEqual(outcome({"close_reason": "Abandoned: stale failed-work (parked: correction limit)"}),
                          "abandoned")
@@ -126,6 +154,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Correction limit 2 reached", text)
 
     def test_render_structures_queues_and_cost(self):
+        # Gate run sofa-1c9342d: this cost-table sensor stays as written; the
+        # foreign-ledger fix reads cost behind report.build, not here.
         data = dict(
             project="sofa", date="12/7/2026",
             issues=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},

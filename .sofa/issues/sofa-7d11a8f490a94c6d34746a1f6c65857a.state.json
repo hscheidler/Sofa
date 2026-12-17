@@ -1,0 +1,987 @@
+{
+  "schema": 1,
+  "id": "sofa-7d11a8f490a94c6d34746a1f6c65857a",
+  "rev": 42,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-7d11a8f490a94c6d34746a1f6c65857a",
+    "sofa:deferred:implement.implement:1"
+  ],
+  "updated": "2026-12-17T02:21:09Z",
+  "closed": {
+    "at": "2026-12-15T19:18:13Z",
+    "reason": "Merged pull request #259: Add accepted-input acceptance cases to ArgumentGuards"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "03936d63c3f24fa487f16018c82d11ae",
+      "parent": "sofa-lj6xsxc7pn5qosbz",
+      "base": "4517c7813bae8790be7cf8d3948a1aa04bb2bbcc",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Confirmed at revision 4517c781. tests/sofa/test_research_search_filters.py:131-134 accepts query through search(), asserts calls == [(\"rank\", {})]. :135-141 accepts closed=\"only\" and closed_within_seconds=5. :189-204 drives closed=only/exclude via tracker_for, bypassing search(). grep found no accepted 2000-char query and no closed_within_seconds=0 anywhere in tests or src. tests/sofa/test_research_refusal.py absent, git ls-files | grep -i refusal returned no match. Severity matched minor indirect criterion, recurring extra work confined to one component, workaround is manual review. Risk low, one test file, no public API change, reuses _call and _tracker helpers at :106-114, revert restores prior state. Cost s, single touchpoint, no test rewrite. Priority low over refactoring default normal, coverage gap is localized, one caller, cheap. Threshold pair, step 10, no statistic named this item. It came from review finding on PR #217, reporter severity minor, no duplication rate, kill rate or density threshold fired. Reporter unittest.loader._FailedTest inventory claim unverified, suite not run. Not customer-facing, no API, format or caller-visible change, stays indirect path.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Which file owns the new acceptance cases, existing tests/sofa/test_research_search_filters.py or a newly created test_research_refusal.py? Ratings unchanged either way, plan step decides.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the added test cases. No consumers, no data, no persisted state touched. Recovery evidence, prior green suite at revision 4517c781. Residual effect none. Not applied as risk reduction beyond low.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: low value. search() validation and dispatch are compact, src/sofa/research.py:115-142. Small surface already. later work cheaper: some value. Three accepted-input paths have no acceptance pin, closed=exclude through search(), 2000-char boundary query, closed_within_seconds=0. A regression there passes green. component weight: low. Only caller found is src/sofa/runner.py:484 search wrapper. Partial pinning exists at tests/sofa/test_research_search_filters.py:131-134 and :135-141. confusion cost: low-moderate. Two dispatch branches at src/sofa/research.py:135-142, base vs closed. Easy to mis-edit, unpinned for exclude. spread: low. Test-only change, no pattern to copy into production. fix risk: low. Adds test cases only. But suggested fix names no behavior, research.py:141 passes query unstripped, strip only tested at :133. No production edit implied."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.<new case> -v",
+          "expected": "After addition: passes. Case drives search() via _call (tests/sofa/test_research_search_filters.py:113-114) with closed='exclude' and asserts tracker.calls == [(\"q\", {'path': None, 'labels': None, 'closed': 'exclude', 'closed_within_seconds': None})]",
+          "id": "C1-accept-closed-exclude-through-search",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+          "check": "same unittest case",
+          "expected": "closed_within_seconds=0 accepted: with closed='only' tracker sees closed_within_seconds=0; alone it dispatches base query tracker('q', ) per src/sofa/research.py:135-136. Both verified by hand at HEAD",
+          "id": "C2-accept-zero-window-through-search",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+          "check": "same unittest case",
+          "expected": "query 'x'*2000 accepted and tracked at full length; 'x'*2001 still Refused (boundary src/sofa/research.py:91, refusal already pinned at :148)",
+          "id": "C3-accept-2000-char-boundary",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v",
+          "expected": "All 6 existing cases stay green: query, path, labels, closed='only', closed_within_seconds=5 accepted (:131-141); response envelope keys; closed filter semantics",
+          "id": "C4-existing-acceptance-guards-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "worktree diff vs base",
+          "check": "git diff --name-only base..head",
+          "expected": "Only the test file changes. No src/sofa/research.py edit: validation and dispatch at :115-142 are correct as written; no stripped-query behavior exists to pin (query passes unstripped at :141)",
+          "id": "C5-test-only-diff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:339-343",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All exit zero, full unfiltered suite, no new ruff/mypy diagnostic",
+          "id": "C6-build-and-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py",
+          "check": "review of the new case body",
+          "expected": "Case calls search() itself, not tracker_for directly (the :189-204 pattern bypasses the surface); one fact per assertion",
+          "id": "C7-new-case-executes-search-surface",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-lj6xsxc7pn5qosbz",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_research_search_filters.py:106-114 helpers",
+        "tests/sofa/test_research_search_filters.py:117-141 ArgumentGuards acceptance loop",
+        "tests/sofa/test_research_search_filters.py:145-157 refusal list (read-only)",
+        "src/sofa/research.py:115-142 validation and dispatch (read-only)"
+      ],
+      "next_step": "closed-successful",
+      "released_by": "03936d63c3f24fa487f16018c82d11ae",
+      "approval_required": false,
+      "impl": {
+        "base": "e4b9f64ce3709713e3e17e2df6c74cdfeeb7e59c",
+        "branch": "sofa/task-sofa-7d11a8f490a94c6d34746a1f6c65857a",
+        "head": "1230ba0cb286149c4cc548bb0191cadf70580e3c",
+        "candidate_ids": [
+          "sofa-016bb3905a642ac2948091b256127b1b",
+          "sofa-0354d6a4a4ef693f293f8d673be1fb71",
+          "sofa-03998eebcc38e79a5462e84d7c92c130",
+          "sofa-0453491bf193f9e76732ebd781827b0c",
+          "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
+          "sofa-05d1863951d295581e8fb5a8b189a15b",
+          "sofa-080bdb8f3acc5f27bb0358222127a472",
+          "sofa-098908e0d92ae146dd22bd4e53d63c05",
+          "sofa-09e6d31d27308b9bfbb5316139ce8c0a",
+          "sofa-09f22d263ed0f3401e9c3c128a23be6d",
+          "sofa-1111d7a78f5017f1b6d178efb6854a8f",
+          "sofa-170cdd330137f5a4eb48602c9d47877d",
+          "sofa-17ca73c8b2e0dfe82724d764476730d7",
+          "sofa-186d64fbb89e9be00342b7dfa681b761",
+          "sofa-18fec4202582b3e7ebd3c5d75a8f3243",
+          "sofa-19b9ff66534553daf4bda144683af10a",
+          "sofa-1c9342d48b449c730ce1c2d4b58df242",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "sofa-25e6533ee4c9a5d66c02fc08062463ab",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-3157f359382ca82a6dd66b4166fe90ea",
+          "sofa-3a7fa06d80a234b5c1c9f800182359dc",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-3fc4b8e930a02367d78fb73b364f1c78",
+          "sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
+          "sofa-413c0dbf6bda9dd90fce7de2f0b4b634",
+          "sofa-428e3a921542c694df41f24d7c860025",
+          "sofa-476782afb66ba34657ee28f829b44aed",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-519260651c5285c28c0e5742c87acb47",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-5ba23daef09d782b287f153792830213",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-679a13a6f55b60f38ea987ba0748c82d",
+          "sofa-6817b4021762a8e790055fe316df86e5",
+          "sofa-68bf105819d15cac8864f472861acca4",
+          "sofa-6a044bf55608e984bdb0d1d42897951f",
+          "sofa-6c3836b83201cdfaec5d073d3cc17800",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
+          "sofa-6f542f2d0113e4974ec34de5585da7b0",
+          "sofa-71bd85483d80527bc4f0c9471a087ca9",
+          "sofa-740de81e3093077bcc2f42c1dcea4303",
+          "sofa-7a6514f5089323c488889a60697b5e6b",
+          "sofa-7dc5d2e782fe4b4e458def0dd3f69513",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-848a045f9a3382a827f76087bb6fe0c1",
+          "sofa-864444728b2f4b5b266cde6b66570642",
+          "sofa-874518557c510f025ca89975ca9259cb",
+          "sofa-8a99dd2b2c714faac86e1a1fd63f93db",
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-90fc73c6396d59effac623cc09bde9f4",
+          "sofa-915cbb841c20045b154657058521db19",
+          "sofa-917d0301dce9ec39b91e189ff13fb5c4",
+          "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+          "sofa-9740a6e6bf218ac53b95be58e601960f",
+          "sofa-987fbfefa2ecbe5128ddbb57871c4e44",
+          "sofa-9a02ef5f87440399b4aeac7e3974951a",
+          "sofa-9b5128a6635b3d856e36cc531d39526f",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+          "sofa-a5049b6ec202196f07e5f0598684d0a1",
+          "sofa-a6defba3751fc87a05dadc63d0a2db62",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a84e79bea54dac7b6304aeec4be1071e",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-a968579be5bc507f8da6fc199485d15b",
+          "sofa-aa8a9a59e423b08c33d1605db007cf91",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-af10022e06ca47b12774a9a4204115b2",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+          "sofa-b29d063f9034f923f065772ad7857eec",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b772952f3d175b5b296fe595394464d6",
+          "sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
+          "sofa-bb519a9034f739052785c503d41e005d",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c0e294d738e68aef636f3bc4250ce962",
+          "sofa-c1b4164d6d15c6f72df13e585c52a7bd",
+          "sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
+          "sofa-c323c7e469196bb6392e8ac923bf80d8",
+          "sofa-c3767cbba31fb7031565304c3c72c6dd",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-cb611a3f4b5f93054ca392a37f8e5439",
+          "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-cfbc7e288700b94ec15132c132279843",
+          "sofa-d007bba4266561870d7fe68191d88d7a",
+          "sofa-d02256f4526d69293ee52dec051bc895",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d137da9cd6ed4c589d9330c04cbf5cdd",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4517aa7a365be938bd74d5606d2be4e",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-d7da11af0d08728e92eec9730463221d",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-db52e96211571afa8082c82c621e42f0",
+          "sofa-dd696d22d037446bd6c427dbb61b2d91",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e2180c665ee54f31ccb5f308ee3f0109",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e4463749c497e3e65fa8f2c05df446b8",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+          "sofa-e803c22895995334bf32162594d01715",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-f138e26815b095a0b1fcab97fbdab9d4",
+          "sofa-f3deb4108756fe85e52bd371f5fb78f6",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f8c32e18ef9559a13872ede821c9777f",
+          "sofa-fae29f01890e3411899faa2f7c2287ab",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-fdf006637d1084c3b42cb928cb301e44",
+          "sofa-fea732f9a8f323878d663e28e8d7cdc2",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1058,
+                "passed": 1058
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1054,
+                "passed": 1054
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "protection_head": "9e5ca6ae7b3205539c4d68f7e26e9baf414c0e61",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "tests.install.test_install.NoToolLinkTest.test_install_keeps_the_two_argument_contract",
+          "tests.install.test_install.NoToolLinkTest.test_no_tool_links_are_created",
+          "unittest.loader._FailedTest.tests.ottoman.test_atomic_write_fsync",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_named_fields",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_stamp_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
+          "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
+          "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
+          "tests.sofa.test_carry.PutTests.test_put_truncates_and_persists_one_part",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_group_that_already_exited_is_not_an_error",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_non_timeout_exception_still_kills_the_group",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises",
+          "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+          "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "tests.sofa.test_controller_model_fallback.InventoryExhaustionGuard.test_exhausting_every_model_defers_with_a_reason_naming_each",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_planner_blocker",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
+          "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_c4_no_outbound_needle_and_sentence",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_dashboard_module_makes_no_outbound_request",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_lock",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind_in_writer",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_define_done_surface",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_records",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_diff_base_after_merge",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_truncated_provider_answer_defers_instead_of_failing_the_item",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_clears_an_unreconciled_pause_with_a_live_peer_request_pending",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_filing_dedupe",
+          "unittest.loader._FailedTest.tests.sofa.test_gates",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_price_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_guard_case_pins_head_content",
+          "tests.sofa.test_hold_label_parity.HoldLabelParityTests.test_the_controller_hold_label_is_the_store_park_label",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_worktree_strand",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_merge_conflict_contract_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools_catalog",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_closed_original",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_malformed_closed_at",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_stubbing_another_items_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_requires_executing_a_caller_visible_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_review_rejects_an_unexecuted_change",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "tests.sofa.test_project_config_pair_order.PairPreconditionOrderTest.test_ledger_without_binding_refuses_before_prompts",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file_title",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_defaults_the_project_to_the_current_directory",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_runs_with_an_explicit_project",
+          "unittest.loader._FailedTest.tests.sofa.test_project_optional_arg",
+          "tests.sofa.test_project_usage_metavar.HelpWordingUnchangedGuard.test_the_parent_help_listing_keeps_the_documented_wording",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_metavar_names_exactly_the_listed_subcommands",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "unittest.loader._FailedTest.tests.sofa.test_prove_guards_pending_stale_drop",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_reopened_reversal",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_ledger_column_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_report_ledger_shape",
+          "unittest.loader._FailedTest.tests.sofa.test_report_missing_requests_table",
+          "unittest.loader._FailedTest.tests.sofa.test_report_outcome",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.InspectDescriptionContractGuard.test_the_inspect_description_states_the_documented_runtime_contract",
+          "tests.sofa.test_research.InspectTmpWiringGuard.test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_research_python_env_falls_through",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_venv_candidate_is_skipped",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_research_python_env_wins_over_the_tools_and_the_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_resolver_probes_no_subprocess",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_pycheck_python_is_the_next_choice",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_venv_runtime_python_wins_over_pycheck_and_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_with_nothing_resolved_anywhere_the_result_is_none",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_without_tools_binaries_python3_comes_from_the_path",
+          "tests.sofa.test_research.SandboxCommandUntouchedGuard.test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_bytecode_writing_is_disabled_in_every_sandbox",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_python_prepends_its_directory_ahead_of_the_path",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_absent_branch_is_not_a_human_question",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_branch_presence_is_described_as_conditional",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_closed_refusal_keeps_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_closed_within_seconds_refusals_keep_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_empty_filter_refusal_keeps_the_exact_message",
+          "tests.sofa.test_research_refusal.SearchRefusalMessageTests.test_query_refusals_carry_the_exact_search_issues_message",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_process_profile_notes_research_checks_may_execute_python",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_requirements_security_records_research_sandbox_contract",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_research_search_filters",
+          "unittest.loader._FailedTest.tests.sofa.test_review_cause_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_resume_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_both_profiles_keep_the_separate_defects_human_gate_route",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_guidance_carries_both_clauses",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_separate_defects_keeps_its_research_tools",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_the_inspection_mandate_and_classes_stay_intact",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_timeout",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "unittest.loader._FailedTest.tests.sofa.test_store_commit",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout",
+          "tests.sofa.test_timeout_partial_output.PayloadlessTimeout.test_payloadless_timeout_keeps_the_timed_out_record",
+          "tests.sofa.test_timeout_partial_output.RecordShape.test_only_timeout_records_gain_output",
+          "tests.sofa.test_timeout_partial_output.SubprocessBoundary.test_subprocess_returns_exit_and_combined_output",
+          "unittest.loader._FailedTest.tests.sofa.test_triggers",
+          "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
+        ],
+        "corrections": 2,
+        "last_correction": "guard proof failed: C2-accept-zero-window-through-search (ArgumentGuards.test_a_zero_closed_window_is_accepted_on_both_dispatch_paths, src/sofa/research.py): the suite failed, but not on the guard's own case",
+        "guards": [
+          {
+            "criterion": "C1-accept-closed-exclude-through-search",
+            "path": "tests/sofa/test_research_search_filters.py",
+            "case": "ArgumentGuards.test_closed_exclude_is_accepted_and_forwarded_whole",
+            "wrong_change": "search() rewrites the documented closed='exclude' value to 'only' (or drops it) instead of forwarding it verbatim to the tracker in the closed dispatch branch (src/sofa/research.py:139-141)",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "        found = tracker(query, path=path, labels=labels, closed=closed,\n                        closed_within_seconds=closed_within_seconds)",
+              "new": "        closed = \"only\"\n        found = tracker(query, path=path, labels=labels, closed=closed,\n                        closed_within_seconds=closed_within_seconds)"
+            },
+            "evidence": "scratch proof at head 9e5ca6ae: mutation applied (old preimage matched exactly once), PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.test_closed_exclude_is_accepted_and_forwarded_whole -v failed: tracker saw closed='only', case expected 'exclude'; mutation reverted, tree byte-identical to head. Previous round's failure was the declared case name test_a_zero_closed_window_is_accepted_on_both_dispatch_paths not existing in the file, not the guard logic."
+          },
+          {
+            "criterion": "C2-accept-zero-window-through-search",
+            "path": "tests/sofa/test_research_search_filters.py",
+            "case": "ArgumentGuards.test_a_zero_closed_window_is_forwarded_under_closed_only",
+            "wrong_change": "closed_within_seconds=0 no longer accepted: validation refuses the zero window (src/sofa/research.py:129-132) or the closed branch forwards something other than the zero window, so a just-closed issue inside a zero-width window is unreachable",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "        if closed_within_seconds < 0:",
+              "new": "        if closed_within_seconds <= 0:"
+            },
+            "evidence": "scratch proof at head 9e5ca6ae: mutation applied (old preimage matched exactly once), PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.test_a_zero_closed_window_is_forwarded_under_closed_only -v failed: _call raised Refused 'invalid search_issues arguments: closed_within_seconds must be non-negative' before the tracker ran; the sibling case ArgumentGuards.test_a_zero_closed_window_alone_dispatches_the_base_query also failed under the same mutation, so both dispatch paths of criterion C2 are covered by the shared mutation; mutation reverted, tree unchanged, both cases green again."
+          },
+          {
+            "criterion": "C3-accept-2000-char-boundary",
+            "path": "tests/sofa/test_research_search_filters.py",
+            "case": "ArgumentGuards.test_a_2000_character_query_is_accepted_in_full",
+            "wrong_change": "the accepted query-length boundary moves off 2000: a 2000-character query is refused or silently cut before reaching the tracker (src/sofa/research.py:91); the refusal list already pins the over-long side at tests/sofa/test_research_search_filters.py:148 and stays untouched",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "        if len(query) > 2000:",
+              "new": "        if len(query) >= 2000:"
+            },
+            "evidence": "scratch proof at head 9e5ca6ae: mutation applied (old preimage matched exactly once), PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.test_a_2000_character_query_is_accepted_in_full -v failed: the 2000-character query was refused ('over 2000 characters') instead of being tracked at full length; mutation reverted, tree unchanged."
+          }
+        ],
+        "implement_head": "1cd07cbde3db29888199ce8ca6c69429d916abe6",
+        "guard_proofs": [
+          {
+            "criterion": "C1-accept-closed-exclude-through-search",
+            "case": "ArgumentGuards.test_closed_exclude_is_accepted_and_forwarded_whole",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C2-accept-zero-window-through-search",
+            "case": "ArgumentGuards.test_a_zero_closed_window_is_forwarded_under_closed_only",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C3-accept-2000-char-boundary",
+            "case": "ArgumentGuards.test_a_2000_character_query_is_accepted_in_full",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1-accept-closed-exclude-through-search",
+              "verdict": "pass",
+              "evidence": "Case exists at tests/sofa/test_research_search_filters.py:161-171, drives search() via _call. Guard proof: mutation closed=\"only\" in src/sofa/research.py made ArgumentGuards.test_closed_exclude_is_accepted_and_forwarded_whole fail (tracker saw 'only', expected 'exclude') \u2014 guard is a sensor. Full suite at head 1cd07cbd: 1058/1058 pass, exit 0; baseline 1054/1054; delta +4 = exactly the 4 added cases (only this file changed), so case green at head. Note: runner inventory lists module as unittest.loader._FailedTest.tests.sofa.test_research_search_filters (import failed in inventory environment); per-case inventory row unavailable \u2014 suite delta and proof execution stand in."
+            },
+            {
+              "id": "C2-accept-zero-window-through-search",
+              "verdict": "pass",
+              "evidence": "Both dispatch paths pinned: tests/sofa/test_research_search_filters.py:173-179 (0 alone -> tracker('q', {}), matches base dispatch src/sofa/research.py:135-136) and :181-189 (closed='only' forwards 0, matches src/sofa/research.py:140-142). Guard proof: mutation closed_within_seconds<=0 in src/sofa/research.py made test_a_zero_closed_window_is_forwarded_under_closed_only fail with Refused, and sibling test_a_zero_closed_window_alone_dispatches_the_base_query also failed \u2014 both paths covered; reverted, both green again. Suite at head green, delta +4 includes both cases."
+            },
+            {
+              "id": "C3-accept-2000-char-boundary",
+              "verdict": "pass",
+              "evidence": "Case at tests/sofa/test_research_search_filters.py:191-199: 2000-char query tracked in full at head. Guard proof: mutation len(query)>=2000 in src/sofa/research.py made test_a_2000_character_query_is_accepted_in_full fail ('over 2000 characters' refusal) \u2014 boundary guard is a sensor; reverted. Over-long side still pinned: refusal list entry {\"query\": \"x\"*2001} at tests/sofa/test_research_search_filters.py:148 untouched by diff, its case green in the 1058/1058 suite."
+            },
+            {
+              "id": "C4-existing-acceptance-guards-green",
+              "verdict": "pass",
+              "evidence": "Diff is pure insertion (hunk @@ -158,6 +158,46 @@): 6 existing cases byte-identical to base \u2014 refusal loop :117-157, schema test, ClosedWindow, PathFilter, LabelFilter, Envelope untouched. Runner's full unfiltered suite subsumes the module run: 1058 passed = 1058 total, exit 0, so every collected case of the module green (module collected, else delta would be 0). Baseline suite at base e4b9f64 was 1054/1054 green."
+            },
+            {
+              "id": "C5-test-only-diff",
+              "verdict": "pass",
+              "evidence": "Supplied diff base e4b9f64..head 1cd07cbd names one file: tests/sofa/test_research_search_filters.py. src/sofa/research.py absent from diff; guard proofs state tree reverted byte-identical to head after each mutation. Validation/dispatch at src/sofa/research.py:115-142 unchanged, per plan (read-only)."
+            },
+            {
+              "id": "C6-build-and-full-suite",
+              "verdict": "pass",
+              "evidence": "Runner-executed at head: ruff exit 0 (no diagnostics), mypy exit 0 (no diagnostics), PYTHONPATH=src unittest discover full unfiltered suite 1058/1058 exit 0. Baseline same three commands, same configuration, all clean (1054/1054). No new diagnostic; no flag or suppression changed; suite passed unfiltered."
+            },
+            {
+              "id": "C7-new-case-executes-search-surface",
+              "verdict": "pass",
+              "evidence": "Checklist review of tests/sofa/test_research_search_filters.py:161-199: all 4 cases call _call (wraps search(), :113-114 helpers), none touches tracker_for. One fact per assertion: case 1 asserts then_answer (assertTrue) then exact calls record (assertEqual); other 3 cases one assertEqual each."
+            }
+          ],
+          "handover": {
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "retrospective": {
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "none"
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "cases drive search() via _call, not tracker_for (tests/sofa/test_research_search_filters.py:113-114)\ncase A: closed='exclude' forwarded whole, kwargs path/labels/closed/closed_within_seconds with Nones (criteria C1, mirrors closed branch src/sofa/research.py:140-142)\ncase B1: window=0 alone -> base dispatch (\"q\", {}) (src/sofa/research.py:135-136; hand-checked at HEAD per criteria C2)\ncase B2: closed='only'+0 -> window forwarded verbatim (src/sofa/research.py:140-142)\ncase C: 'x'*2000 accepted at full length (src/sofa/research.py:91)\nno src/sofa/research.py edit (criteria C5); window-alone drop is criteria-recorded contract, not flagged as defect",
+            "review-test-evidence": "existing 6 ArgumentGuards cases untouched by diff, stay green (criteria C4)\nnew cases pin unpinned accept sides: exclude enum value, zero window on both dispatch paths, 2000-char accept boundary\nevery new case executes search() surface; :189-204 tracker_for pattern not copied (criteria C7)\nchecks C1-C4 and C6 are executable; run at gate, not executed in this step",
+            "review-readability": "names follow file style: test_a_zero_closed_window_alone_dispatches_the_base_query and kin\ncomments cite guard ids C1/C2/C3 plus file:line, matching existing '# C2 guard:' comment pattern\none fact per assertion: one tracked call per assertEqual; assertTrue covers return only\nlongest added line ~86 chars, fits ruff default 88; configured length at config/process/process.sofa.yaml:339-343 not read here",
+            "review-error-handling": "refusal list tests/sofa/test_research_search_filters.py:145-157 untouched; 'x'*2001 stays Refused (boundary src/sofa/research.py:91, refusal pinned :148)\naccepted-input guards block over-restriction: zero window alone must not raise Refused\nno new exception paths added; Refused still propagates through _call\nno swallowed errors in new cases"
+          },
+          "retrospective": {
+            "fit": "right-sized. one test file, diff checked against criteria C1-C7",
+            "missing": "check execution output. C6 ruff+mypy+full suite not run in this step",
+            "wanted": "one pre-run of C6. would upgrade evidence to confirmed-by-check",
+            "cost": "reading diff, mapping hunks to C1-C3, checking kwargs shapes against criteria. no reruns",
+            "friction": "criteria line refs drift. :135-136 vs :136-139 cite same base dispatch path",
+            "cheaper": "unsure",
+            "notes": "no findings raised. diff transcribes C1-C3 exactly; research.py and refusal list untouched. residual risk: exact kwargs None fields for closed='exclude', ruff line length, then_answer truthiness."
+          },
+          "handover": {
+            "done": "review done, task sofa-7d11a8f490a94c6d34746a1f6c65857a. diff base e4b9f64..head 1cd07cbd checked. 4 cases added to ArgumentGuards. matches criteria C1-C3, C5, C7. no findings.",
+            "remains": "execute C6: ruff, mypy, full unittest suite. execute C1-C4 at gate.",
+            "next": "run: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (criteria C6).",
+            "decided": "no findings raised. rejected: flag zero-window-alone drop as defect. reason: criteria C2 records hand check at HEAD, src/sofa/research.py:135-136. contract, not defect.",
+            "invariants": "src/sofa/research.py read-only. refusal list tests/sofa/test_research_search_filters.py:145-157 read-only. every ArgumentGuards case drives search() via _call :113-114.",
+            "verified": "diff read line by line: only test file hunk @@ -158,6. new cases call _call, not tracker_for. refusal list absent from diff.",
+            "assumed": "closed='exclude' forwards full kwargs with Nones (C1 shape). existing 6 cases green pre-change (C4). ruff line length 88."
+          }
+        },
+        "review": {
+          "base": "e4b9f64ce3709713e3e17e2df6c74cdfeeb7e59c",
+          "head": "1cd07cbde3db29888199ce8ca6c69429d916abe6",
+          "stat": "tests/sofa/test_research_search_filters.py | 40 ++++++++++++++++++++++++++++++\n 1 file changed, 40 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1058,
+                  "passed": 1058
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1-accept-closed-exclude-through-search",
+                "verdict": "pass",
+                "evidence": "Case exists at tests/sofa/test_research_search_filters.py:161-171, drives search() via _call. Guard proof: mutation closed=\"only\" in src/sofa/research.py made ArgumentGuards.test_closed_exclude_is_accepted_and_forwarded_whole fail (tracker saw 'only', expected 'exclude') \u2014 guard is a sensor. Full suite at head 1cd07cbd: 1058/1058 pass, exit 0; baseline 1054/1054; delta +4 = exactly the 4 added cases (only this file changed), so case green at head. Note: runner inventory lists module as unittest.loader._FailedTest.tests.sofa.test_research_search_filters (import failed in inventory environment); per-case inventory row unavailable \u2014 suite delta and proof execution stand in."
+              },
+              {
+                "id": "C2-accept-zero-window-through-search",
+                "verdict": "pass",
+                "evidence": "Both dispatch paths pinned: tests/sofa/test_research_search_filters.py:173-179 (0 alone -> tracker('q', {}), matches base dispatch src/sofa/research.py:135-136) and :181-189 (closed='only' forwards 0, matches src/sofa/research.py:140-142). Guard proof: mutation closed_within_seconds<=0 in src/sofa/research.py made test_a_zero_closed_window_is_forwarded_under_closed_only fail with Refused, and sibling test_a_zero_closed_window_alone_dispatches_the_base_query also failed \u2014 both paths covered; reverted, both green again. Suite at head green, delta +4 includes both cases."
+              },
+              {
+                "id": "C3-accept-2000-char-boundary",
+                "verdict": "pass",
+                "evidence": "Case at tests/sofa/test_research_search_filters.py:191-199: 2000-char query tracked in full at head. Guard proof: mutation len(query)>=2000 in src/sofa/research.py made test_a_2000_character_query_is_accepted_in_full fail ('over 2000 characters' refusal) \u2014 boundary guard is a sensor; reverted. Over-long side still pinned: refusal list entry {\"query\": \"x\"*2001} at tests/sofa/test_research_search_filters.py:148 untouched by diff, its case green in the 1058/1058 suite."
+              },
+              {
+                "id": "C4-existing-acceptance-guards-green",
+                "verdict": "pass",
+                "evidence": "Diff is pure insertion (hunk @@ -158,6 +158,46 @@): 6 existing cases byte-identical to base \u2014 refusal loop :117-157, schema test, ClosedWindow, PathFilter, LabelFilter, Envelope untouched. Runner's full unfiltered suite subsumes the module run: 1058 passed = 1058 total, exit 0, so every collected case of the module green (module collected, else delta would be 0). Baseline suite at base e4b9f64 was 1054/1054 green."
+              },
+              {
+                "id": "C5-test-only-diff",
+                "verdict": "pass",
+                "evidence": "Supplied diff base e4b9f64..head 1cd07cbd names one file: tests/sofa/test_research_search_filters.py. src/sofa/research.py absent from diff; guard proofs state tree reverted byte-identical to head after each mutation. Validation/dispatch at src/sofa/research.py:115-142 unchanged, per plan (read-only)."
+              },
+              {
+                "id": "C6-build-and-full-suite",
+                "verdict": "pass",
+                "evidence": "Runner-executed at head: ruff exit 0 (no diagnostics), mypy exit 0 (no diagnostics), PYTHONPATH=src unittest discover full unfiltered suite 1058/1058 exit 0. Baseline same three commands, same configuration, all clean (1054/1054). No new diagnostic; no flag or suppression changed; suite passed unfiltered."
+              },
+              {
+                "id": "C7-new-case-executes-search-surface",
+                "verdict": "pass",
+                "evidence": "Checklist review of tests/sofa/test_research_search_filters.py:161-199: all 4 cases call _call (wraps search(), :113-114 helpers), none touches tracker_for. One fact per assertion: case 1 asserts then_answer (assertTrue) then exact calls record (assertEqual); other 3 cases one assertEqual each."
+              }
+            ],
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "retrospective": {
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "cases drive search() via _call, not tracker_for (tests/sofa/test_research_search_filters.py:113-114)\ncase A: closed='exclude' forwarded whole, kwargs path/labels/closed/closed_within_seconds with Nones (criteria C1, mirrors closed branch src/sofa/research.py:140-142)\ncase B1: window=0 alone -> base dispatch (\"q\", {}) (src/sofa/research.py:135-136; hand-checked at HEAD per criteria C2)\ncase B2: closed='only'+0 -> window forwarded verbatim (src/sofa/research.py:140-142)\ncase C: 'x'*2000 accepted at full length (src/sofa/research.py:91)\nno src/sofa/research.py edit (criteria C5); window-alone drop is criteria-recorded contract, not flagged as defect",
+              "review-test-evidence": "existing 6 ArgumentGuards cases untouched by diff, stay green (criteria C4)\nnew cases pin unpinned accept sides: exclude enum value, zero window on both dispatch paths, 2000-char accept boundary\nevery new case executes search() surface; :189-204 tracker_for pattern not copied (criteria C7)\nchecks C1-C4 and C6 are executable; run at gate, not executed in this step",
+              "review-readability": "names follow file style: test_a_zero_closed_window_alone_dispatches_the_base_query and kin\ncomments cite guard ids C1/C2/C3 plus file:line, matching existing '# C2 guard:' comment pattern\none fact per assertion: one tracked call per assertEqual; assertTrue covers return only\nlongest added line ~86 chars, fits ruff default 88; configured length at config/process/process.sofa.yaml:339-343 not read here",
+              "review-error-handling": "refusal list tests/sofa/test_research_search_filters.py:145-157 untouched; 'x'*2001 stays Refused (boundary src/sofa/research.py:91, refusal pinned :148)\naccepted-input guards block over-restriction: zero window alone must not raise Refused\nno new exception paths added; Refused still propagates through _call\nno swallowed errors in new cases"
+            },
+            "retrospective": {
+              "fit": "right-sized. one test file, diff checked against criteria C1-C7",
+              "missing": "check execution output. C6 ruff+mypy+full suite not run in this step",
+              "wanted": "one pre-run of C6. would upgrade evidence to confirmed-by-check",
+              "cost": "reading diff, mapping hunks to C1-C3, checking kwargs shapes against criteria. no reruns",
+              "friction": "criteria line refs drift. :135-136 vs :136-139 cite same base dispatch path",
+              "cheaper": "unsure",
+              "notes": "no findings raised. diff transcribes C1-C3 exactly; research.py and refusal list untouched. residual risk: exact kwargs None fields for closed='exclude', ruff line length, then_answer truthiness."
+            },
+            "handover": {
+              "done": "review done, task sofa-7d11a8f490a94c6d34746a1f6c65857a. diff base e4b9f64..head 1cd07cbd checked. 4 cases added to ArgumentGuards. matches criteria C1-C3, C5, C7. no findings.",
+              "remains": "execute C6: ruff, mypy, full unittest suite. execute C1-C4 at gate.",
+              "next": "run: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (criteria C6).",
+              "decided": "no findings raised. rejected: flag zero-window-alone drop as defect. reason: criteria C2 records hand check at HEAD, src/sofa/research.py:135-136. contract, not defect.",
+              "invariants": "src/sofa/research.py read-only. refusal list tests/sofa/test_research_search_filters.py:145-157 read-only. every ArgumentGuards case drives search() via _call :113-114.",
+              "verified": "diff read line by line: only test file hunk @@ -158,6. new cases call _call, not tracker_for. refusal list absent from diff.",
+              "assumed": "closed='exclude' forwards full kwargs with Nones (C1 shape). existing 6 cases green pre-change (C4). ruff line length 88."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.<new case> -v",
+              "expected": "After addition: passes. Case drives search() via _call (tests/sofa/test_research_search_filters.py:113-114) with closed='exclude' and asserts tracker.calls == [(\"q\", {'path': None, 'labels': None, 'closed': 'exclude', 'closed_within_seconds': None})]",
+              "id": "C1-accept-closed-exclude-through-search",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+              "check": "same unittest case",
+              "expected": "closed_within_seconds=0 accepted: with closed='only' tracker sees closed_within_seconds=0; alone it dispatches base query tracker('q', ) per src/sofa/research.py:135-136. Both verified by hand at HEAD",
+              "id": "C2-accept-zero-window-through-search",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py (new case in ArgumentGuards)",
+              "check": "same unittest case",
+              "expected": "query 'x'*2000 accepted and tracked at full length; 'x'*2001 still Refused (boundary src/sofa/research.py:91, refusal already pinned at :148)",
+              "id": "C3-accept-2000-char-boundary",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v",
+              "expected": "All 6 existing cases stay green: query, path, labels, closed='only', closed_within_seconds=5 accepted (:131-141); response envelope keys; closed filter semantics",
+              "id": "C4-existing-acceptance-guards-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "worktree diff vs base",
+              "check": "git diff --name-only base..head",
+              "expected": "Only the test file changes. No src/sofa/research.py edit: validation and dispatch at :115-142 are correct as written; no stripped-query behavior exists to pin (query passes unstripped at :141)",
+              "id": "C5-test-only-diff",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:339-343",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "All exit zero, full unfiltered suite, no new ruff/mypy diagnostic",
+              "id": "C6-build-and-full-suite",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py",
+              "check": "review of the new case body",
+              "expected": "Case calls search() itself, not tracker_for directly (the :189-204 pattern bypasses the surface); one fact per assertion",
+              "id": "C7-new-case-executes-search-surface",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-7d11a8f490a94c6d34746a1f6c65857a",
+          "head": "1cd07cbde3db29888199ce8ca6c69429d916abe6",
+          "base": "e4b9f64ce3709713e3e17e2df6c74cdfeeb7e59c",
+          "opened": true,
+          "number": 259,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/259"
+        },
+        "adversarial_review": {
+          "head": "1cd07cbde3db29888199ce8ca6c69429d916abe6",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1144,
+                "passed": 1144
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards.<new case> -v -> After addition: passes. Case drives search() via _call (tests/sofa/test_research_search_filters.py:113-114) with closed='exclude' and asserts tracker.calls == [(\"q\", {'path': None, 'labels': None, 'closed': 'exclude', 'closed_within_seconds': None})]\nsame unittest case -> closed_within_seconds=0 accepted: with closed='only' tracker sees closed_within_seconds=0; alone it dispatches base query tracker('q', ) per src/sofa/research.py:135-136. Both verified by hand at HEAD\nsame unittest case -> query 'x'*2000 accepted and tracked at full length; 'x'*2001 still Refused (boundary src/sofa/research.py:91, refusal already pinned at :148)\nPYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters -v -> All 6 existing cases stay green: query, path, labels, closed='only', closed_within_seconds=5 accepted (:131-141); response envelope keys; closed filter semantics\ngit diff --name-only base..head -> Only the test file changes. No src/sofa/research.py edit: validation and dispatch at :115-142 are correct as written; no stripped-query behavior exists to pin (query passes unstripped at :141)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit zero, full unfiltered suite, no new ruff/mypy diagnostic\nreview of the new case body -> Case calls search() itself, not tracker_for directly (the :189-204 pattern bypasses the surface); one fact per assertion",
+  "master_sha256": "e51275291dbcc5555005c7c049415a4b1b5b87418e5e23ad2100185da1034b06",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
+}
