@@ -763,6 +763,20 @@ class TrackerTests(unittest.TestCase):
                          if row["event"] == "imported"]), 1)
                 self.assertEqual(tracker.get(issue["id"])["notes"].count(f"invalid {field}"), 1)
 
+    def test_the_store_module_declares_no_new_dependency(self):
+        # c1: hashlib at store.py:13 is stdlib, so the hash comparison the change
+        # adds needs no dependency: every top-level module the store imports stays
+        # stdlib or the declared pyyaml, and the declared dependency set gains no entry.
+        import ottoman.store
+        import re
+
+        declared = {"hashlib", "json", "logging", "os", "pathlib", "tempfile",
+                    "threading", "time", "yaml"}
+        text = Path(ottoman.store.__file__).read_text(encoding="utf-8")
+        imported = re.findall(r"^(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.M)
+        self.assertEqual(
+            [name for name in imported if name not in declared], [])
+
 
 if __name__ == "__main__":
     unittest.main()
