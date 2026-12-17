@@ -55,29 +55,14 @@ def _enum_sentinel(allowed):
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+    """Normalize the non-load-bearing retrospective and hand-over blocks.
 
-    A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
-    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
-    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
+    These blocks are bookkeeping, not the step's load-bearing answer: a missing, malformed, nested or
+    blank field must never fail a step and discard otherwise-good work. Free text is flattened to one
+    string or replaced with 'none'; an off-contract enum is coerced to its unknown-safe member.
+    """
     for name, fields in REPORT_CONTRACT.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            raise ValueError(f"incomplete {name}: expected an object")
-        for key, allowed in fields.items():
-            field = block.get(key)
-            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
-                try:
-                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
-                    # a missing or non-container value stay strict.
-                    block[key] = field = structured_text(field, f"{name}.{key}")
-                except Refused:
-                    field = None
-            if not isinstance(field, str):
-                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and field not in allowed:
-                block[key] = _enum_sentinel(allowed)
+        value[name] = _report_block(value.get(name), fields)
 
 
 def _report_note():
@@ -105,6 +90,17 @@ def reserve_classes(settings, rates):
     return {name: {"tokens": count << 20,
                    "usd": float((Decimal(count << 20) * dearest * 10**6).to_integral_value(ROUND_CEILING)) / 10**6}
             for name, count in (("minimal", 1), ("standard", 2), ("generous", 3))}
+
+
+def stall_seconds(settings):
+    """The stall window in seconds, or None when the operator left `stall_timeout` unset.
+
+    Null or absent disables both the stall and the deadline alarm. It must ship None, never 0: a zero window
+    would read as an immediate stall and fire the alarm on every poll.
+    """
+    from .operator import duration
+    value = settings.get("stall_timeout")
+    return None if value is None else duration(value)
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
@@ -187,7 +183,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",
             "source_file": src.get("file"),
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
-                "stall_seconds": duration(settings["stall_timeout"]),
+                "stall_seconds": stall_seconds(settings),
                 "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
                                      for k, v in p["steps"].items()},
                 "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
@@ -271,8 +267,11 @@ def answer_schema(bundle):
     # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
     indirect = {**assessment, "properties": {**assessment["properties"],
                                              "impact": {"type": "string", "enum": ["indirect"]}}}
+    # A criterion may carry the revision its check was pinned to. The premise is optional: a criterion about
+    # candidate-tree state pins nothing, so omitting the field must stay a valid answer.
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
-                     "check": string, "expected": string, "artifact": string})
+                     "check": string, "expected": string, "artifact": string, "revision": string},
+                    optional=("revision",))
     task = obj({"key": string, "title": string, "description": string,
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
@@ -307,12 +306,39 @@ def answer_schema(bundle):
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
         "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "review-file-memory": {
+            "promotions": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "observations": {"type": "array", "items": string}})},
+            "stale": {"type": "array", "items": string},
+            "evidence": string},
+        "review-low-value-candidates": {
+            "groups": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "candidates": {"type": "array", "items": string}})},
+            "evidence": string},
+        "risk-audit": {
+            "change_risk": {"type": "string", "enum": ["low", "medium", "high", "extreme"]},
+            "perspectives": {"type": "array", "items": string},
+            "reviewers": {"type": "integer"},
+            "rationale": string, "evidence": string},
         "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
-    return obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    # The common report blocks are wanted but non-load-bearing, so they are properties rather than
+    # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
+    reports = tuple(fields)
+    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
+                 optional=reports)
+    if bundle.get("step") == "implement":
+        # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
+        # the runner before they count. Omit it when none are fixed.
+        edit = obj({"path": string, "old": string, "new": string})
+        schema["properties"]["drive_by"] = {"type": "array", "items": obj(
+            {"observation": string, "edits": {"type": "array", "items": edit}})}
+    return schema
 
 
 def classification_schema(bundle):  # backwards-compatible name
@@ -380,9 +406,27 @@ def validate_step(pin, item, bundle, context, text):
 
 
 def _report_block(block, fields):
-    """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
+    """The single per-field shape rule for the common blocks: soft and never refusing.
+
+    Blank or non-string free text becomes 'none' (a nested list/object is flattened when it can be);
+    an off-contract enum becomes its unknown-safe member instead of failing the step.
+    """
     block = block if isinstance(block, dict) else {}
-    return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+    out = {}
+    for key, allowed in fields.items():
+        value = block.get(key)
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                value = "unsure" if "unsure" in allowed else _enum_sentinel(allowed)
+            out[key] = value
+            continue
+        if isinstance(value, (list, dict)):
+            try:
+                value = structured_text(value, key)
+            except Refused:
+                value = None
+        out[key] = value if isinstance(value, str) and value.strip() else "none"
+    return out
 
 
 def _delivery_result(value, step=""):
@@ -399,6 +443,16 @@ def _delivery_result(value, step=""):
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
                                          for e in edits)):
         raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    drive_by = value.get("drive_by")
+    if drive_by is not None:
+        ok = (isinstance(drive_by, list) and all(
+            isinstance(d, dict) and isinstance(d.get("observation"), str) and d.get("observation")
+            and isinstance(d.get("edits"), list) and d["edits"]
+            and all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                    for e in d["edits"])
+            for d in drive_by))
+        if not ok:
+            raise ValueError(f"{step}: drive_by must be an array of {{observation, edits}} objects")
     guards = value.get("guards")
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
@@ -412,13 +466,25 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
-    for name, fields in REPORT_CONTRACT.items():
-        value[name] = _report_block(value.get(name), fields)
-    allowed = REPORT_ENUM["retrospective.cheaper"]
-    if value["retrospective"]["cheaper"] not in allowed:
-        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
-        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
-        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
+    if step == "adversarial-review":
+        findings = value.get("findings")
+        if findings is not None and (not isinstance(findings, list)
+                                     or not all(isinstance(f, dict) for f in findings)):
+            raise ValueError(f"{step}: findings must be an array of objects")
+        from .promote import finding_status
+        blocking = [f for f in (findings or [])
+                    if finding_status(f) == "open"
+                    and str(f.get("severity") or "").strip().lower() in ("major", "critical", "unknown")
+                    and str(f.get("attribution") or "").strip().lower() != "pre-existing-unrelated"]
+        verdict = value.get("verdict")
+        if verdict == "reject" and not blocking:
+            raise ValueError(f"{step}: reject requires at least one open in-scope finding of severity major, "
+                             "critical or unknown; return LGTM for minor/trivial-only or no open findings, "
+                             "blocked only when required evidence is unavailable")
+        if verdict == "LGTM" and blocking:
+            raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
+                             "naming them")
+    validate_report(value)
     return value
 
 
@@ -443,6 +509,25 @@ class SearchResults(list[dict[str, object]]):
         self.total = total
         self.truncated = truncated
         self.window_seconds = window_seconds
+
+
+# Every projected field is bounded: one row carrying hundreds of labels or links would otherwise inflate a single
+# tool result. The 100-match and 8-hit caps bound how many rows a search returns, never the size of one row.
+SEARCH_LIST_CAP = 20
+SEARCH_TEXT_CAP = 800
+
+
+def search_row(row):
+    """One search_issues match: the row's identity, its description cut at SEARCH_TEXT_CAP characters, and the
+    metadata a caller filters on, with labels and links cut at SEARCH_LIST_CAP. Both branches project through this
+    function, so a caller never has to guess which fields the branch it used happens to carry."""
+    labels, links = row.get("labels"), row.get("links")
+    return {"id": row.get("id"), "title": row.get("title"),
+            "description": str(row.get("description") or "")[:SEARCH_TEXT_CAP], "path": row.get("path"),
+            "labels": list(labels)[:SEARCH_LIST_CAP] if isinstance(labels, list) else [],
+            "status": row.get("status"), "closed_at": row.get("closed_at"),
+            "type": row.get("type"),
+            "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
 
 
 def tracker_for(context):
@@ -494,6 +579,10 @@ def tracker_for(context):
             effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
         if path is None and not labels and closed is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            # The shortlist carries identity and capped text only; join each hit back to its pool row so a ranked
+            # hit answers with the same fields as a filtered one.
+            by_id = {r["id"]: r for r in context["_pool"]}
+            found = [search_row({**by_id[r["id"]], **r}) for r in found]
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
@@ -504,7 +593,13 @@ def tracker_for(context):
             # here instead of silently selecting nothing.
             if "path" not in row:
                 row = pool_row(row)
-            return {key: row.get(key) for key in POOL_KEYS}
+            projected = {key: row.get(key) for key in POOL_KEYS}
+            # POOL_KEYS defines selection, not the whole search row: carry the
+            # issue type and links beside the selected fields, or the filtered
+            # branch drops what the ranked branch joins back from its pool row.
+            projected["type"] = row.get("type")
+            projected["links"] = row.get("links") or []
+            return projected
 
         matching = []
         for row in context["_pool"]:
@@ -517,9 +612,7 @@ def tracker_for(context):
                 matching.append(r)
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
-        rows: list[dict[str, object]] = [
-            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
-            for r in matching[:100]]
+        rows: list[dict[str, object]] = [search_row(r) for r in matching[:100]]
         context["_shown"].update(r["id"] for r in rows)
         return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search
@@ -555,6 +648,39 @@ def _remember_research(store, item_id, step_log):
         store.update(item_id, metadata=item["metadata"])
     except Exception:
         return
+
+
+def _prior_model_session(ledger, state, pin, run, index):
+    """Reuse the logged OpenCode session of an earlier interrupted attempt of this item/step.
+
+    OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
+    reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
+    prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+    """
+    from .failure import NON_WORK_CLASSES
+    try:
+        with ledger.transaction() as db:
+            rows = db.execute(
+                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
+                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
+                (pin.get("item"), pin.get("step"), run)).fetchall()
+    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
+        return None
+    resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
+    for row in rows:
+        if row["error_class"] not in resumable:
+            continue
+        try:
+            old = json.loads(row["pin"])
+        except (TypeError, ValueError):
+            continue
+        session = old.get("session") if isinstance(old, dict) else None
+        if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
+            continue
+        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        if home.is_dir():
+            return session, home, str(row["id"])
+    return None
 
 
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
@@ -727,8 +853,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                source=source, deadline=deadline, tracker=tracker_for(context),
                                memory=memory, schema=schema, validate=validate,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
-                    text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
-                                     session=pin["session"], model=alias, base_url=url, prompt=prompt,
+                    resumed = _prior_model_session(ledger, state, pin, run, index)
+                    if resumed:
+                        session, home_dir, prior = resumed
+                        if record:
+                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                    else:
+                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                    text = transport(cwd=tree, home=home_dir,
+                                     session=session, model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")

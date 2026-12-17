@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-fd6156f1529516128a09b95b2ff6b004",
-  "rev": 16,
+  "rev": 31,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-fd6156f1529516128a09b95b2ff6b004",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T21:12:09Z",
+  "updated": "2026-12-17T02:21:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -56,10 +56,6 @@
           "parent-child"
         ],
         [
-          "sofa-b87c80b09d4067738ac4b634e8ac6178",
-          "validates"
-        ],
-        [
           "sofa-3fc4b8e930a02367d78fb73b364f1c78",
           "blocks"
         ],
@@ -69,17 +65,18 @@
         ]
       ],
       "touchpoints": [
+        "sofa-cuam2cb7r2zmde42 ledger record",
         "sofa-f5vxia6iizzuggg2 ledger record",
-        "sofa-cuam2cb7r2zmde42 ledger record"
+        "tests/sofa/test_duplicate_close_footprint_guard.py"
       ],
-      "next_step": "referee",
+      "next_step": "protect-tests",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
         "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
         "branch": "sofa/task-sofa-fd6156f1529516128a09b95b2ff6b004",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-fd6156f1529516128a09b95b2ff6b004",
-        "head": "4caa02f9bf01efc0b536129f926e961e9edac821",
+        "head": "8590e70e1223acccbf7b299eb60516c82f86e53f",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -1412,31 +1409,64 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "test_inventory_revision": "4caa02f9bf01efc0b536129f926e961e9edac821",
+        "test_inventory_revision": "8590e70e1223acccbf7b299eb60516c82f86e53f",
         "guards": [
           {
             "criterion": "C7-duplicate-close",
             "path": "tests/sofa/test_duplicate_close_footprint_guard.py",
-            "case": "DuplicateCloseFootprintGuard.test_no_second_collector_change_in_the_production_tree",
-            "wrong_change": "a second collector change: any uncommitted src/ edit or new production file appears in the task tree, or the original record sofa-cuam2cb7r2zmde42 is modified instead of only the duplicate being closed",
+            "case": "tests.sofa.test_duplicate_close_footprint_guard.DuplicateCloseFootprintGuard.test_no_second_collector_change_in_the_production_tree",
+            "wrong_change": "a second collector change: any uncommitted src/ edit or new production file in the task tree, or editing the kept original sofa-cuam2cb7r2zmde42 instead of only closing the duplicate",
             "mutation": {
               "path": "src/sofa/collector_second_change_probe.py",
               "old": "",
               "new": "# probe: a second collector change must trip the footprint guard\n"
-            }
+            },
+            "evidence": "mutation applied at head 4caa02f9; unit-tests command failed on guard case: assertEqual(probe.stdout, '') saw '?? src/sofa/collector_second_change_probe.py' (tests/sofa/test_duplicate_close_footprint_guard.py:31-35); reverted; suite green 1147/1147; src-footprint assertion kept byte-identical."
           }
         ],
-        "corrections": 3,
-        "last_correction": "the guard test(s) tests/sofa/test_duplicate_close_footprint_guard.py are protected and outside this task's permitted files (sofa-cuam2cb7r2zmde42 ledger record, sofa-f5vxia6iizzuggg2 ledger record); protect-tests must extend them",
-        "referee_rounds": 1,
-        "referee_request": {
-          "kind": "protected_test_exception",
-          "reason": "Correction limit 2 reached: the guard test(s) tests/sofa/test_duplicate_close_footprint_guard.py are protected and outside this task's permitted files (sofa-cuam2cb7r2zmde42 ledger record, sofa-f5vxia6iizzuggg2 ledger record); protect-tests must extend them",
-          "resume": "protect-tests",
-          "paths": [
-            "tests/sofa/test_duplicate_close_footprint_guard.py"
-          ],
-          "round": 1
+        "corrections": 1,
+        "last_correction": "guard proof failed: C7-duplicate-close (tests.sofa.test_duplicate_close_footprint_guard.DuplicateCloseFootprintGuard.test_no_second_collector_change_in_the_production_tree, src/sofa/collector_second_change_probe.py): the guard declares no executable {path,old,new} mutation; prose cannot be proven",
+        "referee_rounds": 2,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "protected_test_exception",
+            "decision": "allow_exception",
+            "root_cause": "Permission scope mismatch, not code defect. Evidence: supplied diff adds new file tests/sofa/test_duplicate_close_footprint_guard.py (new file mode). Criterion C7-duplicate-close holds-after clause requires diff show only guard file changed under tests/sofa. Permitted files list only the two ledger records; guard path absent from it, so protect-tests cannot touch its own guard. Checks all green: lint, types, 1147/1147 unit tests. Guard assertion (src/ untouched) intact; exception lets protect-tests finish registration, does not weaken or delete any guard.",
+            "instruction": "Resume protect-tests on sofa-fd6156f1529516128a09b95b2ff6b004 and register tests/sofa/test_duplicate_close_footprint_guard.py as the C7-duplicate-close guard under the granted exception, keeping its src-footprint assertion unchanged and recording the mutation proof.",
+            "allowed_paths": [
+              "tests/sofa/test_duplicate_close_footprint_guard.py"
+            ],
+            "request": "Correction limit 2 reached: the guard test(s) tests/sofa/test_duplicate_close_footprint_guard.py are protected and outside this task's permitted files (sofa-cuam2cb7r2zmde42 ledger record, sofa-f5vxia6iizzuggg2 ledger record); protect-tests must extend them",
+            "at": "2026-12-16T00:31:43Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Registration form, not detection. Prior proof: mutation created src/sofa/collector_second_change_probe.py, guard tripped at head 4caa02f9, reverted, suite 1147/1147 green (guards entry; tests/sofa/test_duplicate_close_footprint_guard.py:16-20). Fresh proof at head 8590e70e reads the guard file and finds the close evidence held as docstring prose only, no executable {path,old,new} declaration; harness rejects it: 'prose cannot be proven'. src-footprint assertion untouched (tests/sofa/test_duplicate_close_footprint_guard.py:31-35). Root cause fixable without new permissions: guard file is already a granted touchpoint.",
+            "instruction": "Resume protect-tests on sofa-fd6156f1529516128a09b95b2ff6b004: embed the machine-readable mutation record {path: src/sofa/collector_second_change_probe.py, old: '', new: '# probe: a second collector change must trip the footprint guard\\n'} in tests/sofa/test_duplicate_close_footprint_guard.py so the proof harness can apply, trip and revert it at head 8590e70e, keeping the git-status src-footprint assertion byte-identical and the final diff limited to that one guard file.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: guard proof failed: C7-duplicate-close (tests.sofa.test_duplicate_close_footprint_guard.DuplicateCloseFootprintGuard.test_no_second_collector_change_in_the_production_tree, src/sofa/collector_second_change_probe.py): the guard declares no executable {path,old,new} mutation; prose cannot be proven",
+            "at": "2026-12-16T18:52:09Z"
+          }
+        ],
+        "implement_head": "8590e70e1223acccbf7b299eb60516c82f86e53f",
+        "guard_proofs": [
+          {
+            "criterion": "C7-duplicate-close",
+            "case": "tests.sofa.test_duplicate_close_footprint_guard.DuplicateCloseFootprintGuard.test_no_second_collector_change_in_the_production_tree",
+            "path": "src/sofa/collector_second_change_probe.py",
+            "proof": "fail",
+            "detail": "the guard declares no executable {path,old,new} mutation; prose cannot be proven"
+          }
+        ],
+        "guard_rejections": [],
+        "referee_directive": {
+          "root_cause": "Registration form, not detection. Prior proof: mutation created src/sofa/collector_second_change_probe.py, guard tripped at head 4caa02f9, reverted, suite 1147/1147 green (guards entry; tests/sofa/test_duplicate_close_footprint_guard.py:16-20). Fresh proof at head 8590e70e reads the guard file and finds the close evidence held as docstring prose only, no executable {path,old,new} declaration; harness rejects it: 'prose cannot be proven'. src-footprint assertion untouched (tests/sofa/test_duplicate_close_footprint_guard.py:31-35). Root cause fixable without new permissions: guard file is already a granted touchpoint.",
+          "instruction": "Resume protect-tests on sofa-fd6156f1529516128a09b95b2ff6b004: embed the machine-readable mutation record {path: src/sofa/collector_second_change_probe.py, old: '', new: '# probe: a second collector change must trip the footprint guard\\n'} in tests/sofa/test_duplicate_close_footprint_guard.py so the proof harness can apply, trip and revert it at head 8590e70e, keeping the git-status src-footprint assertion byte-identical and the final diff limited to that one guard file.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "remediation": {
@@ -1448,5 +1478,5 @@
     }
   },
   "acceptance_criteria": "item state after fix -> Closed/merged with link to kept original sofa-cuam2cb7r2zmde42; no second collector change introduced",
-  "master_sha256": "294e4f9c552a80e9513673abe7401ef6fe0fae865ef6770be21cf41e13c2f18b"
+  "master_sha256": "951fe8552db49c9a0fb12e216ad3be8d9c678d9b52c08b8ea9baa267f9dbfd8a"
 }

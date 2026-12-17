@@ -7,8 +7,12 @@ that ``blocks``-depend on it — and removes the task's worktree. A failing revi
 to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
 """
 
+import hashlib
 import json
 import re
+import shutil
+import tempfile
+import time
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -17,7 +21,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker
+from .implement import Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -72,8 +76,6 @@ def severity_rank(finding):
     that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
     severity = finding.get("severity") if isinstance(finding, dict) else None
     return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
-
-
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
 # closed is reported for the record but must not force another rework.
@@ -83,16 +85,41 @@ FINDING_STATUS = ("open", "addressed", "follow-up")
 _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge blocking", "applied", "closed",
                       "already", "resolved", "addressed", "filed as", "follow-up", "follow up",
                       "separate work item")
+# A resolution statement in `observed` opens with one of these; `observed` uses a prefix match, unlike the
+# substring match _ADDRESSED_MARKERS applies to `fix`. Deliberate differences: `fixed` is an observed
+# resolution form, while `applied` and `separate work item` stay fix-specific. A marker buried in prose
+# that describes the defect ("the except clause swallows the error and takes no further action") does not
+# close the finding, so a problem description is never mistaken for the resolution.
+_RESOLVED_FORMS = ("already", "no further action", "not merge-blocking", "not merge blocking", "resolved",
+                   "addressed", "fixed", "closed", "filed as", "follow-up", "follow up")
 
 
 def finding_status(finding):
     """Whether a finding still needs work. Prefer the reviewer's explicit `status`; else read the owner's action
-    statement. Default `open`, so an unmarked finding is never silently dropped."""
-    status = " ".join(str((finding or {}).get("status") or "").lower().split())
+    statement, and for a model that emitted `status: none` for a restated resolved finding, also its observed
+    result and fix text. Default `open`, so an unmarked finding is never silently dropped."""
+    finding = finding or {}
+    status = " ".join(str(finding.get("status") or "").lower().split())
     if status in FINDING_STATUS:
         return status
-    owner = " ".join(str((finding or {}).get("owner") or "").lower().split())
-    return "addressed" if any(m in owner for m in _ADDRESSED_MARKERS) else "open"
+    owner = " ".join(str(finding.get("owner") or "").lower().split())
+    if any(m in owner for m in _ADDRESSED_MARKERS):
+        return "addressed"
+    if status == "none" and all(
+            str(finding.get(key) or "").strip().lower() in ("", "none")
+            for key in ("location", "scenario", "expected", "observed", "fix")):
+        # A placeholder finding carries no actionable content; treating it as open would force a rework for a
+        # finding the reviewer never stated.
+        return "addressed"
+    if not status or status == "none":
+        # Read the resolution statement, not the problem description: an observed text that merely mentions a
+        # marker describes a defect, so a marker only closes the finding from `fix` or from an observed text
+        # that opens with a resolution form.
+        fix = " ".join(str(finding.get("fix") or "").lower().split())
+        observed = " ".join(str(finding.get("observed") or "").lower().split())
+        if any(m in fix for m in _ADDRESSED_MARKERS) or any(observed.startswith(p) for p in _RESOLVED_FORMS):
+            return "addressed"
+    return "open"
 
 
 # The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
@@ -110,22 +137,105 @@ FINDING_KEYS = ("attribution", "location", "scenario", "expected", "observed", "
                 "fix")
 
 
+def metadata_patch(stored, current):
+    """RFC 7386 merge patch turning the stored metadata into `current`.
+
+    `store.update` merges the metadata payload key-by-key, so a key dropped from the Python dict keeps its stale
+    stored value behind. Removed keys are therefore sent as explicit nulls, and an explicit None in `current`
+    stays a delete."""
+    if not isinstance(current, dict):
+        return current
+    stored = stored if isinstance(stored, dict) else {}
+    patch = {}
+    for key, value in current.items():
+        patch[key] = metadata_patch(stored.get(key), value) if isinstance(value, dict) else value
+    for key, value in stored.items():
+        if key not in current and value is not None:
+            patch[key] = None
+    return patch
+
+
+# A finding's `location` is `<path>` or `<path>:<line>[-<end>]`. Re-anchoring keeps the reviewer's path and
+# clamps the line to the head file's own line count, so a previous round's location still points at head.
+LOCATION = re.compile(r"^(?P<path>[^:\n]+?)(?::(?P<line>\d+)(?:-(?P<end>\d+))?)?$")
+
+
+def reanchor(findings, tree=None, head=None):
+    """Copy each finding with a `head_location` resolved against the head worktree.
+
+    A review finding's line is written against the revision the reviewer saw, and this task's own rework commits
+    move every later line down, so the implementer can be handed a location that no longer exists. Re-anchoring
+    keeps the reviewer's path and clamps the line to the head file's line count. With no tree there is no head
+    file to read, so the findings come back untouched; a head that could not be resolved leaves the revision
+    unstamped rather than inventing one.
+    """
+    if not isinstance(findings, dict) or not findings or tree is None:
+        return findings
+    root = Path(tree)
+    out = {}
+    for key, finding in findings.items():
+        if not isinstance(finding, dict):
+            out[key] = finding
+            continue
+        anchored = dict(finding)
+        location = str(finding.get("location") or "").strip()
+        match = LOCATION.match(location)
+        path = match.group("path") if match else ""
+        count = 0
+        if path and not path.startswith("/") and ".." not in path.split("/"):
+            fp = root / path
+            # A malformed path (an embedded NUL, an unencodable byte) makes the stat itself raise ValueError;
+            # that is an unreadable location like any other, so the probe degrades instead of aborting a whole
+            # dispatch round.
+            try:
+                probe = fp.is_file() and not fp.is_symlink()
+            except (OSError, ValueError):
+                probe = False
+            if probe:
+                try:
+                    count = len(fp.read_text(encoding="utf-8").splitlines())
+                except (OSError, UnicodeDecodeError, ValueError):
+                    count = 0
+        # Only a line the reviewer actually wrote is re-anchored: a path-only location carries no line to
+        # clamp, so stamping ":1" would assert a precision the reviewer never gave and point the implementer at
+        # line 1 of a whole-file finding. A line whose file is gone at head keeps the path without a stale
+        # number, so both shapes agree.
+        line = match.group("line") if match else None
+        target = location
+        if match and count and line:
+            start = min(max(1, int(line)), count)
+            end = match.group("end")
+            target = ("%s:%d-%d" % (path, start, min(int(end), count)) if end
+                      else "%s:%d" % (path, start))
+        elif match:
+            target = path
+        anchored["head_location"] = target
+        if head:
+            anchored["head_revision"] = head
+        out[key] = anchored
+    return out
+
+
 class Promoter(Worker):
     def perspectives(self, m):
-        """The review perspectives the task's risk and severity select, and the reviewer cap."""
-        assessment = m.get("assessment") or {}
-        risk = self.risk.get(assessment.get("change_risk"), {})
-        severity = self.severity.get(assessment.get("severity"), {})
-        names = list(dict.fromkeys([*risk.get("review_perspectives", []),
-                                    *severity.get("review_extra_perspectives", [])]))
-        if not names:
-            names = ["review-behavior", "review-test-evidence"]
-        reviewers = min(risk.get("reviewers_max") or 1, severity.get("reviewers_max") or len(names))
-        return names, max(1, reviewers)
+        """The review perspectives the task's risk and severity select, and the reviewer cap.
+
+        A valid risk-audit record for the reviewed head narrows this to its approved subset; without one the
+        profile's risk/severity defaults remain authoritative.
+        """
+        from .improvements import review_perspectives_for
+        policy = {"risk": self.risk, "severity": self.severity}
+        audit = (m.get("impl") or {}).get("risk_audit")
+        head = getattr(self, "_review_head", None)
+        if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
+            audit = None
+        return review_perspectives_for(policy, m.get("assessment") or {}, audit)
 
     def validate(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
+        if step == "risk-audit":
+            return self.risk_audit(task, m)
         if step == REVIEW:
             return self.review(task, m)
         if step == MERGE:
@@ -134,40 +244,190 @@ class Promoter(Worker):
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
+    def risk_audit(self, task, m):
+        """Verify actual change risk against classification and select the sufficient review subset."""
+        from .improvements import validate_risk_audit
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        head = self.git(tree, "rev-parse", "HEAD")
+        context = dict(self.context(task, m, "risk-audit", tree),
+                       assessment=m.get("assessment") or {},
+                       risk=self.risk, severity=self.severity)
+        out, run = self.model_turn(task, "risk-audit", context, process="validate-and-merge")
+        self.finalize(run, out)
+        audit = validate_risk_audit(self.risk, self.severity, m.get("assessment") or {}, out)
+        audit["head"] = head
+        impl["risk_audit"] = audit
+        self.log("implement.risk_audit", issue=task["id"], head=head,
+                 classified=audit["classified_risk"], actual=audit["change_risk"],
+                 raised=audit["raised"], perspectives=audit["perspectives"], reviewers=audit["reviewers"])
+        if audit["raised"]:
+            self.log("implement.risk_raised", issue=task["id"], classified=audit["classified_risk"],
+                     actual=audit["change_risk"], reason=audit["rationale"][:300])
+        return self.project_validate(task, m, REVIEW)
+
+    def stale_guards_at_head(self, guards, tree, head, proofs=()):
+        """Mark each guard whose declared optional mutation preimage is absent at head.
+
+        A guard whose deterministic differential proof passed is live regardless of an optional textual
+        mutation; a stale fast path is ignored, not presented as a stale sensor. Without a passing proof
+        an absent/unreadable preimage is still annotated with the head text for a reader.
+        """
+        proven = {(str(p.get("case") or ""), str(p.get("criterion") or ""))
+                  for p in (proofs or []) if isinstance(p, dict) and p.get("proof") == "pass"}
+        annotated = []
+        for guard in guards or []:
+            if not isinstance(guard, dict):
+                annotated.append(guard)
+                continue
+            guard = dict(guard)
+            for key in ("stale", "head_excerpt", "stale_against"):
+                guard.pop(key, None)
+            if (str(guard.get("case") or ""), str(guard.get("criterion") or "")) in proven:
+                annotated.append(guard)
+                continue
+            mutation = guard.get("mutation")
+            raw = mutation.get("path") if isinstance(mutation, dict) else None
+            old = mutation.get("old") if isinstance(mutation, dict) else None
+            path = touchpoint_path(raw) if isinstance(raw, str) and raw.strip() else ""
+            if not (isinstance(old, str) and old and path and not path.startswith("/")
+                    and ".." not in path.split("/")):
+                annotated.append(guard)
+                continue
+            fp = Path(tree) / path
+            try:
+                content = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
+            except (OSError, UnicodeDecodeError):
+                content = None
+            if content is not None and old in content:
+                annotated.append(guard)
+                continue
+            excerpt = line_excerpt(content, "%s:1-20" % path) if content is not None else ""
+            # A readable file can still yield no excerpt (it is empty, or every line is blank), and telling the
+            # reader it is unreadable sends the re-declaration against a file state that is not the one at head.
+            note = ("no readable `%s` at head %s" % (path, head or "unknown") if content is None
+                    else "no content in `%s` at head %s" % (path, head or "unknown"))
+            guard["head_excerpt"] = excerpt or note
+            guard["stale"] = True
+            guard["stale_against"] = head or ""
+            annotated.append(guard)
+        return annotated
+
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
-        names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        self._review_head = head
+        names, _reviewers = self.perspectives(m)
+        if impl.get("guards"):
+            # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
+                                                       impl.get("guard_proofs") or [])
+        previous_open = {}
+        for signature, entry in self.previous_open_set(previous).items():
+            if isinstance(entry, dict):
+                # Carry the old signature as the stable cause when an older record has no cause yet, so an
+                # echoed restatement lands on the same signature instead of looking like a new finding.
+                prior_entry = dict(entry)
+                prior_entry.setdefault("signature", signature)
+                if not prior_entry.get("cause"):
+                    prior_entry["cause"] = signature
+                previous_open[signature] = prior_entry
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
+                       # Refused guard records travel beside the proofs: without them a reviewer judges
+                       # protection from a packet that hides a stale mutation the rework must re-declare.
+                       guard_rejections=impl.get("guard_rejections", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       # The revision the inventory was collected from travels beside the list: a bare list
+                       # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
+                       # str(... or "") hands text for an explicit null, never None posing as a revision.
+                       test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
-                       previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
+                       # Only the previous round's still-open findings are worth restating. Passing every
+                       # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
+                       # reviewers re-emit resolved history under fresh signatures.
+                       # Both stored shapes are read the way review_convergence reads them - membership, not
+                       # truthiness - so a record carrying both keys with an empty open set hands over {} and
+                       # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
+                       # handing the reviewers nothing would make a restated finding read as growth.
+                       previous_findings=reanchor(previous_open, tree, head))
+        # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
+        # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
+        # at the first unfinished perspective instead of paying for the finished ones again.
+        from . import carry
+        review_key = carry.input_key(
+            REVIEW, head=head, base=base, names=list(names),
+            checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True))
+        carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
+            raw = carried.get(name)
+            if isinstance(raw, str):
+                try:
+                    reports[name] = json.loads(raw)
+                    continue
+                except (TypeError, ValueError):
+                    pass
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
+            if hasattr(self.store, "update"):
+                try:
+                    carry.put(self.store, task, REVIEW, review_key, name, json.dumps(out), cap=200000)
+                except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
+                    self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
+                             error=str(exc)[:200])
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
+        # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
+        # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
+        # The probe needs the head to tell a renamed path from a newly added one; keep it on the worker so
+        # scope_by_base keeps its two-argument contract.
+        self._review_head = head
+        in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
+        # The probe results travel to file_followup so a filed item states the result that was actually
+        # measured; re-probing after scoping could disagree with the review record it belongs to.
+        self._review_probes = base_probes
+        if any(result == "absent" for result in base_probes.values()):
+            # Only a finding the base actually moved in scope may change the route. Re-routing on every review
+            # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
+            # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
+            # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
+            # stricter of the two makes that explicit and never drops an adjustment decide() applied.
+            rerouted = self.route_review(in_scope, {n: reports[n].get("verdict") for n in names})
+            decision = self.stricter(decision, rerouted)
+        if m.get("operator_merge_approved") and decision != "accept":
+            # The operator already approved merging this task as-is through a review gate. Subsequent
+            # reviews (for example after a merge-conflict resolution) must honor that decision instead of
+            # re-gating or reworking the same findings forever.
+            self.log("implement.review_operator_merge_approved", issue=task["id"], prior=decision)
+            decision = "accept"
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
-        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
-        impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
+        follow_ups = [self.record_observation(task, m, key, f) for key, f in out_of_scope.items()]
+        impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
-                                          out_of_scope=out_of_scope, follow_ups=follow_ups)
+                                          out_of_scope=out_of_scope, follow_ups=follow_ups,
+                                          base_probes=base_probes)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
+            # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates
+            # are RFC 7386 merge patches, so dropping the key in Python would leave the stored stale value behind
+            # and make a later implement correction (verify-done, merge conflict) chase findings already accepted.
+            impl["review_findings_to_address"] = None
+            impl["polish"] = None
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)
@@ -190,14 +450,34 @@ class Promoter(Worker):
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
+    def previous_open_set(record):
+        """The previous round's still-open set, read the same way by the prompt and the convergence check.
+
+        Only a missing or `None` `open` falls back to `findings` (a record persisted before `open` existed); a
+        resolved merge can hand back `open: None`, and `k not in None` raised TypeError inside the convergence
+        check, so the escalation never ran and a major newcomer was silently dropped. An explicit `{}` is NOT
+        absent: it means the previous round left nothing open, so every finding open now is a newcomer and must
+        not be masked by the wider `findings` map. A record of any other shape (a non-dict) likewise degrades to
+        an empty set here rather than raising in the comparison."""
+        if not isinstance(record, dict):
+            return {}
+        source = record.get("open")
+        if source is None:
+            source = record.get("findings")
+        if not isinstance(source, dict):
+            source = {}
+        return source
+
+    @staticmethod
     def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
-        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
-        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        another rework — immediate escalation is not for that. Escalate on a genuinely new problem: a newcomer - a
+        finding the previous round did not have, or one whose severity worsened - at major, critical or unknown;
+        minor-only growth stays in rework. Also escalate when a finding has survived `limit` consecutive rework
+        rounds. Returns (reason, survived)."""
         if prior.get("decision") != "rework":
             return None, {}
-        previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
+        previous_open = Promoter.previous_open_set(prior)
         newcomers = [f for k, f in open_findings.items()
                      if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])]
         worst = ""
@@ -244,6 +524,12 @@ class Promoter(Worker):
                  f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        base = review.get("base")
+        if base:
+            lines.append("Reviewed base: `%s`" % base)
+        probes = review.get("base_probes") or {}
+        if probes:
+            lines.append("Base probe: " + ", ".join("%s=%s" % (k, v) for k, v in sorted(probes.items())))
         lines += ["", DECISION_TEXT.get(decision, decision)]
         out_of_scope = review.get("out_of_scope") or {}
         if not findings and not out_of_scope:
@@ -266,6 +552,17 @@ class Promoter(Worker):
                 ident = bead.get("id") if isinstance(bead, dict) else bead
                 lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
                                                   (" — `%s`" % ident) if ident else ""))
+        stale = [g for g in (m.get("impl") or {}).get("guards") or []
+                 if isinstance(g, dict) and g.get("stale")]
+        if stale:
+            lines += ["", "Stale guard(s): the declared mutation preimage is absent at head, so the guard no "
+                      "longer guards this change and must be re-declared against it."]
+            for g in stale:
+                mutation = g.get("mutation") if isinstance(g.get("mutation"), dict) else {}
+                lines.append("- **%s** (%s) `%s` is stale against `%s` (guard `%s`): %s" % (
+                    g.get("case"), g.get("criterion"), mutation.get("path") or g.get("path"),
+                    g.get("stale_against") or review.get("head") or "head", g.get("path"),
+                    " ".join(str(g.get("head_excerpt") or "").split())[:600]))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -290,22 +587,73 @@ class Promoter(Worker):
         return "Review follow-up in " + (" ".join(str(finding.get("location") or "").split())[:80]
                                          or task["title"][:80])
 
-    def find_followup(self, ref):
-        """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
+    @staticmethod
+    def legacy_followup_ref(finding):
+        """The older `sofa:review-finding:<triple digest>` key a follow-up filed before the cause key carries:
+        exactly `sha256("<attribution>|<location>|<scenario>")`, in that field order, a falsy field rendered as the
+        empty string. Read-only; nothing stored is re-keyed, and the recipe is pinned literally in the tests so a
+        changed separator or field order cannot silently stop every pre-cause-key follow-up from deduping.
+
+        A malformed finding (not a record) is treated as empty fields by the triple recipe and then rejected by
+        the all-empty guard, returning None instead of raising AttributeError: this runs inside file_followup,
+        and a raise there aborts the whole review step instead of filing the finding."""
+        record = finding if isinstance(finding, dict) else {}
+        triple = "|".join(str(record.get(k) or "") for k in ("attribution", "location", "scenario"))
+        # No attribution, location or scenario means no older key to match: an all-empty digest could coincide
+        # with an item filed from a blank finding (a wrong de-dup), so defer to the cause ref instead.
+        if not triple.strip("|"):
+            return None
+        return "sofa:review-finding:" + hashlib.sha256(triple.encode()).hexdigest()
+
+    def find_followup(self, ref, *legacy_refs):
+        """The already-filed follow-up for a finding, so a re-review does not file a duplicate.
+
+        The idempotency key changed shape once, so a stored item can carry either `sofa:review-finding:<cause
+        key>` or the older `sofa:review-finding:<triple digest>`. Both are probed: reading only the new shape
+        filed a second item for a finding already filed. The stored ref is never rewritten."""
+        refs = {r for r in (ref, *legacy_refs) if r}
         try:
             rows = self.store.list()
-        except Exception:
+        except Exception as exc:
+            # Fail-open on purpose: a probe that raised would abort the whole review step, not just this filing.
+            # It is logged because the caller then files the finding again, so a duplicate caused by a broken
+            # list() must read as such in the run log instead of looking like a first filing.
+            self.log("review.followup_probe_failed", ref=ref, error=str(exc))
             return None
-        for r in rows:
-            if r.get("external_ref") == ref:
+        for r in rows or []:
+            # A row that is not a record, or carries no id, cannot be the filed item. Skip it instead of raising
+            # AttributeError/KeyError here: a probe that raises aborts the whole review step instead of filing
+            # this finding's follow-up, and the caller only expects a match or None.
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            if r.get("external_ref") in refs:
+                # A match on the older triple-digest key is the runtime proof that the legacy probe is live, so
+                # it is logged: a real re-review of an already-filed item then demonstrates the path.
+                if r["external_ref"] != ref:
+                    self.log("review.followup_legacy_ref_matched", ref=r["external_ref"], item=r["id"])
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
+
+    def record_observation(self, task, m, key, finding):
+        """Record an out-of-scope observation in the cited source file's memory.
+
+        Real Ottoman stores carry file-scoped observation notes; lightweight test doubles without the memory
+        API keep the legacy follow-up filing path so the review projection remains testable.
+        """
+        from .improvements import record_review_finding
+        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+            return self.file_followup(task, m, key, finding)
+        observation = record_review_finding(self.store, task, finding, key=key)
+        if observation is None:
+            return self.file_followup(task, m, key, finding)
+        self.log("review.observation_recorded", issue=task["id"], path=observation["path"],
+                 observation=observation["id"])
+        return {"id": "observation:" + observation["id"], "title": observation.get("scenario", "")[:120]}
 
     def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
-        import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -323,27 +671,44 @@ class Promoter(Worker):
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
+        # The head the review was taken at, recorded beside the reviewed base: a follow-up that named only
+        # the base could not say which revision the cited problem was observed on. It is the review turn's
+        # own head (kept on the worker by review), never a fresh git read, which a rework would have moved.
+        head_revision = str(getattr(self, "_review_head", None) or "")
+        # The probe result scope_by_base measured for this signature; a filing outside review measured none,
+        # so it says so instead of claiming a presence no probe established.
+        probe = str((getattr(self, "_review_probes", None) or {}).get(key) or "unprobed")
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
-                "evidence: %s\nsuggested fix: %s"
+                "evidence: %s\nsuggested fix: %s\nbase revision: %s\nbase probe: %s"
                 % (task["id"], (" (pull request #%s)" % number) if number else "", finding.get("severity"),
                    finding.get("attribution"), finding.get("location"), finding.get("scenario"),
-                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
+                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix"),
+                   revision, probe))
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
                        "attribution": finding.get("attribution"),
-                       "location": finding.get("location")}}}
+                       "location": finding.get("location"),
+                       "base_revision": revision, "head_revision": head_revision}}}
         title = self.followup_title(finding, task)
         # Same finding signature -> the exact item a re-review filed. A different signature describing the same
         # problem at the same place, or the same problem in the same words (a review across several pull requests
         # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
         # second copy that intake would only close as a duplicate later.
-        existing = self.find_followup(ref)
+        legacy = self.legacy_followup_ref(finding)
+        # Both ref shapes are probed on every filing attempt and the probe is logged: that record is the
+        # executed evidence a real re-review leaves, so the legacy key's coverage never rests on a mutation run
+        # alone. A call site that dropped the legacy ref would log legacy=None before filing a duplicate.
+        self.log("review.followup_probe", issue=task["id"], ref=ref, legacy=legacy)
+        existing = self.find_followup(ref, legacy)
         if existing:
+            # Which probe matched, recorded: a re-review of an already-filed item leaves an executed trace that
+            # the stored ref shape was actually read, instead of that coverage resting on a docstring claim.
+            self.log("review.followup_reused_ref", issue=task["id"], item=existing["id"], ref=ref, legacy=legacy)
             return existing
         from .planning import add_occurrence, already_filed
         problem = already_filed(self.store, title, body, location=finding.get("location"))
@@ -362,6 +727,28 @@ class Promoter(Worker):
                  severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
+    @staticmethod
+    def stricter(first, second):
+        """The stricter of two review outcomes, so a recomputation never weakens a decided one. The ordering is
+        DECISIONS: accept < polish < rework < gate."""
+        return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
+
+    def route_review(self, in_scope, verdicts):
+        """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
+        or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
+        mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
+        gate the change after the route split. This must not be named `route`: Worker.route(step, meta) selects
+        the model route model_turn calls before inference."""
+        open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
+        verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
+        if "blocked" in verdicts or "critical" in open_severities:
+            return "gate"
+        if "reject" in verdicts or open_severities & {"major", "unknown"}:
+            return "rework"
+        if open_severities & {"minor", "trivial"}:
+            return "polish"
+        return "accept"
+
     def decide(self, reports, names):
         """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed
         as out-of-scope follow-ups. A reasoner rarely matches the classification enums exactly, so each
@@ -375,7 +762,18 @@ class Promoter(Worker):
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
-            report["findings"] = [self.finding(f) for f in raw if isinstance(f, dict)]
+            normalized = []
+            for f in raw:
+                if not isinstance(f, dict):
+                    continue
+                item = self.finding(f)
+                # A finding with no location, scenario, expectation, observation or fix is an empty placeholder
+                # (some reviewers emit {attribution, severity, evidence:'...'} or an all-"none" object). It cannot
+                # be acted on and must not force rework or exhaust the correction budget.
+                if any(item.get(k) not in ("", "none") for k in
+                       ("location", "scenario", "expected", "observed", "fix")):
+                    normalized.append(item)
+            report["findings"] = normalized
             if report.get("change_risk") not in ("low", "medium", "high", "extreme"):
                 report["change_risk"] = "medium"
             if report.get("verdict") not in ("LGTM", "reject", "blocked"):
@@ -385,22 +783,136 @@ class Promoter(Worker):
             if report["verdict"] == "reject" and not report["findings"]:
                 report["verdict"] = "blocked"
         _, findings = review_result(reports, names, clean_lgtm=False)
+        # Key by the finding's stable cause when it carries one: a restatement with reworded location or
+        # scenario must land on the previous signature, not look like a new finding.
+        def key_for(key, item):
+            for name in ("cause", "signature"):
+                value = item.get(name)
+                if isinstance(value, str) and value.strip() and value.strip().lower() != "none":
+                    return value.strip()
+            return key
+        findings = {key_for(k, f): f for k, f in findings.items()}
         in_scope = {k: f for k, f in findings.items() if f["attribution"] != "pre-existing-unrelated"}
         out_of_scope = {k: f for k, f in findings.items() if f["attribution"] == "pre-existing-unrelated"}
         # Only a finding that still needs work decides the route: a re-stated finding the implementer already
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
-        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = {reports[n].get("verdict") for n in names}
-        if "blocked" in verdicts or "critical" in open_severities:
-            decision = "gate"
-        elif "reject" in verdicts or open_severities & {"major", "unknown"}:
-            decision = "rework"
-        elif open_severities & {"minor", "trivial"}:
-            decision = "polish"
-        else:
-            decision = "accept"
-        return decision, in_scope, out_of_scope
+        return self.route_review(in_scope, verdicts), in_scope, out_of_scope
+
+    def scope_by_base(self, findings, base):
+        """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
+        finding whose probe is absent is this change's own defect: move it in scope, force attribution to
+        'introduced', keep the prior attribution and re-derive status as open. Present and unprobed stay out."""
+        in_scope, out_of_scope, probes = {}, {}, {}
+        for signature, finding in findings.items():
+            if finding.get("attribution") != "pre-existing-unrelated":
+                in_scope[signature] = finding
+                continue
+            result = self.probe_base(finding, base)
+            probes[signature] = result
+            self.log("implement.review_base_probe", signature=signature, location=finding.get("location"),
+                     path=self.finding_path(finding), symbol=self.finding_symbol(finding), result=result,
+                     base=base)
+            if result == "absent":
+                moved = dict(finding)
+                moved["reclassified_from"] = finding.get("attribution") or "pre-existing-unrelated"
+                moved["attribution"] = "introduced"
+                moved["status"] = "open"
+                in_scope[signature] = moved
+            else:
+                out_of_scope[signature] = finding
+        return in_scope, out_of_scope, probes
+
+    @staticmethod
+    def finding_path(finding):
+        """The file a finding cites, without its line suffix or backticks."""
+        location = str((finding or {}).get("location") or "").strip().strip("`")
+        path = location.split(":", 1)[0].strip()
+        return path if path and path != "none" else ""
+
+    @staticmethod
+    def finding_symbol(finding):
+        """The symbol a finding cites, trimmed like finding_path: a backtick-wrapped token is never a
+        substring of the base text, so the probe said 'absent' and reworked a pre-existing defect."""
+        return str((finding or {}).get("symbol") or "").strip().strip("`").strip() or "none"
+
+    def probe_base(self, finding, base):
+        """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
+        An absent path or symbol means the change introduced the problem. An unusable base, a location that
+        names no repo path, or a base blob that yields no text proves neither, so the finding stays out of
+        scope rather than being blamed on this change: a false 'absent' moved a pre-existing finding into
+        scope and reworked a pull request on evidence that does not exist."""
+        path = self.finding_path(finding)
+        symbol = self.finding_symbol(finding)
+        if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+            return "unprobed"
+        try:
+            self.git(self.repo, "cat-file", "-e", base)
+        except Refused:
+            return "unprobed"
+        try:
+            text = self.git(self.repo, "show", "%s:%s" % (base, path))
+        except Refused:
+            # The cited path is absent at the base, but that alone does not prove the change introduced it:
+            # a rename moves a pre-existing defect to a new path. Ask the base..head diff what happened to
+            # the path; a rename is re-probed at the path it came from, and an unreadable answer proves
+            # neither presence nor absence.
+            head = getattr(self, "_review_head", None)
+            return self.probe_renamed(path, symbol, base, head)
+        if symbol == "none":
+            return "present"
+        if not text.strip():
+            # A base blob with no text shows no symbol present and none absent either; reporting 'absent' here
+            # read an unreadable lookup as proof the change introduced the symbol.
+            return "unprobed"
+        return "present" if symbol in text else "absent"
+
+    def probe_renamed(self, path, symbol, base, head):
+        """Whether a refused base lookup is a rename of a pre-existing path: present, absent, or unprobed.
+
+        A finding cites the head path where the problem is observed, so a change that renamed the file makes
+        `git show base:<head path>` refuse; mapping that refusal to 'absent' blamed the rename for a defect that
+        already existed and reworked the pull request. With the head known, the base..head diff says whether the
+        path was added (absent) or renamed from a base path, and the symbol is re-probed at that path.
+        Without a usable head the two cannot be told apart, so the answer is 'unprobed'.
+        """
+        if not (isinstance(head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+            # Missing evidence must not take the blame-the-change direction: without a head a new path and a
+            # renamed one are indistinguishable, so the finding stays out of scope and is filed as a follow-up.
+            return "unprobed"
+        try:
+            # No pathspec here: git limits the diff by pathspec *before* rename detection, so asking for
+            # `-- <head path>` turns the rename into a plain add of the new path and the base path it came
+            # from never appears. That read a renamed defect as absent at the base and reworked the pull
+            # request for a pre-existing problem. Read the whole name-status list and pick this path out.
+            status = self.git(self.repo, "diff", "--name-status", "-M", base, head)
+        except Refused:
+            return "unprobed"
+        for line in status.splitlines():
+            fields = line.split()
+            if len(fields) < 2:
+                continue
+            kind = fields[0][:1]
+            if kind == "A" and len(fields) == 2 and fields[1] == path:
+                return "absent"
+            if kind in ("R", "C") and len(fields) >= 3 and fields[2] == path:
+                try:
+                    old_text = self.git(self.repo, "show", "%s:%s" % (base, fields[1]))
+                except Refused:
+                    return "unprobed"
+                if symbol == "none":
+                    return "present"
+                if not old_text.strip():
+                    return "unprobed"
+                return "present" if symbol in old_text else "absent"
+        return "unprobed"
+
+    @staticmethod
+    def is_repo_path(path):
+        """Whether a finding's location names a repo-relative file: a path with a directory and no whitespace.
+        A free-text location ("line 12 of promote") would otherwise be looked up, fail, and read as absent."""
+        return bool(path) and "/" in path and not path.startswith("/") and not any(c.isspace() for c in path)
 
     @staticmethod
     def finding(raw):
@@ -409,6 +921,12 @@ class Promoter(Worker):
             out["attribution"] = "introduced" if "introduc" in out["attribution"] else "pre-existing-unrelated"
         if out["severity"] not in SEVERITY:
             out["severity"] = "unknown"
+        # A reviewer can restate the same finding under reworded fields; cause/signature travel with the
+        # normalized record so the decision keys it by the stable cause instead of the new wording.
+        for key in ("cause", "signature"):
+            value = raw.get(key)
+            if isinstance(value, str) and value.strip() and value.strip().lower() != "none":
+                out[key] = value.strip()
         return out
 
     def merge(self, task, m):
@@ -445,50 +963,17 @@ class Promoter(Worker):
             if not self.tree_exists(m):
                 self.ensure_worktree(task, m)
             tree = self.tree_of(m)
+            # A crash between the reject record and its reset leaves the worktree on the rejected head, and the
+            # rescheduled rework then meets the same conflict again. Complete the pending reset here, on the
+            # re-entry path, so the next integrate_main starts from the tip it was meant to start from.
+            self.finish_rejected_reset(tree, impl)
             # Integrate main before asking the forge to merge: a branch that has fallen behind cannot be
             # merged, and a blind rework on the same base would keep the conflict forever.
             integrated, conflicts = self.integrate_main(tree)
             if conflicts:
-                # A conflict is a state, not a dead end: record it machine-readably and hand the conflicted
-                # paths to the resolver turn, whose resolution re-enters review. Parking here threw away a
-                # whole implement/review cycle for a conflict the next integration would reproduce.
-                prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
-                if prior_round >= CONFLICT_ROUNDS:
-                    # A conflict that outlived the resolver rounds on an unchanged main needs a person. If main
-                    # moved since that conflict was recorded, give the resolver one fresh round against the new
-                    # base instead of parking a conflict whose inputs no longer exist.
-                    try:
-                        latest_theirs = self.git(tree, "rev-parse", "origin/main")
-                    except Refused:
-                        latest_theirs = None
-                    previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
-                    if latest_theirs and latest_theirs != previous_theirs:
-                        self.log("implement.merge_conflict_fresh_base", issue=task["id"],
-                                 old_theirs=previous_theirs, new_theirs=latest_theirs)
-                        prior_round = 0
-                    else:
-                        # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
-                        # stop with the conflict named instead of spending another merge/review cycle. The record
-                        # stays so the operator (and a resumed run) can read what actually conflicted.
-                        impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
-                        m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
-                                            % (prior_round, ", ".join(conflicts)))
-                        self.comment(number, "Sofa could not reconcile the conflict with main in "
-                                     + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
-                                     % prior_round)
-                        self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
-                                 round=prior_round)
-                        return self.project_validate(task, m, None, parked=True)
-                impl["merge_conflict"] = {"paths": list(conflicts),
-                                          "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
-                                          "ours": self.git(tree, "rev-parse", "HEAD"),
-                                          "theirs": self.git(tree, "rev-parse", "origin/main"),
-                                          "round": prior_round + 1}
-                self.comment(number, "Sofa hit a merge conflict with main in " + ", ".join(conflicts)
-                             + ". A resolution turn reconciles these paths and the result returns for review.")
-                self.log("implement.merge_conflict", issue=task["id"], paths=list(conflicts),
-                         round=prior_round + 1)
-                return self.project_validate(task, m, CONFLICT)
+                # One writer records the conflict: conflict_cursor keeps the record keys, the round cap and the
+                # park behaviour identical for the integration path and the forge-refusal probe.
+                return self.conflict_cursor(task, m, tree, conflicts, number)
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
@@ -501,15 +986,212 @@ class Promoter(Worker):
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
-                self.comment(number, "Sofa did not merge this pull request: the forge could not merge it "
-                             "(a conflict or an unmet requirement). It is returned to implementation.")
-                return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
+                # A 405/423 refusal does not say which it is: a red required check or a real conflict. Sending
+                # a conflict back to implementation reproduces it on the same base forever, so probe the merge
+                # locally and route a conflicting trial to the same merge-conflict outcome integrate_main uses.
+                # The probe's tri-state decides the route: a non-empty list of conflicted paths goes to the
+                # resolver, while [] (clean trial) and None (the probe could not run) keep the ordinary rework.
+                probed = self.trial_merge_conflicts(tree)
+                if probed:
+                    self.log("merge.trial_merge_conflicted", issue=task["id"], paths=probed)
+                    return self.conflict_cursor(task, m, tree, probed, number)
+                if getattr(self, "forge_unavailable", False):
+                    reason = ("pull request could not be merged: forge unavailable (no remote or token); "
+                              "local trial merge " + ("could not run" if probed is None else "was clean"))
+                else:
+                    reason = "pull request could not be merged (conflict or checks)"
+                self.comment(number, "Sofa did not merge this pull request: " + reason
+                             + ". It is returned to implementation.")
+                return self.send_to_rework(task, m, reason)
         self.refresh_main()
         self.cleanup(m)
-        impl.pop("polish", None)
+        impl["polish"] = None
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
+
+    def finish_rejected_reset(self, tree, impl):
+        """Finish a reset the reject path recorded but never ran.
+
+        resolve_conflict persists the reject record, projects the rework, and only then resets the worktree; a
+        crash in that window left the record naming the rejected head while the branch still sat on it, and no
+        re-entry path replayed the reset, so the rescheduled rework reproduced the same conflict until the round
+        cap parked it. Only a worktree still exactly at the recorded rejected head is moved, so a rework that
+        already committed is never discarded here."""
+        conflict = impl.get("merge_conflict") or {}
+        rejected = conflict.get("rejected_head")
+        if conflict.get("outcome") != "rejected" or not rejected:
+            return
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", error=str(exc))
+            return
+        if head != rejected:
+            return
+        try:
+            self.git(tree, "reset", "--hard", conflict.get("theirs") or "origin/main")
+        except Refused as exc:
+            self.log("implement.merge_conflict_reset_failed", head=head, error=str(exc))
+            return
+        self.log("implement.merge_conflict_reset_resumed", head=head)
+
+    def trial_merge_conflicts(self, tree):
+        """Whether origin/main really conflicts with the head, probed in a scratch worktree of that head.
+
+        A forge 405/423 refusal does not say which it is: a red required check or a real conflict. Sending a
+        conflict back to implementation reproduces it on the same base forever, so probe the merge locally
+        instead of guessing from the refusal. Returns the conflicting paths, [] for a clean trial merge, or
+        None when the probe itself could not run — an unknown trial is never reported as a conflict, and the
+        task tree is never touched."""
+        scratch = ""
+        added = False
+        self._sweep_trial_worktrees()
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+            scratch = tempfile.mkdtemp(prefix="sofa-trial-merge-")
+            # git worktree add refuses an existing path; mkdtemp creates it, so remove the empty directory
+            # before registering the scratch worktree. The finally still deletes it on every path.
+            Path(scratch).rmdir()
+            self.git(self.repo, "worktree", "add", "--detach", scratch, head)
+            added = True
+            # The probe reads origin/main in its own scratch worktree, never in the task tree: the fetch and
+            # the trial merge below cannot move the head the pull request points at.
+            self.git(scratch, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet",
+                     "origin", "main")
+            try:
+                self.git(scratch, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "merge", "--no-edit", "origin/main")
+            except Refused:
+                conflicts = [p for p in self.git(scratch, "diff", "--name-only", "--diff-filter=U").splitlines()
+                             if p.strip()]
+                try:
+                    self.git(scratch, "merge", "--abort")
+                except Refused:
+                    pass
+                return conflicts
+            return []
+        except (Refused, OSError) as exc:
+            # Every probe call sits inside this guard, not just the fetch: a worktree that cannot be added, a
+            # rev-parse or unmerged-path diff that fails, or a full disk has observed nothing, so it reports
+            # unknown (None) instead of a conflict the probe never saw.
+            self.log("merge.trial_merge_unavailable", error=str(exc))
+            return None
+        finally:
+            if scratch and not added:
+                shutil.rmtree(scratch, ignore_errors=True)
+            elif scratch:
+                try:
+                    self.git(self.repo, "worktree", "remove", "--force", scratch)
+                except (Refused, OSError) as exc:
+                    self.log("merge.trial_merge_cleanup_failed", tree=scratch, error=str(exc))
+                    self._drop_trial_worktree(scratch)
+                else:
+                    # A git wrapper that reports success without deleting the real scratch directory (test
+                    # fakes do) must not leak the directory; rmtree is a no-op when remove already deleted it.
+                    shutil.rmtree(scratch, ignore_errors=True)
+
+    def _sweep_trial_worktrees(self):
+        """Reclaim scratch worktrees a killed probe left registered in the shared repository."""
+        try:
+            listing = self.git(self.repo, "worktree", "list", "--porcelain")
+        except (Refused, OSError) as exc:
+            self.log("merge.trial_merge_sweep_failed", error=str(exc))
+            return
+        stale = []
+        now = time.time()
+        for line in str(listing).splitlines():
+            if not line.startswith("worktree "):
+                continue
+            path = line[len("worktree "):].strip()
+            if not Path(path).name.startswith("sofa-trial-merge-"):
+                continue
+            try:
+                age = now - Path(path).stat().st_mtime
+            except OSError:
+                age = None
+            # An hour keeps a concurrently running probe safe while still reclaiming killed runs.
+            if age is None or age > 3600:
+                stale.append(path)
+        for path in stale:
+            shutil.rmtree(path, ignore_errors=True)
+        if stale:
+            try:
+                self.git(self.repo, "worktree", "prune")
+            except (Refused, OSError) as exc:
+                self.log("merge.trial_merge_sweep_failed", error=str(exc))
+
+    def _drop_trial_worktree(self, scratch):
+        """Delete a scratch worktree after git refused to remove it, and prune its stale registration."""
+        shutil.rmtree(scratch, ignore_errors=True)
+        try:
+            self.git(self.repo, "worktree", "prune")
+        except (Refused, OSError) as exc:
+            self.log("merge.trial_merge_prune_failed", tree=scratch, error=str(exc))
+
+    def conflict_cursor(self, task, m, tree, conflicts, number):
+        """Record a conflict with main and route to the resolver turn, or park it at the round cap.
+
+        A conflict is a state, not a dead end: record it machine-readably and hand the conflicted paths to
+        the resolver turn, whose resolution re-enters review. Parking here threw away a whole implement/review
+        cycle for a conflict the next integration would reproduce. conflict_cursor is the writer of the
+        conflict record for both entry points: merge()'s integration path and the forge-refusal probe route
+        through it, so the record keys, the round cap and the park behaviour have one definition. The only
+        other assignment is resolve_conflict's unresolvable outcome, which amends the stored record with
+        outcome "rejected" and rejected_head before the reset."""
+        impl = m.setdefault("impl", {})
+        prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
+        # Provenance is read fresh on every attempt, so a parked record never pairs this attempt's paths with
+        # an earlier round's base/ours/theirs.
+        record = {"paths": list(conflicts),
+                  "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
+                  "ours": self.git(tree, "rev-parse", "HEAD"),
+                  "theirs": self.git(tree, "rev-parse", "origin/main")}
+        if prior_round >= CONFLICT_ROUNDS:
+            # A conflict that outlived the resolver rounds on an unchanged main needs a person. If main moved
+            # since that conflict was recorded, give the resolver one fresh round against the new base instead
+            # of parking a conflict whose inputs no longer exist. Main advances constantly (the runner stores
+            # its own snapshots on main), so a new main tip alone is not a fresh conflict input: only a change
+            # to one of the conflicted paths can change the hunks the resolver failed on.
+            try:
+                latest_theirs = self.git(tree, "rev-parse", "origin/main")
+            except Refused:
+                latest_theirs = None
+            previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
+            changed_paths = []
+            if latest_theirs and previous_theirs and latest_theirs != previous_theirs:
+                try:
+                    changed_paths = [p for p in self.git(tree, "diff", "--name-only",
+                                                         previous_theirs, latest_theirs, "--",
+                                                         *conflicts).splitlines()
+                                     if p.strip() and p.strip() in conflicts]
+                except Refused:
+                    # Fail closed: an unmeasurable staleness check is not evidence that the conflicted paths
+                    # changed. The cap parks the conflict instead of granting paid rounds indefinitely.
+                    changed_paths = []
+            if changed_paths:
+                self.log("implement.merge_conflict_fresh_base", issue=task["id"],
+                         old_theirs=previous_theirs, new_theirs=latest_theirs, paths=changed_paths)
+                prior_round = 0
+            else:
+                # The same conflict survived the resolver's rounds: no further turn can reconcile it, so stop
+                # with the conflict named instead of spending another merge/review cycle. The record stays so
+                # the operator (and a resumed run) can read what actually conflicted.
+                impl["merge_conflict"] = {**record, "round": prior_round}
+                m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                    % (prior_round, ", ".join(conflicts)))
+                self.comment(number, "Sofa could not reconcile the conflict with main in "
+                             + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
+                             % prior_round)
+                self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
+                         round=prior_round)
+                return self.project_validate(task, m, None, parked=True)
+        impl["merge_conflict"] = {**record, "round": prior_round + 1}
+        self.comment(number, "Sofa hit a merge conflict with main in " + ", ".join(conflicts)
+                     + ". A resolution turn reconciles these paths and the result returns for review.")
+        self.log("implement.merge_conflict", issue=task["id"], paths=list(conflicts),
+                 round=prior_round + 1)
+        return self.project_validate(task, m, CONFLICT)
 
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
@@ -552,8 +1234,9 @@ class Promoter(Worker):
                 # mergeable base; it is best-effort for that same reason - a failed reset is logged, and re-entry
                 # still finds the rejected record with next_step 'implement', which is what resumes the rework.
                 rejected = ours or head
-                impl["merge_conflict"] = {**conflict, "paths": list(paths), "outcome": "rejected",
-                                          "rejected_head": rejected, "round": conflict.get("round")}
+                impl["merge_conflict"] = {
+                    **conflict, "paths": list(paths), "outcome": "rejected",
+                    "rejected_head": rejected, "round": conflict.get("round")}
                 self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
                          paths=paths)
                 step = self.send_to_rework(task, m, "unresolvable merge conflict: "
@@ -572,6 +1255,15 @@ class Promoter(Worker):
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
                          "Resolve the conflict with main in " + ", ".join(edited))
+                # Actually merge main now so the checks and review run on the complete merged tree. Committing
+                # the resolution on top of the branch without main's non-conflicting changes made checks fail
+                # on modules/files main introduced (and re-conflicted later). Restore the resolved paths over
+                # any remaining conflict hunks, then commit the merge.
+                try:
+                    self.merge_main_after_resolution(tree, paths)
+                except Refused as exc:
+                    self.log("implement.merge_after_resolution_failed", issue=task["id"], error=str(exc)[:200])
+                    return self.send_to_rework(task, m, "merge with main failed after resolution: " + str(exc)[:400])
             else:
                 # No edit landed on a recorded conflicted path: an empty commit would hide that, so the round
                 # cap in merge() is what stops a resolver that keeps changing nothing.
@@ -584,9 +1276,50 @@ class Promoter(Worker):
                          + self.diagnostics(report) + ". It is returned to implementation.")
             return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
                                        + self.diagnostics(report))
+        # A conflict resolution merges main into the branch and can add cases from main, so refresh the
+        # collected inventory at the resolved head. Otherwise the next reviewer compares an old count
+        # against the head's discovery and keeps rejecting the same stale measurement.
+        impl["test_inventory"] = self.test_inventory(tree)
+        impl["test_inventory_revision"] = self.test_inventory_revision(tree)
         impl["head"] = self.git(tree, "rev-parse", "HEAD")
         self.push_branch(tree, m)
-        return self.project_validate(task, m, REVIEW)
+        # If an operator already approved merging this task as-is through the current review gate, do not
+        # re-enter review where the same gating finding would demand the same approval again. The conflict
+        # resolution passed the full project checks; return directly to merge so the approved change can land.
+        decision = m.get("decision") or {}
+        review = impl.get("adversarial_review") or {}
+        if (m.get("operator_merge_approved")
+                or (review.get("decision") == "gate" and decision.get("state") == "approved"
+                    and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
+            self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
+            return self.project_validate(task, m, MERGE)
+        return self.project_validate(task, m, "risk-audit")
+
+    def merge_main_after_resolution(self, tree, paths):
+        """Complete the real merge with origin/main after the resolver committed its resolution.
+
+        The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
+        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
+        a merge commit whose second parent is origin/main.
+        """
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
+            if not unmerged or not unmerged <= set(paths):
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
+            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
+            self.git(tree, "add", "--", *sorted(unmerged))
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+        return self.git(tree, "rev-parse", "HEAD")
 
     def apply_resolution(self, tree, paths, edits):
         """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
@@ -613,27 +1346,54 @@ class Promoter(Worker):
         self.git(tree, "add", "--", *written)
         return written
 
+    def reanchored_findings(self, findings, impl):
+        """The findings with head anchors, reading the head from the worktree when the record has none.
+
+        A tree-only record (a resumed dispatch) still anchors against the tree; a refused `rev-parse` is a
+        tree-clamped dispatch with no revision stamp, never a crash in the dispatch step.
+        """
+        if not findings or not isinstance(findings, dict):
+            return findings
+        tree = (impl or {}).get("tree")
+        head = (impl or {}).get("head")
+        if tree and not head:
+            try:
+                head = self.git(tree, "rev-parse", "HEAD")
+            except Refused:
+                head = None
+        return reanchor(findings, tree, head)
+
     def send_to_polish(self, task, m):
-        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
+        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
+
+        Polish is the closing pass of a review that already passed, not another submission loop, so it does
+        not consume or check the correction budget. If the polish edit then fails the checks, the ordinary
+        correction path charges that failure against the budget (and a task already at its cap parks there) —
+        but a review that said LGTM with minor findings must not be parked before the implementer gets to
+        make that final edit.
+        """
         impl = m.setdefault("impl", {})
-        n = impl.get("corrections", 0) + 1
-        limit = self.correction_limit(m)
-        impl["corrections"] = n
-        if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
-            self.cleanup(m)
-            return self.project_validate(task, m, None, parked=True)
+        m["operator_merge_approved"] = None
         review = impl.get("adversarial_review") or {}
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
-        impl["review_findings_to_address"] = impl["polish"]
-        self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
+        impl["review_findings_to_address"] = self.reanchored_findings(impl["polish"], impl)
+        # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
+        impl["last_correction"] = None
+        self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
-        impl.pop("polish", None)  # a full resubmit re-reviews; drop any earlier polish intent
+        m["operator_merge_approved"] = None
+        # A full resubmit re-reviews; clear any earlier polish intent with an explicit null so the RFC merge
+        # patch removes it from storage (a dropped key would leave the old polish routing to merge).
+        impl["polish"] = None
+        findings = impl.get("review_findings_to_address") or {}
+        if findings:
+            # Anchor before the implementer reads them: a previous round's line drifts once this task commits.
+            impl["review_findings_to_address"] = self.reanchored_findings(findings, impl)
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]
@@ -648,6 +1408,26 @@ class Promoter(Worker):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)
         open_decision(self.store, task, run or "review", question, policy, "pull-request", MERGE)
         return self.project_validate(task, m, None, gated=True)
+
+    def store_metadata(self, task, m):
+        """The issue metadata as an RFC 7386 merge patch against what the store already holds.
+
+        A metadata update merges key-by-key, so dropping a key from the Python dict left the stored value behind
+        and a later implement correction chased a finding the review had already accepted. Removed keys are sent
+        as explicit nulls here instead. The store read is best-effort: an item with no stored record yet gets the
+        plain payload, which is what creates it."""
+        current = {**(task.get("metadata") or {}), "sofa": m}
+        try:
+            stored = (self.store.issue(task["id"]) or {}).get("metadata") or {}
+        except (KeyError, AttributeError):
+            # No stored record yet, or a store double without an `issue` read: the plain payload creates it.
+            return current
+        except Exception as exc:
+            # A transient store fault must not silently degrade to a key-by-key merge that keeps removed
+            # keys; fail closed so the caller retries rather than persisting stale routing.
+            self.log("implement.metadata_read_failed", issue=task["id"], error=str(exc))
+            raise
+        return metadata_patch(stored, current)
 
     def project_validate(self, task, m, nxt, *, parked=False, gated=False):
         if gated:
@@ -664,7 +1444,7 @@ class Promoter(Worker):
         # payload; this one names it, which is equivalent and states the projection's intent.
         remove = set(cursor_labels(task)) - add
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"},
                           priority=0 if nxt == "implement" else None)
@@ -675,7 +1455,7 @@ class Promoter(Worker):
         # Remove only labels the issue actually carries: bd fails on removing an absent one.
         remove = (set(cursor_labels(task)) | {"sofa:waiting"}) & set(task.get("labels", []))
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], remove=sorted(remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), remove=sorted(remove),
                           set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         self.store.close(task["id"], reason)
@@ -741,8 +1521,10 @@ class Promoter(Worker):
         """Update the pull request's branch after integrating main; the forge merges that head."""
         branch = (m.get("impl") or {}).get("branch")
         need(branch, "no branch to push")
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "origin", "HEAD:refs/heads/" + branch)
+        # The shared publish helper leases the commit the remote actually holds, so a fresh worktree without a
+        # remote-tracking ref (or one whose local view is stale) can still publish, and a concurrent move of the
+        # branch still refuses the push.
+        self.publish_branch(tree, branch)
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
@@ -757,6 +1539,13 @@ class Promoter(Worker):
 
     def merge_pull_request(self, task, number):
         remote, token = self.remote(), self.forge_token()
+        self.forge_unavailable = not (remote and token)
+        if self.forge_unavailable:
+            # No forge access is not a transient merge refusal. Report non-mergeable so merge()'s
+            # local trial-merge probe still classifies a real conflict, and never build an API URL
+            # from a None remote (that raised TypeError before the refusal was read).
+            self.log("merge.forge_unavailable", issue=task["id"], number=number)
+            return False
         try:
             local_json(self.api(remote) + f"/pulls/{number}/merge",
                        {"Authorization": "token " + token, "Accept": "application/json"},
@@ -784,3 +1573,13 @@ class Promoter(Worker):
             except Refused as exc:
                 self.log("merge.main_refresh_failed", error=str(exc))
                 return
+
+    def test_inventory_revision(self, tree):
+        """The revision `test_inventory` collected from: the head the task tree holds.
+
+        The review prompt and the post-resolution refresh both carry this beside the inventory list, because a
+        bare list reads as fresh: without the revision a reviewer cannot tell a stale snapshot from a new
+        collection, and kept rejecting the same old count. Collection runs in the worktree, so reading the
+        tree's HEAD is what names the revision the listed cases were discovered at; promote.py is the only
+        consumer, so the roll-forward lives here rather than widening the implement worker's interface."""
+        return self.git(tree, "rev-parse", "HEAD")
