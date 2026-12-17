@@ -172,6 +172,31 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def profile_name(template):
+    """The profile a workflow template declares it runs under.
+
+    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
+    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
+    worker count and bindings came from a profile it never selected.
+    """
+    # The same template-to-name contract is pinned by
+    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
+    # drift: the name resolved here sizes the workers while the spec stamp carries
+    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
+    # profile's bindings and another profile's worker caps. That test pins the rule's rightful home,
+    # but the module it imports was not readable in this workspace, so the import cannot be made
+    # blind: a guessed symbol raises ImportError inside concurrency_limits' `except Exception` and
+    # silently returns (1, 1) for every project - the silent-default class this change removes. The
+    # duplication therefore stands, is reported on the work item (queue ready-for-implementation)
+    # rather than papered over, and stays pinned on both sides: this call site by
+    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
+    # ProfileNameDeclaredTest.
+    name = template.get("profile") or template.get("planner")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("workflow declares no profile or planner")
+    return name.strip()
+
+
 def concurrency_limits(repo):
     """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
     slot; it gets its own worker so a classification turn never consumes a delivery slot."""
@@ -179,7 +204,7 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = template.get("profile") or template.get("planner") or "mvp"
+        name = profile_name(template)
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1401,17 +1426,86 @@ class Controller:
         worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
         pause."""
         retired = False
+        # One reader for both ledger shapes: `unsettled_reservations` returns the pin too, so no attribute
+        # probe lets a stubbed or partly mocked ledger pick the code path the sweep runs.
         for run in ledger.unsettled_reservations():
-            if run["item"] in self.workers:
+            # `advance` keys the worker map by issue id; a caller may key it by run id. The pin's item and
+            # family name the same worker, and a live run must never be retired out from under it.
+            try:
+                pin = json.loads(run.get("pin") or "{}")
+            except (TypeError, ValueError):
+                pin = {}
+            if not isinstance(pin, dict):
+                pin = {}
+            member, family = pin.get("item"), pin.get("family")
+            if (run["id"] in self.workers or run.get("item") in self.workers
+                    or (isinstance(member, str) and member in self.workers)
+                    or (isinstance(family, str) and family in self.workers)):
                 continue
             try:
-                ledger.retire_local_attempt(run["id"], "worker gone; reconciling an unsettled request")
-            except Refused:
+                ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
+            except (Refused, AttributeError, KeyError, TypeError) as exc:
+                # A foreign or priced reservation is not this controller's to retire, and one malformed ledger
+                # row must not abort dispatch: name the run and leave the pause for the operator instead of
+                # swallowing either refusal.
+                activity("ledger.blocked", reason=str(exc), run=run["id"], issue=run.get("item"))
                 continue
             retired = True
-            activity("step.reservation_reconciled", issue=run["item"], run=run["id"])
-        if retired and ledger.clear_reconciled_pause():
-            activity("ledger.recovered", reason="retired a worker-less reservation")
+            activity("step.reservation_reconciled", issue=run.get("item"), run=run["id"])
+            # C9: freeing the ledger slot is not enough; a dead worker's Store claim must also be released
+            # or the item is never offered again and no later delivery claim can admit it.
+            self.release_orphaned_claim(run.get("item"))
+        if retired:
+            # Retiring the run's own request usually lifts the pause inside the ledger itself, so report the
+            # recovery here: a sweep that cleared the pause must still log exactly one `ledger.recovered`.
+            # A pause held by another live run's pending request is left alone.
+            if ledger.paused_reason() is None or ledger.clear_reconciled_pause():
+                activity("ledger.recovered", reason="retired a worker-less reservation")
+
+    def release_orphaned_claim(self, item):
+        """Hand a dead worker's item back to its queue after the sweep retired its run.
+
+        A delivery worker that dies mid-request leaves the item `in_progress` under this controller's actor.
+        Retiring the run frees the ledger slot but not the Store claim, so the item cannot be claimed again
+        without an operator or a relaunch. Release it exactly the way launch does for an orphaned claim, and
+        only when this actor still owns it: a foreign or already-released item is left untouched.
+        """
+        if not item:
+            return False
+        try:
+            store = _store(self.repo)
+            row = store.issue(item)
+            if not hasattr(row, "get"):
+                # A seam that answers in a shape nothing here can read is a failed release, not a no-op:
+                # name it below instead of leaving the item claimed with no trace in the controller log.
+                raise ValueError("unreadable issue record for " + str(item))
+            if row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
+                return False
+            note = "Orphaned controller step; inspect partial effects before retrying"
+            current = row.get("notes") or ""
+            store.update(
+                item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
+                set={"assignee": None, "status": "open",
+                     "notes": (current + "\n" + note).strip("\n") if current else note})
+            # Verify the write against the stored state, not against whatever the update call returned: a store
+            # refuses a stale compare-and-set by raising, by returning a marker, or by a silent no-op, and each
+            # of those must reach issue.release_blocked instead of being logged as a release. A re-read needs
+            # no contract on the update's return shape and is the same check the claim read above performs.
+            after = store.issue(item)
+            if not hasattr(after, "get"):
+                raise ValueError("unreadable issue record after release for " + str(item))
+            if after.get("status") == "in_progress" and after.get("assignee") == ACTOR:
+                # A guarded update that still reports the claim held did not free the item, so the C9 promise
+                # (offered again with no operator call) is unmet: name it instead of logging a release.
+                raise ValueError("claim release did not take effect for " + str(item))
+        except (*ERRORS, AttributeError, KeyError, TypeError) as exc:
+            # No readable store here is not a reason to keep the factory paused: the run is already retired,
+            # but name the failed release so the operator can find the item still claimed. A store seam that
+            # answers in an unexpected shape lands here too, instead of aborting the sweep that frees the pool.
+            activity("issue.release_blocked", issue=item, reason=str(exc), error_class=type(exc).__name__)
+            return False
+        activity("issue.released", issue=item, reason="reserved run retired; no live worker")
+        return True
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only
@@ -1718,7 +1812,12 @@ class Controller:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
-                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
+                             # A spec value of None must not reach Popen's env: subprocess rejects a non-str
+                             # value with a TypeError, which would fail an already-claimed step over a
+                             # missing profile name instead of running it with an empty one.
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile") or "",
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile") or ""},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):

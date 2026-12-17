@@ -190,6 +190,25 @@ steps:
   scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues }
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
+  # §1j heatmap producer and §1g review scans
+  # Declared, and dispatched by no trigger yet: the trigger engine is absent and
+  # compute-heatmap has no implementation, so these processes bind no work. The
+  # five model steps carry output contracts in src/sofa/planning.py CONTRACTS, so
+  # tests/sofa/test_planning.py::PlanningRules.test_every_model_step_has_a_contract
+  # stays green and declaring them costs nothing at load.
+  compute-heatmap:     { mechanism: compute, role: sensor,
+                         requires: [defect_fixes, open_defects, change_history, smell_maps],
+                         writes_to: internal-enhancements }
+  rank-quality-areas:  { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [statistics, project_memory], cost: m }
+  select-review-skill: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: s }
+  review-quality-area: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: m }
+  monthly-cross-cutting-review: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: m }
+  file-quality-issue:  { mechanism: model, role: work, skill: generate-refactoring,
+                         requires: [statistics, project_memory], cost: s }
   # §1f implementation
   worktree:            { mechanism: compute, role: work, requires: [task, base_revision] }
   related-tasks:       { mechanism: model, role: work, skill: related-tasks,
@@ -356,6 +375,18 @@ processes:
     in: []
     graph: scan-retrospectives -> generate-retrospectives
     out: internal-enhancements
+  - name: code-quality-heatmap          # monthly heatmap; no trigger engine yet
+    in: []
+    graph: compute-heatmap
+    out: internal-enhancements
+  - name: quality-review-scan           # daily review scan; no trigger engine yet
+    in: []
+    graph: rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue
+    out: internal-issues
+  - name: cross-cutting-review-scan     # monthly cross-cutting review; no trigger engine yet
+    in: []
+    graph: monthly-cross-cutting-review -> file-quality-issue
+    out: internal-issues
 
 # --- Project checks ----------------------------------------------------
 # `check-build` is the project's own build with every check enabled, run in the

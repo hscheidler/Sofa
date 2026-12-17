@@ -1,6 +1,7 @@
 """M1.2 one-step coordinator. No live provider, store or credential defaults."""
 
 import hashlib
+import inspect
 import json
 import re
 import subprocess
@@ -387,19 +388,45 @@ def result(text, bundle):
     return value
 
 
-def validate_step(pin, item, bundle, context, text):
+def _tree_checked_output(checked, pin, item, value, context, tree):
+    """The one call shape both tree-forwarding sites use (`validate_step`, `dispatch`): hand the snapshot
+    tree to `checked_output`.
+
+    Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
+    does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
+    not established here: an undeclared keyword raises TypeError, which is not the ValueError the corrective
+    loop re-asks, so every research planning step would fail the moment a snapshot is mounted. Caller
+    compatibility is validate_step's `tree=None` default and is documented there, never on this branch.
+    """
+    try:
+        parameters = dict(inspect.signature(checked).parameters)
+    except (TypeError, ValueError):
+        parameters = {}
+    forwards = "tree" in parameters or any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
+    if forwards:
+        return checked(pin, item, value, context, tree=tree)
+    return checked(pin, item, value, context)
+
+
+def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
     (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
     ValueError so the research loop re-asks it in-context instead of failing the step.
+
+    `tree` keeps a None default: a caller passing the five original arguments stays green
+    (tests/sofa/test_runner.py:1028-1029, tests/sofa/test_planning.py:57,
+    tests/sofa/test_output_contract.py:46-52), and `_tree_checked_output` decides whether the callee accepts
+    the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
         try:
-            return checked_output(pin, item, value, context)
+            return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
             raise ValueError(str(exc)) from exc
     return value
@@ -696,6 +723,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
     planning = bundle["step"] != "separate-defects"
     selector = {"step": bundle["step"]} if planning else {}
@@ -837,9 +867,17 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 
+        # Named apart from the `source` metadata dict read in the ready loop above: re-annotating that
+        # inferred dict as str|None is a mypy no-redef error, and shadowing it here hides the snapshot
+        # handle from a reader.
+        answer_tree: str | None = None
+
         def validate(text):
-            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
-            return validate_step(pin, item, bundle, context, text)
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing
+            evidence; the tree is the snapshot the answer's citations resolve against. `answer_tree` is read
+            at call time, so validate sees the snapshot opened for the current route, never an earlier
+            route's or an exited one."""
+            return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
@@ -848,27 +886,52 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
-                        bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree:
                     resumed = _prior_model_session(ledger, state, pin, run, index)
-                    if resumed:
-                        session, home_dir, prior = resumed
-                        if record:
-                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                    attempts = [resumed, None] if resumed else [None]
+                    context_error = None
+                    for candidate in attempts:
+                        try:
+                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                        memory=memory, schema=schema, validate=validate,
+                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                if candidate:
+                                    session, home_dir, prior = candidate
+                                    if record:
+                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                else:
+                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                text = transport(cwd=tree, home=home_dir,
+                                                 session=session, model=alias, base_url=url, prompt=prompt,
+                                                 max_output_tokens=cap, timeout=timeout)
+                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                # reply must be classified by its own refusal, never by a shape or contract slip it
+                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                # keeps base's error precedence.
+                                if not turn["charged"]:
+                                    raise Refused("assistant output without a settled request")
+                                # Resolve the answer while the snapshot is still mounted: the tree exists only
+                                # inside this block, so a check after the exit reads every cited path as absent.
+                                output = result(text, bundle)
+                                if planning:
+                                    from .planning import checked_output
+                                    output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
+                            context_error = None
+                            break
+                        except Refused as exc:
+                            # A resumed OpenCode session whose persisted conversation is already over the
+                            # route window cannot be compacted; discard that resume and start a fresh
+                            # session rather than deferring the item forever on the same oversized context.
+                            if candidate is not None and str(exc) == "context threshold reached":
+                                if record:
+                                    record("opencode.resume_dropped", run=run, session=candidate[0],
+                                           prior_run=candidate[2], reason=str(exc))
+                                context_error = exc
+                                continue
+                            raise
                     else:
-                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
-                    text = transport(cwd=tree, home=home_dir,
-                                     session=session, model=alias, base_url=url, prompt=prompt,
-                                     max_output_tokens=cap, timeout=timeout)
-                if not turn["charged"]:
-                    raise Refused("assistant output without a settled request")
-                output = result(text, bundle)
-                if planning:
-                    from .planning import checked_output
-                    output = checked_output(pin, item, output, context)
+                        raise context_error or Refused("context threshold reached")
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:
