@@ -94,6 +94,9 @@ class WedgeSweepTests(unittest.TestCase):
         # C1: worker-less reserved run with a pending request is retired and the pause
         # clears with no operator call, within one ledger_gate invocation.
         run, _request = self.reserve_with_pending("wedged-item")
+        # The sweep's release seam reads the real store after retiring: the item must
+        # exist, or a missing-issue failure aborts the sweep this C1 pin measures.
+        Store(self.path.parent).create(id="wedged-item", title="wedged item", issue_type="task")
         c = self.controller()
         allowed, events = self.gate(c)
         self.assertTrue(allowed)
@@ -133,9 +136,18 @@ class WedgeSweepTests(unittest.TestCase):
                 self.assertNotIn("issue.released", [event for event, _fields in events])
 
     def test_a_failed_claim_release_is_named(self):
+        # The store seam refuses the claim read; the controller must name the issue via
+        # issue.release_blocked, never swallow the failure. KeyError is the missing-issue
+        # signal the release seam catches.
         self.reserve_with_pending("unreadable-item")
         c = self.controller()
-        _allowed, events = self.gate(c)
+
+        class RefusingStore:
+            def issue(self, item):
+                raise KeyError("no such issue: unreadable-item")
+
+        with patch.object(controller, "_store", lambda repo: RefusingStore()):
+            _allowed, events = self.gate(c)
         blocked = [fields for event, fields in events if event == "issue.release_blocked"]
         self.assertTrue(any("unreadable-item" in json.dumps(fields, default=str) for fields in blocked))
 
@@ -149,7 +161,7 @@ class WedgeSweepTests(unittest.TestCase):
 
             def update(self, item, *, guard, set):
                 self.calls = (item, guard, set)
-                raise controller.Refused("notes changed")
+                raise KeyError("notes changed")
 
         fake = RacingStore()
         c = self.controller()
@@ -219,6 +231,8 @@ class WedgeSweepTests(unittest.TestCase):
         # the repeated ledger_gate calls an advance() tick loop produces, must clear within ten ticks
         # with no operator action. Carries C10; C1's single-call pin above stays separate.
         run, _request = self.reserve_with_pending("repro-item")
+        # The item must exist for the sweep's release seam; see the C1 pin.
+        Store(self.path.parent).create(id="repro-item", title="repro item", issue_type="task")
         c = self.controller()
         allowed = False
         events = []
@@ -235,6 +249,8 @@ class WedgeSweepTests(unittest.TestCase):
     def test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied(self):
         # C9 ledger half: the freed slot lets the same item be admitted again.
         run, _request = self.reserve_with_pending("reclaim-item")
+        # The item must exist for the sweep's release seam; see the C1 pin.
+        Store(self.path.parent).create(id="reclaim-item", title="reclaim item", issue_type="task")
         c = self.controller()
         self.gate(c)
         self.assertEqual(self.ledger.get(run)["state"], "failed")
