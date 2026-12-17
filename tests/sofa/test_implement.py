@@ -1773,6 +1773,44 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         self.assertIsNone(m["impl"].get("last_correction"))
 
 
+class StaleGuardFailuresRepairTests(unittest.TestCase):
+    """C2/C3: the stale_guard_failures refusal asks for a wrong_change re-declaration, never a preimage copy.
+
+    Names carry the `-k stale_guard_failures` pattern. Red until implement: the function still appends
+    "copy the head lines exactly" and the excerpt (src/sofa/implement.py:1494-1505).
+    """
+
+    RECORD = {"path": "src/sofa/implement.py", "reason": "stale-old",
+              "head_excerpt": "1: def stale_guard_failures"}
+
+    def _message(self, records):
+        w = worker()
+        w.git = lambda *a, **k: "f" * 40
+        return w.stale_guard_failures(".", records)
+
+    def test_stale_guard_failures_one_record_asks_for_wrong_change_not_a_preimage_copy(self):
+        # C3: one record names criterion, case, path and HEAD sha, asks to re-declare case and
+        # wrong_change, and never asks to copy the head lines or carries the stored excerpt.
+        message = self._message([{**self.RECORD, "criterion": "C3", "case": "tests.t.Guard.test_one"}])
+        for token in ("C3", "tests.t.Guard.test_one", "src/sofa/implement.py", "f" * 40,
+                      "re-declare", "wrong_change"):
+            self.assertIn(token, message)
+        self.assertNotIn("copy the head lines exactly", message)
+        self.assertNotIn("1: def stale_guard_failures", message)
+
+    def test_stale_guard_failures_two_records_stay_joined_and_whole_inside_the_bound(self):
+        # C2: two records join with " | ", keep whole case ids inside correct()'s 1500-char store
+        # bound and carry the same wrong_change ask, with no preimage-copy instruction anywhere.
+        message = self._message([{**self.RECORD, "criterion": "C3", "case": "tests.t.Guard.test_one"},
+                                 {**self.RECORD, "criterion": "C4", "case": "tests.t.Guard.test_two"}])
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn(" | ", message)
+        for token in ("C3", "tests.t.Guard.test_one", "C4", "tests.t.Guard.test_two", "f" * 40,
+                      "wrong_change"):
+            self.assertIn(token, message)
+        self.assertNotIn("copy the head lines exactly", message)
+
+
 class StaleGuardMessageTests(unittest.TestCase):
     """The refusal the next protection turn reads names every stale guard inside correct()'s store bound."""
 
@@ -1798,6 +1836,19 @@ class StaleGuardMessageTests(unittest.TestCase):
         self.assertTrue(1 < len(lines) < len(names))            # the fallback shape, not the excerpt shape
         self.assertNotIn("copy the head lines exactly", message)
         self.assertEqual([line.split(":")[0] for line in lines], names[:len(lines)])   # whole names only
+
+    def test_shown_entries_ask_for_wrong_change_and_never_the_head_excerpt(self):
+        # C4: the shown-entries path asks for the wrong_change re-declaration and never copies the head
+        # excerpt; the overflow fallback above already pins absence on its own path.
+        from sofa.implement import stale_guard_message
+        message = stale_guard_message([("tests.a.Guard.test_one", 0, "1: def stale_guard_message", "src/sofa/x.py"),
+                                       ("tests.a.Guard.test_two", 0, "", "")])
+        self.assertIn("tests.a.Guard.test_one", message)
+        self.assertIn("tests.a.Guard.test_two", message)
+        self.assertIn("src/sofa/x.py", message)
+        self.assertIn("wrong_change", message)
+        self.assertNotIn("copy the head lines exactly", message)
+        self.assertNotIn("1: def stale_guard_message", message)
 
 
 class GuardProofCarryGateTests(unittest.TestCase):
