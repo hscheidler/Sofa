@@ -109,8 +109,7 @@ class RouteAdmissionTests(unittest.TestCase):
         self.assertEqual(3, len(c.workers))
         self.assertEqual({"item-merge", "item-implement", "item-verify"}, set(c.workers))
         self.assertEqual(3, popen.call_count)
-        self.assertEqual([], [worker for worker in c.workers.values() if worker.info.get("model") is None
-                              and worker.info["issue"] != "item-merge"])
+        self.assertIsNone(c.workers["item-merge"].info.get("model"))
 
     def test_a_gated_step_is_never_started_or_logged(self):
         """C2: the step the saturated gate leaves unclaimed has no claim, no step log, no Popen and no

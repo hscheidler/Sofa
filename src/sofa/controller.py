@@ -703,10 +703,14 @@ class Controller:
             unreadable = unreadable or f"unexpected catalogue caps: {type(caps).__name__}"
             caps = {}
         self.route_caps = caps
-        if unreadable:
-            activity("route.cap_unavailable", error=unreadable)
-        # When each saturated route last announced itself (monotonic), so the gate reports an episode rather
-        # than every poll it holds an item.
+        # Report an unreadable catalogue once, lazily: construction runs in contexts (the trigger replay test)
+        # whose activity record must hold only their own events, so the notice rides the first pinned route the
+        # admission gate actually considers.
+        self.route_caps_error = unreadable
+        self.route_cap_reported = False
+        # Each value is the earliest monotonic time its route may next announce saturation - a due threshold,
+        # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
+        # route reports an episode rather than every poll it holds an item.
         self.route_noted = {}
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
@@ -1159,12 +1163,16 @@ class Controller:
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
     def route_running(self, model):
-        """How many in-flight workers are pinned to one model alias."""
+        """How many in-flight workers are pinned to one model alias - the count the admission gate compares
+        with route_cap. Counted per alias, not per provider: the contention this gate answers is on one gateway
+        alias, and a provider-level count would throttle unrelated routes."""
         with self.lock:
             return sum(1 for worker in self.workers.values() if worker.info.get("model") == model)
 
     def route_cap(self, model):
-        """The catalogue cap for one alias; 1 for an unknown alias, the gateway's serial default."""
+        """The catalogue cap for one alias, never below 1: an unknown alias, a non-integer value and a
+        non-positive one all fall back to the gateway's serial default of 1, so a bad catalogue entry throttles
+        its route instead of blocking it forever."""
         caps = self.route_caps if isinstance(self.route_caps, dict) else {}
         try:
             return max(1, int(caps.get(model, 1)))
@@ -1365,6 +1373,9 @@ class Controller:
         self.budget_blocked = False
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
+        # CLASSIFIERS_SET is the set form of the same research.CLASSIFIERS vocabulary that classifiers_running
+        # reads by membership; both name one cursor set, so a new classifier cursor reaches the slot count and
+        # this gate's exemption together.
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
         # get their own budget inside it so delivery keeps its full per_project budget without the two being
@@ -1399,11 +1410,20 @@ class Controller:
             if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
-            # The local classifier is a pinned local route, not a gateway alias: its concurrency is the profile's
-            # classifier slots, counted above, so a catalogue cap must not throttle it to the serial default and
-            # undo the dedicated classifier slot.
-            if (model and spec.get("cursor") not in CLASSIFIERS_SET
-                    and (running := self.route_running(model)) >= self.route_cap(model)):
+            # One predicate for both blocks below, so the outage report and the admission gate cannot drift apart.
+            # A classifier cursor is exempt: the local classifier is a pinned local route, not a gateway alias,
+            # and its concurrency is the profile's classifier slots counted above, so a catalogue cap must not
+            # throttle it to the serial default and undo the dedicated classifier slot.
+            pinned = bool(model) and spec.get("cursor") not in CLASSIFIERS_SET
+            # getattr defaults: guard cases build a Controller via __new__ without __init__, so keep the gate
+            # from raising AttributeError there; __init__ sets all three unconditionally.
+            if (pinned and getattr(self, "route_caps_error", None)
+                    and not getattr(self, "route_cap_reported", False)):
+                # The catalogue was unreadable at launch. Report that once, on the first pinned route the gate
+                # considers, so an unrelated construction (the trigger replay test) records no controller event.
+                self.route_cap_reported = True
+                activity("route.cap_unavailable", error=self.route_caps_error)
+            if pinned and (running := self.route_running(model)) >= self.route_cap(model):
                 # The pinned route already runs at its catalogue cap. Leave the item unclaimed: claiming it would
                 # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
                 # although nothing was generated. No claim, no step log, no worker, no deadline.
