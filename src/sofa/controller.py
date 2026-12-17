@@ -50,6 +50,51 @@ def deferral_reason(model, reason):
     return f'{model}: {reason}'
 
 
+def _deploy_module():
+    """Load the optional deploy module without making controller import depend on it."""
+    import importlib
+    return importlib.import_module(".deploy", __package__)
+
+
+def _self_deploy_status(repo):
+    """The six-key self-deploy block for status, with None when nothing is known yet."""
+    block = {"after_merges": None, "pending_merges": None, "installed_revision": None,
+             "deployed_revision": None, "target_revision": None, "state": None}
+    try:
+        deploy = _deploy_module()
+    except ERRORS:
+        return block
+    try:
+        settings = getattr(deploy, "settings", None)
+        if settings is not None:
+            cfg, _template, _shared = load_workflow(repo)
+            block["after_merges"] = settings(cfg)
+        pending = getattr(deploy, "pending", None)
+        if pending is not None:
+            block["pending_merges"] = pending(repo)
+        read_state = getattr(deploy, "read_state", None)
+        recorded = (read_state(repo) if read_state is not None else {}) or {}
+        if isinstance(recorded, dict):
+            block["deployed_revision"] = recorded.get("revision", recorded.get("deployed_revision"))
+            block["target_revision"] = recorded.get("target")
+            block["state"] = recorded.get("state")
+        installed = getattr(deploy, "installed_revision", None)
+        if installed is not None:
+            block["installed_revision"] = installed()
+    except ERRORS:
+        pass
+    return block
+
+
+def request_deploy(repo):
+    """Ask the deploy module to re-exec the installed launcher."""
+    deploy = _deploy_module()
+    action = getattr(deploy, "request_deploy", None) or getattr(deploy, "request", None)
+    if action is None:
+        raise Refused("deploy module has no request entry point")
+    return action(repo)
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
@@ -651,7 +696,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
             block["error"] = "unhealthy: " + name
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health)
+                ready=count, health=health, self_deploy=_self_deploy_status(repo))
 
 
 @dataclass
@@ -734,12 +779,13 @@ class Controller:
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
+        self_deploy = _self_deploy_status(self.repo)
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
-                    **({"triggers": triggers} if triggers else {}))
+                    **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
         '''Read declared triggers and their persisted fire/pause state for status.'''
@@ -1271,6 +1317,29 @@ class Controller:
                     del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             self.keep_alive()
+        if not self.draining and not self.workers:
+            # C5 safe point: nothing is in flight, so a deploy can re-exec the
+            # installed launcher without interrupting a step. Record the intent
+            # before the request, so a crash between the two stays visible.
+            try:
+                deploy = _deploy_module()
+                settings = getattr(deploy, "settings", None)
+                pending = getattr(deploy, "pending", None)
+                read_state = getattr(deploy, "read_state", None)
+                write_state = getattr(deploy, "write_state", None)
+                head = getattr(deploy, "head", None)
+                if all((settings, pending, read_state, write_state, head)):
+                    cfg, _template, _shared = load_workflow(self.repo)
+                    threshold = settings(cfg)
+                    recorded = read_state(self.repo) or {}
+                    if (threshold and pending(self.repo) >= threshold
+                            and recorded.get("state") != "deploying"):
+                        target = head(self.repo)
+                        write_state(self.repo, {"state": "deploying", "target": target})
+                        self.draining = True
+                        request_deploy(self.repo)
+            except ERRORS:
+                pass
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
