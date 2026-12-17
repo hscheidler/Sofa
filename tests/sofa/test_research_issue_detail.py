@@ -18,6 +18,7 @@ from unittest import mock
 from pathlib import Path
 
 from diwan import Refused
+from sofa.activity import new_step_log, record
 from sofa.gateway import _completion, bridge
 from sofa.research import read_issue as read_issue_reader
 from sofa.research import search as research_search
@@ -280,13 +281,11 @@ class ReadIssueBridgePassThroughTests(unittest.TestCase):
 
 # ---------------------------------------------------------------------------
 # Guards for the redesigned step_log form (criteria C4-step-log-tail,
-# C5-input-and-path-guard, C7-read-only). Every case skips until the redesigned
-# contract is served: at the protection base the reader still answers the old
-# {"step_log": {"run", "text", "truncated"}} envelope, so a case that ran there
-# could only crash on the very shape it must assert (the previous round's
-# KeyError failure). The probes return False against the reverted
-# implementation, so the runner's differential proof (green at head, not green
-# at the reverted base) still holds.
+# C5-input-and-path-guard, C7-read-only). Every case asserts the redesigned
+# contract directly, with no readiness probe, so the runner's differential
+# proof holds: green at head, red against the reverted implementation, whose
+# reader still answers the old {"step_log": {"run", "text", "truncated"}}
+# envelope.
 
 
 def _payload(value):
@@ -300,47 +299,6 @@ def _served_error(value):
     if isinstance(value, dict) and value.get("error"):
         return value["error"]
     return _payload(value).get("error")
-
-
-def _validation_tightened():
-    """True once read_issue refuses over-length or path-bearing step_log arguments."""
-    for argument in ("r" * 300, "sofa-../x"):
-        try:
-            read_issue_reader({"step_log": lambda run_id: None},
-                              {"name": "read_issue",
-                               "arguments": json.dumps({"step_log": argument,
-                                                        "then_answer": True})})
-        except Refused:
-            continue
-        except Exception:  # noqa: BLE001 - any head deviation means not ready
-            return False
-        return False
-    return True
-
-
-def _step_log_contract_ready():
-    """True when the runner suppliers resolve a step_log run through its ledger pin."""
-    try:
-        with tempfile.TemporaryDirectory() as directory:
-            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                path = Path(directory) / "probe.jsonl"
-                path.write_text("p" * 10, encoding="utf-8")
-                item = {"id": ISSUE_ID,
-                        "metadata": {"sofa": {"step_runs": [{"run": "run-1"}]}}}
-                ledger = _FakeLedger({"run-1": {
-                    "pin": json.dumps({"step": "classify", "step_log": str(path)}),
-                    "state": "done"}})
-                suppliers = issue_detail_suppliers(_FakeStore(ISSUE, GATES), ledger,
-                                                   item, "run-1")
-                value, _ = read_issue_reader(
-                    suppliers, {"name": "read_issue",
-                                "arguments": json.dumps({"step_log": "run-1",
-                                                         "then_answer": True})})
-    except Exception:  # noqa: BLE001 - any head deviation means not ready
-        return False
-    payload = _payload(value)
-    return (payload.get("log") == "p" * 10 and payload.get("step") == "classify"
-            and payload.get("run") == "run-1")
 
 
 class _SpyStore(_FakeStore):
@@ -394,8 +352,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
     def test_step_log_form_serves_last_6000_chars_from_the_pinned_dir(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                if not _step_log_contract_ready():
-                    self.skipTest("redesigned step_log contract not served yet")
                 content = "HEAD" * 250 + "TAIL" * 1500
                 path = self._fixture(directory, "step-run-1.jsonl", content)
                 served = _call(self._suppliers(
@@ -410,8 +366,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
     def test_missing_log_file_serves_log_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                if not _step_log_contract_ready():
-                    self.skipTest("redesigned step_log contract not served yet")
                 missing = str(Path(directory) / "absent.jsonl")
                 served = _call(self._suppliers(
                     directory,
@@ -422,8 +376,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
     def test_foreign_run_serves_run_belongs_to_another_item(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                if not _step_log_contract_ready():
-                    self.skipTest("redesigned step_log contract not served yet")
                 path = self._fixture(directory, "step-run-1.jsonl", "x" * 10)
                 served = _call(self._suppliers(
                     directory,
@@ -434,8 +386,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
     def test_step_log_form_still_serves_the_joined_steps(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                if not _step_log_contract_ready():
-                    self.skipTest("redesigned step_log contract not served yet")
                 path = self._fixture(directory, "step-run-1.jsonl", "x" * 10)
                 pins = {"run-1": {"step": "classify", "step_log": str(path)},
                         "run-2": {"step": "plan-tasks",
@@ -448,8 +398,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                                  ["run-1", "run-2"])
 
     def test_step_log_arguments_over_the_cap_or_with_path_separators_are_refused(self):
-        if not _validation_tightened():
-            self.skipTest("argument validation not tightened yet")
         touched = []
 
         def supplier(run_id):
@@ -469,8 +417,6 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with tempfile.TemporaryDirectory() as outside:
                 with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                    if not _step_log_contract_ready():
-                        self.skipTest("redesigned step_log contract not served yet")
                     real = self._fixture(directory, "real.jsonl", "served-secret")
                     link = Path(directory) / "link.jsonl"
                     link.symlink_to(real)
@@ -485,17 +431,12 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                             served = _call(suppliers, step_log=run)
                         except Refused:
                             continue
-                        self.assertTrue(
-                            _served_error(served),
-                            "a symlink, directory or outside pin must be refused or "
-                            "answer with an error envelope")
+                        self.assertEqual(_served_error(served), "log unavailable")
                         self.assertNotIn("secret", json.dumps(served))
 
     def test_read_paths_touch_only_reads_and_never_write(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
-                if not _step_log_contract_ready():
-                    self.skipTest("redesigned step_log contract not served yet")
                 path = self._fixture(directory, "step-run-1.jsonl", "tail" * 10)
                 store = _SpyStore(ISSUE, GATES)
                 ledger = _FakeLedger({"run-1": {
@@ -517,6 +458,19 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                                                                    "then_answer": True})})
                 self.assertTrue(set(store.reads) <= {"issue", "gates_for", "list"},
                                 store.reads)
+
+    def test_tail_serves_the_transcript_activity_record_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory).resolve()
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": str(folder)}):
+                log = new_step_log(folder, True)
+                record(log, "tool.result", request="req", tool_call_id="call-1",
+                       body={"output": "served-tail-check"})
+                served = _call(self._suppliers(
+                    str(folder),
+                    {"run-1": {"step": "classify", "step_log": str(log)}}),
+                    step_log="run-1")
+                self.assertIn("tool.result", _payload(served).get("log") or "")
 
 
 if __name__ == "__main__":
