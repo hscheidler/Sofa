@@ -815,6 +815,11 @@ class Controller:
         self.poll_at = 0
         # The deploy safe point's own cadence: every recurring duty keeps a timer beside poll_at.
         self.deploy_probe_at = 0
+        # The wait after a failed deploy request, doubled per failure like defer_backoff.
+        self.deploy_backoff = 0
+        # Set once this controller records its own deploy intent, so a restart can tell its own
+        # interrupted record from a fresh one left by a dead process (deploying-state-unrecoverable).
+        self.deploy_recorded = False
         self.store_at = 0
         self.remediate_at = 0
         self.last_blocker = None
@@ -1423,6 +1428,21 @@ class Controller:
                     recorded = read_state(self.repo) or {}
                     if not isinstance(recorded, dict):
                         recorded = {}
+                    # A record left at "deploying" by an earlier controller means that deploy never
+                    # completed: the process died between the record and the request, or the deploy side
+                    # never finished it. Left alone, the gate below reads "deploying" and suppresses every
+                    # later fire until an operator deletes deploy.json by hand (deploying-state-unrecoverable).
+                    # The safe point always records a target, so a deploying record without one is another
+                    # writer's state, not this one's interrupted intent, and is left untouched.
+                    if (recorded.get("state") == "deploying" and recorded.get("target")
+                            and not getattr(self, "deploy_recorded", False)):
+                        stale = recorded.get("target")
+                        write_state(self.repo, {**recorded, "state": "failed", "target": stale})
+                        recorded = {**recorded, "state": "failed"}
+                        try:
+                            activity("deploy.stale_record_reconciled", target=stale)
+                        except ERRORS:
+                            pass
                     count = pending(self.repo)
                     if (threshold and isinstance(threshold, int) and isinstance(count, int)
                             and count >= threshold and recorded.get("state") != "deploying"):
@@ -1430,9 +1450,12 @@ class Controller:
                         # Carry the prior record forward: the installed revision is still the old one until
                         # the deploy completes, and status reads it from this same file.
                         write_state(self.repo, {**recorded, "state": "deploying", "target": target})
+                        self.deploy_recorded = True
                         self.draining = True
                         try:
                             request_deploy(self.repo)
+                            # The request went out: the next failure starts a fresh backoff.
+                            self.deploy_backoff = 0
                         except ERRORS as exc:
                             # A request that did not go out must not stay recorded as deploying: the gate
                             # above suppresses every later fire on that word, so the deploy would never be
@@ -1442,6 +1465,14 @@ class Controller:
                             # _self_deploy_status guards for), and an unguarded record ahead of the recovery
                             # skipped it, latching the drain and leaving the state at 'deploying' forever.
                             self.draining = False
+                            # Pace a persistently failing request: the gate re-arms on "failed", so
+                            # without this the fire -> refusal -> recover cycle repeats at the fixed probe
+                            # cadence forever, rewriting deploy.json and the activity log each time
+                            # (failed-request-retry-unbacked). Doubles and caps like defer_backoff.
+                            previous = getattr(self, "deploy_backoff", 0)
+                            self.deploy_backoff = min(DEFER_BACKOFF_CAP,
+                                                      max(previous * 2, DEPLOY_PROBE_SECONDS * 2))
+                            self.deploy_probe_at = time.monotonic() + self.deploy_backoff
                             try:
                                 write_state(self.repo, {**recorded, "state": "failed", "target": target})
                             except ERRORS:
@@ -1450,8 +1481,15 @@ class Controller:
                                 activity("deploy.request_failed", reason=str(exc), target=target)
                             except ERRORS:
                                 pass
-            except ERRORS:
-                pass
+            except ERRORS as exc:
+                # A faulting probe leg - an unreadable workflow, a settings/pending/head fault - must be
+                # visible: the request-fault handler and the status probe both record theirs, and a bare
+                # pass left every idle probe skipping with self-deploy never firing and nothing on record
+                # (advance-probe-fault-unrecorded). Best effort: the record must not become a second fault.
+                try:
+                    activity("deploy.probe_failed", reason=str(exc))
+                except ERRORS:
+                    pass
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
