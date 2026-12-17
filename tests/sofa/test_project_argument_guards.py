@@ -156,15 +156,6 @@ class ChainedParserGuard(unittest.TestCase):
         # binding; no statement chains .add_argument(...) off add_parser(...).
         # Wrong change this case catches: the import-chufu-todo subparser
         # stays chained, keeping a second inline project declaration.
-        for node in ast.walk(_TREE):
-            if (isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "add_parser"):
-                self.assertIsInstance(
-                    node, ast.Call)
-                statement = node
-                while getattr(statement, "parent", None) is not None:
-                    break
         chained = [
             node for node in ast.walk(_TREE)
             if (isinstance(node, ast.Call)

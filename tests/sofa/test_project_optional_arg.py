@@ -44,8 +44,12 @@ class ReproSubprocessTests(unittest.TestCase):
 class ChangedCommandHelpTests(unittest.TestCase):
     """C1/C2: every changed command's help offers the optional argument."""
 
-    def test_launch_help_offers_the_optional_project_argument(self):
+    def test_launch_help_keeps_the_optional_project_argument_and_omits_the_default_sentence(self):
         # C1-launch-help: the verify-done command itself, run as a subprocess.
+        # Protection-owned pin update, sofa-54b8ee63 criterion C4: the root
+        # sentence lives once on _PROJECT_HELP (src/sofa/project.py:184) and
+        # only optional sites print it, so a required site such as launch
+        # keeps [project] but no sentence.
         with tempfile.TemporaryDirectory() as tmp:
             probe = subprocess.run(
                 [sys.executable, "-m", "sofa.project", "launch", "--help"],
@@ -53,18 +57,15 @@ class ChangedCommandHelpTests(unittest.TestCase):
                 env=dict(os.environ, PYTHONPATH=str(_SRC), COLUMNS="200"))
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertRegex(probe.stdout, r"\[project\]")
-        # Referee-authorised contract change for sofa-54b8ee63: the root
-        # sentence now lives once on _PROJECT_HELP
-        # (src/sofa/project.py:184) and only optional sites print it, so a
-        # required site such as launch keeps [project] but no sentence.
         self.assertNotIn(_DEFAULT_HELP, probe.stdout)
 
     def test_every_other_changed_command_help_omits_the_default_sentence(self):
         # C2-all-commands-help: status, shutdown, init and import-chufu-todo
         # parsed through sofa.project with sys.argv patched; each exits 0 and
-        # its help offers [project]. These are required sites, so the shared
-        # default sentence is not printed (referee exception, sofa-54b8ee63,
-        # criterion C4: optional sites file/report/dashboard keep it).
+        # its help offers [project]. Protection-owned pin update,
+        # sofa-54b8ee63 criterion C4: these are required sites, so the shared
+        # default sentence is not printed; optional sites
+        # file/report/dashboard keep it.
         for command in ("status", "shutdown", "init", "import-chufu-todo"):
             with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
                 with self.subTest(command=command):
