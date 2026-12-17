@@ -21,7 +21,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker
+from .implement import Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -155,6 +155,67 @@ def metadata_patch(stored, current):
     return patch
 
 
+# A finding's `location` is `<path>` or `<path>:<line>[-<end>]`. Re-anchoring keeps the reviewer's path and
+# clamps the line to the head file's own line count, so a previous round's location still points at head.
+LOCATION = re.compile(r"^(?P<path>[^:\n]+?)(?::(?P<line>\d+)(?:-(?P<end>\d+))?)?$")
+
+
+def reanchor(findings, tree=None, head=None):
+    """Copy each finding with a `head_location` resolved against the head worktree.
+
+    A review finding's line is written against the revision the reviewer saw, and this task's own rework commits
+    move every later line down, so the implementer can be handed a location that no longer exists. Re-anchoring
+    keeps the reviewer's path and clamps the line to the head file's line count. With no tree there is no head
+    file to read, so the findings come back untouched; a head that could not be resolved leaves the revision
+    unstamped rather than inventing one.
+    """
+    if not isinstance(findings, dict) or not findings or tree is None:
+        return findings
+    root = Path(tree)
+    out = {}
+    for key, finding in findings.items():
+        if not isinstance(finding, dict):
+            out[key] = finding
+            continue
+        anchored = dict(finding)
+        location = str(finding.get("location") or "").strip()
+        match = LOCATION.match(location)
+        path = match.group("path") if match else ""
+        count = 0
+        if path and not path.startswith("/") and ".." not in path.split("/"):
+            fp = root / path
+            # A malformed path (an embedded NUL, an unencodable byte) makes the stat itself raise ValueError;
+            # that is an unreadable location like any other, so the probe degrades instead of aborting a whole
+            # dispatch round.
+            try:
+                probe = fp.is_file() and not fp.is_symlink()
+            except (OSError, ValueError):
+                probe = False
+            if probe:
+                try:
+                    count = len(fp.read_text(encoding="utf-8").splitlines())
+                except (OSError, UnicodeDecodeError, ValueError):
+                    count = 0
+        # Only a line the reviewer actually wrote is re-anchored: a path-only location carries no line to
+        # clamp, so stamping ":1" would assert a precision the reviewer never gave and point the implementer at
+        # line 1 of a whole-file finding. A line whose file is gone at head keeps the path without a stale
+        # number, so both shapes agree.
+        line = match.group("line") if match else None
+        target = location
+        if match and count and line:
+            start = min(max(1, int(line)), count)
+            end = match.group("end")
+            target = ("%s:%d-%d" % (path, start, min(int(end), count)) if end
+                      else "%s:%d" % (path, start))
+        elif match:
+            target = path
+        anchored["head_location"] = target
+        if head:
+            anchored["head_revision"] = head
+        out[key] = anchored
+    return out
+
+
 class Promoter(Worker):
     def perspectives(self, m):
         """The review perspectives the task's risk and severity select, and the reviewer cap."""
@@ -179,12 +240,60 @@ class Promoter(Worker):
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
+    def stale_guards_at_head(self, guards, tree, head):
+        """Mark each guard whose declared mutation preimage is absent at head.
+
+        A guard is a regression sensor, and its ``mutation`` declares the wrong change that must make the
+        guard's case fail. The preimage is a literal of the file that mutation edits, so a change which already
+        rewrote that literal leaves the declared wrong change unapplicable: the guard is stale against this head
+        and a reader must be told which head it was declared at, plus the head text to copy, instead of reading
+        the guard as a live sensor. An absent or unreadable file cannot hold the preimage either, so it is stale
+        too with its own note. A guard with no executable {path,old,new} mutation carries nothing to check here.
+        """
+        annotated = []
+        for guard in guards or []:
+            if not isinstance(guard, dict):
+                annotated.append(guard)
+                continue
+            guard = dict(guard)
+            for key in ("stale", "head_excerpt", "stale_against"):
+                guard.pop(key, None)
+            mutation = guard.get("mutation")
+            raw = mutation.get("path") if isinstance(mutation, dict) else None
+            old = mutation.get("old") if isinstance(mutation, dict) else None
+            path = touchpoint_path(raw) if isinstance(raw, str) and raw.strip() else ""
+            if not (isinstance(old, str) and old and path and not path.startswith("/")
+                    and ".." not in path.split("/")):
+                annotated.append(guard)
+                continue
+            fp = Path(tree) / path
+            try:
+                content = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
+            except (OSError, UnicodeDecodeError):
+                content = None
+            if content is not None and old in content:
+                annotated.append(guard)
+                continue
+            excerpt = line_excerpt(content, "%s:1-20" % path) if content is not None else ""
+            # A readable file can still yield no excerpt (it is empty, or every line is blank), and telling the
+            # reader it is unreadable sends the re-declaration against a file state that is not the one at head.
+            note = ("no readable `%s` at head %s" % (path, head or "unknown") if content is None
+                    else "no content in `%s` at head %s" % (path, head or "unknown"))
+            guard["head_excerpt"] = excerpt or note
+            guard["stale"] = True
+            guard["stale_against"] = head or ""
+            annotated.append(guard)
+        return annotated
+
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        if impl.get("guards"):
+            # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head)
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -216,7 +325,7 @@ class Promoter(Worker):
                        # truthiness - so a record carrying both keys with an empty open set hands over {} and
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
-                       previous_findings=previous_open)
+                       previous_findings=reanchor(previous_open, tree, head))
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -231,6 +340,9 @@ class Promoter(Worker):
         # scope_by_base keeps its two-argument contract.
         self._review_head = head
         in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
+        # The probe results travel to file_followup so a filed item states the result that was actually
+        # measured; re-probing after scoping could disagree with the review record it belongs to.
+        self._review_probes = base_probes
         if any(result == "absent" for result in base_probes.values()):
             # Only a finding the base actually moved in scope may change the route. Re-routing on every review
             # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
@@ -388,6 +500,17 @@ class Promoter(Worker):
                 ident = bead.get("id") if isinstance(bead, dict) else bead
                 lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
                                                   (" — `%s`" % ident) if ident else ""))
+        stale = [g for g in (m.get("impl") or {}).get("guards") or []
+                 if isinstance(g, dict) and g.get("stale")]
+        if stale:
+            lines += ["", "Stale guard(s): the declared mutation preimage is absent at head, so the guard no "
+                      "longer guards this change and must be re-declared against it."]
+            for g in stale:
+                mutation = g.get("mutation") if isinstance(g.get("mutation"), dict) else {}
+                lines.append("- **%s** (%s) `%s` is stale against `%s` (guard `%s`): %s" % (
+                    g.get("case"), g.get("criterion"), mutation.get("path") or g.get("path"),
+                    g.get("stale_against") or review.get("head") or "head", g.get("path"),
+                    " ".join(str(g.get("head_excerpt") or "").split())[:600]))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -480,20 +603,29 @@ class Promoter(Worker):
         # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
+        # The head the review was taken at, recorded beside the reviewed base: a follow-up that named only
+        # the base could not say which revision the cited problem was observed on. It is the review turn's
+        # own head (kept on the worker by review), never a fresh git read, which a rework would have moved.
+        head_revision = str(getattr(self, "_review_head", None) or "")
+        # The probe result scope_by_base measured for this signature; a filing outside review measured none,
+        # so it says so instead of claiming a presence no probe established.
+        probe = str((getattr(self, "_review_probes", None) or {}).get(key) or "unprobed")
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
-                "evidence: %s\nsuggested fix: %s"
+                "evidence: %s\nsuggested fix: %s\nbase revision: %s\nbase probe: %s"
                 % (task["id"], (" (pull request #%s)" % number) if number else "", finding.get("severity"),
                    finding.get("attribution"), finding.get("location"), finding.get("scenario"),
-                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
+                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix"),
+                   revision, probe))
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
                        "attribution": finding.get("attribution"),
-                       "location": finding.get("location")}}}
+                       "location": finding.get("location"),
+                       "base_revision": revision, "head_revision": head_revision}}}
         title = self.followup_title(finding, task)
         # Same finding signature -> the exact item a re-review filed. A different signature describing the same
         # problem at the same place, or the same problem in the same words (a review across several pull requests
@@ -1145,6 +1277,23 @@ class Promoter(Worker):
         self.git(tree, "add", "--", *written)
         return written
 
+    def reanchored_findings(self, findings, impl):
+        """The findings with head anchors, reading the head from the worktree when the record has none.
+
+        A tree-only record (a resumed dispatch) still anchors against the tree; a refused `rev-parse` is a
+        tree-clamped dispatch with no revision stamp, never a crash in the dispatch step.
+        """
+        if not findings or not isinstance(findings, dict):
+            return findings
+        tree = (impl or {}).get("tree")
+        head = (impl or {}).get("head")
+        if tree and not head:
+            try:
+                head = self.git(tree, "rev-parse", "HEAD")
+            except Refused:
+                head = None
+        return reanchor(findings, tree, head)
+
     def send_to_polish(self, task, m):
         """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
 
@@ -1160,7 +1309,7 @@ class Promoter(Worker):
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
-        impl["review_findings_to_address"] = impl["polish"]
+        impl["review_findings_to_address"] = self.reanchored_findings(impl["polish"], impl)
         # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
         impl["last_correction"] = None
         self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
@@ -1172,6 +1321,10 @@ class Promoter(Worker):
         # A full resubmit re-reviews; clear any earlier polish intent with an explicit null so the RFC merge
         # patch removes it from storage (a dropped key would leave the old polish routing to merge).
         impl["polish"] = None
+        findings = impl.get("review_findings_to_address") or {}
+        if findings:
+            # Anchor before the implementer reads them: a previous round's line drifts once this task commits.
+            impl["review_findings_to_address"] = self.reanchored_findings(findings, impl)
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]

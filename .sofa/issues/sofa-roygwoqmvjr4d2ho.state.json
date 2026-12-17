@@ -1,22 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-roygwoqmvjr4d2ho",
-  "rev": 13,
+  "rev": 28,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "41c63f054e6f449bef05b6f3",
-    "expires": 1797447978.503729
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.reproduce:1",
-    "sofa:next-diagnostic-coverage"
+    "sofa:deferred:internal-defect.classify:3"
   ],
-  "updated": "2026-12-16T18:08:39Z",
+  "updated": "2026-12-16T20:19:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,11 +36,15 @@
       "step_runs": [
         "929ba881c4ca4c539bd4dbd51c12b9c8",
         "df7884f02e604c6e91a33283c7721157",
-        "f7983b3735a04fedb56545cfa2f00287"
+        "f7983b3735a04fedb56545cfa2f00287",
+        "67692221974a45259aeb028cc16d4830",
+        "506d7930bade477cad8594a8e25fb3a7",
+        "578c1512c2ad42f98a9547357539e508",
+        "72e7865731dd4bcdae6eeee3e18737eb"
       ],
-      "last_step_run": "f3a2cd6c38f647909f0e5a2bc291d77b",
+      "last_step_run": "96ee5e836f214ca190266c74a1c8e316",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "diagnostic-coverage",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Item asks one bounded confirmation: src/sofa/deploy.py settings(profile_doc) reads self_deploy.after_merges. Nearest candidate sofa-mlzbts3ak35nyz2v (\"Self-deploy after N merged changes (default N=1)\") is the whole self-deploy feature: threshold counting, deploy trigger, launcher drain/relaunch. It came back only under closed=only, i.e. recently closed, so its fix did not leave the reader in place; deploying it again is not that item's work. This item is narrower: a single reader-existence check on an untouched module. Same component, different scope; fixing the feature item does not equal this bounded check, and fixing the reader would not complete the feature item. One fix does not resolve both, so not a duplicate. Reader absence itself is settled: src/sofa/deploy.py has 99 lines, no settings() (grep def settings on deploy.py -> no match); after_merges absent repo-wide at b5eeda2 (grep -rn after_merges src/ tests/ config/ -> no match); tests/sofa/test_deploy.py at b5eeda2 has no settings or hasattr references (198 lines, guards cover pending/head/installed_revision/state only). Branch head b81173b3 and origin/sofa/task-sofa-9d46a361d03eb8150e9049b35da2337e are absent from /source, so branch-side test gating cannot be read here; item evidence already states the PR diff touches no deploy.py line, so branch deploy.py equals baseline. No open question remains, hence not unresolved.",
@@ -315,9 +314,94 @@
           "notes": "the reproduction test file tests/sofa/test_deploy_settings_reader.py is not in /source; the reproduction lives only in the item work tree",
           "wanted": "either origin/sofa/task-sofa-roygwoqmvjr4d2ho fetched into /source or the work tree path passed to inspect_source, so the branch's deploy.py can be read"
         }
-      }
+      },
+      "diagnostics": [
+        "sofa-1ae982b495813e598aea348bbf54d256",
+        "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+        "sofa-cbcda6311a2ce105edc86bf4a1de5f88"
+      ],
+      "assessment": {
+        "basis": "Checked /source at repo HEAD b5eeda2. src/sofa/deploy.py 99 lines, defines only _git, head, installed_revision, pending, state_path, read_state, write_state. No settings(). grep -rn after_merges src tests config -> 0. grep -rn self_deploy config -> 0. No caller of the key anywhere. Reporter claim 'reader unconfirmed' matches code. Reporter's PR #282 diff claim (process.sofa.yaml, profile.py, test_deploy.py only) not verifiable here: b81173b3 and task branch absent from checkout. Item work tree check supplied by runner record at base 84eb2f2: tests/sofa/test_deploy_settings_reader.py red, AttributeError 'sofa.deploy' has no attribute 'settings', 4 fails / 1417 pass. Severity criteria matched: minor = real defect, rare occurrence, localized blast radius, no identified affected caller; boundary 'wrong results never minor' not matched, no wrong result observable because no consumer reads the key. Likelihood unknown: zero call sites, frequency not measurable. Risk medium: change adds a new public seam in deploy.py, boundary raises public API addition one level over low. Rollback: delete added settings() and its test.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should settings(profile_doc) ship with this item, or wait for the self-deploy feature item sofa-mlzbts3ak35nyz2v that would add the consumer?",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete added deploy.settings() and tests/sofa/test_deploy_settings_reader.py. No state file, no migration, no consumer. git revert restores prior behavior.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Self-deploy threshold key has no reader. Config knob inert. Feature cannot fire."
+      },
+      "design": "Fix: add module-level settings(profile_doc) to src/sofa/deploy.py. Signature settings(profile_doc) takes an already-parsed profile mapping; reproduction passes {} and {\"self_deploy\": {\"after_merges\": N}}. Body: block = profile_doc.get(\"self_deploy\") or {}; return block.get(\"after_merges\", 1). Absent block and absent key => 1; present 0 returns 0 because get() only defaults on key absence. No new import; deploy.py already imports only subprocess/Path/project_config (src/sofa/deploy.py:1-20).\n\nRejected: implementing the full self-deploy trigger, threshold counting and launcher drain/relaunch here. That is feature item sofa-mlzbts3ak35nyz2v; this item's scope is the reader seam only, and shipping the trigger would add a consumer with no measurement behind it.\nRejected: reading the key via a new module or via store_commit.settings-style validation helper. store_commit.settings(repo) reads .sofa/project.json on disk (src/sofa/store_commit.py:25-36); the reproduction passes an in-memory profile mapping, so a disk reader would not satisfy it.\nRejected: separate threshold module. One function, one file; a new module is a surface with its own item.\n\nComponents/files touched: src/sofa/deploy.py only (plus tests already owned by the reproduction). Boundaries: pending(), head(), installed_revision(), state_path(), read_state(), write_state() (src/sofa/deploy.py:26-104) unchanged; DEPLOYABLE/REVISION_MARKER/STATE_FILE unchanged; deploy state file format unchanged (no migration, rollback = delete the function, deploy.json untouched). API: new public function added, no existing signature changed; risk raised low->medium on that addition per risk boundary.\n\nUnresolved, routed to Ask a Human: handling of non-int or negative after_merges is undocumented. project_config.commit_settings refuses type(value) is not int and out-of-bounds with ValueError (src/sofa/project_config.py:223-226), but the reproduction pins only absent/0/positive. Implementation must not invent a refusal rule; ask whether non-int/negative raises ValueError or falls back to 1.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_deploy_settings_reader.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy_settings_reader -v",
+          "expected": "4/4 green: absent block => 1, present 0 => 0, positive 2 => 2, reader exists. Red today: 4 fail / 1417 pass, AttributeError module 'sofa.deploy' has no attribute 'settings'",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/deploy.py",
+          "check": "PYTHONPATH=src python -c 'from sofa import deploy; assert deploy.settings({})==1; assert deploy.settings({\"self_deploy\":{\"after_merges\":0}})==0; assert deploy.settings({\"self_deploy\":{\"after_merges\":2}})==2'",
+          "expected": "calls settings(profile_doc) three times, absent=>1, explicit 0 preserved, 2 passes through, exit 0",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_deploy.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_deploy.PendingTests",
+          "expected": "green before and after: pending() deployable-set counting and bootstrap unchanged. Not run in /source; state unverified",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "0 diagnostics, exit 0, no new code added to ignore lists",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite exit 0 with no new diagnostic; 1421 pass at base 84eb2f2 once the 4 reader legs turn green (1417 pass + 4 fail today)",
+          "id": "C5",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "Add module-level settings(profile_doc) to src/sofa/deploy.py, after write_state (src/sofa/deploy.py:90-107).\n- Body: `block = profile_doc.get(\"self_deploy\") or {}`; `return block.get(\"after_merges\", 1)`.\n- Absent key or absent block => 1; present 0 => 0; positive 2 => 2.\n- No new import; deploy.py already imports subprocess, Path, project_config (src/sofa/deploy.py:12-16).\n- Do not touch existing functions pending/head/installed_revision/state_path/read_state/write_state.\n- Do not edit or delete tests/sofa/test_deploy_settings_reader.py (protected).\n- No validation invented for non-int/negative values; plain get() passthrough.\nAfterwards: deploy.settings({})==1, settings({\"self_deploy\":{\"after_merges\":0}})==0, settings({\"self_deploy\":{\"after_merges\":2}})==2, 4 reader legs green, ruff/mypy clean, full suite exit 0.",
+          "key": "T1",
+          "title": "Add settings(profile_doc) reader to deploy.py",
+          "touchpoints": [
+            "src/sofa/deploy.py:90 (insert settings after write_state)",
+            "tests/sofa/test_deploy_settings_reader.py (protected, read-only)",
+            "tests/sofa/test_deploy.py:43 (pending guard, behavior unchanged)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-26ec23f27f852304d0615d943671b7bc"
+      ]
     }
   },
   "master_sha256": "0baccec7fa022dd351a5c078e829159535e41d9bbb90e129d8c63148579796e4",
-  "notes": "Independently found by the review of sofa-9d46a361d03eb8150e9049b35da2337e (pull request #282) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: tests/sofa/test_deploy.py SettingsTests.test_profile_loads_and_refuses_bad_after_merges settings legs (hasattr gate) / src/sofa/deploy.py settings(profile_doc) - module body not supplied\nscenario: The read-side half of C2 (deploy.settings returns after_merges, absent => 1, 0 reads as disabled, positive passes through) is armed behind 'if deploy is None or not hasattr(deploy, \"settings\"): return'; if the reader is absent on main the legs skip silently and the promised trigger default is never pinned by any executed check.\nexpected: C2's read side pinned by executed evidence at head: deploy.settings(profile_doc) reads self_deploy.after_merges with absent => 1 and 0 => 0.\nobserved: Only the validation legs are mutation-proven; the settings legs have no execution record and the diff never touches deploy.py, so the gate may trip - the config key would be validated and dormant until a consumer lands.\nevidence: Diff hunks: the hasattr return gate and the ImportError deploy=None idiom in tests/sofa/test_deploy.py; no deploy.py hunk in the diff; guard_proofs entry covers the refusal legs only; runner records show 1263/1263 pass and lint/mypy clean.\nsuggested fix: Record the check: read src/sofa/deploy.py settings(profile_doc). If it exists and reads self_deploy.after_merges with absent => 1, the armed legs execute and the finding closes; if absent, file the self-deploy reader/consumer as its own work item - the key is validated and dormant until then, and the hasattr arming is the file's established pre-implementation idiom.\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "notes": "Independently found by the review of sofa-9d46a361d03eb8150e9049b35da2337e (pull request #282) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: tests/sofa/test_deploy.py SettingsTests.test_profile_loads_and_refuses_bad_after_merges settings legs (hasattr gate) / src/sofa/deploy.py settings(profile_doc) - module body not supplied\nscenario: The read-side half of C2 (deploy.settings returns after_merges, absent => 1, 0 reads as disabled, positive passes through) is armed behind 'if deploy is None or not hasattr(deploy, \"settings\"): return'; if the reader is absent on main the legs skip silently and the promised trigger default is never pinned by any executed check.\nexpected: C2's read side pinned by executed evidence at head: deploy.settings(profile_doc) reads self_deploy.after_merges with absent => 1 and 0 => 0.\nobserved: Only the validation legs are mutation-proven; the settings legs have no execution record and the diff never touches deploy.py, so the gate may trip - the config key would be validated and dormant until a consumer lands.\nevidence: Diff hunks: the hasattr return gate and the ImportError deploy=None idiom in tests/sofa/test_deploy.py; no deploy.py hunk in the diff; guard_proofs entry covers the refusal legs only; runner records show 1263/1263 pass and lint/mypy clean.\nsuggested fix: Record the check: read src/sofa/deploy.py settings(profile_doc). If it exists and reads self_deploy.after_merges with absent => 1, the armed legs execute and the finding closes; if absent, file the self-deploy reader/consumer as its own work item - the key is validated and dormant until then, and the hasattr arming is the file's established pre-implementation idiom.\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged"
 }

@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-16T19:53:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "70c0ac3c34bd49479e5c2cf00a31fe8d",
+      "parent": "sofa-rwytkzpzqnxtteaj",
+      "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- defect class. Wrong behavior, no new capability.\n- Trigger: hand-edited note, unquoted YAML date.\n- Ran `yaml.safe_load('expires: 2025-01-01')` -> `datetime.date(2025,1,1)`. Quoted form -> str.\n- src/ottoman/store.py:432 compares that date to `_now()` str (src/ottoman/store.py:31-32). TypeError.\n- No try/except in memory_search (src/ottoman/store.py:428-437). Loop aborts. Later notes lost.\n- Callers: src/sofa/storage.py:341,346. Runner gate src/sofa/runner.py:670 `store.memory_keys()`.\n- Impact degraded: graph truncated, not blocked. Workaround: `include_expired=True` skips compare (src/ottoman/store.py:432), or fix/delete note.\n- Likelihood rare: writer path safe_dump quotes (src/ottoman/store.py:57-59). Only hand edit hits it.\n- Minor boundary: secondary path + rare occurrence = minor. Matches reporter severity.\n- Risk medium: two touchpoints (store.py, tests/ottoman/test_store.py:155-158), one component, working tests pin well-formed search. Rejected low: no test pins bad-expires path. Rejected high: plain revert, no contract change.\n- Cost s: <=3 touchpoints, no API change, test added not rewritten.\n- Priority factors: impact low (secondary path, workaround) -> lowers; cost s -> raises; risk medium -> slightly lowers. Balance = low. Not backlog: caller identified.\n- Reporter cites head 3ffaed14/PR #287 catch-list. `git rev-parse --verify origin/sofa/task-sofa-rwytkzpzqnxtteaj` exit 1. Not in sandbox. At ab8c54b no catch list exists, so 'report and continue' contract unverified here.\n- Did not run the full memory_search repro myself; only yaml parse and code read. TypeError trace taken from metadata.evidence.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "metadata.evidence reproduction (runner measurement block empty)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "At the PR #287 head, does the catch list already swallow this, making the guard only a message-quality change?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert store.py guard; memory files untouched. Evidence: fix reads note front only, writes nothing.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Memory notes stay reachable. Bad note reported, not fatal."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "src/ottoman/store.py:528-548",
+          "check": "tests.ottoman.test_store.MemoryExpiresTests.test_reconcile_names_non_string_expires (new)",
+          "expected": "reconcile() returns one problem naming memory/bad.md (unquoted date) and no problem naming the well-formed note",
+          "id": "C2-reconcile-names-bad-note",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/storage.py:341,346",
+          "check": "new test driving Store.memory_keys() and Store.memory_linked() over a memory dir holding an unquoted-date note",
+          "expected": "both return results, neither raises",
+          "id": "C5-caller-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0; zero failures; >=1447 pass; no new ruff/mypy diagnostic; the 5 guard failures from the broken placeholder module are gone",
+          "id": "C6-build-no-new-diagnostic",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-rwytkzpzqnxtteaj",
+          "parent-child"
+        ],
+        [
+          "sofa-e37a5dd317bed10d0d7ae4eeea4c3cf6",
+          "validates"
+        ],
+        [
+          "sofa-6ffade3df9790a9ef2b6247bdffd7dc9",
+          "validates"
+        ],
+        [
+          "sofa-90032cfe003a55c30a62cb05a232934f",
+          "validates"
+        ],
+        [
+          "sofa-7cf71189aed0b3a916da0c3075e9272c",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py:522-548",
+        "tests/ottoman/test_store.py:155-158",
+        "tests/sofa/test_storage.py:159-171"
+      ],
+      "next_step": "worktree",
+      "released_by": "70c0ac3c34bd49479e5c2cf00a31fe8d",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "tests.ottoman.test_store.MemoryExpiresTests.test_reconcile_names_non_string_expires (new) -> reconcile() returns one problem naming memory/bad.md (unquoted date) and no problem naming the well-formed note\nnew test driving Store.memory_keys() and Store.memory_linked() over a memory dir holding an unquoted-date note -> both return results, neither raises\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0; zero failures; >=1447 pass; no new ruff/mypy diagnostic; the 5 guard failures from the broken placeholder module are gone",
+  "master_sha256": "8cb315a9fbaed403cf7903724c02428d0315f55700f4abd9a8007d145eeb1b97"
+}

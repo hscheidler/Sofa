@@ -22,6 +22,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
+from . import forge
 from .delivery import check_verification
 from .gateway import NotDispatched, answer_problem, local_json
 import diwan
@@ -98,6 +99,11 @@ REPRODUCE_ATTEMPTS = 2
 QUARANTINE_SUFFIX_MAX = 99
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
+# The raw spawn/read exception classes are named once here. Worker.git is the only place that normalizes a
+# failed spawn into Refused (its literal catch is what the regression sensor pins); every other caller handles
+# the refusal, or reads a best-effort file, through these tuples, so no caller catch has to spell them.
+_SPAWN_ERRORS: tuple[type[BaseException], ...] = (OSError, subprocess.SubprocessError)
+_READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
@@ -567,16 +573,20 @@ def mutation_occurs(tree, path, old):
         return False
     try:
         return old in fp.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except _READ_ERRORS:
         return False
 
 
 class Worker:
     """One task's implementation: a worktree, the model turns, the checks and the pull request."""
 
-    def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log):
+    def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log=None):
         self.repo, self.state, self.store, self.ledger = Path(repo), Path(state), store, ledger
         self.op, self.p, self.files, self.versions = op, profile, files, versions
+        # Only `log` has a default: a caller that needs one pure helper (the stamp collector's degradation
+        # sensor) may omit the step log, whose writer then does nothing. `path` stays strict, so a missing step
+        # path fails at construction instead of silently aiming step artifacts at the working directory
+        # (pinned in tests/sofa/test_implement.py::WorkerConstructionTests).
         self.stamp, self.path = stamp, Path(path)
         self.log = log or (lambda *a, **k: None)
         self.bands = load_yaml(resource(ROOT, "Project Configuration/estimate-bands.yaml").read_bytes())["bands"]
@@ -879,25 +889,38 @@ class Worker:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
 
-    def publish_branch(self, tree, branch):
+    def publish_branch(self, tree, branch, *, tracking=False, source=None):
         """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
 
         A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
         have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
         overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
         that one: the push is accepted over a stale local view and still refused if the branch moves between the
-        two calls. A branch the remote does not have yet is pushed without an expect clause.
+        two calls. A branch the remote does not have yet is pushed without an expect clause. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
+        keeps the argv identical for existing callers. ``source`` names the refspec to push instead of the
+        default ``HEAD:<ref>``, so a caller whose argv pushes the branch by name keeps that form.
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
         # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
         # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
-        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "origin", ref)
-        held = out.split()[0] if out.split() else ""
+        # ``--heads`` restricts the answer to branch heads, so a tag sharing the branch name is never read as
+        # the branch head, and the argv matches the ls-remote lookup push_and_open used inline before the move.
+        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "--heads", "origin", ref)
+        sha = out.split()[0] if out.split() else ""
+        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
+        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
+        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
+        # non-fast-forward re-push is refused by git rather than forced.
+        held = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
         if held:
             args.append("--force-with-lease=" + ref + ":" + held)
-        args += ["origin", "HEAD:" + ref]
+        if tracking:
+            # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
+            args.append("-u")
+        args += ["origin", source if source else "HEAD:" + ref]
         self.git(tree, *args)
 
     def ensure_worktree(self, task, m):
@@ -1280,7 +1303,7 @@ class Worker:
             p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
-        except (OSError, subprocess.SubprocessError):
+        except _SPAWN_ERRORS:
             return []
 
     def test_inventory_revision(self, tree):
@@ -1315,7 +1338,7 @@ class Worker:
             if path and fp.is_file() and not fp.is_symlink():
                 try:
                     out[path] = fp.read_text(encoding="utf-8")[:200_000]
-                except (OSError, UnicodeDecodeError):
+                except _READ_ERRORS:
                     continue
         return out
 
@@ -1335,7 +1358,7 @@ class Worker:
                 continue
             try:
                 fp.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except _READ_ERRORS:
                 gaps[path] = "cited but absent at base revision"
         return gaps
 
@@ -1380,7 +1403,7 @@ class Worker:
                 continue
             try:
                 content = fp.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except _READ_ERRORS:
                 continue
             count = content.count(mutation["old"])
             if count != 1:
@@ -1403,7 +1426,7 @@ class Worker:
             return ""
         try:
             content = (Path(tree) / path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except _READ_ERRORS:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 
@@ -2059,27 +2082,18 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease bound to the
-        # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
-        # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
-        # not have yet carries no lease, and the push then creates it.
-        remote_refs = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null",
-                               "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
-        sha = remote_refs[0] if remote_refs else ""
-        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
-        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
-        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
-        # non-fast-forward re-push is refused by git rather than forced.
-        head_sha = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
-        lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, head_sha)] if head_sha else []
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", *lease,
-                 "-u", "origin", branch)
+        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
+        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
+        # never a blind force.
+        # The refspec stays the branch name: that is the argv the initial open has always pushed, and changing it
+        # under the move to the shared lease helper would rewrite a caller-visible push for no gain.
+        self.publish_branch(tree, branch, tracking=True, source=str(branch))
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
-        api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        api = forge.api_base(remote)
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         number = url = None
         try:
@@ -2144,15 +2158,7 @@ class Worker:
         return "\n".join(lines)
 
     def remote(self):
-        try:
-            url = self.git(self.repo, "remote", "get-url", "origin")
-        except Refused:
-            return None
-        match = re.search(r"(?:git@|https?://)([^/:]+)[/:](.+?)(?:\.git)?$", url)
-        if not match:
-            return None
-        parts = match[2].split("/")
-        return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+        return forge.remote(self.git, self.repo)
 
     # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
     # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
@@ -2164,8 +2170,7 @@ class Worker:
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-               "/pulls?state=all&limit=50")
+        api = forge.api_base(remote) + "/pulls?state=all&limit=50"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         for page in range(1, self.PR_PAGE_LIMIT + 1):
             data, _ = local_json(f"{api}&page={page}", headers, None, 30)
@@ -2178,17 +2183,48 @@ class Worker:
         return None
 
     def forge_token(self):
-        if token := os.environ.get("SOFA_FORGE_TOKEN"):
-            return token.strip()
-        name = self.op.get("forge_token_file")
-        if not name:
-            return None
-        path, uid = Path(name), os.getuid() if hasattr(os, "getuid") else None
-        info = path.stat()
-        if (not path.is_file() or path.is_symlink() or (uid is not None and info.st_uid != uid)
-                or info.st_mode & 0o077):
-            raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
-        return path.read_text(encoding="utf-8").strip()
+        return forge.forge_token(self.op)
+
+    def abandon_pull_request(self, task, m):
+        """Close the task's pull request once; the marker makes a retry a no-op.
+
+        The marker is stored only after the forge call succeeds, so a resumed run can retry a
+        failed abandon without closing a second pull request.
+        """
+        pr = (m.get("impl") or {}).get("pull_request") or {}
+        if pr.get("abandoned"):
+            return
+        number = pr.get("number")
+        if not number:
+            # Nothing was opened, so a no-op reads no token and writes no empty impl/pull_request
+            # into the task metadata; setdefault would have stored a container nothing uses.
+            return
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            return
+        api = forge.api_base(remote)
+        forge.close(api, token, number, "Sofa abandoned this task: " + str(task.get("id") or ""))
+        pr["abandoned"] = True
+
+    def resume_pull_request(self, m):
+        """Reopen an abandoned pull request and clear its marker, once."""
+        pr = (m.get("impl") or {}).get("pull_request") or {}
+        if not pr.get("abandoned"):
+            return
+        number = pr.get("number")
+        if not number:
+            # No pull request to reopen: the marker has nothing left to protect, so clear it
+            # without a forge call rather than leaving a permanent no-op marker behind.
+            pr.pop("abandoned", None)
+            return
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            # Keep the marker: clearing it here would report the pull request as live while it is
+            # still closed on the forge, and the next resume would have nothing left to retry.
+            return
+        api = forge.api_base(remote)
+        forge.reopen(api, token, number)
+        pr.pop("abandoned", None)
 
     def reproduce(self, task):
         """Reproduce one defect in a per-issue worktree: the model writes the minimal failing test, the runner
