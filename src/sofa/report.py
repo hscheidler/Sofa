@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from . import project_config
+from .storage import is_parked, stalled_dependents
 
 
 def _meta(issue):
@@ -340,8 +341,11 @@ def build(store, ledger_path, log_dir, project):
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    parked = [r for r in issues if r["status"] != "closed"
-              and ("sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked")]
+    # One parked predicate, shared with storage: the failed-work count and the stalled attribution below cannot
+    # name different items parked (C9).
+    parked = [r for r in issues if is_parked(r)]
+    # Dependents the ready queue withholds because every open `blocks` prerequisite is parked or held.
+    stalled = stalled_dependents(issues)
     queued = [r for r in issues if r["status"] != "closed"
               and "sofa:q-ready-for-implementation" in _labels(r)]
     queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
@@ -350,6 +354,25 @@ def build(store, ledger_path, log_dir, project):
         claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
     except (ValueError, TypeError, subprocess.SubprocessError):
         claimable = None
+    internal = dict(
+        ready_for_implementation=len(queued),
+        claimable=claimable,
+        blocked=((len(queued) - queued_in_progress - claimable)
+                 if claimable is not None else None),
+        # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+        # decision state decides. Count only open waiters whose decision still reads "waiting".
+        human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                       and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+        # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+        # Closed work is reported by its outcome, not as waiting: the status decides.
+        reproduce=sum(1 for r in entries
+                      if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
+        failed_work=len(parked),
+        in_progress=sum(1 for r in issues if r["status"] == "in_progress"))
+    if stalled:
+        # An empty section reports nothing: the count appears with the section, so a project with no stalled
+        # dependents keeps the report shape its readers already handle.
+        internal["stalled"] = len(stalled)
     ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
     try:
@@ -364,21 +387,7 @@ def build(store, ledger_path, log_dir, project):
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
-        internal=dict(
-            ready_for_implementation=len(queued),
-            claimable=claimable,
-            blocked=((len(queued) - queued_in_progress - claimable)
-                     if claimable is not None else None),
-            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
-            # decision state decides. Count only open waiters whose decision still reads "waiting".
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
-                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
-            # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
-            # Closed work is reported by its outcome, not as waiting: the status decides.
-            reproduce=sum(1 for r in entries
-                          if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
-            failed_work=len(parked),
-            in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        internal=internal,
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
                  "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
@@ -392,6 +401,8 @@ def build(store, ledger_path, log_dir, project):
     self_deploy = _self_deploy(log_dir)
     if self_deploy:
         data["self_deploy"] = self_deploy
+    if stalled:
+        data["stalled"] = stalled
     return data
 
 
@@ -457,6 +468,17 @@ def render(data):
                   *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    stalled = data.get("stalled") or []
+    if stalled:
+        # A dependent blocked by a parked or held prerequisite is attributed here, with full copyable ids: the
+        # ready count alone reported it as blocked with no way to see which failed item held it.
+        lines += ["STALLED DEPENDENTS (%d)" % len(stalled),
+                  *["  %-38s waits on %-38s %-6s \u2014 %s" % (entry["dependent"], entry["prerequisite"],
+                                                             entry["state"], entry["reason"])
+                    for entry in stalled[:12]]]
+        if len(stalled) > 12:
+            lines.append("  ... and %d more stalled dependents" % (len(stalled) - 12))
         lines.append("")
     lines += [
         "STEP RUNS",
