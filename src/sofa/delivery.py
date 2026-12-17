@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
@@ -116,6 +117,22 @@ def files_at(tree, revision):
             mode, _, blob = info.split()
             result[path] = [mode, blob]
     return result
+
+
+def render_diff_or_empty(tree, base, head, *, note=None):
+    """The numbered diff a transition context carries, or "" when the range cannot be rendered.
+
+    A fixture tree, an unknown revision or a lost worktree link must not abort a step: base and head still name
+    the range, and an empty diff reads as missing evidence instead of crashing the transition. ``note`` receives
+    the exception so the caller keeps the failure visible - a silent empty string cannot be told apart from a
+    range that carries no changes.
+    """
+    try:
+        return render_diff(tree, base, head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+    except Exception as exc:
+        if note is not None:
+            note(exc)
+        return ""
 
 
 SOURCE_CHAR_LIMIT = 200_000
@@ -590,10 +607,15 @@ class Delivery:
         defined = criteria(m["done_criteria"])
         blobs = files_at(tree, head)
         scope = m["touchpoints"]
+        def note_unrenderable(exc):
+            # This surface has no step logger, so its history is the durable, operator-visible record: an empty
+            # diff caused by a failed render stays distinguishable from a range that carries no changes.
+            d["history"].append(dict(step=step, head=head, round=d["round"], note="diff unrenderable",
+                                     error=(type(exc).__name__ + ": " + str(exc))[:200]))
+        diff = render_diff_or_empty(tree, d["base"], head, note=note_unrenderable)
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
-                       relationships=m["required_links"], previous=d["history"][-4:],
-                       diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
+                       relationships=m["required_links"], previous=d["history"][-4:], diff=diff)
         context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()

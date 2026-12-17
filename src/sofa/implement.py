@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from .delivery import check_verification
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -1498,9 +1499,20 @@ class Worker:
         head = self.git(tree, "rev-parse", "HEAD")
         # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
         # base..head would include every main commit since the task branched.
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # A stub git fixture, an all-zero base or a lost worktree link cannot be rendered. The turn must
+            # still run: base and head name the range, and an empty diff reads as missing evidence instead of
+            # crashing the step (Promote.review guards the same call for the same reason).
+            log = getattr(self, "log", None)
+            if log:
+                log("implement.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
-                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
+                   base=base, head=head, diff=diff)
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.

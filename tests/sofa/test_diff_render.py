@@ -8,11 +8,13 @@ degradation, and C7 control stripping with tab preserved and --no-color
 honoured.
 """
 
+import contextlib
 import inspect
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from sofa import candidate_checks
 from sofa import delivery, implement, promote
@@ -236,8 +238,176 @@ class C4Tests(unittest.TestCase):
         self.assertNotIn("self.git(tree, \"diff\",", source)
 
 
+class DiffFlowTests(unittest.TestCase):
+    """C4 flow: the rendered text reaches context["diff"], and a failed render degrades visibly.
+
+    The source-level C4 cases pin the call text; these cases pin the value and the degrade
+    path, so a refactor that drops the assignment, the fallback or its record fails here.
+    """
+
+    @staticmethod
+    def worker(records):
+        worker = implement.Worker.__new__(implement.Worker)
+        worker.log = lambda *args, **kwargs: records.append((args, kwargs))
+        return worker
+
+    @staticmethod
+    def promoter(repo, seen, events):
+        promoter = promote.Promoter.__new__(promote.Promoter)
+        promoter.risk = {"medium": {"review_perspectives": ["review-behavior"],
+                                    "reviewers_max": 1}}
+        promoter.severity = {}
+        promoter.log = lambda *args, **kwargs: events.append(args)
+        promoter.finalize = lambda run, out: None
+        promoter.project_validate = lambda task, m, nxt, **kwargs: nxt
+
+        def model_turn(task, step, context, **kwargs):
+            seen.update(context)
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "read the diff",
+                    "findings": []}, "run"
+
+        promoter.model_turn = model_turn
+        return promoter
+
+    def test_worker_context_carries_the_rendered_diff(self):
+        repo = Repo({"f.txt": ["a"]})
+        records = []
+        m = {"impl": {"base": repo.base}}
+        with mock.patch.object(implement, "render_diff", return_value="MARKER-DIFF\n"):
+            ctx = self.worker(records).context(
+                {"id": "t1", "title": "t", "description": "d"}, m,
+                "verify-quality", repo.dir)
+        self.assertEqual(ctx["diff"], "MARKER-DIFF\n")
+        self.assertEqual(records, [])
+
+    def test_worker_context_degrades_to_empty_diff_and_logs(self):
+        repo = Repo({"f.txt": ["a"]})
+        records = []
+        m = {"impl": {"base": repo.base}}
+        with mock.patch.object(implement, "render_diff", side_effect=ValueError("unrenderable")):
+            ctx = self.worker(records).context(
+                {"id": "t1", "title": "t", "description": "d"}, m,
+                "verify-quality", repo.dir)
+        self.assertEqual(ctx["diff"], "")
+        self.assertEqual((ctx["base"], ctx["head"]), (repo.base, repo.base))
+        self.assertEqual(records[0][0], ("implement.diff_unrenderable",))
+        self.assertEqual(records[0][1]["issue"], "t1")
+
+    def test_delivery_fallback_returns_empty_and_notes_the_error(self):
+        repo = Repo({"f.txt": ["a"]})
+        noted = []
+        with mock.patch.object(delivery, "render_diff", side_effect=ValueError("unrenderable")):
+            out = delivery.render_diff_or_empty(repo.dir, repo.base, repo.base, note=noted.append)
+        self.assertEqual(out, "")
+        self.assertEqual(len(noted), 1)
+        self.assertIsInstance(noted[0], ValueError)
+        self.assertIn("render_diff_or_empty", inspect.getsource(delivery.Delivery._advance))
+        advance = inspect.getsource(delivery.Delivery._advance)
+        self.assertIn("note_unrenderable", advance)
+        self.assertIn('"diff unrenderable"', advance)
+
+    def test_delivery_render_diff_or_empty_returns_the_numbered_diff(self):
+        repo = Repo({"f.txt": ["a", "c"]})
+        head = repo.commit({"f.txt": ["a", "b", "c"]})
+        self.assertIn("     2|+b\n", delivery.render_diff_or_empty(repo.dir, repo.base, head))
+
+    def test_promote_review_carries_the_rendered_diff(self):
+        repo = Repo({"f.txt": ["a"]})
+        seen, events = {}, []
+        promoter = self.promoter(repo, seen, events)
+        m = {"impl": {"tree": repo.dir, "base": repo.base},
+             "assessment": {"change_risk": "medium"}, "done_criteria": []}
+        with mock.patch.object(promote, "render_diff", return_value="MARKER-DIFF\n"):
+            self.assertEqual(promoter.review({"id": "t1", "title": "t", "description": "d"}, m),
+                             "merge")
+        self.assertEqual(seen["diff"], "MARKER-DIFF\n")
+        self.assertNotIn(("promote.diff_unrenderable",), events)
+
+    def test_promote_review_degrades_to_empty_diff_and_logs(self):
+        repo = Repo({"f.txt": ["a"]})
+        seen, events = {}, []
+        promoter = self.promoter(repo, seen, events)
+        m = {"impl": {"tree": repo.dir, "base": repo.base},
+             "assessment": {"change_risk": "medium"}, "done_criteria": []}
+        with mock.patch.object(promote, "render_diff", side_effect=ValueError("unrenderable")):
+            self.assertEqual(promoter.review({"id": "t1", "title": "t", "description": "d"}, m),
+                             "merge")
+        self.assertEqual(seen["diff"], "")
+        self.assertEqual((seen["base"], seen["head"]), (repo.base, repo.base))
+        self.assertIn(("promote.diff_unrenderable",), events)
+
+
+class DeliveryAdvanceFlowTests(unittest.TestCase):
+    """C4 flow at the delivery surface: the rendered text reaches context["diff"] and a failed render degrades.
+
+    These drive Delivery._advance itself, not the render_diff_or_empty helper, so a refactor that keeps
+    the render call but drops the context assignment, or breaks the note_unrenderable body, fails here.
+    """
+
+    def drive(self, **render):
+        seen = {}
+        task = {"id": "t1", "status": "in_progress", "assignee": "sofa-delivery", "labels": [],
+                "metadata": {"sofa": {}}}
+        m = task["metadata"]["sofa"]
+        m.update(next_step="related-tasks", done_criteria=[], assessment={}, parent=None,
+                 touchpoints=[], required_links=[])
+        m["delivery"] = dict(version="v", base="b" * 40, head="h" * 40, round=0, history=[],
+                             workspace="task-t1", inputs=delivery.digest([[], {}, None, []]))
+        db = mock.Mock()
+        db.execute.return_value.fetchone.return_value = (0,)
+        ledger = mock.Mock()
+        ledger.transaction.return_value = contextlib.nullcontext(db)
+        ledger.check_holds.return_value = None
+        ledger.active_event.return_value = None
+        store = mock.Mock()
+        store.issue.return_value = task
+        coordinator = delivery.Delivery.__new__(delivery.Delivery)
+        coordinator.version = "v"
+        coordinator.state = Path("/nonexistent-state")
+        coordinator.ledger = ledger
+        coordinator.store = store
+        coordinator.capacity = lambda: None
+
+        def model(name, item, context, **kwargs):
+            seen.update(context)
+            seen["step"] = name
+            return {"related": [], "evidence": "none"}, "run"
+
+        coordinator.model = model
+        tree = Path("/nonexistent-state/work/task-t1")
+        with mock.patch.object(delivery, "render_diff", **render), \
+                mock.patch.object(delivery, "workspace", return_value=tree), \
+                mock.patch.object(delivery, "clean", return_value=None), \
+                mock.patch.object(delivery, "files_at", return_value={}), \
+                mock.patch.object(delivery, "git", return_value=""), \
+                mock.patch.object(delivery, "persist", return_value=None), \
+                mock.patch("sofa.recovery.current_operation") as op:
+            op.get.return_value = None
+            nxt = coordinator._advance("t1", False)
+        return nxt, seen, m["delivery"]
+
+    def test_delivery_advance_carries_the_rendered_diff(self):
+        nxt, seen, d = self.drive(return_value="MARKER-DIFF\n")
+        self.assertEqual(nxt, "protect-tests")
+        self.assertEqual(seen["diff"], "MARKER-DIFF\n")
+        self.assertEqual((seen["base"], seen["head"]), (d["base"], d["head"]))
+        self.assertEqual([h for h in d["history"] if h.get("note")], [])
+
+    def test_delivery_advance_degrades_and_records_the_failure(self):
+        nxt, seen, d = self.drive(side_effect=ValueError("unrenderable"))
+        self.assertEqual(nxt, "protect-tests")
+        self.assertEqual(seen["diff"], "")
+        self.assertEqual((seen["base"], seen["head"]), (d["base"], d["head"]))
+        note, = [h for h in d["history"] if h.get("note") == "diff unrenderable"]
+        self.assertEqual(note["step"], "related-tasks")
+        self.assertTrue(note["error"].startswith("ValueError: unrenderable"))
+        self.assertLessEqual(len(note["error"]), 200)
+        self.assertIn(note, seen["previous"])
+
+
 class C7Tests(unittest.TestCase):
     """C7: control bytes stripped, tab kept, --no-color honoured."""
+
 
     def test_c7_controls_stripped_tab_kept(self):
         base = ["a\tb", "e\x1b[31mred\x1b[0m", "bel\x07l", "v\x0bw\x0cx",

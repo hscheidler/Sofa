@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 
 from .delivery import review_result
 from .decisions import open_decision
+from .diff import DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, render_diff
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
@@ -159,9 +160,22 @@ class Promoter(Worker):
                 if not prior.get("cause"):
                     prior["cause"] = signature
                 previous_open[signature] = prior
+        try:
+            diff = render_diff(tree, self.diff_base(tree, base, head), head,
+                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            # An unrenderable diff (a fixture tree, an unknown revision, a lost worktree link) must not abort
+            # the review: base and head still name the range, and an empty diff reads as missing evidence
+            # instead of a crashed step. GuardProofsCompositionTests builds a stub-git fixture whose tree
+            # render_diff cannot render, and this call runs for every review. The fault is logged, so an empty
+            # diff caused by a failed render is traceable instead of reading as no work.
+            log = getattr(self, "log", None)
+            if log:
+                log("promote.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
+            diff = ""
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
+                       diff=diff,
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        # The revision the inventory was collected from travels beside the list: a bare list
