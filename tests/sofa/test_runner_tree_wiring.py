@@ -73,7 +73,10 @@ class DispatchTreeGuard(unittest.TestCase):
     drive the real runner.dispatch over a read-only snapshot and assert the mounted tree
     reaches planning.checked_output on each hop: the corrective-loop validate closure
     (test_dispatch_validates_the_answer_against_the_mounted_tree) and the final in-block
-    resolution (test_dispatch_resolves_the_final_output_against_the_mounted_tree).
+    resolution (test_dispatch_resolves_the_final_output_against_the_mounted_tree). The
+    fixture serves one structured inspect_source tool-call round before the final answer
+    (diwan's classification-research contract), so the turn settles as charged instead of
+    being refused with HTTP 400 before any runner validate logic runs.
     """
 
     def dispatch_once(self):
@@ -131,10 +134,22 @@ class DispatchTreeGuard(unittest.TestCase):
                                       "workspace_bytes": 1, "min_free_disk_bytes": 0},
                       "timeout": 60, "routes": [route], "prompt": "fixture prompt"}
             gateway = Mock()
-            gateway.infer.return_value = ("receipt", route, 10, 5,
-                                          [dict(finish_reason="stop",
-                                                message=dict(role="assistant",
-                                                             content=json.dumps(ANSWER)))])
+            # diwan's classification-research contract: a research step settles only through
+            # structured inspect_source tool_calls before the final answer; a plain-content
+            # turn is refused (HTTP 400) before any runner validate logic runs.
+            tool_call = {"id": "call-1", "type": "function",
+                         "function": {"name": "inspect_source",
+                                      "arguments": json.dumps(dict(command="ls",
+                                                                   then_answer=False))}}
+            final = ("stop", {"content": json.dumps(ANSWER)})
+            replies = [("tool_calls", {"tool_calls": [tool_call]}), final]
+
+            def infer(request, route_arg, messages, cap, **kwargs):
+                reason, msg = replies.pop(0) if len(replies) > 1 else final
+                return "receipt", route_arg, 10, 5, [dict(finish_reason=reason,
+                                                          message=dict(role="assistant", **msg))]
+
+            gateway.infer.side_effect = infer
             calls = []
 
             def checked(pin, item_arg, value, context, **kwargs):
@@ -175,7 +190,9 @@ class DispatchTreeGuard(unittest.TestCase):
             with patch("sofa.planning.checked_output", side_effect=checked), \
                     patch("sofa.planning.step_context", return_value={}), \
                     patch("sofa.runner.planning_input", return_value="fixture planning input"), \
-                    patch("sofa.research.snapshot", recording_snapshot):
+                    patch("sofa.research.snapshot", recording_snapshot), \
+                    patch("sofa.research.inspect",
+                          return_value=({"exit_code": 0, "output": "evidence"}, False)):
                 dispatch(ledger, store, Mock(), gateway, bundle, routes=[route], output_cap=None,
                          checkout=repo, state=state, transport=transport,
                          owned=("sofa-dispatch-tree", "fixture-actor"), research=True)
