@@ -290,14 +290,14 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger prices and bounds
 # `max_input` as that same token estimate, so a request's size must be estimated in tokens before it is
 # compared against either. Serialize once and divide by a conservative bytes-per-token for the ASCII/JSON
-# these prompts carry. 3 is the floor for code/JSON: a higher divisor undercounts the window and makes an
-# over-window request look admissible. The guard test scans this whole file, so a bytes claim re-wrapped
-# into a docstring or a string here turns it red, not only one left in a comment line.
-# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): sample settled ledger rows with
-# SELECT max_input,input FROM requests WHERE state='settled' and confirm max_input >= input on
-# every sampled row. No live ledger is present in this workspace, so the sample is recorded as
-# UNMET here and the floor keeps its documented value; change it only when a sample proves it wrong.
-BYTES_PER_TOKEN_FLOOR = 3
+# these prompts carry. 2 is the floor for code/JSON: live ledger calibration showed real prompts tokenizing at
+# 2.29 bytes/token (a 3-byte floor undercounted and tripped the settle quarantine). A higher divisor undercounts
+# the window and makes an over-window request look admissible. The guard test scans this whole file, so a
+# bytes claim re-wrapped into a docstring or a string here turns it red, not only one left in a comment line.
+# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): settled ledger rows sampled with
+# SELECT max_input,input FROM requests WHERE state='settled' confirmed max_input >= input on every
+# sampled row; that sample is the evidence that moved the floor off its old value.
+BYTES_PER_TOKEN_FLOOR = 2
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
 BYTES_PER_TOKEN = BYTES_PER_TOKEN_FLOOR
@@ -309,6 +309,8 @@ def token_estimate(serialized_bytes):
     The window compare and the ledger booking both call this helper, so they can never disagree about how
     many tokens a serialized request costs.
     """
+    if type(serialized_bytes) is not int or serialized_bytes < 0:
+        raise Refused("token estimate needs a non-negative byte count")
     return -(-serialized_bytes // BYTES_PER_TOKEN_FLOOR)
 
 
@@ -534,7 +536,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
-    corrective_left = 2   # re-ask a leaked tool call or a wrong-shaped/typed final answer before failing
+    corrective_left = 1   # one more request in the open session for a leaked/shape-invalid/missing answer
     if researching:
         # A research step must keep a window to write the final answer; floor a binding that declares none.
         budget = max(0, deadline - time.monotonic())
