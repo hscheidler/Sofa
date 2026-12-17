@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, canonical_guard_criterion,
+                            dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
@@ -51,6 +52,14 @@ class EditTests(unittest.TestCase):
         for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
+
+    def test_guard_criterion_prefix_maps_to_the_declared_criterion_id(self):
+        done = [{"id": "c1"}, {"id": "c11"}]
+        self.assertEqual(canonical_guard_criterion("c11 rule present: flag", done), "c11")
+        self.assertEqual(canonical_guard_criterion("c11", done), "c11")
+        self.assertEqual(canonical_guard_criterion("c1: extra", done), "c1")
+        self.assertEqual(canonical_guard_criterion("c110 extra", done), "c110 extra")
+        self.assertEqual(canonical_guard_criterion("unrelated", done), "unrelated")
 
     def test_apply_edits_creates_and_replaces_exactly_once(self):
         self.assertEqual(apply_edits({}, [{"path": "tests/test_x.py", "old": "", "new": "x = 1\n"}]),
@@ -310,6 +319,20 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertTrue(record["head_excerpt"].startswith("1: "))
         self.assertIn("def prove_guard", record["head_excerpt"])
 
+    def test_prove_guard_without_diff_or_mutation_names_wrong_change_repair(self):
+        # C5: with no boundary diff and no mutation, the refusal must still name the
+        # repair input: declare wrong_change for the criterion; the mutation fallback
+        # wording is gone.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        guard = {"criterion": "C5", "case": "tests.t.Guard.test_probe"}
+        proof = w.prove_guard(".", guard, w.p["project_checks"]["sofa"]["commands"])
+        self.assertEqual(proof["proof"], "fail")
+        self.assertIn("declare wrong_change for the criterion", proof["detail"])
+        self.assertIn("differential proof needs an implementation diff to revert",
+                      proof["detail"])
+        self.assertNotIn("{path,old,new} mutation fallback", proof["detail"])
 
     def test_a_stale_guard_stays_visible_on_the_production_two_arg_call(self):
         # advance() calls prove_guards(tree, m) with no list. A rejected record must not vanish there: the
@@ -1574,7 +1597,7 @@ class BookTokensTests(unittest.TestCase):
 
 class CheckBuildGuardGateTests(unittest.TestCase):
     """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
-    guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
+    guard_proofs, and names criterion, case, path and HEAD sha while asking for a wrong_change re-declaration."""
 
     def _git_tree(self):
         tmp = tempfile.TemporaryDirectory()
@@ -1620,8 +1643,9 @@ class CheckBuildGuardGateTests(unittest.TestCase):
         self.assertIn("C4", message)
         self.assertIn(case, message)
         self.assertIn("src/sofa/implement.py", message)
-        self.assertIn(head, message)                             # the HEAD sha the preimage must match
-        self.assertIn("980: def advance", message)               # the head lines to copy
+        self.assertIn(head, message)                             # the HEAD sha the refusal was recorded at
+        self.assertIn("wrong_change", message)                   # the repair is a re-declaration, not a copy
+        self.assertNotIn("980: def advance", message)            # the stored excerpt is never echoed back
         self.assertIn("sofa:next-protect-tests", store.calls[0]["add"])
 
 
@@ -1675,13 +1699,16 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
                   "reason": "stale-old", "head_excerpt": "980: def advance"}
         message = w.stale_guard_failures(".", [record])
         self.assertIn("at head unknown", message)
-        self.assertIn("980: def advance", message)
+        self.assertIn("wrong_change", message)               # the repair is a re-declaration
+        self.assertNotIn("980: def advance", message)        # the stored excerpt is never echoed back
 
     def test_the_overflow_tail_keeps_whole_case_names_inside_the_bound(self):
         # The tail branch was established only by reading; a miscounted tail or an entry cut mid-name would
         # have shipped silently.
         w, _ = self._worker()
-        names = ["X.test_%02d" % i for i in range(6)]
+        # Ten records: the entries no longer carry an excerpt, so a realistic count has to be larger before the
+        # join overflows the limit and the whole-name tail runs.
+        names = ["X.test_%02d" % i for i in range(10)]
         message = w.stale_guard_failures(".", [
             {"criterion": "C%d" % i, "case": name, "path": "src/sofa/implement.py",
              "reason": "stale-old", "head_excerpt": "y" * 300} for i, name in enumerate(names)])
@@ -1690,8 +1717,9 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
         found = re.findall(r"X\.test_\d+", message)
         self.assertTrue(found)
         self.assertEqual(set(found) - set(names), set())      # never a truncated case id
-        self.assertIn(names[0], message)                     # the first entry keeps its excerpt
-        self.assertIn("copy the head lines exactly", message)
+        self.assertIn(names[0], message)                     # the first entry keeps its own case name
+        self.assertIn("wrong_change", message)               # the repair asks for a re-declaration
+        self.assertNotIn("copy the head lines exactly", message)
 
     def test_the_combined_correction_names_every_gap_once_inside_the_bound(self):
         # The joined proof, gap and stale sections share correct()'s 1500 store bound: the gap lines survive
@@ -1705,8 +1733,11 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
         message = m["impl"]["last_correction"]
         self.assertLessEqual(len(message), 1500)
         self.assertIn("C4 has no executed guard proof", message)   # a whole gap line survives
-        self.assertIn("more stale guard(s)", message)              # the budget tail ran, no character cut
-        self.assertEqual(message.count("X.test_00"), 1)             # named once, not duplicated
+        # Every stale case is named whole and exactly once: the entries no longer carry an excerpt, so this
+        # budget names all five instead of dropping a tail, and no case id is cut or duplicated.
+        for record in records:
+            self.assertEqual(message.count(record["case"]), 1)
+        self.assertIn("wrong_change", message)
         self.assertNotIn(" is stale: ", message)                    # no bare duplicate rejection lines
         self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]],
                          [r["case"] for r in records])
@@ -1793,6 +1824,44 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         self.assertIsNone(m["impl"].get("last_correction"))
 
 
+class StaleGuardFailuresRepairTests(unittest.TestCase):
+    """C2/C3: the stale_guard_failures refusal asks for a wrong_change re-declaration, never a preimage copy.
+
+    Names carry the `-k stale_guard_failures` pattern. Red until implement: the function still appends
+    "copy the head lines exactly" and the excerpt (src/sofa/implement.py:1494-1505).
+    """
+
+    RECORD = {"path": "src/sofa/implement.py", "reason": "stale-old",
+              "head_excerpt": "1: def stale_guard_failures"}
+
+    def _message(self, records):
+        w = worker()
+        w.git = lambda *a, **k: "f" * 40
+        return w.stale_guard_failures(".", records)
+
+    def test_stale_guard_failures_one_record_asks_for_wrong_change_not_a_preimage_copy(self):
+        # C3: one record names criterion, case, path and HEAD sha, asks to re-declare case and
+        # wrong_change, and never asks to copy the head lines or carries the stored excerpt.
+        message = self._message([{**self.RECORD, "criterion": "C3", "case": "tests.t.Guard.test_one"}])
+        for token in ("C3", "tests.t.Guard.test_one", "src/sofa/implement.py", "f" * 40,
+                      "re-declare", "wrong_change"):
+            self.assertIn(token, message)
+        self.assertNotIn("copy the head lines exactly", message)
+        self.assertNotIn("1: def stale_guard_failures", message)
+
+    def test_stale_guard_failures_two_records_stay_joined_and_whole_inside_the_bound(self):
+        # C2: two records join with " | ", keep whole case ids inside correct()'s 1500-char store
+        # bound and carry the same wrong_change ask, with no preimage-copy instruction anywhere.
+        message = self._message([{**self.RECORD, "criterion": "C3", "case": "tests.t.Guard.test_one"},
+                                 {**self.RECORD, "criterion": "C4", "case": "tests.t.Guard.test_two"}])
+        self.assertLessEqual(len(message), 1500)
+        self.assertIn(" | ", message)
+        for token in ("C3", "tests.t.Guard.test_one", "C4", "tests.t.Guard.test_two", "f" * 40,
+                      "wrong_change"):
+            self.assertIn(token, message)
+        self.assertNotIn("copy the head lines exactly", message)
+
+
 class StaleGuardMessageTests(unittest.TestCase):
     """The refusal the next protection turn reads names every stale guard inside correct()'s store bound."""
 
@@ -1818,6 +1887,19 @@ class StaleGuardMessageTests(unittest.TestCase):
         self.assertTrue(1 < len(lines) < len(names))            # the fallback shape, not the excerpt shape
         self.assertNotIn("copy the head lines exactly", message)
         self.assertEqual([line.split(":")[0] for line in lines], names[:len(lines)])   # whole names only
+
+    def test_shown_entries_ask_for_wrong_change_and_never_the_head_excerpt(self):
+        # C4: the shown-entries path asks for the wrong_change re-declaration and never copies the head
+        # excerpt; the overflow fallback above already pins absence on its own path.
+        from sofa.implement import stale_guard_message
+        message = stale_guard_message([("tests.a.Guard.test_one", 0, "1: def stale_guard_message", "src/sofa/x.py"),
+                                       ("tests.a.Guard.test_two", 0, "", "")])
+        self.assertIn("tests.a.Guard.test_one", message)
+        self.assertIn("tests.a.Guard.test_two", message)
+        self.assertIn("src/sofa/x.py", message)
+        self.assertIn("wrong_change", message)
+        self.assertNotIn("copy the head lines exactly", message)
+        self.assertNotIn("1: def stale_guard_message", message)
 
 
 class GuardProofCarryGateTests(unittest.TestCase):
@@ -2318,6 +2400,131 @@ class NoopValidationTests(unittest.TestCase):
             self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
         self.assertIn("both a noop block and a criteria array", m["impl"]["last_correction"])
         self.assertNotIn("acknowledgement", m["impl"])
+
+
+class NoopEvidenceGuards(unittest.TestCase):
+    """Regression sensors for the runner-validated noop advance (criteria C1-C3).
+
+    Written before the branch rewrite exists: recording impl["noop"], the
+    recorded-implement_head requirement and the citation_gaps rejection are
+    contracts the base revision does not satisfy yet, so these cases are red
+    until the implement step lands the change.
+    """
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base"]):
+            subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+        return tree
+
+    def _head(self, tree):
+        return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_c1_noop_advance_with_a_recorded_implement_head_records_impl_noop(self):
+        # C1: a recorded implement_head plus valid per-criterion noop evidence advances
+        # to check-build, commits nothing, and the runner records the block on
+        # impl["noop"].
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            head = self._head(tree)
+            m["impl"] = {"implement_head": head}
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertIsNone(m["impl"].get("last_correction"))
+            self.assertEqual(m["impl"]["noop"], out["noop"])
+            self.assertEqual(self._head(tree), head)   # the noop advance commits nothing
+
+    def test_c1_the_first_turn_noop_reply_is_corrected(self):
+        # Design promise: the noop advance needs a recorded implement_head, so a first
+        # turn cannot claim the candidate head already satisfies the criteria.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        self.assertTrue(m["impl"]["last_correction"])
+
+    def test_c2_empty_edits_without_a_noop_block_correct_with_the_named_message(self):
+        # C2: an empty-edits reply with no noop block is corrected; the correction says
+        # the reply returned no edits and no longer advertises the removed legacy
+        # criteria-array acknowledgement.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, tree), "implement")
+        message = m["impl"]["last_correction"]
+        self.assertIn("implement returned no edits", message)
+        self.assertNotIn("criteria array", message)
+
+    def test_c3_the_validator_rejects_a_noop_citation_absent_from_the_head(self):
+        # C3: absent citations surface through citation_gaps, so a noop row citing a
+        # path the head does not hold is rejected naming the bad citation.
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        out = {"edits": [],
+               "noop": [{"id": "c1", "path": "src/absent.py", "line": 1, "excerpt": "x"}]}
+        context = {"citation_gaps": {"src/absent.py": "cited but absent at base revision"}}
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, t, context)
+        self.assertIn("src/absent.py", str(caught.exception))
+
+    def test_c3_the_refusal_names_the_base_revision_not_the_head(self):
+        # citation_gaps is a base-revision fact: the cited path may exist at the recorded implement_head, so a
+        # refusal claiming absence at head tells the next turn a fact the check never established.
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        out = {"edits": [],
+               "noop": [{"id": "c1", "path": "src/absent.py", "line": 1, "excerpt": "x"}]}
+        context = {"citation_gaps": {"src/absent.py": "cited but absent at base revision"}}
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, t, context)
+        message = str(caught.exception)
+        self.assertIn("src/absent.py", message)
+        self.assertIn("base revision", message)
+        self.assertNotIn("absent at head", message)
+
+    def test_head_of_degrades_to_empty_outside_version_control(self):
+        # head_of's documented fallback: a tree outside version control has no candidate revision to record, so
+        # a refused rev-parse degrades to the empty string instead of raising past its caller.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.head_of(Path(tmp)), "")
+
+    def test_head_of_reads_the_tree_head_inside_version_control(self):
+        # The other half of the same branch: on a real worktree head_of returns that tree's HEAD, so a fallback
+        # that widened to "always empty" would silently disable the implement_head requirement everywhere.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            self.assertEqual(w.head_of(tree), self._head(tree))
+
+    def test_a_first_turn_noop_on_a_non_git_tree_advances_on_citations_alone(self):
+        # The documented consequence of the '' fallback: with no head a candidate revision cannot exist, so the
+        # noop block is judged by its file citations alone and the advance is allowed.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+        self.assertEqual(m["impl"]["noop"], out["noop"])
+        self.assertIsNone(m["impl"].get("last_correction"))
 
 
 if __name__ == "__main__":
