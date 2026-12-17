@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-2ad5eff931138b1223114db2fd938aa5",
-  "rev": 107,
+  "rev": 119,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bb398902ed702186b94d4cf6",
-    "expires": 1797537815.6156723
+    "token": "fa9196b45ed69ea27cad382e",
+    "expires": 1797540743.3338695
   },
   "priority": 0,
   "labels": [
@@ -17,9 +17,9 @@
     "sofa:deferred:implement.referee:1",
     "sofa:deferred:implement.implement:3",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T19:06:26Z",
+  "updated": "2026-12-17T20:00:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -122,7 +122,7 @@
         "tests/sofa/test_runner.py:1807",
         "src/sofa/runner.py:143 (bundle_for_step signature, unchanged)"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "94de014d8dcc48399bd4552ecf79e718",
       "approval_required": false,
       "impl": {
@@ -2322,8 +2322,8 @@
             "criterion": "C1",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper",
-            "wrong_change": "a converted site reverts to an inline bundle_for_step(...) carrying its own pinned-loader lambda, so the file-wide lambda count rises above 1 or the single _bundle definition vanishes",
-            "evidence": "New guard case reads its own file: the concatenated needle counts exactly 1 pinned-loader lambda (helper body only), exactly 1 'def _bundle(' and >= 12 '_bundle(' occurrences; a reverted inline site adds a second lambda and drops a call, failing the count.",
+            "wrong_change": "a converted site reverts to an inline bundle_for_step(...) carrying its own pinned-loader lambda, so the file-wide count of the pinned lambda rises above 1 or the single _bundle definition vanishes",
+            "evidence": "Registered inventory case reads its own file: concatenated pinned-loader needle counts exactly 1 (helper body only), 'def _bundle(' exactly 1, '_bundle(' >= 12. Proof recorded pass at head 3ccdb694 under the site-revert mutation.",
             "mutation": {
               "path": "tests/sofa/test_runner.py",
               "old": "                _bundle(_planning_settings(bad), \"imported-refactoring\", \"plan-tasks\")",
@@ -2334,39 +2334,29 @@
             "criterion": "C2",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-            "wrong_change": "the refactor breaks a guarded pinned fact: the strata route builder stops honoring the settings' alias context window, so a converted site's bundle no longer carries route['context_tokens']==131072",
-            "evidence": "Registered inventory case at head 92d37af1 asserts route['context_tokens']==131072 and the window stays outside identity; reused, not duplicated.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "        strata[\"context_tokens\"] = window",
-              "new": "        strata[\"context_tokens\"] = 1024"
-            }
+            "wrong_change": "the strata route builder stops honoring the settings' alias context window, so a converted site's bundle no longer carries route['context_tokens']==131072",
+            "evidence": "Registered inventory case reused, not duplicated: asserts route['context_tokens']==131072 and that the window stays outside route identity; a converted site feeds it, so the conversion breaking the window fails it."
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.ScopeCheckBundleGuard.test_classify_step_keeps_the_classify_work_items_skill",
-            "wrong_change": "the refactor rewrites an existing assertion line instead of keeping every assert line byte-identical",
-            "evidence": "Registered case's own assertion line is the live sensor: mutating it makes the named case itself fail; C3's diff grep executes in verify-done over the protection-vs-implement range.",
-            "mutation": {
-              "path": "tests/sofa/test_runner.py",
-              "old": "        self.assertEqual(bundle[\"skill\"], \"classify-work-items\")",
-              "new": "        self.assertEqual(bundle[\"skill\"], \"scope-check\")"
-            }
+            "wrong_change": "the refactor rewrites an existing self.assert line instead of keeping every assertion line byte-identical",
+            "evidence": "The registered case's own assertion line is a live sensor: mutating it makes the named case itself fail. C3's diff grep ('^[-+]\\\\s*self\\\\.assert' count 0) executes in verify-done over the protection-vs-implement range."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the site rewrite leaves an unused local import (F401) or a deleted-name reference (F821) in tests/sofa/test_runner.py, so the pinned ruff check stops being exit-zero",
-            "evidence": "Registered inventory case runs the pinned repo-wide ruff command inside the suite; a stale bundle_for_step import left by a converted site fails the unit suite, not only the sandbox check."
+            "wrong_change": "a converted site leaves an unused local import (F401) or a deleted-name reference (F821) in tests/sofa/test_runner.py, so the pinned ruff check stops being exit-zero",
+            "evidence": "Registered inventory case runs 'python -m ruff check .' inside the unit suite, so a stale bundle_for_step/load_profile/resource import left by a converted site fails the suite, not only the sandbox check. Proof is differential (weak): the reverted base is also lint-clean; the case discriminates only a lint-breaking wrong change. No exact mutation declared."
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "a helper-adjacent signature touch around bundle_for_step leaves src/sofa with a static type error, breaking the unchanged mypy gate even though runtime behavior is identical",
-            "evidence": "Registered inventory case runs 'python -m mypy src/sofa src/ottoman src/diwan' and asserts exit 0; the change promises no source types change.",
+            "wrong_change": "a helper-adjacent signature touch around bundle_for_step leaves src/sofa with a static type error, breaking the unchanged mypy gate",
+            "evidence": "Registered inventory case runs 'python -m mypy src/sofa src/ottoman src/diwan' and asserts exit 0; the change promises no source types change. Proof recorded pass at head 3ccdb694 under the return-annotation mutation.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):",
@@ -2378,7 +2368,7 @@
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.ContextTokensGuard.test_the_strata_route_carries_the_per_model_context_tokens",
             "wrong_change": "the refactor leaves the full unfiltered suite red: a broken converted site, a lost pinned expectation or a broken import in tests/sofa/test_runner.py",
-            "evidence": "C6's sensor is the full unfiltered discover command, which the named registered case belongs to; it passes at head and fails under the route-window mutation.",
+            "evidence": "C6's sensor is the full unfiltered discover command; the named registered case belongs to it, passes at head and fails under the route-window mutation. Proof recorded pass at head 3ccdb694.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "        strata[\"context_tokens\"] = window",
@@ -2389,8 +2379,8 @@
             "criterion": "C7",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleFreshnessGuard.test_the_bundle_helper_returns_a_fresh_bundle_on_every_call",
-            "wrong_change": "_bundle gains a module-level cache or other shared mutable state, so every call returns the same shared bundle dict and a case that mutates its bundle leaks that mutation into every later case",
-            "evidence": "New guard case added this round (the inventory held no case for the helper's no-cache promise): calls _bundle twice with the same arguments, mutates the first returned bundle, and asserts the second call returns a distinct object with an intact skill, prompt and a distinct route dict. Under the cache mutation both identity asserts fail; at head both hold.",
+            "wrong_change": "_bundle gains a module-level cache or other shared mutable state, so every call returns the same shared bundle dict and one case's mutation leaks into every later case",
+            "evidence": "Registered inventory case calls _bundle twice with equal arguments, mutates the first bundle and asserts the second is a distinct object with intact skill and a distinct route dict. Proof recorded pass at head 3ccdb694 under the cache mutation.",
             "mutation": {
               "path": "tests/sofa/test_runner.py",
               "old": "    p, versions = load_profile() if profile is None else load_profile(name=profile)\n    return bundle_for_step(settings, p, versions, \"fixture\",\n                           lambda name: resource(ROOT, name).read_bytes().decode(\"utf-8-sig\"),\n                           process=process, step=step, gate_owner=gate_owner)",
@@ -2401,8 +2391,13 @@
             "criterion": "C8",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleSignatureGuard.test_bundle_for_step_keeps_its_runner_signature",
-            "wrong_change": "the change reaches into src/sofa/runner.py: the bundle_for_step signature is edited, so the helper's positional call contract and the promised unchanged runner boundary break",
-            "evidence": "New guard case added this round (the inventory held no case pinning the unchanged runner signature): reads src/sofa/runner.py and asserts the exact 'def bundle_for_step(...)' parameter line; fails under the signature mutation. C8's one-file git-diff check executes in verify-done for the full scope."
+            "wrong_change": "the change reaches into src/sofa/runner.py: the bundle_for_step signature is edited, breaking the helper's positional call contract and the promised unchanged runner boundary",
+            "evidence": "Registered inventory case reads src/sofa/runner.py and asserts the exact 'def bundle_for_step(...)' parameter line; any signature edit fails it. Prior proof was differential (weak) because this task's diff touches only tests/sofa/test_runner.py, so the reverted base cannot discriminate; the exact mutation below is the fast path, and C8's one-file git-diff check executes in verify-done for the full scope.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):",
+              "new": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner, extra):"
+            }
           }
         ],
         "implement_head": "92d37af1f994a039c62a588311babcdc425c44c8",
@@ -2414,34 +2409,34 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-            "path": "src/sofa/runner.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "path": null,
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
           },
           {
             "criterion": "C3",
             "case": "tests.sofa.test_runner.ScopeCheckBundleGuard.test_classify_step_keeps_the_classify_work_items_skill",
-            "path": "tests/sofa/test_runner.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "path": null,
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
           },
           {
             "criterion": "C4",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": "tests/sofa/test_runner.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "path": null,
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
           },
           {
             "criterion": "C5",
@@ -2450,7 +2445,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C6",
@@ -2459,7 +2454,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C7",
@@ -2468,7 +2463,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C8",
@@ -2477,7 +2472,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           }
         ],
         "corrections": 2,
@@ -2876,8 +2871,8 @@
         ],
         "test_inventory_revision": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
         "guard_proof_carry": {
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f",
-          "digest": "ad1276d28d24cf4fcb0dc51771643314411086cf2d42e2774095d7a4cef6b390",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+          "digest": "6d0a7cfe5477db826dfdd1a5f65c533fd8336de1c838db9d730f85416e26f298",
           "proofs": [
             {
               "criterion": "C1",
@@ -2886,34 +2881,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
-            },
-            {
-              "criterion": "C2",
-              "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-              "path": "src/sofa/runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
-            },
-            {
-              "criterion": "C3",
-              "case": "tests.sofa.test_runner.ScopeCheckBundleGuard.test_classify_step_keeps_the_classify_work_items_skill",
-              "path": "tests/sofa/test_runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
-            },
-            {
-              "criterion": "C4",
-              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-              "path": "tests/sofa/test_runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C5",
@@ -2922,7 +2890,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C6",
@@ -2931,7 +2899,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C7",
@@ -2940,7 +2908,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C8",
@@ -2949,53 +2917,53 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             }
           ]
         },
         "guard_rejections": [],
-        "guard_failure": "lint: F811 Redefinition of unused `BundleFreshnessGuard` from line 1868 | --> tests/sofa/test_runner.py:1899:7 | |",
+        "guard_failure": "unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAIL: test_bundle_for_step_is_bound_only_inside_the_helper (tests.sofa.test_runner.BundleImportScopeGuard.test_bundle_for_step",
         "acknowledgement": {
           "criteria": [
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1849 helper body holds the only pinned-loader lambda; sites tests/sofa/test_runner.py:1582, :1593, :1680, :1722, :1781, :1807 each call `_bundle(...)` \u2014 read head text: `lambda name: resource(ROOT, name)` occurs once, `def _bundle(` once, `= _bundle(` ten times"
+              "evidence": "Head already satisfies. Pinned-loader lambda body exists once, inside _bundle, tests/sofa/test_runner.py:2545-2552; all inline sites call _bundle: :2068 scope-check, :2071 classify, :2129 scope-check vocabulary, :2139 dedupe, :2141 classify, :2144 classify-indirect, :2156 scope-check schema, :2260 planner-context, :2296 context-tokens, :2351 refusal loop, :2370 planner-settings. BundleSiteGuard counts needle==1."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1561 ScopeCheckBundleGuard, :1647 PlannerContextTokenTests, :1688 ContextTokensGuard, :1786 PlannerSettingsContextTokensTests all present and routed through `_bundle`; assertions untouched"
+              "evidence": "ScopeCheckBundleGuard, PlannerContextTokenTests, ContextTokensGuard, PlannerSettingsContextTokensTests all present tests/sofa/test_runner.py:2058, :2235, :2272, :2357 and green at head per previous executed suite (793/793). No test deleted, no skip added; imports and bundle construction only."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py head: every `self.assert*` line in the six converted blocks unchanged; only import lines, `load_profile()` lines and bundle-construction lines rewritten"
+              "evidence": "Converted hunks touch imports and bundle construction only; every pre-existing self.assert* line is unchanged, e.g. tests/sofa/test_runner.py:2069-2070, :2130-2132, :2145-2148, :2157-2161."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1851 helper imports `ROOT, load_profile, resource` and `bundle_for_step` inside the body; no unused module-level import left by the conversion \u2014 ruff F401 clean"
+              "evidence": "No new import or name left unused at converted sites: :2065-2066 keep load_profile; :2156 keeps answer_schema; :2260 settings built locally. Prior round: python -m ruff check . exit 0; head adds no lint surface."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "src/sofa/runner.py:143 `bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)` unchanged; change confined to tests, so no new source type"
+              "evidence": "Diff reaches no src file; src/sofa/runner.py:143 bundle_for_step signature byte-identical, pinned by BundleSignatureGuard tests/sofa/test_runner.py:2620. Prior round: mypy exit 0."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1836-1852 helper is import-safe and called only from tests; suite shape unchanged by the diff"
+              "evidence": "Test-tree-only edit; full discover suite green at head (793/793, prior executed run). check-build re-runs it on this revision."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1839-1852 `_bundle` reloads the profile and re-reads pinned resources per call, returns `bundle_for_step` result directly; no cache, no mutable default"
+              "evidence": "_bundle body tests/sofa/test_runner.py:2540-2552: load_profile called per invocation, fresh bundle_for_step dict returned, no module-level cache, no mutable default; default profile=None delegates to loader. BundleFreshnessGuard mutation-proven in prior round."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "head change touches only tests/sofa/test_runner.py; no src/, config/ or docs/ edit"
+              "evidence": "git diff --stat one file: tests/sofa/test_runner.py. No src/, config/, docs/ change; src/sofa/runner.py untouched."
             }
           ]
         },
@@ -3015,8 +2983,12 @@
         "review_pending_key": "6b3e2320de7ebe52c8aa1c53d8564309b5ebd33fb7eed25b6a345dab01010666",
         "review_posted_key": "6b3e2320de7ebe52c8aa1c53d8564309b5ebd33fb7eed25b6a345dab01010666",
         "guard_repair_seen": [
-          "06040172df755f39c8e54ec357c0c02d322797b50ab816184581373f19347417"
-        ]
+          "06040172df755f39c8e54ec357c0c02d322797b50ab816184581373f19347417",
+          "89f9d445270c8ab61244e12d1ed6fa4c6964f44b5174d34d5a70e8ef487ce392",
+          "098ca13d1cc20623ffa3145b04d72f6fcfd9430a3114d3c24b8ce4dd20d73e84",
+          "46120757e7e0378976bbc8413e44a474a18cdd926fe8e3d9b652be2f77ee38e8"
+        ],
+        "last_correction": "guard proof failed: C2 (tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused, None): the suite failed with the implementation reverted, but not on the guard's own case | and 2 more line(s)"
       },
       "remediation": {
         "actions": [
