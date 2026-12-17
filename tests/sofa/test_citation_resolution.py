@@ -11,7 +11,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from diwan import Refused
 from sofa.citations import resolve
+from sofa.planning import checked_output
 
 
 def _make_tree(files):
@@ -181,6 +183,108 @@ class LazyReadCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "f.py:1-2"), "")
 
 
+class StrictReadFailureCase(unittest.TestCase):
+    """C2: in strict mode a read failure is a refusal, not a skip; default stays a skip."""
+
+    def test_read_failure_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            refusal = resolve(tree, "f.py:1-3", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            self.assertEqual(resolve(tree, "f.py:1-3"), "")
+
+
+class StrictUnparseableCase(unittest.TestCase):
+    """C3: in strict mode an unparseable source refuses instead of skipping."""
+
+    def test_pathological_source_refuses_in_strict_mode(self):
+        deep = "(" * 5000 + "1" + ")" * 5000 + "\n"
+        tree = _make_tree({"deep.py": deep})
+        self.addCleanup(shutil.rmtree, tree, True)
+        refusal = resolve(tree, "deep.py:TABLE", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unparseable at base revision: "),
+            refusal,
+        )
+        # Pin the default branch on the same input: a change that refuses
+        # unconditionally, or that ignores ``strict``, leaves the assertion
+        # above green and would pass this guard while breaking every
+        # non-strict caller that relies on the documented skip.
+        self.assertEqual(resolve(tree, "deep.py:TABLE"), "")
+
+
+class StrictVerifiedCase(unittest.TestCase):
+    """C4: strict must not refuse a checkable citation; a verified range is accepted."""
+
+    def test_readable_range_accepts_empty_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "f.py:1-3", strict=True), "")
+
+
+class StrictRangeUnreadableCase(unittest.TestCase):
+    """C2: the _check_range MemoryError branch skips by default and refuses in strict mode.
+
+    Without this case the strict wiring inside _check_range is unobserved: a
+    change that refuses unconditionally, or that drops ``strict`` on that path,
+    stays green on the read-failure case alone.
+    """
+
+    class _Unsplittable(str):
+        """A readable source whose line counting raises MemoryError."""
+
+        def splitlines(self, *args, **kwargs):
+            raise MemoryError
+
+    def test_range_that_cannot_be_counted_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        source = self._Unsplittable("a\nb\n")
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            refusal = resolve(tree, "f.py:1-2", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            self.assertEqual(resolve(tree, "f.py:1-2"), "")
+
+
+class DocstringStrictCase(unittest.TestCase):
+    """C7: docstrings name the strict switch and which skips become refusals."""
+
+    def test_docstrings_name_strict_and_the_refusing_skips(self):
+        import sofa.citations as citations_module
+
+        module_doc = citations_module.__doc__ or ""
+        self.assertIn("``strict=True`` turns the skips", module_doc)
+        self.assertIn("an unreadable source and an unparseable one", module_doc)
+        self.assertIn("an unreadable file is a skip,", module_doc)
+        resolve_doc = resolve.__doc__ or ""
+        self.assertIn(
+            "``strict`` decides what a check that cannot be made means", resolve_doc
+        )
+        self.assertIn(
+            "unreadable or unparseable source is a skip; in strict mode it is a refusal",
+            resolve_doc,
+        )
+
+
+class NoGateSymbolCase(unittest.TestCase):
+    """C8: the change stays in the scanner; no citation_gate symbol here."""
+
+    def test_no_citation_gate_symbol_is_introduced(self):
+        import sofa.citations as citations_module
+
+        self.assertFalse(hasattr(citations_module, "citation_gate"))
+        self.assertTrue(callable(citations_module.resolve))
+
+
 class ReadFailureCase(unittest.TestCase):
     def test_read_failure_degrades_to_skip(self):
         tree = _make_tree({"f.py": "a\nb\nc\n"})
@@ -202,6 +306,90 @@ class OversizedRangeCase(unittest.TestCase):
             resolve(tree, "f.py:" + digits + "-1"),
             "cited range past EOF: f.py:" + digits + "-1",
         )
+
+
+def _plannable_assessment():
+    """The minimal assessment plannable() accepts, so the gate branches run."""
+    return {
+        "disposition": "assessed",
+        "cost_band": "s",
+        "change_risk": "low",
+        "priority": "normal",
+        "severity": "major",
+    }
+
+
+def _pin(step):
+    return {"step": step, "policy": {}}
+
+
+class GateWiringCase(unittest.TestCase):
+    """Criterion C5: the define-done gate refuses a design citing a path absent at
+    base when a tree is bound, and accepts the same output unchanged with tree=None."""
+
+    def test_define_done_bad_citation_refused_with_tree_and_accepted_without_tree(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {"assessment": _plannable_assessment()}}}
+        output = {
+            "design": "the edit touches missing.py and keeps f.py behaviour",
+            "criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }
+        with self.assertRaises(Refused) as refused:
+            checked_output(_pin("define-done"), item, dict(output), {}, tree=tree)
+        self.assertEqual(str(refused.exception), resolve(tree, output["design"]))
+        accepted = checked_output(_pin("define-done"), item, dict(output), {}, tree=None)
+        self.assertEqual(accepted["design"], output["design"])
+
+
+class TouchpointCase(unittest.TestCase):
+    """Criterion C6: a plan task touchpoint absent at base is refused with the
+    resolve message before the plan store, and tree=None plans unchanged."""
+
+    def test_plan_task_touchpoint_absent_at_base_refused_and_untouched_without_tree(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {
+            "assessment": _plannable_assessment(),
+            "done_criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }}}
+        output = {"tasks": [{
+            "key": "t1", "title": "T", "description": "D", "criteria": ["C1"],
+            "depends_on": [], "touchpoints": ["src/missing.py"],
+        }]}
+        with self.assertRaises(Refused) as refused:
+            checked_output(_pin("plan-tasks"), item, dict(output), {}, tree=tree)
+        self.assertEqual(str(refused.exception), resolve(tree, "src/missing.py"))
+        accepted = checked_output(_pin("plan-tasks"), item, dict(output), {}, tree=None)
+        self.assertEqual(accepted["tasks"], output["tasks"])
+
+
+class PinBoundSnapshotCase(unittest.TestCase):
+    """The production caller builds the pin before calling checked_output, so a snapshot bound on the pin
+    arms the same four-argument call it already makes: no call site signature change is needed for a design
+    citing a path absent at base to be refused."""
+
+    def test_pin_bound_snapshot_arms_the_gate_for_a_four_argument_caller(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {"assessment": _plannable_assessment()}}}
+        output = {
+            "design": "the edit touches missing.py and keeps f.py behaviour",
+            "criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }
+        pin = {"step": "define-done", "policy": {}, "tree": tree}
+        with self.assertRaises(Refused) as refused:
+            checked_output(pin, item, dict(output), {})
+        self.assertEqual(str(refused.exception), resolve(tree, output["design"]))
 
 
 if __name__ == "__main__":
