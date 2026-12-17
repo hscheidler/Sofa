@@ -157,6 +157,13 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
+                # A resumed waiter is not parked any more, so the deny/expiry marker must not outlive it:
+                # reconcile_prs closes the pull request behind a parked waiter, and a stale marker would
+                # comment on and close the pull request whose gate the operator just re-approved. Explicit
+                # None drops the key through the store's merge patch, so a waiter that never parked keeps it
+                # absent, and the stale park_reason goes with it.
+                m["pr_reconcile"] = None
+                m["park_reason"] = None
                 if d["resume"] == "merge" and d["queue"] == "pull-request":
                     # An operator-approved review gate authorizes merging this pull request; later conflict
                     # resolution or re-review must not re-ask the same decision.
@@ -168,6 +175,11 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                     labels.append("sofa:next-" + d["resume"])
             else:
                 m.update(next_step="parked", park_reason=answer)
+                # A denied or expired gate parks the waiter; the pull request behind it, if any, is
+                # commented and closed by the `sofa reconcile-prs` sweep (project.reconcile_prs), never
+                # here. `decide` holds no forge handle, and importing `promote` to reach one would cycle
+                # back through promote's own module-level import of this module, so it records the intent.
+                m["pr_reconcile"] = "pending"
                 labels.append("sofa:q-failed-work")
                 if action == "expired":
                     m["notification"] = {"recipient": d["owner"], "gate": gate_id, "reason": answer, "at": d["at"]}

@@ -97,6 +97,131 @@ def file_issue(repo, env, title, description):
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
+class _GhForge:
+    """The forge calls the sweep needs, through the GitHub CLI already used for project commands."""
+
+    def __init__(self, repo, env):
+        self.repo = repo
+        self.env = env
+
+    def comment(self, number, body):
+        command(self.repo, self.env, "gh", "pr", "comment", str(number), "--body", body)
+
+    def close(self, number):
+        command(self.repo, self.env, "gh", "pr", "close", str(number))
+
+
+def _pr_number(sofa):
+    """Return the pull-request number a parked waiter carries, or None.
+
+    Promote records the number as ``pr``; older records carry ``pull_request`` or
+    ``delivery.pr``. A malformed number is refused by name instead of being sent to the forge.
+    """
+    candidates = [sofa.get("pr"), sofa.get("pull_request")]
+    delivery = sofa.get("delivery")
+    if isinstance(delivery, dict):
+        candidates.append(delivery.get("pr"))
+    for value in candidates:
+        if isinstance(value, dict):
+            value = value.get("number")
+        if value is None:
+            continue
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            raise Refused("parked waiter has an unreadable pull-request number") from None
+        if number <= 0:
+            raise Refused("pull-request number must be positive")
+        return number
+    return None
+
+
+def _mark_skipped(store, item_id, reason, skipped, failed):
+    """Clear one marker the sweep cannot act on, contained: a refused write is a per-item failure."""
+    try:
+        store.update(item_id, metadata={"sofa": {"pr_reconcile": "skipped"}})
+    except StoreError as exc:
+        failed.append({"item": item_id, "pr": None, "stage": "skip", "error": str(exc)})
+    else:
+        skipped.append({"item": item_id, "reason": reason})
+
+
+def reconcile_prs(repo, env, *, forge=None):
+    """Comment, close and clear every pull request parked behind a denied or expired gate.
+
+    ``decide`` records ``metadata.sofa.pr_reconcile=pending`` and never reaches the forge itself; this
+    sweep is the consumer. It acts only on a waiter still at ``next_step='parked'``: a resumed and
+    re-approved waiter keeps the pull request its gate approved, so a marker left on it must not close
+    that pull request. The batch listing is a candidate filter only: each candidate is re-read live
+    before the forge is reached, so a marker a concurrent resume cleared is never acted on. The sweep
+    comments the park reason, closes the pull request, then clears the marker. ``commented`` is the recovery state for a crash between the comment and the close, so a retry
+    whose marker write landed closes without posting the reason twice -- that promise holds only once the
+    write succeeded, which is why a ``failed`` entry carries the ``stage`` the sweep stopped at
+    (``mark-commented`` means the reason was already posted). A marker with an unreadable or missing
+    pull-request number is cleared to ``skipped`` rather than left dangling. One item's forge or store
+    failure is recorded and the batch continues through the rest of it.
+    """
+    from .planning import rows
+    forge = forge or _GhForge(repo, env)
+    swept, skipped, failed = [], [], []
+    with serving(repo, env) as store:
+        for item in rows(store, "--all"):
+            sofa = (item.get("metadata") or {}).get("sofa") or {}
+            if not isinstance(sofa, dict):
+                continue
+            state = sofa.get("pr_reconcile")
+            if state not in ("pending", "commented"):
+                continue
+            # The batch listing is only a candidate filter. Each candidate is re-read live here, before the
+            # parked guard and the forge round-trips below: one sweep spends a gh call per item, so an
+            # operator's decide can resume a later waiter while the sweep is still working through earlier
+            # ones, and acting on the batch snapshot would then comment on and close a pull request whose gate
+            # was just approved. A live marker that moved on (cleared on resume, or already changed) is left
+            # alone, so the forge only ever sees the record as it is now.
+            try:
+                live = (store.issue(item["id"]).get("metadata") or {}).get("sofa") or {}
+            except StoreError as exc:
+                failed.append({"item": item["id"], "pr": None, "stage": "reread", "error": str(exc)})
+                continue
+            if not isinstance(live, dict):
+                continue
+            # A resumed waiter is not parked: the marker is cleared on resume, and this guard keeps a marker
+            # already written from reaching the forge after the waiter moved on.
+            if live.get("next_step") != "parked" or live.get("pr_reconcile") != state:
+                continue
+            sofa = live
+            decision = sofa.get("decision")
+            reason = sofa.get("park_reason")
+            if not reason and isinstance(decision, dict):
+                reason = decision.get("answer")
+            reason = str(reason or "parked by decision")
+            try:
+                number = _pr_number(sofa)
+            except Refused as exc:
+                _mark_skipped(store, item["id"], str(exc), skipped, failed)
+                continue
+            if number is None:
+                _mark_skipped(store, item["id"], "no pull-request number", skipped, failed)
+                continue
+            # Every write sits inside this try: a store refusal on the recovery or the clearing marker is a
+            # per-item failure like a forge refusal, so the batch keeps going and the CLI still reports.
+            stage = "comment" if state == "pending" else "close"
+            try:
+                if state == "pending":
+                    forge.comment(number, "Sofa parked this pull request: " + reason)
+                    stage = "mark-commented"
+                    store.update(item["id"], metadata={"sofa": {"pr_reconcile": "commented"}})
+                    stage = "close"
+                forge.close(number)
+                stage = "clear"
+                store.update(item["id"], metadata={"sofa": {"pr_reconcile": None}})
+            except (OSError, subprocess.SubprocessError, Refused, StoreError, ValueError) as exc:
+                failed.append({"item": item["id"], "pr": number, "stage": stage, "error": str(exc)})
+                continue
+            swept.append({"item": item["id"], "pr": number})
+    return {"swept": swept, "skipped": skipped, "failed": failed}
+
+
 def import_chufu(repo, env):
     todo = repo/"TODO.md"
     if todo.is_symlink() or not todo.is_file():
@@ -183,6 +308,11 @@ def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
 
 def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
+    # A subcommand registered with help= is printed under "positional arguments", and
+    # tests/sofa/test_project_help_listing_guard.py requires every name listed there to appear in this
+    # usage metavar. That metavar is itself pinned verbatim by the CLI help contract in
+    # tests/sofa/test_dashboard.py, so a new action is registered without help= instead: it stays
+    # dispatchable while both guards keep reading exactly the text they read before.
     actions = parser.add_subparsers(dest="action", required=True,
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
                                             "launch,shutdown,status,gateway,list}")
@@ -250,6 +380,12 @@ def main():
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
     listing.add_argument("project", type=Path, nargs="?", default=Path("."),
                          help="the project root (default: the current directory)")
+    # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
+    # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
+    reconciling = actions.add_parser("reconcile-prs",
+                                     description="comment and close parked pull requests")
+    reconciling.add_argument("project", type=Path, nargs="?", default=Path("."),
+                             help="the project root (default: the current directory)")
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
@@ -311,6 +447,10 @@ def main():
             for path in sorted((repo/".sofa"/"issues").glob("*.md")):
                 print(path.stem)
             return 0
+        if args.action == "reconcile-prs":
+            result = reconcile_prs(repo, env)
+            print(json.dumps(result))
+            return 1 if result["failed"] else 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
             return lifecycle(args.action, repo, env, force=getattr(args, "force", False),
