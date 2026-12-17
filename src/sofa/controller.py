@@ -180,27 +180,16 @@ def version(steps):
 
 
 def profile_name(template):
-    """The profile a workflow template declares it runs under.
+    """The declared profile name, resolved by profile.py's one rule.
 
-    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
-    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
-    worker count and bindings came from a profile it never selected.
+    A delegation seam, not a copy: this holds no key read and no default of its own, so the
+    template-to-name contract stays in `sofa.profile.declared_profile_name`. It stays a module-level name
+    because the controller's call sites are pinned to it by
+    tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, while the resolver is imported
+    at call time so the site consults whatever `sofa.profile` currently exports.
     """
-    # The same template-to-name contract is pinned by
-    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
-    # drift: the name resolved here sizes the workers while the spec stamp carries
-    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
-    # profile's bindings and another profile's worker caps. The earlier "module not readable" note
-    # is stale: src/sofa/profile.py does export this symbol, which project.file_issue and
-    # promote.Promoter.file_followup already import, so a guessed-symbol ImportError is not the risk it
-    # was. The copy stays only because re-pointing this call site is its own change with its own
-    # guard; it remains pinned on both sides while it stands: this call site by
-    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
-    # ProfileNameDeclaredTest.
-    name = template.get("profile") or template.get("planner")
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("workflow declares no profile or planner")
-    return name.strip()
+    from .profile import declared_profile_name
+    return declared_profile_name(template)
 
 
 def concurrency_limits(repo):
@@ -210,11 +199,16 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        # A non-mapping template is refused by profile_name the same way an undeclared one is, instead of
-        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap.
-        # The check is project.declared_profile's own (an Mapping, not a dict): a loader node wrapper keeps its
-        # declared name here exactly as it does there, so the two copies cannot disagree.
+        # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
+        # time, so this site consults the shared rule instead of a copy kept here that could drift from it.
+        # The Mapping normalization is project.declared_profile's own: a loader node wrapper keeps its
+        # declared name, and a malformed template is not left to raise AttributeError into the (1, 1) the
+        # guard below returns.
         name = profile_name(template if isinstance(template, Mapping) else {})
+        if not name:
+            # Absence handling stays this site's own: a keyless workflow sizes the factory at (1, 1)
+            # rather than being refused, which is what this cap has always done.
+            return 1, 1
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1280,10 +1274,14 @@ class Controller:
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
             if "improvement-review" not in (template.get("processes") or []):
                 return
-            # profile_name refuses a template that declares neither `profile` nor `planner`, so the silent
-            # mvp default is gone: it fired a scheduled review under Chufu's bindings. The guard below logs
-            # that refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
+            # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
+            # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
+            # rule. A template declaring neither `profile` nor `planner` is refused just below, so the silent
+            # mvp default cannot fire a scheduled review under Chufu's bindings; the guard logs that refusal
+            # as review.schedule_failed, so a broken workflow never pauses dispatch.
             name = profile_name(template)
+            if not name:
+                raise ValueError("workflow declares no profile or planner")
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()

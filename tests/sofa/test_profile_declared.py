@@ -378,5 +378,93 @@ class ScheduledReviewProfileRefusalTest(unittest.TestCase):
         self.assertIn("profile", events[0][1]["error"])
 
 
+class InlineDeclaredNameScan(unittest.TestCase):
+    """dc-3 executable form: no inline declared-name expression survives in src.
+
+    Guard added by protect-tests. Wrong change caught: a declared-name call
+    site keeping or reintroducing its own inline
+    `template.get("profile") or template.get("planner")` rule instead of
+    importing profile.py's declared_profile_name -- a second declared-name
+    rule that can drift from the shared resolver. The shared helper spells the
+    same reads through `declared.get(...)`, so only a second inline rule
+    matches this literal.
+    """
+
+    _PACKAGES = Path(__file__).resolve().parents[2] / "src" / "sofa"
+
+    def test_no_inline_declared_name_expression_survives_in_src(self):
+        offenders = []
+        for path in sorted(self._PACKAGES.glob("*.py")):
+            if 'template.get("profile") or template.get("planner")' in path.read_text(encoding="utf-8"):
+                offenders.append(path.name)
+        self.assertEqual(offenders, [],
+                         "inline declared-name expression survives in: " + ", ".join(offenders))
+
+
+class KeylessTemplateResolutionTest(unittest.TestCase):
+    """dc-6: a keyless workflow template resolves through the shared resolver
+    at the declared-name call sites, keeping each site's documented absence
+    handling.
+
+    Guard added by protect-tests before the change exists. Wrong change caught:
+    a declared-name call site that keeps (or reintroduces) its own inline
+    declared-name rule, so the site's keyless-template handling stops following
+    declared_profile_name's contract -- `profile` wins, `planner` falls back,
+    a keyless template resolves to None -- and can drift from it.
+
+    Every leg keeps the absence handling the refactor must preserve: the
+    controller degrades dispatch to (1, 1), `sofa file` refuses naming
+    `profile` (the refusal itself stays pinned by FileIssueProfileRefusalTest;
+    this leg adds the routing claim, not a duplicate), the read-only dashboard
+    view degrades to the directory name, and the follow-up filing refuses
+    naming `profile` (ditto FileFollowupProfileRefusalTest). The report branch
+    has no callable seam; the inline scan above is its sensor.
+
+    At the protection base the controller's own copy answers the controller
+    leg and never consults the helper, so this case reads red; at head every
+    leg consults sofa.profile.declared_profile_name and reads green.
+    """
+
+    def test_keyless_template_routes_every_call_site_through_the_helper(self):
+        import sofa.profile as profile_module
+        from sofa.controller import concurrency_limits
+        from sofa.project import dashboard_context, file_issue
+        from sofa.promote import Promoter
+
+        original = profile_module.declared_profile_name
+        seen = []
+
+        def spying_helper(template):
+            seen.append(template)
+            return original(template)
+
+        repo = Path("keyless-sites")
+        finding = {"severity": "minor", "location": "a.py:1", "scenario": "s"}
+
+        class _Self:
+            repo = Path("keyless-sites")
+
+        with (
+            patch("sofa.profile.declared_profile_name", side_effect=spying_helper),
+            patch("sofa.controller.declared_profile_name", side_effect=spying_helper, create=True),
+            patch("sofa.project_config.load_workflow", return_value=({}, {}, {})),
+        ):
+            before = len(seen)
+            self.assertEqual(concurrency_limits(repo), (1, 1))
+            self.assertGreaterEqual(
+                len(seen), before + 1,
+                "concurrency_limits resolved the declared name without the shared "
+                "declared_profile_name resolver")
+            with self.assertRaises(ValueError) as raised:
+                file_issue(repo, {}, "title", "body")
+            self.assertIn("profile", str(raised.exception))
+            view = dashboard_context(repo)
+            self.assertEqual(view[0], {"name": "keyless-sites"})
+            with self.assertRaises(ValueError) as followup:
+                Promoter.file_followup(_Self(), {"id": "t"}, {"impl": {}}, "k", finding)
+            self.assertIn("profile", str(followup.exception))
+        self.assertGreaterEqual(len(seen), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
