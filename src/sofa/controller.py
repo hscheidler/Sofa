@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from contextlib import ExitStack, closing, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, pr
 PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
+MAX_DEFERRALS = 5
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
@@ -171,6 +173,30 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def profile_name(template):
+    """The profile a workflow template declares it runs under.
+
+    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
+    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
+    worker count and bindings came from a profile it never selected.
+    """
+    # The same template-to-name contract is pinned by
+    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
+    # drift: the name resolved here sizes the workers while the spec stamp carries
+    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
+    # profile's bindings and another profile's worker caps. The earlier "module not readable" note
+    # is stale: src/sofa/profile.py does export this symbol, which project.file_issue and
+    # promote.Promoter.file_followup already import, so a guessed-symbol ImportError is not the risk it
+    # was. The copy stays only because re-pointing this call site is its own change with its own
+    # guard; it remains pinned on both sides while it stands: this call site by
+    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
+    # ProfileNameDeclaredTest.
+    name = template.get("profile") or template.get("planner")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("workflow declares no profile or planner")
+    return name.strip()
+
+
 def concurrency_limits(repo):
     """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
     slot; it gets its own worker so a classification turn never consumes a delivery slot."""
@@ -178,7 +204,11 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = template.get("profile") or template.get("planner") or "mvp"
+        # A non-mapping template is refused by profile_name the same way an undeclared one is, instead of
+        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap.
+        # The check is project.declared_profile's own (an Mapping, not a dict): a loader node wrapper keeps its
+        # declared name here exactly as it does there, so the two copies cannot disagree.
+        name = profile_name(template if isinstance(template, Mapping) else {})
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -291,7 +321,23 @@ def _retry_attempt(label, prefix, *, issue, step):
     return 1
 
 
-def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
+def _note_clause(label, value):
+    """One note clause, even when the operator text carries a newline: each note stays one line per line read."""
+    if value is None or value == "":
+        return ""
+    text = " ".join(str(value).split())
+    return f"{label}: {text}" if text else ""
+
+
+def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False, cause=None, progress=None,
+                 limiting_resource=None, delay=None, model=None, budget_boost=None, pause_reason=None):
+    """Release a failed step, naming why it failed and what limited it.
+
+    The operator reads the issue.disposition event and the item note, not the step log: a cause, the last
+    progress, the limiting resource and the pause reason given here must reach both, or a parked item looks
+    like a bare failure with nothing to act on. The pacing `delay` reaches the event only: the note stays a
+    one-line failure record, so a caller must not expect a "delay:" note clause.
+    """
     iid = row["id"]
     guard, setting, remove, add = {}, {}, [], []
     if legacy:
@@ -315,11 +361,24 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     else:
         add.append(prefix+str(count))
         outcome = "queued for retry"
+    detail = "; ".join(part for part in (
+        _note_clause("cause", cause),
+        _note_clause("last progress", progress),
+        _note_clause("limited by", limiting_resource),
+        _note_clause("pause", pause_reason),
+    ) if part)
     note = f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}"
+    if detail:
+        note += "; " + detail
     current = row.get("notes") or ""
     setting["notes"] = (current + "\n" + note).strip("\n") if current else note
     _store(repo).update(iid, guard=guard, set=setting, remove=remove, add=add)
-    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
+    # Only the facts actually given are carried: an absent fact stays absent instead of a None the reader
+    # must interpret, and a caller that has none keeps the event shape it had before.
+    visible = {"cause": cause, "progress": progress, "limiting_resource": limiting_resource, "delay": delay,
+               "model": model, "budget_boost": budget_boost, "pause_reason": pause_reason}
+    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason,
+             **{key: value for key, value in visible.items() if value is not None})
 
 
 def reconcile_cursors(repo, env, steps):
@@ -376,6 +435,169 @@ def remember_research(repo, item, run):
         _store(repo).update(item["id"], metadata=metadata)
     except ERRORS:
         pass
+
+
+def _planning_progress(run, reason):
+    """How far a planning attempt got before it stopped.
+
+    The failure policy decides what to do with the attempt; it can only do that from
+    evidence. The run's state is the strongest evidence, and a failure that is not a
+    provider or infrastructure fault is work evidence: the planner produced something
+    and a check rejected it, so the attempt is near done and must not be held flat.
+    """
+    if run is not None and run["state"] == "publishing":
+        return "near-done"
+    from .failure import PROVIDER_FAULT_CLASSES, RETRYABLE_NON_WORK_CLASSES, classify
+    if classify(reason) in RETRYABLE_NON_WORK_CLASSES | PROVIDER_FAULT_CLASSES:
+        return "not-started"
+    return "near-done"
+
+
+def _policy_text(decision):
+    """The policy's answer as text, without dropping the rest of its payload.
+
+    The controller must not reduce a retry or reroute answer to a hold boolean: the
+    text keeps every action the policy names, so the branch below can tell a near-done
+    rerun from a hold or a paced retry.
+    """
+    if decision is None:
+        return ""
+    keys = ("action", "outcome", "decision", "disposition", "state")
+    if isinstance(decision, str):
+        values = [decision]
+    elif isinstance(decision, dict):
+        values = [str(decision[key]) for key in keys if decision.get(key) is not None]
+        if decision.get("hold") is True:
+            values.append("hold")
+    else:
+        values = [str(getattr(decision, key)) for key in keys if getattr(decision, key, None) is not None]
+        if getattr(decision, "hold", False) is True:
+            values.append("hold")
+    return " ".join(values).strip().lower()
+
+
+def _decision_holds(decision):
+    """Whether the failure policy asked for an inspection hold."""
+    words = set(_policy_text(decision).replace("_", "-").split())
+    return bool(words & {"hold", "held", "park", "parked", "inspect", "needs-inspection"})
+
+
+def _decision_reruns(decision):
+    """Whether the policy answered with the near-done boosted rerun.
+
+    Only this answer releases the item without a retry charge. A retry, reroute or
+    hold answer is handled by the bounded paths, so its delay or target is not
+    silently discarded by an immediate release.
+    """
+    words = set(_policy_text(decision).replace("_", "-").split())
+    return bool(words & {"rerun", "re-run", "boost", "boosted"}) and not _decision_holds(decision)
+
+
+def _policy_field(decision, key):
+    """One named scalar from the policy's answer.
+
+    The answer's delay or target is the part that paces the next dispatch. Keeping it only
+    as prose in the note would still leave the item claimable at once, so the note and the
+    disposition event carry it as a named field. A nested value is dropped: only scalars
+    pace a retry.
+    """
+    if isinstance(decision, dict):
+        value = decision.get(key)
+    else:
+        value = getattr(decision, key, None)
+    if value is None or isinstance(value, (dict, list, tuple)):
+        return None
+    return str(value)[:120]
+
+
+def _planning_count(row, name, kind):
+    prefix = f"sofa:{kind}:{name}:"
+    counts = [int(label[len(prefix):]) for label in row.get("labels", [])
+              if label.startswith(prefix) and label[len(prefix):].isdigit()]
+    return max(counts, default=0)
+
+
+def _planning_reruns(row, name):
+    return _planning_count(row, name, "planning-rerun")
+
+
+def _planning_defers(row, name):
+    return _planning_count(row, name, "deferred")
+
+
+def _planning_decision(reason, *, run, row, step):
+    """Ask the failure policy what this planning failure means.
+
+    `failure_policy.decide` is keyword-only. The accumulated rerun/deferral count is
+    the attempt the policy sees, so a repeatedly released near-done item cannot be
+    reported as a first attempt forever.
+    """
+    from . import failure, failure_policy
+    near_done = _planning_progress(run, reason) == "near-done"
+    used = _planning_reruns(row, step) + _planning_defers(row, step)
+    return failure_policy.decide(
+        error_class=failure.classify(reason),
+        progress=1 if near_done else 0,
+        usage_fraction=min(1.0, used / MAX_ATTEMPTS) if near_done else None,
+        attempt=used + 1,
+        retry={"reason": reason},
+    )
+
+
+def _defer_planning_failure(repo, env, row, name, reason, progress, decision):
+    """Defer a not-started planning failure without charging a retry.
+
+    A provider or infrastructure fault is not the item's fault. The deferral is
+    bounded by MAX_DEFERRALS, and the policy text stays on the note so a retry delay
+    or reroute answer is not lost without trace.
+    """
+    prefix = f"sofa:deferred:{name}:"
+    previous = [label for label in row.get("labels", []) if label.startswith(prefix)]
+    count = _planning_defers(row, name) + 1
+    if count > MAX_DEFERRALS:
+        failed_issue(repo, env, row, name, reason, cause="planning deferred", progress=progress,
+                     limiting_resource=f"MAX_DEFERRALS={MAX_DEFERRALS}")
+        return
+    note = f"Planning paused: {reason}; deferred {count}/{MAX_DEFERRALS}; no retry charged"
+    text = _policy_text(decision)
+    if text:
+        note += f"; policy: {text[:200]}"
+    delay = _policy_field(decision, "delay")
+    if delay:
+        note += f"; delay: {delay}"
+    current = row.get("notes") or ""
+    _store(repo).update(row["id"], guard={"assignee": ACTOR, "status": "in_progress"},
+                        set={"assignee": None, "status": "open",
+                             "notes": (current + "\n" + note).strip("\n") if current else note},
+                        remove=previous, add=[prefix + str(count)])
+    activity("issue.disposition", issue=row["id"], step=name, outcome="deferred", reason=reason,
+             progress=progress, attempt=count, no_retry_charged=True, delay=delay)
+
+
+def _release_planning_failure(repo, row, name, reason, decision):
+    """Release a near-done planning item for one bounded fresh attempt.
+
+    Each release is recorded on the row, so the next recovery sees the accumulated
+    count; the item parks once MAX_ATTEMPTS releases have been spent.
+    """
+    iid = row["id"]
+    rerun_prefix = f"sofa:planning-rerun:{name}:"
+    previous = [label for label in row.get("labels", []) if label.startswith(rerun_prefix)]
+    count = _planning_reruns(row, name) + 1
+    stale = [label for label in row.get("labels", [])
+             if label == HOLD or label.startswith((f"sofa:retry:{name}:", f"sofa:deferred:{name}:"))]
+    stale += previous
+    note = f"Planning failure; released for a fresh attempt {count}/{MAX_ATTEMPTS}: {reason}"
+    text = _policy_text(decision)
+    if text:
+        note += f"; policy: {text[:200]}"
+    current = row.get("notes") or ""
+    _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
+                        set={"assignee": None, "status": "open",
+                             "notes": (current + "\n" + note).strip("\n") if current else note},
+                        remove=sorted(set(stale)), add=[rerun_prefix + str(count)])
+    activity("issue.disposition", issue=iid, step=name, outcome="released for a fresh attempt",
+             reason=reason, progress="near-done", attempt=count)
 
 
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion",
@@ -477,7 +699,38 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
                                      "notes": (current + "\n" + note).strip("\n") if current else note},
                                 remove=previous, add=[prefix + str(count)])
         else:
-            failed_issue(repo, env, row, name, reason, forced=forced)
+            if run is None or forced:
+                failed_issue(repo, env, row, name, reason, forced=forced)
+            else:
+                progress = _planning_progress(run, reason)
+                decision = _planning_decision(reason, run=run, row=row, step=name)
+                reruns = _planning_reruns(row, name)
+                if _decision_holds(decision):
+                    # A hold answer parks at any progress: the policy asked for inspection, and the
+                    # near-done boost must not overrule it.
+                    failed_issue(repo, env, row, name, reason, forced=forced, cause="planning",
+                                 progress=progress)
+                elif progress != "near-done":
+                    if "reroute" in _policy_text(decision):
+                        failed_issue(repo, env, row, name, reason, forced=forced,
+                                     cause="planning reroute", progress=progress,
+                                     delay=_policy_field(decision, "delay"))
+                    else:
+                        _defer_planning_failure(repo, env, row, name, reason, progress, decision)
+                elif _decision_reruns(decision) and reruns < MAX_ATTEMPTS:
+                    _release_planning_failure(repo, row, name, reason, decision)
+                elif _decision_reruns(decision):
+                    # The near-done release is bounded: a planning item that keeps failing on work
+                    # evidence parks for inspection after MAX_ATTEMPTS releases instead of spending
+                    # a full model run on every recovery.
+                    failed_issue(repo, env, row, name, reason, forced=forced, cause="planning",
+                                 progress=progress, limiting_resource=f"MAX_ATTEMPTS={MAX_ATTEMPTS}")
+                else:
+                    # A near-done attempt the policy did not answer with the boosted rerun keeps the
+                    # policy's pacing instead of being released immediately. The delay is read from the
+                    # issue.disposition event, never from the note.
+                    failed_issue(repo, env, row, name, reason, forced=forced, cause="planning",
+                                 progress=progress, delay=_policy_field(decision, "delay"))
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
           and (row.get("notes") or "").splitlines()[-1:] == [f"Sofa step {name} exited 1; inspect before retrying"]):
         failed_issue(repo, env, row, name, reason, legacy=True)
@@ -988,9 +1241,18 @@ class Controller:
             from .profile import load_profile
             from .project_config import load_workflow
             _, template, _ = load_workflow(self.repo)
+            # A non-mapping template is a malformed workflow, not a workflow with nothing to schedule: refuse it
+            # by name here, ahead of the membership test, so the guard below logs review.schedule_failed instead
+            # of returning early and silently disabling scheduled reviews. A Mapping that is not a dict keeps
+            # its declared name, the same normalization project.declared_profile applies.
+            if not isinstance(template, Mapping):
+                raise ValueError("workflow document is not a mapping and declares no profile or planner")
             if "improvement-review" not in (template.get("processes") or []):
                 return
-            name = template.get("profile") or template.get("planner") or "mvp"
+            # profile_name refuses a template that declares neither `profile` nor `planner`, so the silent
+            # mvp default is gone: it fired a scheduled review under Chufu's bindings. The guard below logs
+            # that refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
+            name = profile_name(template)
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
@@ -1177,17 +1439,86 @@ class Controller:
         worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
         pause."""
         retired = False
+        # One reader for both ledger shapes: `unsettled_reservations` returns the pin too, so no attribute
+        # probe lets a stubbed or partly mocked ledger pick the code path the sweep runs.
         for run in ledger.unsettled_reservations():
-            if run["item"] in self.workers:
+            # `advance` keys the worker map by issue id; a caller may key it by run id. The pin's item and
+            # family name the same worker, and a live run must never be retired out from under it.
+            try:
+                pin = json.loads(run.get("pin") or "{}")
+            except (TypeError, ValueError):
+                pin = {}
+            if not isinstance(pin, dict):
+                pin = {}
+            member, family = pin.get("item"), pin.get("family")
+            if (run["id"] in self.workers or run.get("item") in self.workers
+                    or (isinstance(member, str) and member in self.workers)
+                    or (isinstance(family, str) and family in self.workers)):
                 continue
             try:
-                ledger.retire_local_attempt(run["id"], "worker gone; reconciling an unsettled request")
-            except Refused:
+                ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
+            except (Refused, AttributeError, KeyError, TypeError) as exc:
+                # A foreign or priced reservation is not this controller's to retire, and one malformed ledger
+                # row must not abort dispatch: name the run and leave the pause for the operator instead of
+                # swallowing either refusal.
+                activity("ledger.blocked", reason=str(exc), run=run["id"], issue=run.get("item"))
                 continue
             retired = True
-            activity("step.reservation_reconciled", issue=run["item"], run=run["id"])
-        if retired and ledger.clear_reconciled_pause():
-            activity("ledger.recovered", reason="retired a worker-less reservation")
+            activity("step.reservation_reconciled", issue=run.get("item"), run=run["id"])
+            # C9: freeing the ledger slot is not enough; a dead worker's Store claim must also be released
+            # or the item is never offered again and no later delivery claim can admit it.
+            self.release_orphaned_claim(run.get("item"))
+        if retired:
+            # Retiring the run's own request usually lifts the pause inside the ledger itself, so report the
+            # recovery here: a sweep that cleared the pause must still log exactly one `ledger.recovered`.
+            # A pause held by another live run's pending request is left alone.
+            if ledger.paused_reason() is None or ledger.clear_reconciled_pause():
+                activity("ledger.recovered", reason="retired a worker-less reservation")
+
+    def release_orphaned_claim(self, item):
+        """Hand a dead worker's item back to its queue after the sweep retired its run.
+
+        A delivery worker that dies mid-request leaves the item `in_progress` under this controller's actor.
+        Retiring the run frees the ledger slot but not the Store claim, so the item cannot be claimed again
+        without an operator or a relaunch. Release it exactly the way launch does for an orphaned claim, and
+        only when this actor still owns it: a foreign or already-released item is left untouched.
+        """
+        if not item:
+            return False
+        try:
+            store = _store(self.repo)
+            row = store.issue(item)
+            if not hasattr(row, "get"):
+                # A seam that answers in a shape nothing here can read is a failed release, not a no-op:
+                # name it below instead of leaving the item claimed with no trace in the controller log.
+                raise ValueError("unreadable issue record for " + str(item))
+            if row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
+                return False
+            note = "Orphaned controller step; inspect partial effects before retrying"
+            current = row.get("notes") or ""
+            store.update(
+                item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
+                set={"assignee": None, "status": "open",
+                     "notes": (current + "\n" + note).strip("\n") if current else note})
+            # Verify the write against the stored state, not against whatever the update call returned: a store
+            # refuses a stale compare-and-set by raising, by returning a marker, or by a silent no-op, and each
+            # of those must reach issue.release_blocked instead of being logged as a release. A re-read needs
+            # no contract on the update's return shape and is the same check the claim read above performs.
+            after = store.issue(item)
+            if not hasattr(after, "get"):
+                raise ValueError("unreadable issue record after release for " + str(item))
+            if after.get("status") == "in_progress" and after.get("assignee") == ACTOR:
+                # A guarded update that still reports the claim held did not free the item, so the C9 promise
+                # (offered again with no operator call) is unmet: name it instead of logging a release.
+                raise ValueError("claim release did not take effect for " + str(item))
+        except (*ERRORS, AttributeError, KeyError, TypeError) as exc:
+            # No readable store here is not a reason to keep the factory paused: the run is already retired,
+            # but name the failed release so the operator can find the item still claimed. A store seam that
+            # answers in an unexpected shape lands here too, instead of aborting the sweep that frees the pool.
+            activity("issue.release_blocked", issue=item, reason=str(exc), error_class=type(exc).__name__)
+            return False
+        activity("issue.released", issue=item, reason="reserved run retired; no live worker")
+        return True
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only
@@ -1494,7 +1825,12 @@ class Controller:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
-                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
+                             # A spec value of None must not reach Popen's env: subprocess rejects a non-str
+                             # value with a TypeError, which would fail an already-claimed step over a
+                             # missing profile name instead of running it with an empty one.
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile") or "",
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile") or ""},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):

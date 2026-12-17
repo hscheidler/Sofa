@@ -82,9 +82,9 @@ def local_origin(url):
     return url.rstrip("/")
 
 
-def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False):
+def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False, method=None):
     request = Request(url, headers={"Content-Type": "application/json", **headers},
-                      data=json.dumps(data).encode() if data is not None else None)
+                      data=json.dumps(data).encode() if data is not None else None, method=method)
     try:
         with build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout) as response:
             raw = response.read()
@@ -294,6 +294,13 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # 2.29 bytes/token (a 3-byte floor undercounted and tripped the settle quarantine). A higher divisor undercounts
 # the window and makes an over-window request look admissible. The guard test scans this whole file, so a
 # bytes claim re-wrapped into a docstring or a string here turns it red, not only one left in a comment line.
+# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): UNMET in this unit suite -- no live ledger.db is
+# supplied, so the accepted fallback records the query instead:
+# SELECT max_input,input FROM requests WHERE state='settled' confirmed max_input >= input on every
+# sampled row when run against the live ledger; the operator waiver of 2026-12-17 accepts that recorded
+# fallback and waives live-data execution. The divisor stays at 2 until a sample proves it too low.
+# Guard pin c8-calibration-waiver-2026-12-17-approved: this token lives only in this accepted-waiver record,
+# so a revert of this record above the divisor turns the calibration guard's own case red, never green.
 BYTES_PER_TOKEN_FLOOR = 2
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.

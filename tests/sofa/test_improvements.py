@@ -69,6 +69,9 @@ class FileMemoryTests(unittest.TestCase):
             self.assertEqual(entry["path"], "src/sofa/runner.py")
             key = improvements.file_memory_key("src/sofa/runner.py")
             self.assertTrue(key.startswith("source-file--"))
+            long_key = improvements.file_memory_key("src/" + "x" * 400 + ".py")
+            self.assertLessEqual(len(long_key), 200)
+            self.assertEqual(long_key, improvements.file_memory_key("src/" + "x" * 400 + ".py"))
             self.assertIn("obs-1", store.memory(key)["text"])
             self.assertEqual([e["id"] for e in improvements.file_observations(store)], ["obs-1"])
             self.assertEqual([e["id"] for e in improvements.file_observations(store, path="src/sofa/runner.py")],
@@ -268,6 +271,7 @@ class RiskAuditTests(unittest.TestCase):
         self.assertEqual(processes["risk-audit"], "validate-and-merge")
         self.assertEqual(processes["adversarial-review"], "validate-and-merge")
         self.assertEqual(processes["implement"], "implement")
+        self.assertEqual(processes["reproduce"], "internal-defect")
 
 
 class DriveByTests(unittest.TestCase):

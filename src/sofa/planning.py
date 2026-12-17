@@ -44,6 +44,25 @@ CONTRACTS = {
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
                             "check), its cost band, and the cost removed with the measurement window it rests on.",
+    # §1j heatmap and §1g review scans. Declared here so a model step in the profile always has a registered
+    # contract; the scans themselves are not dispatched in this build (no trigger engine, no compute-heatmap).
+    "rank-quality-areas": "Return areas: array in rank order; each has the area (module or path the heatmap "
+                         "scored), its score, the evidence behind it (defect fixes, open defects, change history, "
+                         "smell maps) and why a review of it is worth the scan now. An area with no evidence is a "
+                         "gap to report, not a rank.",
+    "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
+                           "and the evidence that picks it over the other perspectives. A perspective name that "
+                           "the profile does not bind is a gap to report.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
+                           "that shows it, its severity and the check that would decide whether it is real. A "
+                           "finding with no deciding check is not reported.",
+    "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
+                                   "duplicated rule, a drifting contract), the areas it touches, the evidence and "
+                                   "the check that would decide it. An issue confined to one area belongs to the "
+                                   "area scan, not here.",
+    "file-quality-issue": "Return issues: array; each has a title, a description, the work class (refactoring, "
+                          "defect or operations), the evidence and the checks that would make it done. When the "
+                          "problem is already filed, return no issue and name the item that covers it.",
     "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
                                "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
@@ -67,7 +86,11 @@ CONTRACTS = {
                    "that subcommand; a checklist or --help-only criterion does not run it. "
                    "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
-                   "run_criteria, which still runs the check in the candidate tree.",
+                   "run_criteria, which still runs the check in the candidate tree. An executable criterion's "
+                   "expected states the pass condition - exit 0, the full unfiltered suite, zero failures, no "
+                   "new diagnostic - and never an absolute suite count, which drifts with every added test; quote a "
+                   "count only as a counter-example, never as the expected result. The runner records the counts, so the "
+                   "prose never pins one.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -99,8 +122,8 @@ RUNNER_OWNED = frozenset({
     "step_runs", "last_step_run", "process_version", "next_step", "dedupe", "duplicate_of",
     "duplicate_sources", "released_by", "approval_required", "notification",
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
-    "done_criteria", "design", "assessment", "classification_observation", "reproduction",
-    "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
+    "done_criteria", "design", "design_revisions", "assessment", "classification_observation",
+    "reproduction", "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
 })
 
 
@@ -527,27 +550,53 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
+# The citation gate. A design that says "see src/x.py:418" and a task that names a touchpoint file
+# are claims about the base revision, and the runner holds the snapshot tree those claims are read
+# against. A refused citation must not reach a gate as if it had been checked, and a gated step with
+# no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
+# The gate checks the design, every criterion check/expected/artifact and every task
+# title/description/touchpoint. A gated step whose pin names the base revision it runs against
+# refuses when no snapshot is bound rather than passing unchecked; a pin that names no base
+# revision is a lite caller with nothing to resolve against. bound_tree keeps the lookup.
+GATED_STEPS = frozenset({"define-done", "plan-tasks"})
+CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
+
+
 def refuse_unresolved(tree, texts):
     """Refuse the first citation that does not resolve against the base snapshot.
 
     A design or plan naming a file, symbol or test case absent at base sends the implement step after
     something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
-    missing. The import is local: only the tree-bound branch needs it.
+    missing. ``resolve`` never raises: it answers an empty string for text that resolves and, otherwise,
+    the refusal message naming the path or range the snapshot refutes. The import is local: only the
+    tree-bound branch needs it.
     """
     from .citations import resolve
     for value in texts:
-        refusal = resolve(tree, value)
+        # Strict mode: a citation the snapshot cannot verify is refused, not degraded to a skip, so a
+        # gated step never passes an unchecked design or plan to a human gate.
+        refusal = resolve(tree, value, strict=True)
         need(not refusal, refusal)
 
 
+def citation_gate(tree, texts):
+    """Fail-closed gate over ``refuse_unresolved``; a gated step calls it with a bound tree.
+
+    The gate never runs against None: ``checked_output`` refuses a gated step before this call when no
+    snapshot is bound, so a soft skip cannot pass an unchecked design or plan to a gate.
+    """
+    refuse_unresolved(tree, texts)
+
+
 def bound_tree(pin, ctx, tree):
-    """The base-revision snapshot the citation gate resolves against, or None to skip it.
+    """The base-revision snapshot the citation gate resolves against, or None when none exists.
 
     The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
     binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
     the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
-    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins. None
-    everywhere means no snapshot exists here (a lite caller, a unit test), which keeps the pre-gate behaviour.
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins.
+    None everywhere means no snapshot exists here (a lite caller, a unit test); a gated step then fails
+    closed.
     """
     if tree is not None:
         return tree
@@ -558,15 +607,44 @@ def bound_tree(pin, ctx, tree):
     return None
 
 
-def checked_output(pin, item, output, ctx, tree=None):
-    """``tree`` is the base-revision snapshot; None skips citation resolution.
+def declares_base(pin):
+    """Whether this step runs against a named base revision, which is what a citation is a claim about.
 
-    The gate arms whenever a snapshot is reachable: passed explicitly, or carried on the pin/context by the
-    caller that built them, so the production path arms without a call-site signature change. Only a caller
-    that holds no snapshot at all (a lite caller, a unit test) skips resolution.
+    ``resolve`` answers whether a token is true of the snapshot tree, and that tree is the base revision's
+    content. The production pin carries ``base`` (the revision the step runs on) and the caller binds that
+    revision's snapshot beside it. A pin naming no base revision is a lite caller - a unit test, a hand-built
+    probe - with nothing for a citation to be right or wrong about, so it owes no snapshot and keeps the
+    behaviour it had before the gate. The refusal draws its line there: name a base revision, supply no
+    snapshot, and the step refuses instead of passing an unchecked design or plan to a gate.
+    """
+    return bool(pin.get("base")) if isinstance(pin, dict) else False
+
+
+def _criterion_texts(defined):
+    return [part for c in defined.values() for part in (c["check"], c["expected"], c["artifact"])]
+
+
+def _task_texts(tasks):
+    # plan() validated the task shape; the defensive read keeps a task that omits an optional
+    # field from failing the gate here instead of being scanned.
+    return [part for t in tasks
+            for part in (t.get("title") or "", t.get("description") or "",
+                         *(t.get("touchpoints") or []))]
+
+
+def checked_output(pin, item, output, ctx, *, tree=None):
+    """``tree`` is the base-revision snapshot; a gated step naming a base revision without one refuses.
+
+    The snapshot travels with the step: the caller that built the pin binds it there
+    (``pin["tree"]``) or on the step context (``ctx["tree"]``), so the production path arms through
+    the same four-argument call it already makes. An explicit argument wins. A gated step whose pin
+    names the base revision it runs against and finds no snapshot anywhere fails closed instead of
+    passing unchecked; a pin naming no base revision is a lite caller with nothing to resolve against.
     """
     tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
+    if step in GATED_STEPS and not tree and declares_base(pin):
+        raise Refused(CITATION_TREE_REQUIRED)
     m = item["metadata"]["sofa"]
     if step == "dedupe":
         output["evidence"] = structured_text(output.get("evidence"), "comparison evidence")
@@ -696,10 +774,10 @@ def checked_output(pin, item, output, ctx, tree=None):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
-        if tree is not None:
-            refuse_unresolved(tree, [output["design"]])
-            refuse_unresolved(tree, [c[k] for c in defined.values()
-                                    for k in ("artifact", "check", "expected")])
+        # Two separate calls, one scan each: a mutant removing the design scan leaves the criterion
+        # scan (and its guard) standing, and the reverse, so neither scan hides behind the other.
+        citation_gate(tree, [output["design"]])
+        citation_gate(tree, _criterion_texts(defined))
         requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
@@ -713,10 +791,8 @@ def checked_output(pin, item, output, ctx, tree=None):
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         defined = criteria(m["done_criteria"])
         plan(output.get("tasks"), defined)
-        if tree is not None:
-            refuse_unresolved(tree, [c[k] for c in defined.values()
-                                    for k in ("artifact", "check", "expected")])
-            refuse_unresolved(tree, [f for t in output["tasks"] for f in (t.get("touchpoints") or [])])
+        citation_gate(tree, _task_texts(output["tasks"]))
+        citation_gate(tree, _criterion_texts(defined))
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
@@ -753,6 +829,12 @@ def _similar(a, b):
 def restates(text, recorded, threshold=0.6):
     """True when `text` repeats any of `recorded`: the same deciding question asked again."""
     return any(_similar(text, r) >= threshold for r in recorded)
+
+
+def approved_questions(m):
+    """The questions the operator already approved, for the repeated-question guard."""
+    return [d.get("question") for d in m.get("decisions", [])
+            if d.get("state") == "approved" and d.get("question")]
 
 
 def already_filed(store, title, description, *, location=None, threshold=0.6):
@@ -1058,8 +1140,7 @@ def project(store, iid, run, actor, trace, pin, out):
                             nxt = "planned"
                 if a["disposition"] != "not-worth-it" and not plannable(a):
                     question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
-                    answered = [d.get("question") for d in m.get("decisions", [])
-                                if d.get("state") == "approved" and d.get("question")]
+                    answered = approved_questions(m)
                     if answered and restates(question, answered):
                         # The operator already answered this; re-asking it means the answer was not applied, not
                         # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
@@ -1075,11 +1156,60 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = out["reason"]
             elif step == "design":
                 m["design"] = out["design"]
+                raw_verdict = out.get("design_verdict")
+                # The model can return a verdict with whitespace; the gate question and the park reason are
+                # one line each, so normalize it like the title before either is built.
+                verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
+                # A verdict is model output and the gate question is one line: bound it here so a runaway
+                # answer cannot push the question past what the operator surface renders or a tracker stores.
+                verdict = verdict[:120]
+                if verdict and m.get("work_class") == "enhancement":
+                    # A tracker title can carry a newline the reporter typed; the gate question is one
+                    # sentence, so collapse its whitespace or the rendered question breaks mid-title. It is
+                    # also reporter text of unbounded length, so bound it like the verdict, or a pasted
+                    # stack-trace in the title pushes the question past what the operator surface renders.
+                    named = " ".join(str(item.get("title") or "").split())[:120]
+                    # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
+                    # question reads "Design for <id>: ..." and never starts with a stray space.
+                    prefix = (" " + named) if named else ""
+                    question = (f"Design for {item['id']}{prefix}: the design answer "
+                                f"returned {verdict}. Approve to continue with this design, or deny to have "
+                                f"it revised.")
+                    answered = approved_questions(m)
+                    if answered and restates(question, answered):
+                        # The operator already overruled this verdict; asking again means the answer was not
+                        # applied, not that a new decision exists. Fail visibly instead of opening another gate.
+                        park = "design repeated an answered question without applying the answer: " + question
+                        question = None
+                    # The ask below is shared with every step; name the resume target here so the block
+                    # states the full gate contract instead of relying on the ambient initial value.
+                    resume = "design"
             elif step == "plan-tasks":
                 m["plan"] = out["tasks"]
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
                                                  m["assessment"], diagnostic=False) for t in out["tasks"]]
                 nxt = "planned"
+            if (not park and step in ("design", "incremental-design")
+                    and step in (policy.get("approval_gates") or [])):
+                records = list(m.get("decisions") or [])
+                if isinstance(m.get("decision"), dict):
+                    records.append(m["decision"])
+                if not any(d.get("state") == "approved" and d.get("revisit") == step for d in records):
+                    raw = out.get("design") if out.get("design") is not None else m.get("design")
+                    try:
+                        design = structured_text(raw, "design") if raw is not None else ""
+                    except Refused:
+                        design = ""
+                    if not design:
+                        park = "gated design step settled without design text: " + step
+                    else:
+                        m["design"] = design
+                        revisions = m.get("design_revisions")
+                        m["design_revisions"] = {**(revisions if isinstance(revisions, dict) else {}),
+                                                 step: hashlib.sha256(design.encode()).hexdigest()}
+                        m["decision"] = {**(m.get("decision") if isinstance(m.get("decision"), dict) else {}),
+                                         "revisit": step}
+                        question, resume = design, nxt
             # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
             # be silently closed the same way again: the model must say why the reopen was wrong and the close
             # was right, so a person decides. Once that decision is answered (operator_answer set) the close

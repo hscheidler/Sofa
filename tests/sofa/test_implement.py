@@ -10,7 +10,8 @@ from pathlib import Path
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
+                            validate_model_output, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
@@ -45,7 +46,9 @@ def task(next_step="worktree", labels=None):
 class EditTests(unittest.TestCase):
     def test_safe_path_rejects_traversal_and_absolute(self):
         self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
-        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+        self.assertEqual(safe_path(".sofa/memory/note.md"), ".sofa/memory/note.md")
+        self.assertEqual(safe_path(".github/workflows/ci.yml"), ".github/workflows/ci.yml")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
 
@@ -97,6 +100,23 @@ class EditTests(unittest.TestCase):
                     [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
             with self.assertRaises(Refused):
                 guard_edits(bad)
+        # Guards-mode protection (commit_edits guards=True) refuses an edit that touches an existing src path
+        # even when the task declares that path a touchpoint: protection may only add new tests (delivery.py).
+        from sofa.delivery import commit_edits
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=str(tree), check=True, capture_output=True)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "delivery.py").write_text("KEEP = 1\n", encoding="utf-8")
+            for args in (["add", "-A"],
+                         ["-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            with self.assertRaises(Refused):
+                commit_edits(tree, head, [{"path": "src/sofa/delivery.py", "old": "KEEP = 1", "new": "KEEP = 2"}],
+                             ["src/sofa/delivery.py"], guards=True)
 
 
 class GuardPendingTests(unittest.TestCase):
@@ -937,6 +957,9 @@ class StepTests(unittest.TestCase):
             self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
             spaced = {"Project Configuration/process.sofa.yaml"}
             self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
+            directory = {".sofa/memory", ".sofa/memory/conventions.md"}
+            self.assertTrue(edit_in_scope(".sofa/memory/build-and-check-commands.md", directory, tree))
+            self.assertFalse(edit_in_scope(".sofa/other.md", directory, tree))
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
@@ -1721,6 +1744,7 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
     def test_a_zero_occurrence_preimage_falls_back_to_differential_proof(self):
         tree = self._tree()
         t, m, out = self._case("STALE PREIMAGE")
+        m.setdefault("impl", {})["last_correction"] = "guard proof failed: A9"
         self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
         self.assertIsNone(m["impl"].get("last_correction"))
         self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
@@ -2012,6 +2036,62 @@ class GitCatchPinSensingTests(unittest.TestCase):
         self.assertNotIn(widened[0], PINNED,
                          "the alias-spelled widened catch must fall outside the pin's allowlist")
         self.assertIn("Refused", PINNED)
+
+
+class NoOpAcknowledgementTests(unittest.TestCase):
+    """Implement may advance without edits only with concrete file evidence for every done criterion."""
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        return tree
+
+    def test_valid_acknowledgement_advances_without_edits(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [], "criteria": [
+                {"id": "c1", "evidence": "src/x.py:1 already carries the change"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
+            self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_no_edit_without_evidence_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, self._tree(tmp)), "implement")
+            self.assertIn("no edits", m["impl"]["last_correction"])
+            self.assertNotIn("acknowledgement", m["impl"])
+
+    def test_acknowledgement_citing_missing_file_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/missing.py:1 satisfies it"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("no existing file", m["impl"]["last_correction"])
+
+    def test_acknowledgement_must_name_every_done_criterion(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}, {"id": "c2"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1 is enough"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("missing done criteria: c2", m["impl"]["last_correction"])
+
+    def test_model_output_validator_accepts_shaped_acknowledgement_and_rejects_bare_empty(self):
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        good = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1"}]}
+        self.assertIsNone(validate_model_output("implement", good, t, {}))
+        with self.assertRaises(ValueError):
+            validate_model_output("implement", {"edits": []}, t, {})
 
 
 if __name__ == "__main__":
