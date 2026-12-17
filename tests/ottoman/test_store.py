@@ -383,6 +383,91 @@ class TrackerTests(unittest.TestCase):
             any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
             problems)
 
+    def test_reconcile_survives_a_state_that_becomes_unreadable_mid_sweep(self):
+        # The state is read once to pair the record and again to compare the recorded hash. A foreign
+        # writer that removes or locks it between the two reads must not abort the sweep and hide every
+        # other problem (finding b20f418b): the record is named unreadable, no hash is compared and the
+        # report still comes back as a list of strings.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        real_read_bytes = Path.read_bytes
+
+        def flaky_read_bytes(path):
+            if path == state_path:
+                raise FileNotFoundError(errno.ENOENT, "vanished mid-sweep", str(path))
+            return real_read_bytes(path)
+
+        with mock.patch.object(Path, "read_bytes", flaky_read_bytes):
+            problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertTrue(
+            any(problem.startswith(f"unreadable state for {issue['id']}") for problem in problems),
+            problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
+    def test_reconcile_survives_a_master_that_becomes_unreadable_mid_sweep(self):
+        # Finding b20f418b covers both reads _drift makes, not only the state one: the master is read at the
+        # top of the sweep and again for its hash. A foreign writer that removes it between the two reads must
+        # be named, not raised, so one record's mid-sweep change cannot hide every other problem.
+        issue = self.tracker.create(title="t", body="b")
+        master_path = self.tracker.issues / f"{issue['id']}.md"
+        real_read_bytes = Path.read_bytes
+
+        def flaky_read_bytes(path):
+            if path == master_path:
+                raise FileNotFoundError(errno.ENOENT, "vanished mid-sweep", str(path))
+            return real_read_bytes(path)
+
+        with mock.patch.object(Path, "read_bytes", flaky_read_bytes):
+            problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertTrue(
+            any(problem.startswith(f"unreadable master for {issue['id']}") for problem in problems),
+            problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
+    def test_reconcile_tolerates_a_damaged_history_behind_a_duplicate_id(self):
+        # A damaged log at the duplicate branch must not raise and must not be adopted: the
+        # sweep names the duplicate, keeps both masters, and appends no imported event to
+        # the damaged file (finding 6680c396).
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text(history_path.read_text(encoding="utf-8") + "not json at all\n",
+                                encoding="utf-8")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems), problems)
+        self.assertNotIn('"imported"', history_path.read_text(encoding="utf-8"))
+        self.assertTrue(duplicate.is_file())
+        self.assertTrue((self.tracker.issues / f"{issue['id']}.md").is_file())
+
+    def test_reconcile_tolerates_a_damaged_history_behind_a_missing_state(self):
+        # The missing-state branch meets a log it cannot read: the pair is named as missing
+        # its state, no state file is invented and nothing is appended to the damaged log
+        # (findings 6680c396, d0823ef5).
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text(history_path.read_text(encoding="utf-8") + "not json at all\n",
+                                encoding="utf-8")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertIn(f"missing state for {issue['id']}", problems)
+        self.assertEqual(history_path.read_bytes(), before)
+        self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
+
     def test_reconcile_imports_a_master_and_state_on_disk_only(self):
         issue = self.tracker.create(title="t", type="chore")
         (self.tracker.history_dir / f"{issue['id']}.jsonl").unlink()
@@ -765,17 +850,23 @@ class TrackerTests(unittest.TestCase):
 
     def test_the_store_module_declares_no_new_dependency(self):
         # c1: hashlib at store.py:13 is stdlib, so the hash comparison the change
-        # adds needs no dependency: every top-level module the store imports stays
-        # stdlib or the declared pyyaml, and the declared dependency set gains no entry.
+        # adds needs no dependency: every module the store imports stays stdlib or
+        # the declared pyyaml, and the declared dependency set gains no entry. The
+        # imports are read from the parsed tree, not line by line, so an import nested
+        # inside a function body cannot slip past the check (finding e4bc7ea3).
+        import ast
         import ottoman.store
-        import re
 
         declared = {"hashlib", "json", "logging", "os", "pathlib", "tempfile",
                     "threading", "time", "yaml"}
-        text = Path(ottoman.store.__file__).read_text(encoding="utf-8")
-        imported = re.findall(r"^(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.M)
-        self.assertEqual(
-            [name for name in imported if name not in declared], [])
+        tree = ast.parse(Path(ottoman.store.__file__).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertEqual(sorted(imported - declared), [])
 
 
 if __name__ == "__main__":

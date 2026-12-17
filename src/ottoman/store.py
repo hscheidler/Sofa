@@ -318,10 +318,27 @@ class Tracker:
         problems: the caller sees no rows, the sweep still names every other problem, and no OSError or
         ValueError escapes to abort the report.
         """
+        return self._history_state(iid)[0]
+
+    def _history_state(self, iid):
+        """The rows one log yields to a sweep, and whether that log is readable at all.
+
+        A deleted log is genuinely empty - a pair this store never logged, which adoption can repair - while a
+        log that exists and cannot be read or parsed is another writer's damage. Collapsing the two into one
+        answer would route damage to _adopt, which appends an 'imported' line to the damaged file and refreshes
+        the record's hashes on every sweep, so the tamper the sweep exists to name would be normalized away.
+        """
+        if not (self.history_dir / f"{iid}.jsonl").is_file():
+            return [], True
         try:
-            return self.history(iid)
+            return self.history(iid), True
         except (OSError, ValueError, UnicodeDecodeError):
-            return []
+            return [], False
+
+    def _may_adopt(self, iid):
+        """True only for a pair whose log is absent, never for one whose log is damaged."""
+        events, readable = self._history_state(iid)
+        return readable and not events
 
     def _records(self):
         for path in sorted(self.issues.glob("*.md")):
@@ -566,7 +583,7 @@ class Tracker:
                 if self._master_path(iid).is_file():
                     problems.append(f"duplicate id {iid}: {path.name} claims it; "
                                     f"kept {self._master_path(iid).name}")
-                    if self._state_path(iid).is_file() and not self._recorded_events(iid):
+                    if self._state_path(iid).is_file() and self._may_adopt(iid):
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
@@ -580,7 +597,11 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                if self._recorded_events(iid):
+                events, readable = self._history_state(iid)
+                if events or not readable:
+                    # Either the log records this id or the log cannot be read at all: not a plain disk-only
+                    # record. Creating a state and an 'imported' line would rewrite a damaged log and report the
+                    # pair clean on every later sweep, so the missing half is named and nothing is written.
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
@@ -595,11 +616,14 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif not self._recorded_events(iid):
+                elif self._may_adopt(iid):
                     problem = self._adopt(iid)
                     if problem:
                         problems.append(problem)
                 else:
+                    # A damaged log is not a pair waiting to be adopted: the drift checks still run on the bytes
+                    # on disk, so a foreign master or state edit is named even when the log that would have
+                    # exposed it cannot be read.
                     problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
@@ -658,7 +682,16 @@ class Tracker:
         rewritten or migrated.
         """
         recorded = state.get("master_sha256")
-        actual = _sha256(master_path.read_bytes())
+        # The master was read once at the top of the sweep and is read again here for its hash, so the foreign
+        # writer that can remove the state between those two reads can remove the master too. An OSError escaping
+        # here would abort the whole report and hide every other problem - the failure the state read below is
+        # already wrapped against (finding b20f418b) - so the master read gets the same treatment: no hash is
+        # compared against bytes that are not there, and the record is named instead of raised.
+        try:
+            actual = _sha256(master_path.read_bytes())
+        except OSError:
+            return [f"unreadable master for {iid}: {master_path.name} could not be read; its recorded "
+                    f"master_sha256 was not compared"]
         hash_changed = bool(recorded) and recorded != actual
         history = self._recorded_events(iid)
         newest = history[-1] if history and isinstance(history[-1], dict) else None
@@ -679,9 +712,20 @@ class Tracker:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
         recorded_state = newest.get("state_sha256") if newest else None
         state_path = self._state_path(iid)
-        if recorded_state and recorded_state != _sha256(state_path.read_bytes()):
-            problems.append(f"state hash mismatch for {iid}: {state_path.name} sha256 differs from the "
-                            f"state_sha256 recorded in the newest history line")
+        if recorded_state:
+            # The state was read once to pair the record and is read again here, so a foreign writer can delete
+            # or lock it in between. Every other read on this sweep's problem paths tolerates that failure; this
+            # one must too, or one record's mid-sweep change aborts the report and hides every other problem.
+            # The unreadable record is named and the sweep continues; no hash is compared against no bytes.
+            try:
+                state_bytes = state_path.read_bytes()
+            except OSError:
+                problems.append(f"unreadable state for {iid}: {state_path.name} could not be read; its "
+                                f"recorded state_sha256 was not compared")
+            else:
+                if recorded_state != _sha256(state_bytes):
+                    problems.append(f"state hash mismatch for {iid}: {state_path.name} sha256 differs from the "
+                                    f"state_sha256 recorded in the newest history line")
         return problems
 
     def _missing_pair(self, iid, path):
