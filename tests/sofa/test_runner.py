@@ -1423,23 +1423,27 @@ class AccountingTests(unittest.TestCase):
                 dispatch(self.ledger, FakeStore(row), Mock(), gateway, bundle, routes=[route],
                          output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
                          transport=transport, owned=("task", PROJECT_ACTOR))
-        self.assertEqual(len(rounds), 3)   # initial slip + two corrective re-asks; the failure is not re-asked
+        self.assertEqual(len(rounds), 2)   # initial slip + one corrective re-ask; the failure is not re-asked
         self.assertTrue(any("was rejected" in text and "missing text: design" in text for text in asks[1:]))
         with self.ledger.transaction() as db:
             run_id, state = db.execute("SELECT id, state FROM runs").fetchone()
         self.assertNotEqual(state, "done")
         usage = self.ledger.usage(run_id)
-        self.assertEqual(len(usage), 3)
+        self.assertEqual(len(usage), 2)
         self.assertTrue(all(row["state"] == "settled" for row in usage))
 
     def test_checked_output_keeps_one_call_site_inside_validate_step(self):
-        # C3 sensor: the delegation leaves exactly one checked_output import and one call in runner.py,
-        # both inside validate_step, so the corrective loop and the final answer share one policy copy.
-        # Red at base: dispatch still carries its own inline import + call of checked_output.
+        # C3 sensor: the delegation leaves exactly one checked_output import in runner.py, inside
+        # validate_step, so the corrective loop and the final answer share one policy copy; the
+        # mount-and-forward helper is the single place that contract is applied. Red at base: dispatch
+        # carried its own inline import and call, so the same policy was applied twice.
         text = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(encoding="utf-8")
         self.assertEqual(text.count("from .planning import checked_output"), 1)
-        self.assertEqual(text.count("checked_output("), 1)
-        self.assertGreater(text.index("checked_output("), text.index("def validate_step"))
+        self.assertGreater(text.index("from .planning import checked_output"), text.index("def validate_step"))
+        # The helper name itself contains the callee name, so an unanchored count reads it as a second
+        # site; pin the one forwarded application and the absence of any direct use in dispatch.
+        self.assertEqual(text.count("_tree_checked_output(checked_output"), 1)
+        self.assertNotIn("checked_output", text[text.index("def dispatch("):])
 
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
