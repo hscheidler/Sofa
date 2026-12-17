@@ -1061,7 +1061,8 @@ class AccountingTests(unittest.TestCase):
         fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
         with (patch('sofa.controller.state_dir', return_value=repo),
               patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
-              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
               patch.object(failure_policy, 'decide',
                            lambda **kwargs: {'action': 'reroute', 'delay': 60})):
             recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
@@ -1072,7 +1073,9 @@ class AccountingTests(unittest.TestCase):
         note = update['set']['notes']
         self.assertIn('cause: planning reroute', note)
         self.assertIn('last progress: not-started', note)
-        self.assertIn('delay: 60', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '60')
 
     def test_a_sixth_planning_deferral_parks_at_the_deferral_bound(self):
         from sofa import failure_policy
@@ -1117,7 +1120,8 @@ class AccountingTests(unittest.TestCase):
         fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
         with (patch('sofa.controller.state_dir', return_value=repo),
               patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
-              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
               patch.object(failure_policy, 'decide',
                            lambda **kwargs: {'action': 'retry', 'delay': 45})):
             recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
@@ -1129,7 +1133,9 @@ class AccountingTests(unittest.TestCase):
         note = update['set']['notes']
         self.assertIn('cause: planning', note)
         self.assertIn('last progress: near-done', note)
-        self.assertIn('delay: 45', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '45')
 
     def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
         # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
