@@ -12,7 +12,7 @@ import re
 import sqlite3
 import subprocess
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -39,6 +39,24 @@ def _is_parked(issue):
                  or _meta(issue).get("next_step") == "parked"))
 
 
+def _pr_sort_key(record):
+    """Oldest instant first: a cached stamp may render one instant several ways (``Z`` versus
+    ``+00:00``, differing fraction precision), so comparing strings would order 09:00:00.5Z before
+    09:00:00Z. A stamp that cannot be parsed keeps a raw-string order after the parseable ones, so a
+    malformed record renders last instead of raising out of a report.
+    """
+    raw = record.get("updated_at") or ""
+    if not raw:
+        return (1, 0.0, "")
+    try:
+        instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return (1, 0.0, raw)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    return (0, instant.timestamp(), raw)
+
+
 def _pull_requests(issues):
     """Local PR records only: no forge call, no network. Oldest updated first, capped."""
     records = []
@@ -57,7 +75,7 @@ def _pull_requests(issues):
             continue
         records.append({"id": issue.get("id"), "number": pr.get("number"),
                         "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
-    records.sort(key=lambda r: (not r["updated_at"], r["updated_at"], r["id"] or ""))
+    records.sort(key=_pr_sort_key)
     return records[:_PR_SHOWN_MAX]
 
 
@@ -131,10 +149,15 @@ def outcome(issue):
     # reason; keep them in the same category unless a real terminal close reason supersedes it.
     if low.startswith("other work class"):
         return "other"
-    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
-            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
-                                    "duplicate", "superseded"))):
-        return "other"
+    # The judgement is the dedupe *decision*, never the presence of dedupe metadata: a genuine duplicate close of
+    # an other-class item still reads "duplicate", and only a "unique" decision falls back to "other".
+    if meta.get("work_class") == "other":
+        terminal = ("abandoned", "not reproduced", "not reproducible", "fixed directly", "superseded")
+        decision = (meta.get("dedupe") or {}).get("decision")
+        if decision == "duplicate" and not low.startswith(terminal):
+            return "duplicate"
+        if decision == "unique" and not low.startswith(terminal + ("duplicate",)):
+            return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
@@ -445,8 +468,8 @@ def render(data):
         lines.append("PULL REQUESTS (open; oldest first)")
         for pr in pull_requests:
             lines.append("  %-36s #%s %-11s %s" % (
-                pr.get("id", ""), pr.get("number", "?"), pr.get("state", ""),
-                pr.get("updated_at", "")))
+                pr.get("id") or "", pr.get("number") or "?", pr.get("state") or "",
+                pr.get("updated_at") or ""))
         lines.append("")
     lines += [
         "STEP RUNS",
