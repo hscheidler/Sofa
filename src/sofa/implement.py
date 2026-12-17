@@ -118,7 +118,8 @@ def safe_path(path):
     text(path, "edit path")
     parts = PurePosixPath(path).parts
     need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
-         and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) for p in parts), "unsafe edit path: " + path)
+         and all(p not in (".", "..", ".git") and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_. -]*", p)
+                 for p in parts), "unsafe edit path: " + path)
     return path
 
 
@@ -258,11 +259,15 @@ def merge_patch_removed(old, new):
 
 
 def edit_in_scope(path, allowed, tree):
-    """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
-    existing file is not, so an implementer cannot revert a main fix to make a check pass."""
+    """A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope.
+    Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass."""
     normalized = touchpoint_path(path)
     if not allowed or normalized in allowed:
         return True
+    for declared in allowed:
+        base = touchpoint_path(declared).rstrip("/")
+        if base and base != "." and normalized.startswith(base + "/"):
+            return True
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
 
 

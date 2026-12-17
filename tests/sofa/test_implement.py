@@ -45,7 +45,9 @@ def task(next_step="worktree", labels=None):
 class EditTests(unittest.TestCase):
     def test_safe_path_rejects_traversal_and_absolute(self):
         self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
-        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+        self.assertEqual(safe_path(".sofa/memory/note.md"), ".sofa/memory/note.md")
+        self.assertEqual(safe_path(".github/workflows/ci.yml"), ".github/workflows/ci.yml")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
 
@@ -954,6 +956,9 @@ class StepTests(unittest.TestCase):
             self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
             spaced = {"Project Configuration/process.sofa.yaml"}
             self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
+            directory = {".sofa/memory", ".sofa/memory/conventions.md"}
+            self.assertTrue(edit_in_scope(".sofa/memory/build-and-check-commands.md", directory, tree))
+            self.assertFalse(edit_in_scope(".sofa/other.md", directory, tree))
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
