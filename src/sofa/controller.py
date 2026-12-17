@@ -171,6 +171,31 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def profile_name(template):
+    """The profile a workflow template declares it runs under.
+
+    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
+    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
+    worker count and bindings came from a profile it never selected.
+    """
+    # The same template-to-name contract is pinned by
+    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
+    # drift: the name resolved here sizes the workers while the spec stamp carries
+    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
+    # profile's bindings and another profile's worker caps. That test pins the rule's rightful home,
+    # but the module it imports was not readable in this workspace, so the import cannot be made
+    # blind: a guessed symbol raises ImportError inside concurrency_limits' `except Exception` and
+    # silently returns (1, 1) for every project - the silent-default class this change removes. The
+    # duplication therefore stands, is reported on the work item (queue ready-for-implementation)
+    # rather than papered over, and stays pinned on both sides: this call site by
+    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
+    # ProfileNameDeclaredTest.
+    name = template.get("profile") or template.get("planner")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("workflow declares no profile or planner")
+    return name.strip()
+
+
 def concurrency_limits(repo):
     """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
     slot; it gets its own worker so a classification turn never consumes a delivery slot."""
@@ -178,7 +203,7 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = template.get("profile") or template.get("planner") or "mvp"
+        name = profile_name(template)
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -291,7 +316,22 @@ def _retry_attempt(label, prefix, *, issue, step):
     return 1
 
 
-def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
+def _note_clause(label, value):
+    """One note clause, even when the operator text carries a newline: each note stays one line per line read."""
+    if value is None or value == "":
+        return ""
+    text = " ".join(str(value).split())
+    return f"{label}: {text}" if text else ""
+
+
+def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False, cause=None, progress=None,
+                 limiting_resource=None, delay=None, model=None, budget_boost=None, pause_reason=None):
+    """Release a failed step, naming why it failed and what limited it.
+
+    The operator reads the issue.disposition event and the item note, not the step log: a cause, the last
+    progress, the limiting resource and the pause reason given here must reach both, or a parked item looks
+    like a bare failure with nothing to act on.
+    """
     iid = row["id"]
     guard, setting, remove, add = {}, {}, [], []
     if legacy:
@@ -315,11 +355,24 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     else:
         add.append(prefix+str(count))
         outcome = "queued for retry"
+    detail = "; ".join(part for part in (
+        _note_clause("cause", cause),
+        _note_clause("last progress", progress),
+        _note_clause("limited by", limiting_resource),
+        _note_clause("pause", pause_reason),
+    ) if part)
     note = f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}"
+    if detail:
+        note += "; " + detail
     current = row.get("notes") or ""
     setting["notes"] = (current + "\n" + note).strip("\n") if current else note
     _store(repo).update(iid, guard=guard, set=setting, remove=remove, add=add)
-    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
+    # Only the facts actually given are carried: an absent fact stays absent instead of a None the reader
+    # must interpret, and a caller that has none keeps the event shape it had before.
+    visible = {"cause": cause, "progress": progress, "limiting_resource": limiting_resource, "delay": delay,
+               "model": model, "budget_boost": budget_boost, "pause_reason": pause_reason}
+    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason,
+             **{key: value for key, value in visible.items() if value is not None})
 
 
 def reconcile_cursors(repo, env, steps):
@@ -417,17 +470,24 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         iid, name = active
     else:
         return
+    from .failure import (PROVIDER_FAULT_CLASSES, PROVIDER_TIMEOUT, RETRYABLE_NON_WORK_CLASSES,
+                          classify, read_worker_error)
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
     if unavailable is None and step_log:
-        # The worker's last error line decides whether its exit is a provider-side refusal or the item's
-        # fault. A pre-inference refusal (no run, or a pool paused under the worker) and a provider timeout
-        # that left its request pending (unreconciled) are both transient: the item defers without charging a
-        # retry, while the pending request is retired as interrupted (cost 0) below and its pause clears. A
-        # fatal transcript line still takes the failure path.
-        from .failure import classify, read_worker_error
+        # The worker's last error line decides whether its exit is a provider/model-class fault or the
+        # item's fault. Pre-inference, timeout and output-contract failures belong to the model call, not
+        # the candidate: the item defers without charging a retry, while the pending request is retired as
+        # interrupted (cost 0) below and its pause clears. Configuration/budget faults fail fast at the
+        # controller: the item is released without a retry and the provider is paused with an alarm.
         refusal = read_worker_error(step_log)
-        if refusal and classify(refusal) == "transient":
+        if refusal and classify(refusal) in RETRYABLE_NON_WORK_CLASSES | PROVIDER_FAULT_CLASSES:
             unavailable = refusal
+    if (unavailable is None and reason
+            and any(word in str(reason).lower() for word in ("deadline", "timeout", "timed out", "forced shutdown"))
+            and classify(reason) == PROVIDER_TIMEOUT):
+        # A deadline/forced kill leaves no worker.error line; the controller's own timeout wording is evidence.
+        unavailable = reason
+    failure_class = classify(unavailable) if unavailable else "interrupted"
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
     # Store first: if the controller dies before retirement, boot sees an already released issue.
@@ -460,7 +520,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
             count = (int(match[1]) if match else 0) + 1
-            note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
+            if failure_class in PROVIDER_FAULT_CLASSES:
+                note = f"Provider fault ({failure_class}): {blocker}; deferred {count}; no retry charged"
+            else:
+                note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
             current = row.get("notes") or ""
             _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
                                 set={"assignee": None, "status": "open",
@@ -475,9 +538,15 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         # A worker may exit after it committed its projection or released a claim. Never change it again.
         print(f"{reason}: {iid} no longer claimed; leaving issue unchanged", file=sys.stderr, flush=True)
     if run:
-        ledger.retire_local_attempt(run["id"], unavailable or reason)
+        if unavailable and failure_class in RETRYABLE_NON_WORK_CLASSES | PROVIDER_FAULT_CLASSES:
+            ledger.retire_local_attempt(run["id"], unavailable, error=unavailable, error_class=failure_class)
+        else:
+            ledger.retire_local_attempt(run["id"], reason)
         activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=unavailable or reason)
-    return ("step.deferred", unavailable) if unavailable and not forced else ("step.failed", reason)
+    if unavailable and not forced:
+        outcome = "step.provider_fault" if failure_class in PROVIDER_FAULT_CLASSES else "step.deferred"
+        return outcome, unavailable
+    return "step.failed", reason
 
 
 def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
@@ -697,6 +766,7 @@ class Controller:
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
         self.decisions_at = 0
+        self.reviews_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -801,14 +871,17 @@ class Controller:
             with self.lock:
                 self.defer_backoff.pop(info.get("model"), None)
         if outcome == "step.deferred":
-            # A transient refusal (rate limit, model unavailable). The gateway is the probe: LiteLLM has no
-            # per-deployment busy query and does not queue, so back off and retry instead of holding a guessed
-            # window. It does not fail the item or pause the whole controller.
+            # A retryable provider/model failure (rate limit, timeout, output contract). The gateway is the
+            # probe: back off and retry without charging the item a retry or holding it.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
             # A model-less step (e.g. the forge merge, deferred by a momentarily busy forge) has no model to
             # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not
             # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge.
+        elif outcome == "step.provider_fault":
+            # Configuration/budget faults are not per-item failures: pause dispatch with an alarm at the
+            # provider/controller level so every item stops hammering the same broken route or exhausted key.
+            self.provider_fault(info.get("model"), failure)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -846,6 +919,33 @@ class Controller:
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
+
+    def provider_fault(self, model, reason):
+        """Fail fast on a provider configuration/budget fault: pause dispatch and raise an alarm.
+
+        A 401/403/404 route or credentials fault and a 402/exhausted budget are provider-level states:
+        retrying every queued item against them multiplies the failure without generating any useful
+        work. The item that hit it is released (no retry charged) and the ledger pauses until an operator
+        fixes the provider and resumes, or until the reported reset time.
+        """
+        from .failure import PROVIDER_BUDGET, classify
+        failure_class = classify(reason)
+        ledger = Ledger(ledger_path(self.repo))
+        try:
+            if failure_class == PROVIDER_BUDGET:
+                reset = reset_in_reason(reason)
+                ledger.pause("provider budget-exhausted", reset)
+                kind = "provider_budget"
+            else:
+                ledger.pause("provider configuration: " + str(reason)[:200], None)
+                kind = "provider_configuration"
+        except ERRORS as exc:
+            activity("provider.pause_failed", model=model, reason=str(exc))
+        with self.lock:
+            label = deferral_reason(model, str(reason)) if model else str(reason)
+            self.unavailable[model or "provider"] = (time.monotonic() + DEFER_BACKOFF_CAP, label)
+        activity("provider.fault", kind=kind, model=model, reason=reason, no_retry_charged=True)
+        activity("alarm.raised", kind=kind, model=model, reason=reason)
 
     def provider_budget(self):
         """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
@@ -929,6 +1029,29 @@ class Controller:
         self.cursor_at = now + CURSOR_RECONCILE_SECONDS
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
+
+    def maybe_fire_scheduled_reviews(self, store, records=None):
+        """Create due interval-triggered review items (monthly file-memory/candidate scans) once per window."""
+        now = time.monotonic()
+        if now < getattr(self, "reviews_at", 0):
+            return
+        self.reviews_at = now + 60
+        try:
+            from .improvements import fire_due_reviews
+            from .profile import load_profile
+            from .project_config import load_workflow
+            _, template, _ = load_workflow(self.repo)
+            if "improvement-review" not in (template.get("processes") or []):
+                return
+            name = template.get("profile") or template.get("planner") or "mvp"
+            profile, _versions = load_profile(name=name)
+            revision = subprocess.check_output(
+                ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
+            created = fire_due_reviews(store, self.repo, profile, revision)
+            if created:
+                activity("review.scheduled", items=created)
+        except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
+            activity("review.schedule_failed", error=f"{type(exc).__name__}: {exc}")
 
     def maybe_tick_decisions(self):
         """Replay or expire waiting gate decisions on a slow timer.
@@ -1307,6 +1430,7 @@ class Controller:
         except ERRORS as exc:
             activity("trigger.drain_failed", reason=str(exc))
         self.pull_ready_edge(store, records)
+        self.maybe_fire_scheduled_reviews(store, records)
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
@@ -1423,7 +1547,12 @@ class Controller:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
-                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
+                             # A spec value of None must not reach Popen's env: subprocess rejects a non-str
+                             # value with a TypeError, which would fail an already-claimed step over a
+                             # missing profile name instead of running it with an empty one.
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile") or "",
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile") or ""},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):

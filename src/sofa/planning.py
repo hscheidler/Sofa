@@ -18,7 +18,7 @@ from diwan import Refused, encode
 # collects, in each collected module.
 # Coverage below the top level is out of scope there, stated in that file's docstring.
 PLANNING_PROCESSES = {"internal-intake", "internal-defect", "unreproducible", "enhancement",
-                      "imported-refactoring", "imported-ktlo"}
+                      "imported-refactoring", "imported-ktlo", "improvement-review"}
 CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_risk, reversibility, "
             "cost_band, priority, source_trust, evidence_strength, disposition (project vocabulary keys), "
             "value, basis, rollback (evidence strings), performance_only (boolean), measurement "
@@ -44,6 +44,25 @@ CONTRACTS = {
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
                             "check), its cost band, and the cost removed with the measurement window it rests on.",
+    # §1j heatmap and §1g review scans. Declared here so a model step in the profile always has a registered
+    # contract; the scans themselves are not dispatched in this build (no trigger engine, no compute-heatmap).
+    "rank-quality-areas": "Return areas: array in rank order; each has the area (module or path the heatmap "
+                         "scored), its score, the evidence behind it (defect fixes, open defects, change history, "
+                         "smell maps) and why a review of it is worth the scan now. An area with no evidence is a "
+                         "gap to report, not a rank.",
+    "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
+                           "and the evidence that picks it over the other perspectives. A perspective name that "
+                           "the profile does not bind is a gap to report.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
+                           "that shows it, its severity and the check that would decide whether it is real. A "
+                           "finding with no deciding check is not reported.",
+    "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
+                                   "duplicated rule, a drifting contract), the areas it touches, the evidence and "
+                                   "the check that would decide it. An issue confined to one area belongs to the "
+                                   "area scan, not here.",
+    "file-quality-issue": "Return issues: array; each has a title, a description, the work class (refactoring, "
+                          "defect or operations), the evidence and the checks that would make it done. When the "
+                          "problem is already filed, return no issue and name the item that covers it.",
     "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
                                "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
@@ -51,12 +70,16 @@ CONTRACTS = {
                            "or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations "
                            "work, so its assessment impact is indirect. "
                            "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
-    "classify": CLASSIFY,
+    "classify": CLASSIFY + " Use disposition not-worth-it when expected benefit is below the measured "
+                "runner value_threshold overhead floor for the estimated work; that item parks in "
+                "low-value-candidates for periodic grouping instead of scheduling.",
     # Maintenance work has no customer-facing result, so its customer value is indirect and the impact
     # rating is fixed. Stating it here stops a model choosing a customer-impact value the assessment
     # rejects, which otherwise spends every corrective attempt on the same refusal.
     "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
-                         "indirect, so assessment.impact is indirect.",
+                         "indirect, so assessment.impact is indirect. Use disposition not-worth-it when "
+                         "expected benefit is below the measured runner value_threshold overhead floor for "
+                         "the estimated work; that item parks in low-value-candidates for periodic grouping.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present. "
                    "A design that adds a caller-visible subcommand needs an executable criterion that runs "
@@ -67,6 +90,18 @@ CONTRACTS = {
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
+    "review-file-memory": "Return promotions (array, possibly empty, of complete work-order groups: each has "
+                          "title, description and observations: nonempty list of supplied observation IDs), "
+                          "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
+                          "doing), and evidence (nonempty text naming what was checked at this revision). Every "
+                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "description carries the evidence and affected paths. Use runner value_threshold as "
+                          "the measured overhead floor; no promotion is a valid answer.",
+    "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "
+                                   "has title, description and candidates: nonempty list of supplied candidate "
+                                   "IDs), and evidence (nonempty text). Every candidate ID appears at most once "
+                                   "and only when the related candidates together clear value_threshold; the "
+                                   "groups become refactoring intake issues and consumed candidates close.",
     "understand-problem": "Return problem: the real problem behind the request, not just its proposed solution, "
                           "with the request's goal, evidence and any deciding question.",
     "scope-check": "Return in_scope (boolean), reason and evidence. An internal out-of-scope item names the scope "
@@ -313,6 +348,26 @@ def step_context(store, item, pin, observation):
         seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
         for gap in observation["diagnostic_gaps"]:
             text(gap, "diagnostic gap")
+    from .improvements import overhead_baseline, file_observations, LOW_VALUE_LABEL
+    if pin["step"] in ("classify", "classify-indirect", "review-file-memory",
+                       "review-low-value-candidates"):
+        try:
+            from .project_config import ledger_path
+            ledger = ledger_path(store.repo)
+        except (AttributeError, ImportError, TypeError, ValueError):
+            ledger = "/nonexistent/ledger.db"
+        ctx["value_threshold"] = overhead_baseline(ledger)
+    if pin["step"] == "review-file-memory":
+        ctx["file_observations"] = [
+            {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
+                                      "evidence", "severity", "source", "revision", "created", "memory_key")}
+            for entry in file_observations(store)]
+    if pin["step"] == "review-low-value-candidates":
+        ctx["low_value_candidates"] = [
+            {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],
+             "assessment": ((row.get("metadata") or {}).get("sofa") or {}).get("assessment"),
+             "work_class": ((row.get("metadata") or {}).get("sofa") or {}).get("work_class")}
+            for row in store.list(labels=[LOW_VALUE_LABEL], status="open")]
     # Local, not module level, and not because of a cycle: research imports nothing from planning. It stays
     # local for import cost - research.py pulls subprocess, shutil and tempfile for the sandbox
     # (src/sofa/research.py:3-11) and planning is imported by callers (storage projections, tests) that never
@@ -422,13 +477,23 @@ def assessment(policy, cls, data):
     return a
 
 
+# A criterion's revision premise names one commit state: 40 lowercase hex, as a git sha is written. A short,
+# mixed-case or non-string value would read as pinned while resolving against nothing, so it is refused by name.
+REVISION = re.compile(r"[a-f0-9]{40}")
+
+
 def criteria(values):
     found = {}
     for c in seq(values, "criteria"):
+        need(isinstance(c, dict), "invalid criterion: expected an object")
         key = text(c.get("id"), "criterion ID")
         need(key not in found and c.get("kind") in ("executable", "checklist"), "invalid criterion: " + key)
         for k in ("check", "expected", "artifact"):
             text(c.get(k), k)
+        if "revision" in c:
+            # Optional: an unpinned criterion stays byte-identical to before. Present, it must name one commit.
+            need(isinstance(c["revision"], str) and REVISION.fullmatch(c["revision"]) is not None,
+                 "invalid criterion revision: " + key)
         found[key] = c
     return found
 
@@ -481,12 +546,26 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
+# The citation gate. A design that says "see src/x.py:418" and a task that names a touchpoint file
+# are claims about the base revision, and the runner holds the snapshot tree those claims are read
+# against. A refused citation must not reach a gate as if it had been checked, and a gated step with
+# no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
+# The gate checks the design, every criterion check/expected/artifact and every task
+# title/description/touchpoint. A gated step whose pin names the base revision it runs against
+# refuses when no snapshot is bound rather than passing unchecked; a pin that names no base
+# revision is a lite caller with nothing to resolve against. bound_tree keeps the lookup.
+GATED_STEPS = frozenset({"define-done", "plan-tasks"})
+CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
+
+
 def refuse_unresolved(tree, texts):
     """Refuse the first citation that does not resolve against the base snapshot.
 
     A design or plan naming a file, symbol or test case absent at base sends the implement step after
     something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
-    missing. The import is local: only the tree-bound branch needs it.
+    missing. ``resolve`` never raises: it answers an empty string for text that resolves and, otherwise,
+    the refusal message naming the path or range the snapshot refutes. The import is local: only the
+    tree-bound branch needs it.
     """
     from .citations import resolve
     for value in texts:
@@ -494,14 +573,24 @@ def refuse_unresolved(tree, texts):
         need(not refusal, refusal)
 
 
+def citation_gate(tree, texts):
+    """Fail-closed gate over ``refuse_unresolved``; a gated step calls it with a bound tree.
+
+    The gate never runs against None: ``checked_output`` refuses a gated step before this call when no
+    snapshot is bound, so a soft skip cannot pass an unchecked design or plan to a gate.
+    """
+    refuse_unresolved(tree, texts)
+
+
 def bound_tree(pin, ctx, tree):
-    """The base-revision snapshot the citation gate resolves against, or None to skip it.
+    """The base-revision snapshot the citation gate resolves against, or None when none exists.
 
     The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
     binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
     the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
-    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins. None
-    everywhere means no snapshot exists here (a lite caller, a unit test), which keeps the pre-gate behaviour.
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins.
+    None everywhere means no snapshot exists here (a lite caller, a unit test); a gated step then fails
+    closed.
     """
     if tree is not None:
         return tree
@@ -512,15 +601,44 @@ def bound_tree(pin, ctx, tree):
     return None
 
 
-def checked_output(pin, item, output, ctx, tree=None):
-    """``tree`` is the base-revision snapshot; None skips citation resolution.
+def declares_base(pin):
+    """Whether this step runs against a named base revision, which is what a citation is a claim about.
 
-    The gate arms whenever a snapshot is reachable: passed explicitly, or carried on the pin/context by the
-    caller that built them, so the production path arms without a call-site signature change. Only a caller
-    that holds no snapshot at all (a lite caller, a unit test) skips resolution.
+    ``resolve`` answers whether a token is true of the snapshot tree, and that tree is the base revision's
+    content. The production pin carries ``base`` (the revision the step runs on) and the caller binds that
+    revision's snapshot beside it. A pin naming no base revision is a lite caller - a unit test, a hand-built
+    probe - with nothing for a citation to be right or wrong about, so it owes no snapshot and keeps the
+    behaviour it had before the gate. The refusal draws its line there: name a base revision, supply no
+    snapshot, and the step refuses instead of passing an unchecked design or plan to a gate.
+    """
+    return bool(pin.get("base")) if isinstance(pin, dict) else False
+
+
+def _criterion_texts(defined):
+    return [part for c in defined.values() for part in (c["check"], c["expected"], c["artifact"])]
+
+
+def _task_texts(tasks):
+    # plan() validated the task shape; the defensive read keeps a task that omits an optional
+    # field from failing the gate here instead of being scanned.
+    return [part for t in tasks
+            for part in (t.get("title") or "", t.get("description") or "",
+                         *(t.get("touchpoints") or []))]
+
+
+def checked_output(pin, item, output, ctx, *, tree=None):
+    """``tree`` is the base-revision snapshot; a gated step naming a base revision without one refuses.
+
+    The snapshot travels with the step: the caller that built the pin binds it there
+    (``pin["tree"]``) or on the step context (``ctx["tree"]``), so the production path arms through
+    the same four-argument call it already makes. An explicit argument wins. A gated step whose pin
+    names the base revision it runs against and finds no snapshot anywhere fails closed instead of
+    passing unchecked; a pin naming no base revision is a lite caller with nothing to resolve against.
     """
     tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
+    if step in GATED_STEPS and not tree and declares_base(pin):
+        raise Refused(CITATION_TREE_REQUIRED)
     m = item["metadata"]["sofa"]
     if step == "dedupe":
         output["evidence"] = structured_text(output.get("evidence"), "comparison evidence")
@@ -580,6 +698,43 @@ def checked_output(pin, item, output, ctx, tree=None):
             t["assessment"] = assessment(policy, "operations", t["assessment"])
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
         need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
+    elif step == "review-file-memory":
+        observation_ids = {entry["id"] for entry in ctx.get("file_observations") or []}
+        promotions = seq(output.get("promotions") or [], "memory promotions", empty=True)
+        stale = seq(output.get("stale") or [], "stale observations", empty=True)
+        for promotion in promotions:
+            if not isinstance(promotion, dict):
+                raise Refused("memory promotion must be an object")
+            text(promotion.get("title"), "promotion title")
+            text(promotion.get("description"), "promotion description")
+            ids = seq(promotion.get("observations"), "promotion observations")
+            need(all(isinstance(i, str) and i in observation_ids for i in ids),
+                 "promotion names an unknown observation")
+            need(len(set(ids)) == len(ids), "duplicate observation in promotion")
+        need(all(isinstance(i, str) and i in observation_ids for i in stale),
+             "stale names an unknown observation")
+        consumed = {i for p in promotions for i in p["observations"]} | set(stale)
+        need(len(consumed) == sum(len(p["observations"]) for p in promotions) + len(set(stale)),
+             "observation listed more than once")
+        output["promotions"], output["stale"] = promotions, stale
+        output["evidence"] = text(output.get("evidence"), "memory review evidence")
+    elif step == "review-low-value-candidates":
+        candidate_ids = {row["id"] for row in ctx.get("low_value_candidates") or []}
+        groups = seq(output.get("groups") or [], "candidate groups", empty=True)
+        used = []
+        for group in groups:
+            if not isinstance(group, dict):
+                raise Refused("candidate group must be an object")
+            text(group.get("title"), "group title")
+            text(group.get("description"), "group description")
+            ids = seq(group.get("candidates"), "group candidates")
+            need(all(isinstance(i, str) and i in candidate_ids for i in ids),
+                 "group names an unknown candidate")
+            need(len(set(ids)) == len(ids), "duplicate candidate in group")
+            used.extend(ids)
+        need(len(set(used)) == len(used), "candidate appears in more than one group")
+        output["groups"] = groups
+        output["evidence"] = text(output.get("evidence"), "candidate review evidence")
     elif step.startswith("classify"):
         raw = output.get("assessment")
         if not isinstance(raw, dict):
@@ -613,10 +768,10 @@ def checked_output(pin, item, output, ctx, tree=None):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
-        if tree is not None:
-            refuse_unresolved(tree, [output["design"]])
-            refuse_unresolved(tree, [c[k] for c in defined.values()
-                                    for k in ("artifact", "check", "expected")])
+        # Two separate calls, one scan each: a mutant removing the design scan leaves the criterion
+        # scan (and its guard) standing, and the reverse, so neither scan hides behind the other.
+        citation_gate(tree, [output["design"]])
+        citation_gate(tree, _criterion_texts(defined))
         requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
@@ -630,10 +785,8 @@ def checked_output(pin, item, output, ctx, tree=None):
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         defined = criteria(m["done_criteria"])
         plan(output.get("tasks"), defined)
-        if tree is not None:
-            refuse_unresolved(tree, [c[k] for c in defined.values()
-                                    for k in ("artifact", "check", "expected")])
-            refuse_unresolved(tree, [f for t in output["tasks"] for f in (t.get("touchpoints") or [])])
+        citation_gate(tree, _task_texts(output["tasks"]))
+        citation_gate(tree, _criterion_texts(defined))
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
@@ -670,6 +823,12 @@ def _similar(a, b):
 def restates(text, recorded, threshold=0.6):
     """True when `text` repeats any of `recorded`: the same deciding question asked again."""
     return any(_similar(text, r) >= threshold for r in recorded)
+
+
+def approved_questions(m):
+    """The questions the operator already approved, for the repeated-question guard."""
+    return [d.get("question") for d in m.get("decisions", [])
+            if d.get("state") == "approved" and d.get("question")]
 
 
 def already_filed(store, title, description, *, location=None, threshold=0.6):
@@ -751,11 +910,6 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
     tid = derived(parent, kind, key)
     links = [(parent, "discovered-from" if diagnostic else "parent-child")]
     selected = list(defined.values()) if diagnostic else [defined[k] for k in t["criteria"]]
-    for c in selected:
-        aid = derived(parent, "criterion", [kind, key if diagnostic else "", c["id"]])
-        ensure(store, id=aid, title="Acceptance: " + c["id"], description=encode(c), issue_type="chore",
-               external_ref="sofa:criterion:" + aid, metadata={"sofa": {"origin_run": run, "criterion": c}})
-        links.append((aid, "validates"))
     links += [(derived(parent, "task", d), "blocks") for d in t.get("depends_on", [])]
     meta = {"schema_version": 1, "origin_run": run, "parent": parent, "base": m["source"]["revision"],
             "work_class": "operations" if diagnostic else m["work_class"], "assessment": a, "pool": "chufu",
@@ -768,49 +922,6 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
            dependencies=[{"type": k, "target_id": i} for i, k in links])
     need(set(links) <= edges(store, tid), "missing task relationships")
     return tid
-
-
-def diagnostic_fallback(m, pin, proposed):
-    """An unreproducible defect must always leave a trail that makes the next occurrence reproducible. For
-    every recorded diagnostic gap the model did not turn into a task, return the operations task that closes
-    it (bounded by the policy limit), in the shape ``child_task`` expects. With no recorded gap at all, emit
-    one task to capture the evidence the report needed; never close an unreproducible item without follow-up."""
-    rep = m.get("reproduction")
-    if rep is None:
-        rep = m["reproduction"] = {}
-    gaps = list(rep.get("diagnostic_gaps") or [])
-    if not gaps:
-        gaps = ["no diagnostic gap was recorded: capture the scenario, state and evidence the reported defect needs"]
-        rep["diagnostic_gaps"] = gaps
-    covered = {t.get("gap") for t in proposed}
-    room = max(0, pin["policy"]["diagnostic_limit"] - len(m.get("diagnostics") or []) - len(proposed))
-    rank = pin["policy"]["ranks"]
-    a = assessment(pin["policy"], "operations", {
-        "impact": "indirect", "likelihood": "regular", "severity": "not-applicable",
-        "change_risk": "low", "reversibility": "readily-reversible", "cost_band": "s",
-        "priority": "normal", "source_trust": "reported-only", "evidence_strength": "static-reasoning",
-        "disposition": "assessed",
-        "value": "the next occurrence of this defect is diagnosable from the system's own output",
-        "basis": "the reproduce step could not settle this defect and named the missing evidence"})
-    need(a["priority"] in rank["priority"] and a["cost_band"] in rank["cost_band"], "unroutable fallback band")
-    tasks = []
-    for gap in [g for g in gaps if g not in covered][:room]:
-        short = " ".join(str(gap).split())
-        tasks.append({
-            "title": "Make the unreproducible defect observable: " + short[:80],
-            "description": ("Parent item could not be reproduced. Close the diagnostic gap so the next "
-                            "occurrence is reproducible: " + short),
-            "gap": gap,
-            "touchpoints": [],
-            "criteria": [{
-                "id": "c1-observable", "kind": "executable",
-                "check": "the system's own output (a log field, metric, error message or configured check) "
-                         "reports: " + short,
-                "expected": "the gap is closed: the next occurrence is reproducible from the system's output, "
-                            "without reporter-supplied evidence",
-                "artifact": "sofa output (log line, metric or check)"}],
-            "assessment": a})
-    return tasks
 
 
 def cursor_labels(issue):
@@ -920,7 +1031,8 @@ def project(store, iid, run, actor, trace, pin, out):
                         # backlog is its classification (e.g. work_class=other), not the dedupe search log.
                         reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
-                        nxt = policy["entry_steps"][q]
+                        from .improvements import intake_shortcut
+                        q, nxt = intake_shortcut(m, q, policy["entry_steps"][q])
                     else:
                         reason = f"no entry step for routed queue {q!r}"
             elif step == "reproduce":
@@ -933,25 +1045,96 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["finding"] = out
             elif step == "diagnostic-coverage":
                 tasks = out.get("tasks") or []
+                # Diagnostic coverage is optional: the model may propose cheap obvious diagnostics; unreproducible
+                # evidence gaps are recorded as file observations rather than forcing an operations task.
                 if pin.get("process") == "unreproducible":
-                    # The model's proposals are not the only guarantee: every unreproducible defect leaves at
-                    # least one operations task that would have made it reproducible.
-                    tasks = [*tasks, *diagnostic_fallback(m, pin, tasks)]
+                    from .improvements import record_diagnostic_gaps
+                    gaps = list((m.get("reproduction") or {}).get("diagnostic_gaps") or [])
+                    if gaps:
+                        record_diagnostic_gaps(store, item, gaps,
+                                               revision=m.get("source", {}).get("revision", ""))
                 m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
                     for t in tasks)]
                 if q == "unreproducible-defects":
                     rep = m.get("reproduction") or {}
                     reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
+            elif step == "review-file-memory":
+                from .improvements import remove_file_observation_ids
+                consumed = set(out.get("stale") or [])
+                for promotion in out.get("promotions") or []:
+                    body = promotion["description"]
+                    aid = derived(iid, "memory-promotion",
+                                  [promotion["title"], body, promotion.get("observations")])
+                    ensure(store, id=aid, title=promotion["title"], description=body, issue_type="chore",
+                           external_ref="sofa:file-memory:" + aid,
+                           labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
+                           metadata={"sofa": {
+                               "schema_version": 1,
+                               "source": {"path": m["source"]["path"],
+                                          "revision": m["source"]["revision"],
+                                          "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+                               "origin_run": run,
+                               "origin": {"kind": "file-memory-review", "run": run,
+                                          "observations": list(promotion.get("observations") or [])},
+                               "work_class": "refactoring", "next_step": "classify-indirect"}})
+                    consumed.update(promotion.get("observations") or [])
+                if consumed:
+                    remove_file_observation_ids(store, consumed)
+                m["memory_review"] = {"promotions": len(out.get("promotions") or []),
+                                      "stale_removed": len(out.get("stale") or []), "run": run}
+            elif step == "review-low-value-candidates":
+                for group in out.get("groups") or []:
+                    body = group["description"]
+                    aid = derived(iid, "candidate-group",
+                                  [group["title"], body, group.get("candidates")])
+                    ensure(store, id=aid, title=group["title"], description=body, issue_type="chore",
+                           external_ref="sofa:candidate-group:" + aid,
+                           labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
+                           metadata={"sofa": {
+                               "schema_version": 1,
+                               "source": {"path": m["source"]["path"],
+                                          "revision": m["source"]["revision"],
+                                          "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+                               "origin_run": run,
+                               "origin": {"kind": "low-value-group", "run": run,
+                                          "candidates": list(group.get("candidates") or [])},
+                               "work_class": "refactoring", "next_step": "classify-indirect"}})
+                    for candidate in group.get("candidates") or []:
+                        store.close(candidate, "grouped into " + aid)
+                m["candidate_review"] = {"groups": len(out.get("groups") or []), "run": run}
             elif step.startswith("classify"):
                 a = m["assessment"] = out["assessment"]
                 m["disposition"] = a["disposition"]
                 if "observation" in out:
                     m["classification_observation"] = out["observation"]
-                if not plannable(a):
+                if a["disposition"] == "not-worth-it":
+                    q, nxt = "low-value-candidates", "low-value-candidates"
+                else:
+                    fast = m.get("fast_track") or {}
+                    if fast.get("kind") == "evidence" and a["disposition"] == "assessed" and plannable(a):
+                        from .improvements import fast_track_criteria
+                        selected = fast_track_criteria(fast.get("evidence") or {})
+                        if selected:
+                            m["design"] = ("Fast-tracked from complete internal evidence: "
+                                           + encode(fast.get("evidence") or {}))
+                            m["done_criteria"] = selected
+                            defined = criteria(selected)
+                            evidence = fast.get("evidence") or {}
+                            location = str(evidence.get("location") or "").split(":", 1)[0].strip()
+                            t = {"key": "fast", "title": item["title"],
+                                 "description": item["description"] + "\n\nPinned intake evidence: "
+                                                + encode(evidence),
+                                 "criteria": [c["id"] for c in selected],
+                                 "touchpoints": [location] if location else [],
+                                 "depends_on": []}
+                            m["plan"] = [t]
+                            m["planned_tasks"] = [child_task(store, item, run, pin, t, defined, a,
+                                                             diagnostic=False)]
+                            nxt = "planned"
+                if a["disposition"] != "not-worth-it" and not plannable(a):
                     question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
-                    answered = [d.get("question") for d in m.get("decisions", [])
-                                if d.get("state") == "approved" and d.get("question")]
+                    answered = approved_questions(m)
                     if answered and restates(question, answered):
                         # The operator already answered this; re-asking it means the answer was not applied, not
                         # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
@@ -967,6 +1150,34 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = out["reason"]
             elif step == "design":
                 m["design"] = out["design"]
+                raw_verdict = out.get("design_verdict")
+                # The model can return a verdict with whitespace; the gate question and the park reason are
+                # one line each, so normalize it like the title before either is built.
+                verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
+                # A verdict is model output and the gate question is one line: bound it here so a runaway
+                # answer cannot push the question past what the operator surface renders or a tracker stores.
+                verdict = verdict[:120]
+                if verdict and m.get("work_class") == "enhancement":
+                    # A tracker title can carry a newline the reporter typed; the gate question is one
+                    # sentence, so collapse its whitespace or the rendered question breaks mid-title. It is
+                    # also reporter text of unbounded length, so bound it like the verdict, or a pasted
+                    # stack-trace in the title pushes the question past what the operator surface renders.
+                    named = " ".join(str(item.get("title") or "").split())[:120]
+                    # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
+                    # question reads "Design for <id>: ..." and never starts with a stray space.
+                    prefix = (" " + named) if named else ""
+                    question = (f"Design for {item['id']}{prefix}: the design answer "
+                                f"returned {verdict}. Approve to continue with this design, or deny to have "
+                                f"it revised.")
+                    answered = approved_questions(m)
+                    if answered and restates(question, answered):
+                        # The operator already overruled this verdict; asking again means the answer was not
+                        # applied, not that a new decision exists. Fail visibly instead of opening another gate.
+                        park = "design repeated an answered question without applying the answer: " + question
+                        question = None
+                    # The ask below is shared with every step; name the resume target here so the block
+                    # states the full gate contract instead of relying on the ambient initial value.
+                    resume = "design"
             elif step == "plan-tasks":
                 m["plan"] = out["tasks"]
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
@@ -998,6 +1209,9 @@ def project(store, iid, run, actor, trace, pin, out):
                 nxt = "closed"
             if park:
                 m["park_reason"], nxt = park, "parked"
+            if isinstance(nxt, str) and nxt.startswith("closed") and not reason:
+                reason = "Completed: " + step
+                nxt = "closed"
             m["next_step"] = nxt
             if nxt == "parked":
                 labels = ["sofa:q-failed-work"]
@@ -1017,10 +1231,14 @@ def project(store, iid, run, actor, trace, pin, out):
         # marker, so the reason is never stored twice.
         if m.get("next_step") == "closed" and item["status"] != "closed":
             store.close(iid, reason or "closed by the planning pipeline")
-        if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
+        fast_tracked = (pin["step"].startswith("classify")
+                        and (m.get("fast_track") or {}).get("kind") == "evidence"
+                        and m.get("planned_tasks"))
+        if pin["step"] in ("plan-tasks", "diagnostic-coverage") or fast_tracked:
             from .decisions import release_task
             diag = pin["step"] == "diagnostic-coverage"
-            for tid in m.get("diagnostics" if diag else "planned_tasks", []):
+            tasks = m.get("diagnostics", []) if diag else m.get("planned_tasks", [])
+            for tid in tasks:
                 task = store.issue(tid)
                 if task["metadata"]["sofa"]["origin_run"] == run:
                     release_task(store, task, run, pin["policy"], "operations" if diag

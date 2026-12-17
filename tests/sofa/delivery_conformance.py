@@ -137,6 +137,12 @@ class CompiledDelivery(unittest.TestCase):
                             self.assertEqual(report(db)["accepted_merges"], 0)
                             advance("review-prepare", open_review=True)
                         start(0)
+                        review_contexts = []
+                        original_model = Delivery.model
+                        def record_review(obj, step, task, context, **kw):
+                            if step == "adversarial-review":
+                                review_contexts.append(dict(context))
+                            return original_model(obj, step, task, context, **kw)
                         where = meta()["delivery"]["workspace"]
                         advance("implement", dict(edits=[edit(0, -1)]))
                         self.assertEqual(advance("check-build"), "implement")
@@ -149,8 +155,22 @@ class CompiledDelivery(unittest.TestCase):
                                        expected="additional guard", observed="test missing", evidence="diff", impact="none-observed",
                                        likelihood="once", severity="minor", disposition="fix", owner=iid, fix="add coverage",
                                        **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
-                        advance("adversarial-review", dict(verdict="reject", change_risk="medium",
-                                                           evidence="missing guard", findings=[finding]))
+                        with patch.object(Delivery, "model", record_review):
+                            advance("adversarial-review", dict(verdict="reject", change_risk="medium",
+                                                               evidence="missing guard", findings=[finding]))
+                        rejected_head = meta()["delivery"]["head"]
+                        self.assertIsNone(review_contexts[0]["previous_reviewed_head"])
+                        self.assertNotIn("delta", review_contexts[0])
+                        self.assertEqual(review_contexts[0]["head"], rejected_head)
+                        self.assertIn("previous_findings", review_contexts[0])
+                        self.assertIn("value.h", review_contexts[0]["diff"])
+                        # A first review names no prior head: neither a delta nor a fallback notice may appear,
+                        # because a fabricated prior tells reviewers to look for a change that does not exist.
+                        self.assertNotIn("delta_unavailable", review_contexts[0])
+                        # The cumulative packet is still exactly base..head: a delta must add, never replace it.
+                        self.assertEqual(review_contexts[0]["diff"], git(state / where, "diff", "--no-ext-diff",
+                                                                        meta()["delivery"]["base"],
+                                                                        review_contexts[0]["head"]))
                         self.assertIn("sofa:q-rework", store.issue(iid)["labels"])
                         self.assertEqual((store.issue(iid)["priority"], meta()["delivery"]["round"]), (0, 2))
                         self.assertEqual(len(meta()["delivery"]["open_findings"]), 1)
@@ -166,7 +186,21 @@ class CompiledDelivery(unittest.TestCase):
                         advance("check-build")
                         verify()
                         lgtm = dict(verdict="LGTM", change_risk="medium", evidence="checked assigned scope", findings=[])
-                        self.assertEqual(advance("adversarial-review", lgtm), "human-gate")
+                        with patch.object(Delivery, "model", record_review):
+                            self.assertEqual(advance("adversarial-review", lgtm), "human-gate")
+                        rework = next(c for c in review_contexts if c["round"] > review_contexts[0]["round"])
+                        self.assertEqual(rework["previous_reviewed_head"], rejected_head)
+                        self.assertNotEqual(rejected_head, meta()["delivery"]["head"])
+                        self.assertTrue(rework["delta"].startswith("diff --git "))
+                        self.assertNotIn("delta_unavailable", rework)
+                        self.assertIn("test/extra.cpp", rework["delta"])
+                        self.assertNotIn("a/value.h b/value.h", rework["delta"])
+                        self.assertIn("value.h", rework["diff"])
+                        self.assertTrue(rework["previous"])
+                        # Exact equality, not a substring: a wrong prior head, an inverted range or a stray file
+                        # fails this executed assertion instead of passing on a coincidental hunk header.
+                        self.assertEqual(rework["delta"], git(state / where, "diff", "--no-ext-diff",
+                                                             rejected_head, meta()["delivery"]["head"]))
                         with self.assertRaisesRegex(Refused, "waiting"):
                             worker.advance(iid)
                         g = meta()["decision"]
@@ -257,6 +291,150 @@ def stopped_child(action):
 
 def stop_here():
     os.kill(os.getpid(), signal.SIGSTOP)
+
+
+class DeliveryGatePersonContract(unittest.TestCase):
+    """C4: a blocked-review question must still reach a person through gate()."""
+
+    def test_blocked_review_question_opens_exactly_one_person_gate(self):
+        bundles = json.loads(Path("fixture.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="sofa-gate-person-", dir="/var/tmp") as tmp:
+            root = Path(tmp)
+            src, issues, state, home = (root / n for n in ("source", "issues", "state", "home"))
+            for p in (src, issues, home):
+                p.mkdir()
+            token = root / "token"
+            token.touch(mode=0o600)
+            token.write_text(secrets.token_hex(32))
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                for path in (issues, src):
+                    git(path, "init", "-q")
+                    git(path, "config", "user.name", "Sofa conformance")
+                    git(path, "config", "user.email", "fixture@localhost")
+                for path, content in PROJECT.items():
+                    f = src / path
+                    f.parent.mkdir(exist_ok=True)
+                    f.write_text(content)
+                    if path.endswith(".sh"):
+                        f.chmod(0o755)
+                git(src, "add", ".")
+                git(src, "commit", "-qm", "gate person fixture")
+                base = git(src, "rev-parse", "HEAD")
+                initialize(state, src, base)
+                with serving(issues, token) as store:
+                    ledger = Ledger.create(state / "ledger.db", 1, 2)
+                    model = StepResults()
+                    model.traces = set()
+                    worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                      transport=model.transport,
+                                      select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                    policy = bundles["implement"]["policy"]
+                    iid = plan_task(store, base, policy, "Gate person task", "medium")
+                    def meta():
+                        return store.issue(iid)["metadata"]["sofa"]
+                    def advance(output=None, **kw):
+                        if output is not None:
+                            model.output = {**answer(), **output}
+                        return worker.advance(iid, **kw)
+                    advance(dict(related=[], evidence="read the native links"))
+                    advance(dict(verdict="protected", guards=[dict(criterion="value",
+                        path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                        wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                    advance(dict(edits=[edit(0, 1)]))
+                    advance()
+                    advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                        evidence="nonnegative value ran in the checked binary")]))
+                    advance(dict(probability=.8, checklist=dict.fromkeys(
+                        bundles["verify-quality"]["checklist"], "inspected diff")))
+                    advance(open_review=True)
+                    finding = dict(attribution="introduced", location="value.h:1", scenario="positive value",
+                                   expected="additional guard", observed="test missing", evidence="diff",
+                                   impact="none-observed", likelihood="once", severity="minor",
+                                   disposition="fix", owner=iid, fix="add coverage",
+                                   **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
+                    advance(dict(verdict="blocked", change_risk="medium", evidence="missing evidence",
+                                 findings=[finding]))
+                    m = meta()
+                    self.assertEqual(m["next_step"], "human-gate")
+                    decision = m["decision"]
+                    self.assertEqual(decision["state"], "waiting")
+                    self.assertEqual(decision["resume"], "adversarial-review")
+                    self.assertEqual(decision["revision"], m["delivery"]["head"])
+                    self.assertEqual(len(store.gates_for(iid)), 1)
+                    self.assertIn("Resolve missing review evidence", decision["question"])
+
+
+class MergeApprovalRouting(unittest.TestCase):
+    """C11: the merge approval stays a direct gate and records the approval gate id."""
+
+    def test_merge_approval_gate_stays_direct_and_records_approval_gate(self):
+        bundles = json.loads(Path("fixture.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="sofa-merge-approval-", dir="/var/tmp") as tmp:
+            root = Path(tmp)
+            src, issues, state, home = (root / n for n in ("source", "issues", "state", "home"))
+            for p in (src, issues, home):
+                p.mkdir()
+            token = root / "token"
+            token.touch(mode=0o600)
+            token.write_text(secrets.token_hex(32))
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                for path in (issues, src):
+                    git(path, "init", "-q")
+                    git(path, "config", "user.name", "Sofa conformance")
+                    git(path, "config", "user.email", "fixture@localhost")
+                for path, content in PROJECT.items():
+                    f = src / path
+                    f.parent.mkdir(exist_ok=True)
+                    f.write_text(content)
+                    if path.endswith(".sh"):
+                        f.chmod(0o755)
+                git(src, "add", ".")
+                git(src, "commit", "-qm", "merge approval fixture")
+                base = git(src, "rev-parse", "HEAD")
+                initialize(state, src, base)
+                with serving(issues, token) as store:
+                    ledger = Ledger.create(state / "ledger.db", 1, 2)
+                    model = StepResults()
+                    model.traces = set()
+                    worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                      transport=model.transport, approval_paths=["value.h"],
+                                      select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                    policy = bundles["implement"]["policy"]
+                    iid = plan_task(store, base, policy, "Merge approval task", "low")
+                    def meta():
+                        return store.issue(iid)["metadata"]["sofa"]
+                    def advance(output=None, **kw):
+                        if output is not None:
+                            model.output = {**answer(), **output}
+                        return worker.advance(iid, **kw)
+                    advance(dict(related=[], evidence="read the native links"))
+                    advance(dict(verdict="protected", guards=[dict(criterion="value",
+                        path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                        wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                    advance(dict(edits=[edit(0, 1)]))
+                    advance()
+                    advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                        evidence="nonnegative value ran in the checked binary")]))
+                    advance(dict(probability=.8, checklist=dict.fromkeys(
+                        bundles["verify-quality"]["checklist"], "inspected diff")))
+                    advance(open_review=True)
+                    advance(dict(verdict="LGTM", change_risk="low", evidence="checked assigned scope",
+                                 findings=[]))
+                    m = meta()
+                    self.assertEqual(m["next_step"], "human-gate")
+                    decision = m["decision"]
+                    self.assertEqual(decision["resume"], "merge")
+                    self.assertEqual(decision["revision"], m["delivery"]["head"])
+                    self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
+                    # C11: exactly one approval key in the delivery record, so a second recording or a
+                    # moved key fails here instead of passing silently.
+                    self.assertEqual(sorted(k for k in m["delivery"] if "approval" in k), ["approval_gate"])
+                    decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
+                    m = meta()
+                    self.assertEqual(m["decision"]["state"], "approved")
+                    self.assertEqual(store.issue(decision["id"])["status"], "closed")
 
 
 class ReviewResumeAfterKill(unittest.TestCase):
