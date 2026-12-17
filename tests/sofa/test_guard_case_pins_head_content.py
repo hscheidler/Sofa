@@ -37,7 +37,9 @@ class ProtectContractHeadContentGuard(unittest.TestCase):
         self.assertEqual(EDIT, UNCHANGED_EDIT)
         self.assertEqual(
             DELIVERY_CONTRACTS["implement"],
-            "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+            "Implement only the linked criteria in the permitted files. Return nonempty edits. "
+            "Edits may be empty when the reply carries per-criterion acknowledgement with "
+            "file:line evidence that head already satisfies the linked criterion. " + EDIT,
         )
 
 
