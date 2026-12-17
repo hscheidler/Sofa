@@ -19,9 +19,17 @@ on the candidate.
 - test_the_reconciled_path_still_clears_once_with_no_duplicate_recovery_event
   guards C4: the plain reconciled pause still clears exactly once with no sweep
   retirement and no duplicate ledger.recovered event.
-- test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied
-  guards C9's ledger half: after the sweep, the freed slot lets the same item be
-  admitted again, and the retired run's state is terminal.
+- test_the_claim_release_hands_an_owned_item_back and
+  test_the_claim_release_leaves_foreign_and_released_items_untouched guard C9's
+  claim half: the sweep's release_orphaned_claim hands an ACTOR-owned
+  in_progress item back to open/unassigned with the orphan note, and leaves a
+  foreign or already-released item untouched. Red at base (release absent).
+- test_a_failed_claim_release_is_named guards the review finding
+  orphaned-claim-release-failure-silent: a store failure is named via
+  issue.release_blocked, never swallowed silently.
+- test_the_claim_release_guards_the_notes_baseline guards the review finding
+  orphan-claim-release-notes-lost-update: the guarded update carries the
+  captured notes baseline, so a concurrent note is never clobbered.
 
 Wrong changes these cases must catch are recorded in the protect-tests guards and
 must be re-proved (mutation applied -> case fails -> reverted) at implement.
@@ -134,13 +142,13 @@ class WedgeSweepTests(unittest.TestCase):
     def test_the_claim_release_guards_the_notes_baseline(self):
         class RacingStore:
             def __init__(self):
-                self.update = None
+                self.calls = None
 
             def issue(self, item):
                 return {"status": "in_progress", "assignee": PROJECT_ACTOR, "notes": "old note"}
 
             def update(self, item, *, guard, set):
-                self.update = (item, guard, set)
+                self.calls = (item, guard, set)
                 raise controller.Refused("notes changed")
 
         fake = RacingStore()
@@ -148,7 +156,7 @@ class WedgeSweepTests(unittest.TestCase):
         with patch.object(controller, "_store", lambda repo: fake), \
                 patch.object(controller, "activity") as log:
             self.assertFalse(c.release_orphaned_claim("racy-item"))
-        self.assertEqual(fake.update[1]["notes"], "old note")
+        self.assertEqual(fake.calls[1]["notes"], "old note")
         self.assertEqual(log.call_args.args[0], "issue.release_blocked")
 
     def test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id(self):
