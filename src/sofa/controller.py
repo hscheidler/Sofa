@@ -962,23 +962,15 @@ class Controller:
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
-        # The catalogue's per-alias request cap (controller.py route_running/route_cap). An unreadable or
-        # non-mapping catalogue degrades to an empty cap map: route_cap then returns the gateway's serial default
-        # of 1, so every alias admits one in-flight worker at a time. Reported once as route.cap_unavailable; the
-        # factory keeps dispatching, throttled per route, instead of stopping.
-        caps, unreadable = {}, None
-        try:
-            caps = route_caps(repo)
-        except ERRORS as exc:
-            unreadable = f"{type(exc).__name__}: {exc}"
-        if not isinstance(caps, dict):
-            unreadable = unreadable or f"unexpected catalogue caps: {type(caps).__name__}"
-            caps = {}
-        self.route_caps = caps
-        # Report an unreadable catalogue once, lazily: construction runs in contexts (the trigger replay test)
-        # whose activity record must hold only their own events, so the notice rides the first pinned route the
-        # admission gate actually considers.
-        self.route_caps_error = unreadable
+        # The catalogue's per-alias request cap (route_running/route_cap) is read on the first pinned route the
+        # admission gate considers, never here: a Controller is built to answer status, and by tests, far more
+        # often than it dispatches, so construction pays no catalogue I/O and cannot delay the instance claim
+        # that notify() observes at launch. An unreadable or non-mapping catalogue leaves this map empty, so
+        # route_cap answers the gateway's serial default of 1 and the factory keeps dispatching, throttled per
+        # route, instead of stopping; load_route_caps records why for the once-only route.cap_unavailable notice.
+        self.route_caps = {}
+        self.route_caps_loaded = False
+        self.route_caps_error = None
         self.route_cap_reported = False
         # Each value is the earliest monotonic time its route may next announce saturation - a due threshold,
         # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
@@ -1566,6 +1558,31 @@ class Controller:
         return sum(1 for w in self.workers.values()
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
+    def load_route_caps(self):
+        """Read the catalogue's per-alias caps once, on the first pinned route the gate considers.
+
+        Lazy because a Controller build answers status and tests far more often than it dispatches, and a slow
+        or unreadable catalogue must not delay the instance claim serve() reports at launch. A catalogue that
+        raises, or answers in a shape that is not a mapping, leaves the empty cap map and records why, so
+        route_cap answers the gateway's serial default of 1 and no later poll re-reads the catalogue.
+        """
+        if getattr(self, "route_caps_loaded", False):
+            return
+        self.route_caps_loaded = True
+        caps: object
+        try:
+            caps = route_caps(self.repo)
+        except (*ERRORS, AttributeError) as exc:
+            # A guard case drives advance() on a partly built Controller with no repo, and a catalogue seam that
+            # answers in an unexpected shape is unreadable too: neither may abort dispatch, both take the
+            # serial-cap default route_cap already applies to an empty map.
+            self.route_caps_error = f"{type(exc).__name__}: {exc}"
+            return
+        if not isinstance(caps, dict):
+            self.route_caps_error = f"unexpected catalogue caps: {type(caps).__name__}"
+            return
+        self.route_caps = caps
+
     def route_running(self, model):
         """How many in-flight workers are pinned to one model alias - the count the admission gate compares
         with route_cap. Counted per alias, not per provider: the contention this gate answers is on one gateway
@@ -1823,8 +1840,13 @@ class Controller:
             # and its concurrency is the profile's classifier slots counted above, so a catalogue cap must not
             # throttle it to the serial default and undo the dedicated classifier slot.
             pinned = bool(model) and spec.get("cursor") not in CLASSIFIERS_SET
+            if pinned:
+                # One read per launch, on the first pinned route: the gate below and the once-only outage
+                # report both consume that map, so neither re-reads the catalogue while it holds an item.
+                self.load_route_caps()
             # getattr defaults: guard cases build a Controller via __new__ without __init__, so keep the gate
-            # from raising AttributeError there; __init__ sets all three unconditionally.
+            # from raising AttributeError there; __init__ sets all of them unconditionally, and load_route_caps
+            # returns at once after the single read.
             if (pinned and getattr(self, "route_caps_error", None)
                     and not getattr(self, "route_cap_reported", False)):
                 # The catalogue was unreadable at launch. Report that once, on the first pinned route the gate
