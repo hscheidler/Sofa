@@ -219,6 +219,43 @@ class BindingsDeclaredResolvedTest(unittest.TestCase):
         self.assertEqual(stamp, expected)
 
 
+class DeclaredProfileNameHelperTest(unittest.TestCase):
+    """dc-2: the shared declared-name resolver keeps the documented contract.
+
+    Guard added by protect-tests for the new `declared_profile_name` helper
+    the change adds beside `profile_name`. Pins the requirement, never the
+    current output: `profile` wins, `planner` is the fallback, and a missing
+    or empty declaration resolves to None -- no 'mvp' default, no ValueError.
+    The helper symbol is imported inside the test body, so the runner's
+    differential proof fails at the protection base -- the helper does not
+    exist there yet and every case here is a pending red -- and passes at
+    head, where each case pins the contract directly.
+    """
+
+    def _declared(self, template):
+        from sofa.profile import declared_profile_name
+
+        return declared_profile_name(template)
+
+    def test_profile_key_wins(self):
+        self.assertEqual(self._declared({"profile": "x"}), "x")
+
+    def test_planner_key_is_the_fallback(self):
+        self.assertEqual(self._declared({"planner": "y"}), "y")
+
+    def test_profile_key_wins_over_planner(self):
+        self.assertEqual(self._declared({"profile": "x", "planner": "y"}), "x")
+
+    def test_empty_mapping_resolves_to_none(self):
+        self.assertIsNone(self._declared({}))
+
+    def test_empty_profile_key_resolves_to_none(self):
+        self.assertIsNone(self._declared({"profile": ""}))
+
+    def test_none_template_resolves_to_none(self):
+        self.assertIsNone(self._declared(None))
+
+
 class FileIssueProfileRefusalTest(unittest.TestCase):
     """dc-7 at src/sofa/project.py:77 (file_issue): no silent mvp default.
 
