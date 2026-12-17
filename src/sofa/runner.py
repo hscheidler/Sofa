@@ -267,8 +267,11 @@ def answer_schema(bundle):
     # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
     indirect = {**assessment, "properties": {**assessment["properties"],
                                              "impact": {"type": "string", "enum": ["indirect"]}}}
+    # A criterion may carry the revision its check was pinned to. The premise is optional: a criterion about
+    # candidate-tree state pins nothing, so omitting the field must stay a valid answer.
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
-                     "check": string, "expected": string, "artifact": string})
+                     "check": string, "expected": string, "artifact": string, "revision": string},
+                    optional=("revision",))
     task = obj({"key": string, "title": string, "description": string,
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},

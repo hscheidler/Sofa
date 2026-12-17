@@ -458,13 +458,23 @@ def assessment(policy, cls, data):
     return a
 
 
+# A criterion's revision premise names one commit state: 40 lowercase hex, as a git sha is written. A short,
+# mixed-case or non-string value would read as pinned while resolving against nothing, so it is refused by name.
+REVISION = re.compile(r"[a-f0-9]{40}")
+
+
 def criteria(values):
     found = {}
     for c in seq(values, "criteria"):
+        need(isinstance(c, dict), "invalid criterion: expected an object")
         key = text(c.get("id"), "criterion ID")
         need(key not in found and c.get("kind") in ("executable", "checklist"), "invalid criterion: " + key)
         for k in ("check", "expected", "artifact"):
             text(c.get(k), k)
+        if "revision" in c:
+            # Optional: an unpinned criterion stays byte-identical to before. Present, it must name one commit.
+            need(isinstance(c["revision"], str) and REVISION.fullmatch(c["revision"]) is not None,
+                 "invalid criterion revision: " + key)
         found[key] = c
     return found
 
