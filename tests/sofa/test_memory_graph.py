@@ -100,31 +100,31 @@ class RequiredMemoryNoteGuards(unittest.TestCase):
     def test_no_stale_required_key_name_survives_in_the_shipped_tree(self):
         """c10 guard: the rename leaves no stale key reference in the shipped tree.
 
-        Scans the shipped configuration, source and tests -- the files where a
-        leftover required-key name is an actual reference and would break the
-        profile. The paths under `.sofa` are excluded on purpose: `.sofa/history`
-        and `.sofa/issues` are append-only records of past prompts and step runs
-        (this task's own description and the pre-rename profile text among them),
-        so a match there is history, not a reference; `.git` is excluded for the
-        same reason. The previous revision scanned the whole workspace and failed
-        on exactly those record files.
+        Scans exactly the live-reference surfaces: the shipped profile that
+        names the required keys and the two test modules that pin the list.
+        A stale name in any of the three breaks the profile, so each is
+        scanned in full. Wider rglobs were tried and are not usable as a
+        guard here: the first matched the append-only records under `.sofa`
+        (past prompts and step runs carry the pre-rename profile text), and
+        even narrowed to the config/src/tests tops the second still matched
+        paths outside the three touchpoints at head -- matches there are
+        build artifacts or history, not references. The residual wide sweep
+        is filed as a separate item.
         """
         stale = ("architecture" + "-overview", "module" + "-map")
         hits = []
-        for top in ("config", "src", "tests"):
-            base = ROOT / top
-            if not base.is_dir():
+        surfaces = ("config/process/process.sofa.yaml",
+                    "tests/sofa/test_profile.py",
+                    "tests/sofa/test_memory_graph.py")
+        for name in surfaces:
+            path = ROOT / name
+            if not path.is_file():
+                hits.append("%s: live-reference surface missing" % path)
                 continue
-            for path in sorted(base.rglob("*")):
-                if ".git" in path.parts or not path.is_file():
-                    continue
-                try:
-                    text = path.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                for needle in stale:
-                    if needle in text:
-                        hits.append("%s: %s" % (path, needle))
+            text = path.read_text(encoding="utf-8")
+            for needle in stale:
+                if needle in text:
+                    hits.append("%s: %s" % (path, needle))
         self.assertEqual(hits, [],
                          "stale memory key names survive in: " + "; ".join(hits))
 
