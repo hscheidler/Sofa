@@ -31,6 +31,8 @@ triggers. Graphs below name queues, never positions.
 | `ktlo` | scheduled scan (compute), CVE event trigger, or a `ktlo` item filed directly by an operator, an agent or an adapter | 1i, then 1j for the work in the code base | empty |
 | `refactoring` | scheduled statistics, external triggers; classified internal refactors in M1 | 1j or M1 `imported-refactoring` | empty |
 | `pull-request` | 1f | 1g | empty |
+| `low-value-candidates` | 1c/1e/1h/1i/1j classification when benefit is below the measured overhead floor | scheduled improvement review (1j) | grouped-or-dropped |
+| `improvement-review` | the scheduled interval trigger (monthly by default, quarterly optional) | 1j memory/candidate review | empty |
 | `failed-work` | any step past its retry limit | operator review | empty |
 
 **Decision — queue encoding.** A queue is a label, not metadata. `bd ready` filters labels
@@ -109,6 +111,9 @@ entry for the full factory does not by itself enable a step in M1.
 | `group-updates` | Group updates by rule, generate issues | model · work | `group-updates` | `s` | issues and tasks |
 | `gather-statistics` | Statistics over changes and defects | compute · sensor | none (jscpd, dependency-cruiser, Stryker) | `none` | `refactoring` items |
 | `generate-refactoring` | Generate issues and tasks | model · work | `generate-refactoring` | `s` | issues and tasks |
+| `review-file-memory` | Scheduled review of file-memory observations | model · work | `review-file-memory` | `s` | stale observations removed; valuable grouped work orders promoted to refactoring intake |
+| `review-low-value-candidates` | Scheduled grouping of rejected low-value candidates | model · work | `review-low-value-candidates` | `s` | one refactoring intake issue per valuable group; consumed candidates closed |
+| `risk-audit` | Verify actual change risk and select the sufficient review perspectives | model · sensor | `risk-audit` | `s` | verified `change_risk`, `perspectives`, reviewer subset and rationale |
 | `retrospective` | Retrospective of this step run | model · work | common blurb | `s` | trace entry |
 
 ### Sensor signals
@@ -126,6 +131,7 @@ signals to routes; a signal the profile does not route is a configuration error.
 | `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected` raises the task's risk under the block's criteria and re-enters `protect-tests`; the test set is never weakened |
 | `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one signal per `done_criteria` id: `pass` · `fail` · `unverifiable` | `sensors-touched` stops the round as a hard failure. A criterion counts as met only when a check verified it: `fail` or `unverifiable` is a failure and returns to `implement`, because the criterion belongs to this task and unverified is not verified. `unverifiable` names the check that could not run and why |
 | `verify-quality` | `predicted-pass` (probability plus the checklist items it judged) · `not-predictable` | Coordinator judgement only: M1 configures no threshold, and `not-predictable` opens the review rather than skipping it |
+| `risk-audit` | verified risk level and a policy-valid perspective subset | May not downgrade the classified `change_risk`. A raised actual risk expands the review to the full actual-risk perspective set; a matching/lower risk may narrow the set to the mandatory `review-behavior` + `review-test-evidence` plus selected perspectives within the reviewer cap. Records the decision on the task at the reviewed head |
 | `adversarial-review` | `pass` · `fail` · `blocked` (a required perspective or its evidence was unavailable) | A review always decides: `pass` is LGTM for this change, `fail` rejects it with the findings that cause it. `blocked` → the human gate, never a pass. `fail → rework`, and rounds converge: a round that finds no worse open finding than the previous round ends the review; a round that finds worse ones escalates to the human gate instead of looping, so the loop cannot exceed `verify_rounds_max` (Tenet 4) |
 | `bisect-blame` | `blamed` with the change id · `not-determinable` | `blamed` marks that change defective in the store, so its step runs and cost are attributed by §2d. Runs only after the defect is reproduced — bisecting needs the scenario — and is skipped for work that has no reproduction |
 
@@ -223,9 +229,17 @@ reproduce ⊣ [not reproducible → unreproducible-defects]
 must not contradict them. The runner preserves the pre-implementation tests and their baseline
 from reproduction/definition of done and supplies them to the task worktree and verifier.
 
-**Decision — `diagnostic-coverage` runs after `reproduce`.** `reproduce` records `diagnostic_gaps[]`;
-this step turns actionable gaps into costed Operations tasks with risk and a checkable criterion.
-These enter implementation; the source defect is not itself an Operations task.
+**Decision - `diagnostic-coverage` runs after `reproduce`, and is optional.** `reproduce` records
+`diagnostic_gaps[]`; this step may turn obvious cheap gaps into costed Operations tasks with risk and a
+checkable criterion. Nothing forces a task per unreproducible defect: gaps that are speculative or not
+clearly cheaper than their overhead are kept as file-memory observations for the scheduled review.
+
+**Decision - internally logged evidence fast-tracks intake.** An internal defect filed with a complete pinned
+evidence object (location, failing sensor/command, expected vs observed, optional revision) is routed directly
+to classification and, when assessed, released as one work-order task with its executable criterion from that
+evidence — skipping reproduce, bisect-blame, diagnostic-coverage, define-done and plan-tasks. An internally
+logged item marked `trivial` goes directly to classification without those intake tasks. Incomplete or
+unverified evidence never takes the shortcut.
 
 ### 1d. Unreproducible defects
 
@@ -258,6 +272,13 @@ worktree → related-tasks → protect-tests → implement
 loop back to `implement` while a sensor fails and rounds remain
 ```
 
+**Decision - bounded drive-by fixes are part of rework.** File-memory observations whose path is already in
+the task's touchpoints and whose severity/effort is small may be folded into the existing task's rework pass
+instead of paying a new issue/PR lifecycle. The bound is strict: same touchpoint files only (new tests allowed),
+no new public API/config/dependency/schema or risk-tier increase, at most two observations per pass, and at most
+50 changed lines or 10% of the task diff. Anything larger, risky, or requiring design becomes a file-memory
+observation for the scheduled review.
+
 **Decision — `bisect-blame` runs after `reproduce`, not here.** Bisecting needs the reproduction
 scenario, so the step sits in the defect graphs (§1c, §1h) behind `reproduce`: it identifies the
 change that introduced the defect, marks that change defective in the store, and §2d then
@@ -274,10 +295,57 @@ is never read as a pass.
 
 **Decision G2 — one corrective-round counter per task.** Failed pre-review checks return to
 `implement` in place. Failed review or merge checks return the same task to `rework` with its
-workspace and evidence. Each correction, including tests only, counts once against the risk
-level's `verify_rounds_max`; the initial implementation is not a correction. If another
-correction would exceed the cap, park in `failed-work` for operator review. Restarts and queue
-moves do not refresh it. An infrastructure retry is not a correction to the candidate.
+workspace and evidence. Each candidate (`work_contract`) correction counts once against the risk
+level's `verify_rounds_max`; the initial implementation is not a correction. Guard/test-only
+failures are owned by `protect-tests` and use its budget-free repair path, not this counter. If
+another candidate correction would exceed the cap, the referee decides, then the item parks in
+`failed-work` for operator review. Restarts and queue moves do not refresh it. An infrastructure,
+timeout, output-contract or guard/test-repair failure is not a correction to the candidate.
+
+**Decision — failure taxonomy and retry ownership.** Every failed attempt has one recorded cause:
+`provider_pre_inference` (429/5xx/connection or paused pool), `provider_configuration` (401/403/404,
+model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `provider_timeout`
+(provider/step deadline), `output_contract` (malformed or incomplete model reply), or `work_contract`
+(the candidate failed checks, criteria, review or integration). Only `work_contract` consumes the
+task's correction/retry budget. Retryable provider/timeout/output-contract failures release the item
+with no retry charged, keep the model backoff exponential, and never hold the item. Provider
+configuration and budget failures fail fast at the controller/provider level: dispatch pauses and an
+alarm names the provider fault instead of retrying every queued item against the same broken route
+or exhausted key.
+
+**Decision — output contracts are soft where non-load-bearing and repaired in-session.** The shared
+`retrospective` and `handover` blocks are bookkeeping, not the step's load-bearing answer: missing,
+blank, wrong-typed or nested fields normalize to `none`, and an off-contract enum normalizes to its
+unknown-safe member rather than failing a step. Load-bearing step keys (edits, guards, criterion
+verdicts, findings) stay required. When one is missing or semantically incomplete, the runner makes
+one more request in the already-open model session with the concrete complaint, keeping the same
+messages and worktree context; only a second violation is an `output_contract` failure, which defers
+without charging the item rather than discarding otherwise-good work.
+
+**Decision — timeouts recover, never fail the item.** A step or provider timeout is
+`provider_timeout`, not a work-item failure. The controller kills the worker, retires the pending
+request as interrupted (cost zero), clears any unreconciled-request pause, and returns the item to
+its queue with no retry charged and its worktree, branch and recorded progress intact. The retry
+resumes the same task and reuses the existing durable/logged context (OpenCode session, research
+carry, guard-proof carry, completed review perspectives) instead of starting blind.
+
+**Decision — deterministic differential guard proofs and test ownership.** `protect-tests` owns the
+acceptance tests and guards it adds or edits; the implementer owns production code and any new test
+file it adds after protection. Ownership is derived from guard declarations, the protection commit
+and the diff the review already sees, so no separate ownership metadata is stored. Each guard is
+proven deterministically: its case must pass at head and fail on a disposable tree with the
+implementation reverted to the protection base while the guard tests stay at head. A model-supplied
+`{path,old,new}` textual mutation is an optional fast path only; when it is stale or does not apply,
+the runner re-anchors or falls back to the differential proof instead of returning a preimage
+correction. The deterministic differential proof is authoritative.
+
+**Decision — guard/test repair has no fixed budget and never parks in `failed-work`.** Guard/test-only
+failures — a broken guard definition, a weak/failed/missing guard proof, a stale or unknown guard, an
+added test that breaks checks, or a protected-test edit routed to protection — go to the
+`protect-tests` owner path. No fixed repair count is configured. The runner judges progress by failure
+state: a new state continues repair, while a repeated or oscillating state with no progress opens a
+human gate with the worktree, branch and evidence preserved. Guard/test-only failures never park in
+`failed-work`.
 
 **Decision — `verify-quality` predicts the review, it does not repeat it.** Repeating the whole
 adversarial review inside the loop costs more than the loop saves: a loop-back at review level is
@@ -292,9 +360,16 @@ its score feeds that judgement, not because it gates on a threshold.
 ### 1g. Pull request validation
 
 ```
-ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → rework, worse-findings round or blocked → human-gate]
+ci-wait (gate, only when the project has CI)
+→ risk-audit → adversarial-review ⊣ [fail → rework, worse-findings round or blocked → human-gate]
 → human-gate (gate, only when required by rule) → merge
 ```
+
+`risk-audit` is an independent verifier turn after implementation and after any merge-conflict resolution. It
+checks the actual diff against the classified `change_risk`, may raise but never lower it, and selects a
+policy-valid subset of review perspectives (always keeping `review-behavior` and `review-test-evidence`). A
+raised risk uses the full perspective set for the actual risk; the auditor's verified head is recorded with the
+subset so adversarial-review uses exactly that selection.
 
 `adversarial-review` returns `pass`, `fail` or `blocked` (§2 Sensor signals): `blocked` means a
 required perspective or its evidence was unavailable, and it goes to the human gate rather than a
@@ -366,11 +441,36 @@ carries the security and license review before delivery. Updates below a configu
 merge without further review. Vulnerability fixes bypass the schedule and the limit on open
 updates. Release notes are internet content and carry `sofa:untrusted`.
 
-### 1j. Refactoring
+### 1j. Refactoring and improvement review
 
 ```
 gather-statistics (scheduled statistics) → generate-refactoring → ready-for-implementation
+
+scheduled interval trigger (default 30d, optional 90d quarterly) → improvement-review:
+  review-file-memory → review-low-value-candidates → close review run
 ```
+
+**Decision - improvement observations live in file memory, not tracker chores.** Review nit-picks, research
+asides and other improvement ideas are recorded as structured observations in the memory note for the cited
+source file (`source-file--<path>`) carrying source, revision, location, scenario/evidence and severity. They do
+not enter the tracker until the scheduled `review-file-memory` step promotes a coherent group whose expected
+benefit clears the system's measured overhead. The scanner is the only consumer and also removes stale, already
+fixed, duplicate or ignored entries. It runs as a scheduled review step (monthly by default, quarterly
+configurable) with the same low-cost review skills, not as an ordinary task passing through planning.
+
+**Decision - classification rejects low-value work into a separate candidate queue.** Classification and
+indirect classification use a disposition `not-worth-it` when the expected benefit is below the measured
+resolution overhead for the estimated work. Such items park in `low-value-candidates` (not failed-work), and the
+scheduled `review-low-value-candidates` step groups related candidates into one complete work order issue in
+the refactoring intake only when the combined value clears the threshold; consumed candidates close. An empty
+grouping outcome is normal.
+
+**Decision - the value threshold is measured, not configured.** The runner computes an `value_threshold`
+snapshot from the ledger's own median runs, requests and cost per completed item. Classification and both
+scheduled scanners receive that snapshot as evidence. When the system's overhead rises the bar rises; as it
+becomes more efficient more work qualifies. There is no operator-configured ROI constant and no intake/WIP cap
+(the business owner controls concurrency and capacity through model request limits). Scanners are rate-limited
+by their scheduled interval (monthly default, quarterly optional).
 
 **Decision — refactoring is not valueless, so it is not classified by `classify-work-items`.**
 Refactoring's value is indirect: it keeps the development process from slowing down, and it reduces
@@ -417,9 +517,24 @@ so an exit-gate timer runs alongside its preparation task — right for a cooldo
 deadline after an event.
 
 In M1 decisions and risk approvals are recorded and answered manually in Beads. Only the
-affected item waits; expiry parks and notifies without approving. M2 adds the agent message
-board and an inbox over these decisions. It does not recreate gates or change the version under
-which an in-flight item runs.
+affected item waits; expiry parks and notifies without approving.
+M2 adds the agent message board and an inbox over these decisions. It does not recreate gates
+or change the version under which an in-flight item runs.
+
+**Decision — every §4a clause has one named implementation point in M1.** The Workbench
+inbox is M2 (declared `absent` in `config/process/process.sofa.yaml`); M1 carries the same
+contract on the gate record and on the work item, so no §4a clause is left without a named
+implementation point while the inbox is missing.
+
+| §4a clause | implementation point |
+|---|---|
+| aggregate | one read over the project store: a gated item is absent from `sofa.decisions.offers` tasks and reported as a blocker, so one query answers for every open gate the operator owns |
+| order | the gate's blocked work item carries its `priority.yaml` rank; the number of items the gate blocks is the second key, and the screen that sorts on both arrives with the inbox in M2 |
+| situation, choices, consequences, link | the gate record holds the question with its choices and their consequences, plus the link to the work item it blocks |
+| one action | `sofa.decisions.decide` records one decision per gate: a non-owner answer is refused, and repeating an answer leaves one record (`tests/sofa/planning_conformance.py`) |
+| owner, deadline, reminders, escalation | `owner` and `deadline` ride on the gate; `human_gate.on_timeout: park-and-notify` notifies the operator and parks the item instead of approving it, and `sofa.decisions.tick` marks a passed deadline `expired` |
+| who and when | the recorded decision keeps the actor who answered and the time it was answered; `tests/sofa/test_inbox.py` (`InboxAnswerTests.test_inbox_answer_records_actor_and_time`) reads both back |
+| channels through adapters | a channel is an adapter entry: `human_gate.channel: beads` is the one this build answers in, and `alarms.channels.configured` names the channels a deployment may add |
 
 **Gap G5 — a gate cannot branch on its own timeout.** Beads gates have no timeout semantics beyond
 `timer`, and a `gh:*` timeout escalates rather than acts. "If the reporter does not answer in time,
@@ -516,9 +631,11 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: git_host 4; Chufu 1 | declared and validated only |
 | `agent_pool` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: max 4; Chufu 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8; other deployments 1 | enforced by the gateway, not by the controller |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller |
 
-Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, other deployments 1), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, the same 8 carried by glm at `gateway/strata.yaml:34` and by the remaining catalog routes at `gateway/strata.yaml:56`; 1 is only the fallback for an entry that sets no cap), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+
+Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`gateway/strata.yaml` lines 28, 34 and 56 — deepseek, glm and the remaining catalog routes), so the earlier `other deployments 1` claim was wrong: 1 is only the fallback for a deployment entry that sets no cap. The profile's `per_provider` strata value (4) sits below that catalog cap (8), so the profile narrows concurrency and never asks for more than the gateway enforces. Guards: `tests/sofa/test_concurrency_limit_single_source.py` pins this profile-versus-catalog relation, and `tests/sofa/test_concurrency_knob_doc_guard.py` pins this table and paragraph, including a row case that fails if the corrected cap wording is reverted.
 
 `per_queue`, `per_provider`, `per_resource` and `agent_pool` are declared in the profile and validated by `profile.validate_profile`, but the controller does not enforce them today: only `per_project` is read, by `concurrency()`. `concurrency()` falls back to 1 on any exception raised by the profile loader, so a broken profile narrows concurrency instead of widening it.
 
@@ -583,7 +700,7 @@ The effective concurrency and agent pools.** Limits per project, queue, model pr
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap including test-only corrections |
+| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget and escalates to a human gate instead of `failed-work` |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Settled: the runner owns deadlines, watches and on passing closes the gate and opens the alternate branch |
@@ -598,3 +715,79 @@ The effective concurrency and agent pools.** Limits per project, queue, model pr
 | G14 | Effort-proportional verification: nothing let a low-risk change get less verification than a high-risk one | §2, §5 | Deferred, out of MVP scope: `check-build`, `verify-done` and `adversarial-review` stay on at every level. Proportionality is expressed by the severity's and risk's sensor set, reviewer cap, perspective list and round cap. The encoding must not change when the switch comes into scope |
 | G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized: no step said where a measured value replaces the default, and there was no record of what a measured value measured or when it reverts | `classify-indirect`, §2a, `review-prediction` | Settled: the Coordinator owns `threshold_record` artifacts (value, measure, sample size, setting run, revert condition — Work Item Schema.md §3) and updates them from the step-run traces joined to the work item (§6.7, §6.16); the ledger's estimate-versus-actual cost per run is the measurement, and the classifier records the criteria and evidence it matched as what a measured threshold is compared against (§6.14). M1 still runs empirical first: it configures no measured threshold for `verify-quality`, only a prediction plus Coordinator judgement, so every record starts at the default with no revert condition yet |
 | G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | README § Effect keys, `risk.yaml`, §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |
+
+## 8. Operations runbook
+
+Operator-facing facts a deployment needs. Root README.md keeps its own copy until the cleanup step that owns removing it; this section is the design copy that the later README cleanup points at.
+
+### 8.1 First run in Chufu
+
+In Bash inside the Linux devcontainer:
+
+```bash
+unset -f sofa 2>/dev/null       # only if an older experiment defined a shell function
+cd /workspaces/b-tree
+sofa init .
+sofa import-chufu-todo .        # optional; unchanged entries are reused
+sofa status .
+sofa launch .
+```
+
+`sofa init .` proposes the **Chufu intake and planning** workflow in this checkout, confirms the local OpenAI-compatible API base (default `http://host.docker.internal:8080/v1`), picks a model from its `/models` inventory, and confirms the decision owner and step timeout. Discovery sends neither an API key nor issue text. `sofa launch .`, not `init`, authorizes processing with the saved binding. No separate gateway virtualenv or manual ledger setup is needed. `sofa init . --workflow chufu` selects this workflow in another project or changes a model; `sofa init . --workflow none` gives a database with no model work.
+
+`sofa status .` reports the resolved workflow, eligible count, active issues and steps, the log path and health. `sofa shutdown .` stops taking new work, names the active steps and waits for them; Ctrl-C while waiting (or `--force`) cancels the remaining worker trees and holds interrupted issues for inspection.
+
+### 8.2 Controller log and step transcripts
+
+To choose log destinations:
+
+```bash
+sofa launch . -v --step-logs "$HOME/sofa-logs/steps" --controller-log "$HOME/sofa-logs/controller.log"
+```
+
+Both paths are optional and relative paths use the caller's current directory. Missing directories are created. Choose a step directory other users cannot write to and a private, regular controller log (new files use mode `600`). `-v`/`--verbose` sends startup progress to stderr; successful launch JSON stays on stdout. A fresh launch renames the previous controller log to `<logfilename>.YYYY-MM-DD` (UTC) and starts the new one with a `controller.startup` banner naming the installed build ID and the kernel, Python, SQLite, PyYAML, Git, OpenCode and `unshare` versions.
+
+`sofa status .` reports `log` (controller activity), `step_logs` (attempt files), and `active_steps[].step_log` (the file to follow now). In the devcontainer:
+
+```bash
+status=$(sofa status .)    # still prints JSON when a health check fails
+tail -F "$(jq -r .log <<<"$status")"
+step=$(sofa status . | jq -r '.active_steps[0].step_log // empty')
+if [[ -n $step ]]; then tail -F "$step"; fi
+```
+
+The controller logs claims, starts, completions, retries, holds, idle periods, shutdowns, failures and the returned retrospective. Each model attempt gets its own timestamped JSONL transcript in the step directory: `provider.request` for the prompt, `provider.response` for the answer and reasoning, `tool.result` for each command's exit status and bounded output, and the `bridge.*` records for the local socket. When a result is published its retrospective is written beside the same transcript, so `step-abc.jsonl` gets `step-abc.retro.jsonl`. By default logs stay in private operator state, not Git; they include full issue text and model output, so treat them as sensitive.
+
+### 8.3 Where files live
+
+| Location | Contents |
+| --- | --- |
+| `~/devtools/bin/sofa` | Installed executable; no staging-directory symlink |
+| `~/devtools/libexec/sofa/` | CLI implementation and private Python dependencies |
+| `~/devtools/share/sofa/` | Workflow templates, skills, model defaults and vocabularies |
+| `<project>/.sofa/project.json` | Project settings; can be committed. `init` never stages or commits files. |
+| `<project>/.sofa/issues/` | Project-owned ottoman issue store |
+| `$XDG_STATE_HOME/sofa/projects/<id>/` | Operator-approved endpoint, ledger, worktrees, traces and log; defaults under `~/.local/state` |
+
+`workflow` in the project config can be `shared:chufu-intake.json`, `shared:sofa-native.json`, `shared:spec-driven.json`, or a JSON filename relative to `.sofa/`. `skills` maps skill IDs to files under `.sofa/` or `shared:<skill-id>`; an empty mapping uses installed skills. `models` names the approved planner, a local JSON file or `shared:static.json`. Project settings cannot authorize a new network endpoint. Concurrency knobs stay as documented in §6 item 4, including `scheduling.concurrency` and `per_provider`.
+
+### 8.4 Classifiers, pool models and daily budgets
+
+The workflow chooses the step; the controller assigns different ready issues to idle models. The local planner has one slot. To propose another, add a `classifiers` list beside `planner` and `providers` in the model declaration. Each entry must already be registered under `providers.openrouter` and have an installed zero-price deployment with fallback disabled. An omitted or empty list keeps single-worker behavior. Catalog registration is not approval.
+
+For a project where the operator wants hosted classification, run `sofa init . --workflow chufu` to review the selected models and bind an operator-managed local LiteLLM gateway. That gateway must serve the installed aliases, expose `/v1/models` and return `x-litellm-model-id` on completions. Sofa does not start it. For an authenticated gateway, place a scoped LiteLLM client key in `classifier-gateway.key` beside the private `operator.json`, readable only by the operator (mode `600`); Sofa sends it only to the selected gateway. Changing the list requires fresh approval, and the project file cannot change the gateway endpoint.
+
+`sofa status .` reports registered catalog entries under `health.planner.registered_providers`; they are catalog entries, not fallbacks and not a claim that the gateway is running. Only `internal-intake.separate-defects` uses the additional slots. An unavailable pool member is shown under `unavailable_models` and checked again after a minute; it does not take down a healthy peer.
+
+OpenRouter limits `:free` models per UTC day (50 requests, or 1000 once at least 9 credits have been purchased) across every key on the account. Set the limit for a pool member beside `classifiers`:
+
+```json
+"classifiers": ["nvidia/nemotron-3-ultra-550b-a55b:free"],
+"daily_requests": {"nvidia/nemotron-3-ultra-550b-a55b:free": 50}
+```
+
+Sofa counts the requests it sent to that model since 00:00 UTC. At the limit it stops offering the model work until the next 00:00 UTC (`model.budget_exhausted`; `sofa status` lists it under `unavailable_models`). Sofa can see only its own requests, so the count is a lower bound; the provider stays authoritative. A 429 whose body says `limit_source: openrouter_free_tier_daily` means the budget is spent, whoever spent it: Sofa treats the remaining budget as zero until the reset time in `X-RateLimit-Reset` and records that in the ledger, so a restart does not probe again. Any other 429 (per-minute, upstream capacity) keeps the deferral retry with backoff: the first wait is one minute, then it doubles up to a cap, and the deferred attempt is not charged a retry. Changing `daily_requests` changes the workflow version; drain and relaunch to apply it.
+
+### 8.5 Install prerequisites
+
+On Linux, run `python3 src/install/install.py --prefix "$HOME/devtools"` from the Sofa source tree using Python 3.10+ with PyYAML, then put the prefix's `bin` on `PATH`. The controller requires Git, `unshare` with user/PID namespaces, and OpenCode for model workflows. Offline source inspection requires Bubblewrap (`bwrap`, with `--disable-userns` support), `prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer (Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`). Launch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`. If isolation is unavailable, launch reports the failed check; Sofa never falls back to running a command in the live checkout.

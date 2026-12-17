@@ -326,6 +326,26 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         self.assertEqual(strata["model"], "openrouter/qwen/qwen4-35b-a3b")
         self.assertEqual(strata["max_parallel_requests"], 8)
         self.assertNotIn("request_timeout", strata)
+        # Strata's declared rates and routing cap are pinned as a pair, so a silent edit to either side of
+        # the route is caught here (test_strata_price_pin_guard.py pins the same numbers on their own).
+        self.assertEqual(strata["input_cost_per_token"], 2.4e-8)
+        self.assertEqual(strata["output_cost_per_token"], 1.44e-7)
+        strata_provider = strata["extra_body"]["provider"]
+        self.assertFalse(strata_provider["allow_fallbacks"])
+        self.assertEqual(strata_provider["max_price"], {"prompt": 0.03, "completion": 0.18})
+        # Strata's rate sits BELOW its cap (deepseek's equality rule does not apply here): both sides are
+        # compared x1e6 with Decimal, so a cap that falls to or under the declared rate goes red instead of
+        # passing as headroom, and the rate x1e6 must still equal the cited list price.
+        self.assertEqual(Decimal(str(strata["input_cost_per_token"])) * PER_MILLION, Decimal("0.024"),
+                         "strata input rate x1e6 must equal the cited list price 0.024 per million")
+        self.assertEqual(Decimal(str(strata["output_cost_per_token"])) * PER_MILLION, Decimal("0.144"),
+                         "strata output rate x1e6 must equal the cited list price 0.144 per million")
+        self.assertGreater(Decimal(str(strata_provider["max_price"]["prompt"])),
+                           Decimal(str(strata["input_cost_per_token"])) * PER_MILLION,
+                           "strata prompt cap 0.03/M must stay strictly above the declared rate 0.024/M")
+        self.assertGreater(Decimal(str(strata_provider["max_price"]["completion"])),
+                           Decimal(str(strata["output_cost_per_token"])) * PER_MILLION,
+                           "strata completion cap 0.18/M must stay strictly above the declared rate 0.144/M")
         self.assertNotIn("equal to the routing cap", block_comments(catalog_text(), "strata").lower(),
                          "strata's rate is 0.024/0.144 per million, below its 0.03/0.18 cap; say headroom")
         self.assertEqual(catalog["router_settings"], {"num_retries": 0, "fallbacks": []})

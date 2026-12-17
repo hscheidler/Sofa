@@ -45,14 +45,88 @@ def positive_int(value):
     return type(value) is int and value > 0
 
 
+def self_deploy_after_merges(profile_doc):
+    '''The `self_deploy.after_merges` count a parsed profile declares.
+
+    The one parse rule for the block: `settings` (the read path) and
+    `validate_profile` (the load path) both call this function, so the two
+    surfaces cannot drift apart about what the setting means. An absent block
+    is the default of 1 -- the trigger runs unless the profile disables it --
+    and a present 0 stays 0 rather than falling back to that default.
+
+    Every shape the validator refuses is refused here too, with this module's
+    `ValueError`: a document that is not a mapping, a block that is not a
+    mapping, a stray sibling key, and a block that omits `after_merges`. Only
+    an absent block reads as enabled; a malformed one never silently does.
+    `type(...) is int` refuses a bool because `False == 0` is True in Python.
+    '''
+    require(isinstance(profile_doc, dict), "invalid profile document")
+    if "self_deploy" not in profile_doc:
+        return 1
+    block = profile_doc["self_deploy"]
+    require(isinstance(block, dict), "invalid self_deploy block")
+    # Closed shape: a stray key is a typo'd sibling of after_merges, and
+    # accepting it would ship a setting nothing reads with no diagnostic.
+    unknown = sorted(set(block) - {"after_merges"})
+    require(not unknown, f"unknown self_deploy key: {', '.join(map(str, unknown))}")
+    # Present-but-keyless is not "defaulted": it is a block whose author forgot
+    # the setting, so it is refused here exactly as at load.
+    after_merges = block.get("after_merges")
+    require((type(after_merges) is int and after_merges == 0) or positive_int(after_merges),
+            "self_deploy.after_merges must be 0 or a positive integer")
+    return after_merges
+
+
+def settings(profile_doc):
+    '''The self-deploy settings a parsed profile declares.
+
+    A thin read-path name for `self_deploy_after_merges`, which holds the one
+    parse rule; `validate_profile` calls the same function. The validator stays
+    the authority for the rest of the profile (schema version, project, checks,
+    routes); this reader matches it on the block itself, so an unvalidated
+    document cannot read a malformed block as enabled.
+    '''
+    return self_deploy_after_merges(profile_doc)
+
+
+def signal_outcomes(step, signals):
+    '''The outcome names a step declares in `signals`.
+
+    A list (or tuple/set) declares outcomes directly. A mapping declares one
+    group per key, as `verify-done` does (`integrity`, `per_criterion`), and its
+    values are unioned. Any other shape is a profile defect named with the step:
+    a bare string or a mapping of scalars would otherwise silently declare
+    nothing and exempt every route on that step.
+    '''
+    if isinstance(signals, (list, tuple, set)):
+        groups = [signals]
+    elif isinstance(signals, dict):
+        groups = list(signals.values())
+    else:
+        raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+    outcomes = set()
+    for group in groups:
+        if not isinstance(group, (list, tuple, set)):
+            raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+        for outcome in group:
+            if not (isinstance(outcome, str) and outcome):
+                raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+            outcomes.add(outcome)
+    return outcomes
+
+
 def classification_label(profile, field, key, display):
     rank = profile["classification"]["report_ranks"][field][key]
     return f"{rank}-{display}"
 
 
 def entry_queues(processes, planning):
-    """The queues a planning process enters: the key set of the runner's entry-step map."""
-    return {proc["in"] for proc in processes if proc["name"] in planning}
+    """The queues a planning process enters: the key set of the runner's entry-step map.
+
+    A compute producer (self-improvement) has a list-valued ``in`` and is not served by a queue, so it
+    contributes no entry queue."""
+    return {proc["in"] for proc in processes
+            if proc["name"] in planning and isinstance(proc.get("in"), str)}
 
 
 def require_check_block(checks, project):
@@ -184,6 +258,12 @@ def validate_profile(p, voc):
     require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
             "expected a project profile version 1")
     project = p["project"]
+    # self_deploy is optional. When present, after_merges is a whole number:
+    # 0 disables the trigger and a positive count enables it. The block rules
+    # live in `self_deploy_after_merges`, which `settings` also calls, so the
+    # load path and the read path cannot disagree about the block shape or the
+    # value; this call is the load path's validation of that block.
+    self_deploy_after_merges(p)
     # One validation rule for the check block: `project_checks` runs the shape
     # checks for every project and, for `chufu`, the reviewed command contract
     # (`require_check_block`) as well -- so the load path here and the read path
@@ -298,6 +378,21 @@ def validate_profile(p, voc):
     for proc, step, outcome, required_target in required_routes:
         actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
         require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
+    # A pinned route has its own reviewed target and is checked by the loop
+    # above; checking it against `signals` too would reject the Sofa
+    # `merge.conflict` route, whose `merge` step declares only pass/fail.
+    pinned = {(proc, step, outcome) for proc, step, outcome, _ in required_routes}
+    for process in p["processes"]:
+        for step, outcomes in process.get("routes", {}).items():
+            declared = (None if "signals" not in steps[step]
+                        else signal_outcomes(step, steps[step]["signals"]))
+            if declared is None:
+                continue
+            for outcome in outcomes:
+                if (process["name"], step, outcome) in pinned:
+                    continue
+                require(outcome in declared,
+                        f"invalid {step}.{outcome} route: {step} declares no {outcome} signal")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"
             and routes_by_name["implement"]["loop_back"]["on_exhaustion"] == "failed-work",
             "missing human approval or correction exhaustion gate")
@@ -306,7 +401,7 @@ def validate_profile(p, voc):
             gate["on_denial"] == "park-with-reason" and gate["release_worker_while_waiting"] is True,
             "unsafe manual gate policy")
     for q in p["queues"]:
-        require(q["name"] in consumers or q.get("consumer") == "operator",
+        require(q["name"] in consumers or q.get("consumer") in ("operator", "scheduled-review"),
                 f"queue has no consumer: {q['name']}")
         require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
 
@@ -377,6 +472,27 @@ def validate_profile(p, voc):
         if "emits_tasks_to" in step:
             require(step["emits_tasks_to"] in queues, f"unknown emitted queue: {name}")
         require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
+        if "signals" in step:
+            signal_outcomes(name, step["signals"])
+    # `approval_gates` is optional and belongs to a profile that extends a base. `spec` extends
+    # `sofa` (its merged `base` key says so) and must name both gates; a base-less profile (`mvp`,
+    # `sofa`) must not carry the key at all. Each gate must be a declared step of a declared graph.
+    # Kept last in the function so every earlier rule still reports its own message first.
+    if "approval_gates" in p:
+        gates = p["approval_gates"]
+        require(isinstance(gates, list) and gates
+                and all(isinstance(g, str) and g for g in gates),
+                "invalid approval_gates")
+        require(len(set(gates)) == len(gates), "duplicate approval gate")
+        declared = {s.strip() for proc in p["processes"] for s in proc["graph"].split("->")}
+        require(set(gates) <= set(steps) and set(gates) <= declared,
+                "approval gate names an undeclared step")
+    if p.get("base") == "sofa":
+        require("approval_gates" in p
+                and {"design", "incremental-design"} <= set(p["approval_gates"]),
+                "spec profile requires design and incremental-design approval gates")
+    else:
+        require("approval_gates" not in p, "profile without a base does not declare approval_gates")
 
 
 def resource(root, name):
@@ -389,6 +505,44 @@ def resource(root, name):
     return root / name
 
 
+def declared_profile_name(template):
+    """The profile name a template declares: `profile`, else `planner`, else None.
+
+    One resolver for every site that reads a declared profile name, so the
+    copies cannot drift apart again. No default and no refusal here: a missing,
+    empty, non-string or non-mapping template resolves to None, and the caller
+    decides what absence means. `profile_name` adds the refusal its callers
+    need; a caller that keeps the silent 'mvp' fallback applies it itself.
+
+    The non-string rule is the recorded contract, not an accident. For a falsy
+    declaration this resolver agrees with the `profile or planner` chain it
+    consolidates; for a truthy non-string (`profile: 5`) it differs on purpose.
+    That chain returned the non-string candidate to `profile_name`, whose
+    `require` refused it; this resolver treats the candidate as absent and falls
+    through, so `declared_profile_name({'profile': 5})` is None and
+    `declared_profile_name({'profile': 5, 'planner': 'y'})` is 'y'. A caller
+    that must refuse a malformed declaration inspects the raw template itself.
+    Nothing pins that branch yet: the guard case belongs in
+    tests/sofa/test_profile_declared.py, which the implement step may not edit.
+    """
+    declared = template if isinstance(template, dict) else {}
+    # `profile` wins over `planner`, which is the fallback. Each candidate must
+    # be a non-empty string: a falsy or non-string declaration falls through to
+    # the next candidate and finally to None. That matches the replaced
+    # `profile or planner` chain for every falsy declaration and differs for a
+    # truthy non-string, which the chain passed on to be refused; the helper
+    # docstring records that as the contract. Written out per key rather than
+    # looped: the precedence is the whole contract, and two explicit reads show
+    # it without a reader having to expand the key tuple in their head.
+    name = declared.get("profile")
+    if isinstance(name, str) and name:
+        return name
+    name = declared.get("planner")
+    if isinstance(name, str) and name:
+        return name
+    return None
+
+
 def profile_name(template):
     """The profile a template declares: `profile`, else `planner`.
 
@@ -397,11 +551,49 @@ def profile_name(template):
     declared, and the mistake would surface far from the template that caused
     it. The rejection is this module's `ValueError` and names the key, so the
     caller learns which field to add.
+
+    The declared name itself comes from `declared_profile_name`, the one
+    resolver every declared-name site reads; this function adds only the
+    refusal the runner and planner callers depend on. A truthy non-string
+    declaration is absent to that resolver, so a template declaring
+    `profile: 5` beside a string `planner` resolves to the planner name rather
+    than being refused as the earlier `profile or planner` chain did; the
+    helper's docstring is where that contract is recorded.
     """
-    declared = template if isinstance(template, dict) else {}
-    name = declared.get("profile") or declared.get("planner")
+    name = declared_profile_name(template)
     require(isinstance(name, str) and name, "template declares no profile or planner name")
     return name
+
+
+def merge_overlay(p, overlay):
+    """Merge a spec overlay into its loaded base, before `validate_profile` runs.
+
+    The merge indexes the base structure, so a corrupted base (a process entry without a name or
+    graph, or no `steps` mapping) is refused by name here instead of escaping as a bare
+    `KeyError`/`TypeError` from a comprehension: every other malformed-config path in this module
+    raises this module's `ValueError`. The overlay's own shape is refused the same way, so a
+    malformed overlay cannot half-merge and report its fault far from the file that caused it.
+    """
+    require(isinstance(overlay, dict), "spec profile overlay must be a mapping")
+    require(isinstance(p, dict) and isinstance(p.get("processes"), list)
+            and p["processes"]
+            and isinstance(p.get("steps"), dict)
+            and all(isinstance(proc, dict) and isinstance(proc.get("name"), str) and proc["name"]
+                    and isinstance(proc.get("graph"), str) for proc in p["processes"]),
+            "spec base profile is malformed")
+    changes = overlay.get("processes", [])
+    require(isinstance(changes, list), "spec profile processes must be a list")
+    require(isinstance(overlay.get("steps"), dict), "spec profile steps must be a mapping")
+    for key, value in overlay.items():
+        if key not in ("processes", "steps"):
+            p[key] = value
+    by_name = {proc["name"]: proc for proc in p["processes"]}
+    for change in changes:
+        require(isinstance(change, dict) and change.get("name") in by_name,
+                "spec profile names an unknown process")
+        by_name[change["name"]].update({k: v for k, v in change.items() if k != "name"})
+    p["steps"].update(overlay["steps"])
+    return p
 
 
 def load_profile(root=ROOT, name="mvp"):
@@ -416,7 +608,19 @@ def load_profile(root=ROOT, name="mvp"):
         return data
 
     config = root / "Project Configuration"
+    overlay: dict = {}
+    if name == "spec":
+        # `spec` has no base file of its own: it extends `process.sofa.yaml`, so the sofa file is
+        # read under its own name and the overlay merged into it below, before validation. The
+        # overlay's `base` key is merged too, so validation can tell an extending profile from a
+        # base-less one (`mvp`, `sofa`) without the caller passing a second name.
+        name = "sofa"
+        overlay = load_yaml(read(config / "process.spec.yaml"))
+        require(isinstance(overlay, dict) and overlay.get("base") == "sofa",
+                "spec profile must extend sofa")
     p = load_yaml(read(config / ("process." + name + ".yaml")))
+    if overlay:
+        p = merge_overlay(p, overlay)
     voc = {}
     for name in ("estimate-bands", "risk", "severity", "priority"):
         v = load_yaml(read(config / (name + ".yaml")))
