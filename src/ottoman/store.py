@@ -220,12 +220,26 @@ class Tracker:
             return self.get(iid)
 
     def get(self, iid):
+        # The two halves are read separately so the error names the file that actually failed: a master that is
+        # not UTF-8 must not be reported as a damaged state file, because that sends the operator to repair the
+        # healthy half while the damaged one stays on disk. _read stays whole for the callers that write.
+        master_path, state_path = self._master_path(iid), self._state_path(iid)
+        if not master_path.is_file() or not state_path.is_file():
+            raise IssueError(f"no such issue: {iid}")
         try:
-            front, state, body = self._read(iid)
+            front, body = _split_master(master_path.read_text(encoding="utf-8"))
+        # Named here so a damaged master is never labelled a damaged state; front-matter faults keep the
+        # IssueError _split_master raises, since IssueError is a ValueError too.
+        except UnicodeDecodeError as error:
+            raise IssueError(f"unreadable master: {master_path.name}") from error
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
         # A damaged state half is named, not surfaced as a bare JSON or encoding error: a launch flow that
         # reads one record must report it and carry on instead of aborting on it.
         except ValueError as error:
-            raise IssueError(f"unreadable state: {self._state_path(iid).name}") from error
+            raise IssueError(f"unreadable state: {state_path.name}") from error
+        if not isinstance(state, dict):
+            raise IssueError(f"unreadable state: {state_path.name}")
         return self._record(front, state, body)
 
     def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,
@@ -532,8 +546,9 @@ class Tracker:
         two problems are named and nothing is written, because a state that does not parse cannot carry the
         inspection label the other duplicate variants park with. The corrupt bytes stay on disk as the evidence
         a person repairs. Nothing here rewrites them: the listing hold from _records() keeps the record visible
-        while every ready or claim sweep that walks the listing skips it, and a claim by id raises IssueError
-        from get() rather than skipping, so the damage stays named for a person.
+        while every ready or claim sweep that walks the listing skips it, and a claim by id reads the damaged
+        record as unavailable and returns None through its broadened fast-path catch. A get()-based read -
+        show, update, and _park's own get - is where IssueError names the damaged file for a person.
         """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
