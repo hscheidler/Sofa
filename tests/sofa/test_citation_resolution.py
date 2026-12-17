@@ -37,6 +37,10 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
+        self.assertEqual(resolve(tree, "see ./f.py"), "")
+        self.assertEqual(resolve(tree, "/etc/passwd"),
+                         "cited path absent at base revision: /etc/passwd")
 
 
 class PastEofCase(unittest.TestCase):
@@ -50,6 +54,8 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3:"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3: and more"), "")
         self.assertEqual(resolve(tree, "f.py:1,3"), "")
         self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
@@ -210,6 +216,12 @@ class ProseSlashTokenCase(unittest.TestCase):
         self.assertEqual(resolve(memory, "see design-decisions.md"), "")
         self.assertEqual(resolve(memory, "verify-done/SKILL.md:41-50"), "")
         self.assertEqual(resolve(memory, "other/absent.md"), "cited path absent at base revision: other/absent.md")
+        self.assertEqual(resolve(memory, "add tests/sofa/test_new_guard.py"), "")
+        self.assertEqual(resolve(memory, "create .sofa/memory/new-note.md"), "")
+        self.assertEqual(resolve(memory, "see docs/adr/NNNN.md for example"), "")
+        old_layout = _make_tree({"config/process/process.mvp.yaml": "x\n"})
+        self.addCleanup(shutil.rmtree, old_layout, True)
+        self.assertEqual(resolve(old_layout, "Project Configuration/process.mvp.yaml"), "")
 
 
 class NullBytePathCase(unittest.TestCase):

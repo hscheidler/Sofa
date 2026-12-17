@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-3427bea2f25cd50faa65e6fcda922a9c",
-  "rev": 15,
-  "status": "open",
+  "rev": 44,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 0,
   "labels": [
-    "sofa:task-sofa-3427bea2f25cd50faa65e6fcda922a9c",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:task-sofa-3427bea2f25cd50faa65e6fcda922a9c"
   ],
-  "updated": "2026-12-17T11:33:33Z",
-  "closed": null,
+  "updated": "2026-12-17T13:07:51Z",
+  "closed": {
+    "at": "2026-12-17T13:07:51Z",
+    "reason": "Merged pull request #334: sofa init binds spec profile; display names for both workflows"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -74,7 +75,7 @@
         "docs/design/requirements.md:3",
         "tests/sofa/test_spec_workflow.py"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "286dc0a3a1804dbcb934f4f2d4e67ae7",
       "approval_required": true,
       "decision": {
@@ -109,8 +110,7 @@
       "impl": {
         "base": "a9fcb48210279b4d2a81917165ce8ac5911e15ee",
         "branch": "sofa/task-sofa-3427bea2f25cd50faa65e6fcda922a9c",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-3427bea2f25cd50faa65e6fcda922a9c",
-        "head": "c1fda2532fbfeaf25dde1c1511b2444ac8c70971",
+        "head": "f43db52b695cc999eb1132f79bc7b5d654ba698a",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -266,29 +266,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_init_binds_spec (tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_binds_spec)",
-                "ValueError: workflow must be sofa, chufu or none",
-                "FAIL: test_init_refusal_and_prompt_list_spec_with_display_names (tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)",
-                "AssertionError: 'Lights-out Software Factory' not found in '\"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\\n\\nThe ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one\\nof them before it asks anything, so a half-configured pair is repaired rather than answered past.\\n\"\"\"\\n\\nimport getpass\\nimport hashlib\\nimport json\\nimport os\\nimport re\\nimport shutil\\nimport tempfile\\nfrom http.client import HTTPException\\nfrom pathlib import Path\\nfrom urllib.error import HTTPError\\nfrom urllib.parse import urlsplit\\n\\nfrom diwan import Refused\\n\\nfrom .gateway import local_json\\n\\n\\nLIB = Path(__file__).resolve().parents[1]\\nINSTALLED = LIB.parent.name == \"libexec\"\\nSHARED = LIB.parents[1] / \"share/sofa\" if INSTALLED else LIB.parent\\nWORKFLOWS = SHARED / \"config\" / \"workflows\"\\nMODELS = SHARED / \"config\" / \"models\"\\nCHUFU = \"shared:chufu-intake.json\"\\nSOFA = \"shared:sofa-native.json\"\\n# `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).\\nWORKFLOW_CHOICES = {\"chufu\": (CHUFU, \"mvp\"), \"sofa\": (SOFA, \"sofa\")}\\n# The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator\\'s\\n# gateway, and the local flat-rate model for the high-volume classification steps.\\nDEFAULT_IMPLEMENTER = \"deepseek/deepseek-v4.1-flash-1017\"\\nDEFAULT_VERIFIER = \"z-ai/glm-5.3-flash\"\\nDEFAULT_CLASSIFIER = \"strata\"\\nDEFAULT_OUTPUT_TOKENS = 32768\\n# The verifier reasons longer than the implementer before it writes its answer, and its answer is a JSON\\n# object the step must not lose. Default it above the implementer so a long deliberation cannot truncate it;\\n# an operator\\'s explicit `verifier_output` still wins.\\nDEFAULT_VERIFIER_OUTPUT_TOKENS = 65536\\n\\n\\ndef state_dir(repo):\\n    base = Path(os.environ.get(\"XDG_STATE_HOME\", Path.home()/\".local/state\")).expanduser()\\n    # Key by the canonical absolute path so \".\" or a trailing slash does not mint a second state directory for\\n    # the same project; a project must have exactly one.\\n    key = Path(repo).resolve()\\n    path = base / \"sofa/projects\" / hashlib.sha256(os.fsencode(key)).hexdigest()\\n    if not path.is_absolute() or path.resolve().is_relative_to(key):\\n        raise ValueError(\"operator state must be outside the project at an absolute path\")\\n    return path\\n\\n\\ndef ledger_path(repo):\\n    \"\"\"The project\\'s accounting ledger, beside the issue store so project runtime state is project-local.\"\"\"\\n    return Path(repo) / \".sofa\" / \"ledger.db\"\\n\\n\\ndef local_file(folder, name):\\n    if not isinstance(name, str) or not name or Path(name).is_absolute() or \"..\" in Path(name).parts:\\n        raise ValueError(f\"invalid configuration resource: {name!r}\")\\n    path = folder / name\\n    if folder.is_symlink() or path.resolve() != path or not path.is_file():\\n        raise ValueError(f\"missing or linked configuration resource: {path}\")\\n    return path\\n\\n\\ndef gateway_rows():\\n    \"\"\"The installed LiteLLM catalog (`share/sofa/config/gateway/strata.yaml`) model entries.\"\"\"\\n    from .profile import load_yaml\\n    return load_yaml(local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\").read_text())[\"model_list\"]\\n\\n\\ndef route_parallel_caps():\\n    \"\"\"{alias: cap} from the installed catalog\\'s `litellm_params.max_parallel_requests`.\\n\\n    The profile\\'s per-provider key lumps every hosted alias together, so a burst on one\\n    alias either blocks unrelated work or misses the verifier fan-out. LiteLLM\\'s own\\n    `max_parallel_requests` is the limit it enforces per deployment, so the admission\\n    bound is read from the catalog row, never guessed from the route name. A row that\\n    lists no cap, or no positive integer cap, sits at the floor 1: an alias the catalog\\n    does not bound is never more permissive than the default. A row without a\\n    `litellm_params.model_name` alias is skipped, because there is no alias to bound.\\n    An unreadable catalog returns {} so the caller records route.cap_unavailable and its\\n    `caps.get(alias, 1)` fallback admits one turn instead of failing the tick. Every catalog\\n    state that cannot yield the alias->cap map degrades the same way: a read error, a parser\\n    error outside the OSError/ValueError family, and a payload that parses but is not a list\\n    (`model_list:` left null, or a scalar) all return {} instead of escaping and failing the\\n    tick. The degrade promise is total, because the caller relies on the empty map rather than\\n    on catching anything itself. Degrading totally and flooring per row are two layers, not\\n    one: the total degrade covers a catalog that cannot be read or is not a list of rows, and\\n    the per-row floor covers a cap the row cannot represent as a positive integer -- a\\n    non-numeric cap raises ValueError or TypeError, `.inf`/`-.inf` raises OverflowError -- so a\\n    single misconfigured row never discards the caps of the rest of the catalog.\\n    \"\"\"\\n    try:\\n        rows = gateway_rows()\\n        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a\\n        # raised read error; the loop below stays inside this same boundary.\\n        if not isinstance(rows, list):\\n            raise ValueError(\"catalog model_list is not a list of rows\")\\n        caps: dict[str, int] = {}\\n        # The iteration stays inside the read boundary: a row shape that raises while being\\n        # unwrapped returns {} like every other unusable catalog state, so the caller\\'s\\n        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.\\n        for row in rows:\\n            params = row.get(\"litellm_params\") if isinstance(row, dict) else None\\n            alias = params.get(\"model_name\") if isinstance(params, dict) else None\\n            if not isinstance(alias, str) or not alias:\\n                continue\\n            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves\\n            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a\\n            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for \"unlimited\")\\n            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.\\n            try:\\n                cap = int(params.get(\"max_parallel_requests\", 1))\\n            except (TypeError, ValueError, OverflowError):\\n                cap = 1\\n            caps[alias] = max(1, cap)\\n    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a\\n    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an\\n    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.\\n    # gateway_binding() widens the same way for the same fail-soft reason.\\n    except Exception:\\n        return {}\\n    return caps\\n\\n\\ndef model_entry(row: object) -> tuple[str, str]:\\n    \"\"\"The registry entry\\'s (provider, kind): its own fields, else the route prefix.\\n\\n    A model entry declares the provider that bills it and whether it is served locally.\\n    `litellm_params.model` is the gateway route, not the billing party (an `openai/\u2026` route is the\\n    local `strata` engine, an `openrouter/\u2026` route the OpenRouter broker), so the prefix is only the\\n    fallback a catalog written before the entries carried those fields still needs: reading the\\n    prefix first is what mislabels a second hosted provider as OpenRouter.\\n    \"\"\"\\n    provider = row.get(\"provider\") if isinstance(row, dict) else None\\n    kind = row.get(\"kind\") if isinstance(row, dict) else None\\n    params = row.get(\"litellm_params\") if isinstance(row, dict) else None\\n    model = params.get(\"model\") if isinstance(params, dict) else None\\n    prefix = model.partition(\"/\")[0] if isinstance(model, str) else \"\"\\n    if not (isinstance(provider, str) and provider):\\n        provider = {\"openai\": \"strata\", \"openrouter\": \"openrouter\"}.get(prefix, prefix)\\n    if not (isinstance(kind, str) and kind):\\n        kind = \"local\" if provider == \"strata\" else \"hosted\"\\n    return provider, kind\\n\\n\\ndef openrouter_rates() -> dict[str, tuple[float, float]]:\\n    \"\"\"{alias: (input_usd_per_token, output_usd_per_token)} for the priced OpenRouter entries.\\n\\n    Keyed by the registry alias, so a caller reserving a route reads the rate the entry declares.\\n    The map stays OpenRouter-only on purpose: `sofa init` refuses an implementer or verifier that is\\n    not in it (project_config.py:initialize_config), so the name is the contract every caller relies\\n    on and a priced entry on another provider is left out. Who bills the entry comes from\\n    `model_entry`, not from the route prefix, so a differently named route still counts.\\n    \"\"\"\\n    rates: dict[str, tuple[float, float]] = {}\\n    for row in gateway_rows():\\n        params = row[\"litellm_params\"]\\n        if model_entry(row)[0] != \"openrouter\":\\n            continue\\n        if \"input_cost_per_token\" not in params and \"output_cost_per_token\" not in params:\\n            continue\\n        rates[row[\"model_name\"]] = (float(params.get(\"input_cost_per_token\", 0)),\\n                                    float(params.get(\"output_cost_per_token\", 0)))\\n    return rates\\n\\n\\ndef gateway_providers() -> dict[str, list[str]]:\\n    \"\"\"{provider: [model, ...]} from the installed catalog.\\n\\n    The provider is the entry\\'s own (`model_entry`), so two entries sharing a route prefix but\\n    billed by different parties stay apart. The name is the last segment of `litellm_params.model`:\\n    `beta` for a single-segment route (`vertex/beta`), and `alpha` for a namespaced route\\n    (`openrouter/lab/alpha`), where the vendor namespace is stripped with the broker prefix.\\n    \"\"\"\\n    routed: dict[str, list[tuple[str, str, str]]] = {}\\n    for row in gateway_rows():\\n        model = row[\"litellm_params\"][\"model\"]\\n        alias = row.get(\"model_name\")\\n        # The catalog\\'s own alias is carried beside the route, so a name later found to repeat has a\\n        # spelling the catalog already declares; nothing is invented out of the route string.\\n        routed.setdefault(model_entry(row)[0], []).append(\\n            (model.rsplit(\"/\", 1)[-1], model, alias if isinstance(alias, str) and alias else model))\\n    providers: dict[str, list[str]] = {}\\n    for provider, entries in routed.items():\\n        leaves = [leaf for leaf, _, _ in entries]\\n        # Two aliases can route to the same leaf (`openrouter/lab/alpha`, `openrouter/z-ai/alpha`, or a\\n        # namespaced `vertex/beta` beside a single-segment `beta`); the leaf alone would collapse them\\n        # into one indistinguishable entry. The whole provider\\'s names are decided after every row is\\n        # read, so a colliding alias keeps its routed path regardless of which row came first, and the\\n        # two billable routes stay tellable apart.\\n        collided = {leaf for leaf in leaves if leaves.count(leaf) > 1}\\n        names = [model if leaf in collided else leaf for leaf, model, _ in entries]\\n        # Two distinct aliases can also route to one model (a second deployment of the same upstream\\n        # model). The routed name then repeats and cannot tell them apart, so every occurrence of it is\\n        # renamed to its catalog alias together: decided per provider, never per arriving row, so the\\n        # answer cannot depend on which row came first (an order-dependent arm collapsed them).\\n        repeated = {name for name in names if names.count(name) > 1}\\n        providers[provider] = [alias if name in repeated else name\\n                               for name, (_, _, alias) in zip(names, entries)]\\n    return providers\\n\\n\\ndef local_models() -> set[str]:\\n    \"\"\"Catalog aliases whose registry entry says they are served locally.\\n\\n    The gateway\\'s /v1/models reports `owned_by: openai` for every alias regardless of the real\\n    provider (BerriAI/litellm#5275), so the kind comes from the catalog, which is authoritative.\\n    \"\"\"\\n    return {row[\"model_name\"] for row in gateway_rows() if model_entry(row)[1] == \"local\"}\\n\\n\\ndef _preferred(inventory, wanted, exclude=None):\\n    \"\"\"`wanted` when the gateway advertises it, otherwise the first advertised name that is not excluded.\"\"\"\\n    if wanted in inventory and wanted != exclude:\\n        return wanted\\n    return next((name for name in inventory if name != exclude), \"\")\\n\\n\\ndef materialize_workflow(repo, ref):\\n    \"\"\"Copy a selected shared workflow into .sofa so the selection lives with the project, and return the\\n    project-local filename. A ref that is already project-local is returned unchanged.\"\"\"\\n    if not ref.startswith(\"shared:\"):\\n        return ref\\n    name = Path(ref.removeprefix(\"shared:\")).name\\n    target = Path(repo) / \".sofa\" / name\\n    if not target.exists():\\n        target.write_bytes(local_file(WORKFLOWS, name).read_bytes())\\n    return name\\n\\n\\ndef _chosen(inventory, value):\\n    if value not in inventory:\\n        raise ValueError(f\"choose a model from the advertised inventory: {value}\")\\n    return value\\n\\n\\ndef gateway_binding():\\n    \"\"\"The machine gateway binding when `sofa gateway up` has run, else {}.\"\"\"\\n    try:\\n        from . import gateway_admin\\n        return gateway_admin.load_binding()\\n    except Exception:\\n        return {}\\n\\n\\ndef gateway_bearer(machine):\\n    key = machine.get(\"master_key\")\\n    return {\"Authorization\": \"Bearer \" + key} if key else {}\\n\\n\\ndef write_json(path, value, *, mode=None):\\n    \"\"\"Write `value` atomically; `mode`, when given, is set on the temp file before the replace.\\n\\n    Setting the mode before the swap is what keeps a private file private for its whole life:\\n    `os.replace` carries the temp file\\'s mode, so a chmod after it leaves a permissive window and a\\n    crash between the two leaves the file readable for good. Absent, the umask default is unchanged.\\n    \"\"\"\\n    if path.is_symlink():\\n        raise ValueError(f\"refusing linked configuration: {path}\")\\n    with tempfile.NamedTemporaryFile(mode=\"w\", dir=path.parent, delete=False) as f:\\n        tmp = Path(f.name)\\n        try:\\n            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\\n            f.write(\"\\\\n\")\\n            f.close()\\n            if mode is not None:\\n                tmp.chmod(mode)\\n            tmp.replace(path)\\n        finally:\\n            tmp.unlink(missing_ok=True)\\n\\n\\ndef write_jsonl(path, records):\\n    \"\"\"Write one JSON object per line, atomically.\\n\\n    The append-safe form for a step\\'s per-run records: a step can make several metered runs (the adversarial\\n    review runs one per perspective), and each run\\'s record is its own line, so a second run extends the file\\n    instead of colliding with the first.\"\"\"\\n    if path.is_symlink():\\n        raise ValueError(f\"refusing linked configuration: {path}\")\\n    with tempfile.NamedTemporaryFile(mode=\"w\", dir=path.parent, delete=False) as f:\\n        tmp = Path(f.name)\\n        try:\\n            for record in records:\\n                f.write(json.dumps(record) + \"\\\\n\")\\n            f.close()\\n            tmp.replace(path)\\n        finally:\\n            tmp.unlink(missing_ok=True)\\n\\n\\ndef read_json(path):\\n    return json.loads(path.read_text(encoding=\"utf-8\"))\\n\\n\\n# Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings()\\n# cannot disagree about what project.json accepts.\\nSTORE_COMMIT_BOUNDS = {\"max_files\": (1, 1000000), \"max_minutes\": (1, 1440)}\\nSTORE_COMMIT_DEFAULTS = {\"max_files\": 100, \"max_minutes\": 60}\\n\\n\\ndef commit_settings(cfg):\\n    \"\"\"The normalized store.commit mapping from a project.json object.\\n\\n    Absent `store` keeps every existing project.json valid and yields the 100/60 defaults. Present, the\\n    section admits only `commit`, and `commit` only the two bounded positive-integer knobs; `type(...) is int`\\n    keeps a bool (a JSON true/false) from passing as a number. store_commit.settings delegates here so the\\n    store and selection share one rule instead of two copies that drift.\\n    \"\"\"\\n    store = cfg.get(\"store\", {})\\n    if not isinstance(store, dict) or set(store) - {\"commit\"}:\\n        raise ValueError(\"expected only a commit section in project store\")\\n    commit = store.get(\"commit\", {})\\n    if not isinstance(commit, dict):\\n        raise ValueError(\"expected a store commit object\")\\n    if set(commit) - set(STORE_COMMIT_BOUNDS):\\n        raise ValueError(\"expected only \" + \", \".join(STORE_COMMIT_BOUNDS) + \" in store.commit\")\\n    values = dict(STORE_COMMIT_DEFAULTS)\\n    for name, (low, high) in STORE_COMMIT_BOUNDS.items():\\n        if name not in commit:\\n            continue\\n        value = commit[name]\\n        # Two separate refusals, not one combined condition: a bool/str and an out-of-bounds int are distinct\\n        # inputs, and each must be named so a caller reads which rule it broke.\\n        if type(value) is not int:\\n            raise ValueError(f\"expected an integer {name} in store.commit\")\\n        if not low <= value <= high:\\n            raise ValueError(f\"expected {name} in {low}..{high} in store.commit\")\\n        values[name] = value\\n    return values\\n\\n\\ndef selection(repo):\\n    path = local_file(repo/\".sofa\", \"project.json\")\\n    cfg = read_json(path)\\n    if not isinstance(cfg, dict) or set(cfg) - {\"store\"} != {\"workflow\", \"skills\", \"models\"}:\\n        raise ValueError(f\"expected workflow, skills and models in {path}\")\\n    commit_settings(cfg)\\n    if cfg[\"workflow\"] is None:\\n        raise ValueError(f\"no project workflow configured: {path}\")\\n    ref = cfg[\"workflow\"]\\n    if not isinstance(ref, str):\\n        raise ValueError(\"expected a project workflow filename or shared: reference\")\\n    shared = ref.startswith(\"shared:\")\\n    source = local_file(WORKFLOWS if shared else path.parent, ref.removeprefix(\"shared:\"))\\n    return cfg, source, shared\\n\\n\\ndef workflow_path(referrer, ref):\\n    if not isinstance(ref, str) or not ref or ref.startswith(\"/\") or \"..\" in Path(ref).parts:\\n        raise ValueError(\"expected a workflow filename or shared: reference\")\\n    if ref.startswith(\"shared:\"):\\n        return local_file(WORKFLOWS, ref.removeprefix(\"shared:\"))\\n    return local_file(referrer.parent, ref)\\n\\n\\ndef resolve_workflow(path, seen=()):\\n    \"\"\"Resolve a workflow selection, following `extends` so a project customizes a\\n    shared default instead of copying it: a later edit to the default reaches every\\n    project that extends it. `processes` may be replaced, or adjusted with `include`\\n    and `exclude`; `profile`/`planner` and other keys override the base.\"\"\"\\n    if path in seen:\\n        raise ValueError(f\"workflow extends cycle: {path}\")\\n    data = read_json(path)\\n    if not isinstance(data, dict):\\n        raise ValueError(f\"workflow must be an object: {path}\")\\n    data = dict(data)\\n    parent = data.pop(\"extends\", None)\\n    if parent is None:\\n        return data\\n    merged = resolve_workflow(workflow_path(path, parent), (*seen, path))\\n    for key in (\"profile\", \"planner\"):\\n        if key in data:\\n            merged[key] = data.pop(key)\\n    for extra in data.pop(\"include\", []):\\n        if extra not in merged.get(\"processes\", []):\\n            merged.setdefault(\"processes\", []).append(extra)\\n    exclude = set(data.pop(\"exclude\", []))\\n    if \"processes\" in data:\\n        merged[\"processes\"] = data.pop(\"processes\")\\n    if \"processes\" in merged:\\n        merged[\"processes\"] = [p for p in merged[\"processes\"] if p not in exclude]\\n    merged.update(data)\\n    return merged\\n\\n\\ndef load_workflow(repo):\\n    \"\"\"The resolved workflow selection for a project: (config, template, shared).\"\"\"\\n    cfg, source, shared = selection(repo)\\n    spec = resolve_workflow(source)\\n    if \"processes\" in spec and (not isinstance(spec[\"processes\"], list) or not spec[\"processes\"]):\\n        raise ValueError(\"workflow selects no processes\")\\n    return cfg, spec, shared\\n\\n\\ndef classifier_headers(private):\\n    name = \"classifier-gateway.key\"\\n    if not os.path.lexists(private/name):\\n        return {}\\n    keyfile = local_file(private, name)\\n    info = keyfile.stat()\\n    if info.st_uid != os.getuid() or info.st_mode & 0o077:\\n        raise ValueError(f\"{keyfile} must be a private gateway client key owned by the operator\")\\n    key = keyfile.read_text().strip()\\n    if not key or any(c.isspace() for c in key):\\n        raise ValueError(f\"expected a single nonempty gateway key in {keyfile}\")\\n    return {\"Authorization\": \"Bearer \" + key}\\n\\n\\ndef _local_v1_models_url(base):\\n    \"\"\"The `/models` URL for a local OpenAI-compatible base, refusing anything else.\\n\\n    The guard lives in one place so a caller (a health probe as well as the\\n    inventory read) cannot fetch a remote or credentialed base by accident, and\\n    so a bad base is named before any request is made. The message is the\\n    reviewed text an operator sees.\\n    \"\"\"\\n    u = urlsplit(base)\\n    if (u.scheme != \"http\" or u.hostname not in (\"host.docker.internal\", \"127.0.0.1\", \"localhost\", \"::1\")\\n            or not u.port or u.path.rstrip(\"/\") != \"/v1\" or u.query or u.fragment\\n            or u.username is not None or u.password is not None):\\n        raise ValueError(\"use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL\")\\n    return base.rstrip(\"/\") + \"/models\"\\n\\n\\ndef model_inventory(base, *, headers=None):\\n    data, _ = local_json(_local_v1_models_url(base), headers or {}, None, 10)\\n    rows = data.get(\"data\") if isinstance(data, dict) else None\\n    if not isinstance(rows, list):\\n        raise ValueError(\"model server returned no data inventory\")\\n    models = {r[\"id\"]: r for r in rows if isinstance(r, dict) and isinstance(r.get(\"id\"), str)\\n              and re.fullmatch(r\"[\\\\w./:+-]{1,256}\", r[\"id\"])}\\n    if rows and not models:\\n        raise ValueError(\"model server advertised no usable model IDs\")\\n    return models\\n\\n\\ndef service_health(base, *, headers=None, timeout=10):\\n    \"\"\"Report whether a local model gateway answers its `/models` endpoint; never raise.\\n\\n    A health report is a result, not a fault: the base guard\\'s refusal, a\\n    transport fault, an HTTP error status and the gateway\\'s own empty/non-JSON\\n    refusal are all reported with an actionable remedy, so a caller (a preflight\\n    or an operator command) can show a down gateway instead of crashing on it.\\n    The body is not inspected: any JSON document behind a 200 means the endpoint\\n    serves requests; `model_inventory` is what validates the inventory shape.\\n    \"\"\"\\n    endpoint = base.rstrip(\"/\")\\n    try:\\n        local_json(_local_v1_models_url(base), headers or {}, None, timeout)\\n    # URLError is an OSError subclass, so the transport-fault clause needs no\\n    # separate name. http.client\\'s HTTPException family (BadStatusLine,\\n    # LineTooLong, IncompleteRead) is NOT an OSError: urllib re-raises it raw\\n    # from getresponse()/read(), so without its own name here a gateway that\\n    # answers garbage or truncates its body makes the probe raise \u2014 exactly the\\n    # fault it exists to report.\\n    except (ValueError, Refused, HTTPError, HTTPException, OSError) as exc:\\n        if isinstance(exc, ValueError):\\n            remedy = (\"use a local OpenAI-compatible HTTP base with an explicit port and /v1, \"\\n                      \"and no credentials in the URL\")\\n        elif isinstance(exc, HTTPError):\\n            remedy = f\"start or repair the gateway behind {endpoint}; its log shows HTTP {exc.code}\"\\n        elif isinstance(exc, HTTPException):\\n            remedy = (f\"the service at {endpoint} did not answer as HTTP; check what listens on that \"\\n                      f\"port and that the gateway is healthy\")\\n        else:\\n            remedy = f\"start the model server at {endpoint} and check that {endpoint}/models answers\"\\n        return {\"ok\": False, \"endpoint\": endpoint, \"error\": str(exc), \"remedy\": remedy}\\n    return {\"ok\": True, \"endpoint\": endpoint}\\n\\n\\nPOOL_NAMES = (\"implementation\", \"verification\", \"classification\", \"decision\")\\nMODELS_FILE = \"config/models/models.yaml\"\\n\\n\\ndef _pools_block(value: dict[str, object]) -> dict[str, list[str]] | None:\\n    \"\"\"The optional `pools` block, or None when the file declares no block at all.\\n\\n    A pool is one of the four roles the workflow fills from the catalog, so every pool lists distinct\\n    registered aliases. A name outside `POOL_NAMES` is a typo in the file an operator edits, not a new\\n    role, so it is refused by name instead of being carried along unnoticed. The None return keeps an\\n    absent block apart from a declared-but-empty one, and the caller branches on that, not on\\n    truthiness: an operator who scaffolds `pools: {}` is told the block is empty instead of being sent\\n    to the legacy providers.openrouter rule for a block that lists no pool at all.\\n    \"\"\"\\n    pools = value.get(\"pools\")\\n    if pools is None:\\n        return None\\n    if not isinstance(pools, dict):\\n        raise ValueError(f\"expected named model pools in {MODELS_FILE}\")\\n    if not pools:\\n        raise ValueError(f\"a declared pools block must list at least one pool in {MODELS_FILE}\")\\n    unknown = sorted(set(pools) - set(POOL_NAMES))\\n    if unknown:\\n        raise ValueError(f\"unknown model pool {unknown[0]} in {MODELS_FILE}: expected \" + \", \".join(POOL_NAMES))\\n    registered = {row[\"model_name\"] for row in gateway_rows()}\\n    checked: dict[str, list[str]] = {}\\n    for name, members in pools.items():\\n        if (not isinstance(name, str) or not isinstance(members, list) or not members\\n                or not all(isinstance(m, str) and m in registered for m in members)\\n                or len(members) != len(set(members))):\\n            raise ValueError(f\"model pool {name} must be distinct registered gateway aliases in {MODELS_FILE}\")\\n        checked[name] = list(members)\\n    return checked\\n\\n\\ndef project_models(repo, value):\\n    if isinstance(value, str):\\n        folder = MODELS if value.startswith(\"shared:\") else repo/\".sofa\"\\n        value = read_json(local_file(folder, value.removeprefix(\"shared:\")))\\n    if (not isinstance(value, dict) or not isinstance(value.get(\"planner\"), str)\\n            or set(value) - {\"planner\", \"verifier\", \"providers\", \"pools\", \"classifiers\", \"daily_requests\",\\n                             \"escalation\"}):\\n        raise ValueError(\"expected a planner and optional verifier, providers, pools, classifiers, \"\\n                         \"daily_requests and escalation in project models\")\\n    pools = _pools_block(value)\\n    providers = value.get(\"providers\", {})\\n    if not isinstance(providers, dict):\\n        raise ValueError(\"expected provider alias lists in project models\")\\n    # The registry decides what a provider may name: any provider the installed catalog serves, not\\n    # only OpenRouter, so a project on a second hosted or local provider is expressible.\\n    registered = {row[\"model_name\"] for row in gateway_rows()}\\n    for name, selected in providers.items():\\n        if (not isinstance(selected, list) or not selected\\n                or not all(isinstance(m, str) and m in registered for m in selected)\\n                or len(selected) != len(set(selected))):\\n            raise ValueError(f\"{name} models must be distinct aliases from the installed gateway catalog\")\\n    verifier = value.get(\"verifier\")\\n    # A present-but-null verifier is a half-finished edit, not an absent key: without this refusal the\\n    # project runs planner-only while the file signals an independent verifier, so the file is named.\\n    if verifier is None and \"verifier\" in value:\\n        raise ValueError(f\"a declared verifier must name a registered model alias in {MODELS_FILE}\")\\n    if verifier is not None:\\n        if not isinstance(verifier, str) or verifier == value[\"planner\"]:\\n            raise ValueError(\"the verifier must be a registered model alias distinct from the planner\")\\n        if pools is not None:\\n            if verifier not in pools.get(\"verification\", []):\\n                raise ValueError(f\"the verifier must be a member of pools.verification in {MODELS_FILE}\")\\n            if verifier in pools.get(\"implementation\", []):\\n                raise ValueError(\"the verifier may not be an implementation model: the implementer and the \"\\n                                 \"verifier must differ\")\\n        elif verifier not in providers.get(\"openrouter\", []):\\n            raise ValueError(\"the verifier must be a registered OpenRouter alias in providers.openrouter, \"\\n                             \"distinct from the planner\")\\n    escalation = value.get(\"escalation\", [])\\n    if (not isinstance(escalation, list) or not all(isinstance(alias, str) for alias in escalation)\\n            or len(escalation) != len(set(escalation))):\\n        raise ValueError(\"escalation must be a list of distinct registered model aliases\")\\n    if escalation:\\n        registered = {row[\"model_name\"] for row in gateway_rows()}\\n        if any(alias not in registered for alias in escalation):\\n            raise ValueError(\"escalation aliases must be registered gateway model aliases\")\\n        if value.get(\"verifier\") in escalation:\\n            raise ValueError(\"the verifier may not be an escalation alias: an escalated implementer must differ \"\\n                             \"from the verifier\")\\n    classifier_deployments(value)\\n    daily = value.get(\"daily_requests\", {})\\n    if (not isinstance(daily, dict) or not set(daily) <= set(value.get(\"classifiers\", []))\\n            or not all(type(n) is int and 0 < n <= 1000000 for n in daily.values())):\\n        raise ValueError(\"daily_requests must map extra classifiers to positive free-request counts per UTC day\")\\n    return value\\n\\n\\ndef classifier_deployments(models: dict) -> dict[str, str]:\\n    \"\"\"Additional classification slots must be registered, price-pinned gateway deployments.\"\"\"\\n    names = models.get(\"classifiers\", [])\\n    if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):\\n        raise ValueError(\"classifiers must be a list of distinct model aliases\")\\n    if not names:\\n        return {}\\n    rows = gateway_rows()\\n    # The entry\\'s own provider decides who bills the slot (`model_entry`), not the route prefix: an\\n    # `openrouter/\u2026` route whose entry names another provider is not an OpenRouter deployment, and a\\n    # zero-price deployment reached through a differently named route is one. Matching the route string\\n    # against the alias (`\"openrouter/\"+model_name`) read the prefix instead of the registry and silently\\n    # dropped any deployment whose upstream model is namespaced.\\n    allowed = {r[\"model_name\"]: r[\"model_info\"][\"id\"] for r in rows\\n               if model_entry(r)[0] == \"openrouter\" and r[\"model_name\"].endswith(\":free\")\\n               and r[\"litellm_params\"].get(\"extra_body\", {}).get(\"provider\") ==\\n               {\"allow_fallbacks\": False, \"max_price\": {\"prompt\": 0, \"completion\": 0}}}\\n    if any(n not in models.get(\"providers\", {}).get(\"openrouter\", []) or n not in allowed\\n           or n == models[\"planner\"] for n in names):\\n        raise ValueError(\"each extra classifier must be a registered, zero-price OpenRouter deployment\")\\n    return {n: allowed[n] for n in names}\\n\\n\\ndef prompt(label, default):\\n    try:\\n        return input(f\"{label} [{default}]: \").strip() or str(default)\\n    except EOFError:\\n        raise ValueError(\"setup requires confirmation; rerun sofa init in a terminal\") from None\\n\\n\\ndef validate_timing(timeout, reserve):\\n    if type(timeout) is not int or not 1 <= timeout <= 3600:\\n        raise ValueError(\"expected a 1..3600 second step timeout\")\\n    if type(reserve) is not int or not 0 <= reserve < timeout:\\n        raise ValueError(\"final-answer reserve must be in seconds, at least zero and less than the step timeout\")\\n\\n\\ndef context_tokens(model):\\n    \"\"\"The alias\\'s declared context window from planner-timing.json, or a refusal naming the alias.\\n\\n    The value is keyed by alias, so two variants of one provider carry their own window. An alias the file\\n    does not list, or an entry without a positive integer `context_tokens`, is refused before admission: the\\n    caller builds the route from it, so no run row and no reservation is created for an undeclared model.\\n    \"\"\"\\n    from diwan import Refused\\n    try:\\n        path = local_file(MODELS, \"planner-timing.json\")\\n        rows = read_json(path)\\n    except (OSError, ValueError) as exc:\\n        # A missing, linked or unparsable timing file is the same refusal as a missing alias: no route exists for\\n        # an undeclared model, so nothing may reach ledger.admit and no budget may be reserved.\\n        raise Refused(f\"planner-timing.json is unreadable for {model}: {exc}\") from exc\\n    entry = rows.get(model) if isinstance(rows, dict) else None\\n    value = entry.get(\"context_tokens\") if isinstance(entry, dict) else None\\n    if type(value) is not int or value <= 0:\\n        raise Refused(f\"planner-timing.json needs a positive integer context_tokens for {model}: {path}\")\\n    return value\\n\\n\\ndef limit(label, default):\\n    \"\"\"A typed positive USD amount: a fresh binding has no default to accept.\\n\\n    Reuses `operator.positive`, the rule preflight applies to the written\\n    bindings, so init cannot store a value preflight would reject.\\n    \"\"\"\\n    answer = prompt(label, default)\\n    from .operator import positive\\n    try:\\n        value = float(answer)\\n    except ValueError:\\n        value = 0.0\\n    if not positive(value):\\n        raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\")\\n    return value\\n\\n\\ndef _refuse_ledger_without_binding(db):\\n    \"\"\"Refuse a project whose ledger exists without the operator binding that approved it.\\n\\n    A pool with no binding still holds the operator\\'s money, so init neither adopts nor re-sizes it, and no\\n    binding is written to justify it. One message, one raising site: the hoisted check and the ledger block\\n    both call this, so the two places cannot drift apart on the text an operator reads.\\n    \"\"\"\\n    raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")\\n\\n\\ndef initialize_config(repo, choice=None):\\n    folder = repo/\".sofa\"\\n    if folder.is_symlink():\\n        raise ValueError(f\"refusing linked project configuration: {folder}\")\\n    folder.mkdir(mode=0o700, exist_ok=True)\\n    path = folder/\"project.json\"\\n    private = state_dir(repo)\\n    private.mkdir(mode=0o700, parents=True, exist_ok=True)\\n    existing = read_json(local_file(folder, path.name)) if path.exists() else None\\n    reuse_workflow = existing is not None and choice is None\\n    if existing is not None and choice is None:\\n        if isinstance(existing, dict) and existing.get(\"workflow\") is None:\\n            return path\\n        cfg, source, _ = selection(repo)\\n        if \"planner\" not in read_json(source) or (private/\"operator.json\").is_file():\\n            return path\\n        choice = \"chufu\"\\n    db = ledger_path(repo)\\n    if db.exists() and not (private/\"operator.json\").exists():\\n        # Hoisted above the interview: a ledger-without-binding project is not something the operator should be\\n        # able to answer prompts past, so the refusal fires before the workflow and the gateway/model/owner/budget\\n        # prompts, and nothing is written on the way out.\\n        _refuse_ledger_without_binding(db)\\n    default = \"chufu\" if repo == Path(\"/workspaces/b-tree\") else \"none\"\\n    if choice is None:\\n        import sys\\n        choice = prompt(\"Project workflow (sofa to run Sofa on its own backlog, chufu for local \"\\n                        \"intake/planning, none to configure later)\", default\\n                        ) if sys.stdin.isatty() else default\\n    if choice not in (\"none\", *WORKFLOW_CHOICES):\\n        raise ValueError(\"workflow must be sofa, chufu or none\")\\n    if choice == \"none\":\\n        write_json(path, dict(workflow=None, skills={}, models={}))\\n        return path\\n    workflow_ref, profile_name = WORKFLOW_CHOICES[choice]\\n\\n    if not shutil.which(\"opencode\"):\\n        raise ValueError(\"Sofa planning requires opencode on PATH\")\\n    from .profile import load_profile\\n    load_profile(name=profile_name)\\n    local_file(WORKFLOWS, workflow_ref.removeprefix(\"shared:\"))\\n    declaration = project_models(repo, existing[\"models\"]) if existing and existing.get(\"models\") else {}\\n    binding = {}\\n    if choice == \"sofa\":\\n        from . import gateway_admin\\n        machine = gateway_binding()\\n        bearer = gateway_bearer(machine)\\n        gateway = prompt(\"Operator gateway base (LiteLLM /v1) for the implementer, verifier and classifier\",\\n                         machine.get(\"endpoint\") or gateway_admin.DEFAULT_ENDPOINT).rstrip(\"/\")\\n        inventory = sorted(model_inventory(gateway, headers=bearer))\\n        if not inventory:\\n            raise ValueError(f\"{gateway}/models returned an empty inventory; start the gateway and rerun init\")\\n        for i, name in enumerate(inventory, 1):\\n            print(f\"  {i}. {name}\")\\n        rates = openrouter_rates()\\n        implementer = _chosen(inventory, prompt(\"Implementer model (plans and implementation)\",\\n                                                _preferred(inventory, DEFAULT_IMPLEMENTER)))\\n        verifier = _chosen(inventory, prompt(\"Verifier model (independent; must differ from the implementer)\",\\n                                             _preferred(inventory, DEFAULT_VERIFIER, exclude=implementer)))\\n        if verifier == implementer:\\n            raise ValueError(\"the verifier must differ from the implementer\")\\n        classifier = _chosen(inventory, prompt(\"Local classifier model (flat-rate; classification steps only)\",\\n                                               _preferred(inventory, DEFAULT_CLASSIFIER)))\\n        if implementer not in rates or verifier not in rates:\\n            raise ValueError(\"implementer and verifier must be registered OpenRouter aliases from the installed \"\\n                             \"gateway catalog\")\\n        declaration = {**declaration, \"planner\": implementer, \"verifier\": verifier,\\n                       \"providers\": {**declaration.get(\"providers\", {}), \"openrouter\": [implementer, verifier]}}\\n        binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,\\n                       output=DEFAULT_OUTPUT_TOKENS, verifier_output=DEFAULT_VERIFIER_OUTPUT_TOKENS,\\n                       input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],\\n                       verifier_input_usd_per_token=rates[verifier][0],\\n                       verifier_output_usd_per_token=rates[verifier][1],\\n                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0,\\n                       # Ask the approved routes for structured output where the provider supports it; a route\\n                       # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so\\n                       # enabling it cannot turn into a new failure on a provider without structured outputs.\\n                       json_mode=True)\\n        if bearer:\\n            binding[\"gateway_headers\"] = bearer\\n        announced = (f\"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications \"\\n                     f\"to {classifier}\")\\n    else:\\n        base = prompt(\"Local static model API base (no key)\", \"http://host.docker.internal:8080/v1\").rstrip(\"/\")\\n        models = sorted(model_inventory(base))\\n        if not models:\\n            raise ValueError(f\"{base}/models returned an empty inventory; load a model on the server and rerun init\")\\n        for i, name in enumerate(models, 1):\\n            print(f\"  {i}. {name}\")\\n        number = prompt(\"Planner model number\", 1)\\n        if not number.isdecimal() or not 1 <= int(number) <= len(models):\\n            raise ValueError(\"choose a model number from the advertised inventory\")\\n        model = models[int(number)-1]\\n        declaration = {**declaration, \"planner\": model}\\n        binding = dict(base=base, model=model, output=DEFAULT_OUTPUT_TOKENS)\\n        announced = f\"{model} at {base}\"\\n    project_models(repo, declaration)\\n    base, model = binding[\"base\"], binding[\"model\"]\\n    owner = prompt(\"Human decision owner\", getpass.getuser())\\n    timing = read_json(local_file(MODELS, \"planner-timing.json\")).get(model, {})\\n    previous = read_json(local_file(private, \"operator.json\")) if (private/\"operator.json\").exists() else {}\\n    carried = previous if (previous.get(\"base\"), previous.get(\"model\")) == (base, model) else {}\\n    if carried:\\n        timing = {**timing, **carried}\\n    timeout = int(prompt(\"Step timeout in seconds\", timing.get(\"timeout\", 300)))\\n    reserve = int(prompt(\"Seconds to keep for the final answer instead of research (0 disables reserve)\",\\n                         min(timing.get(\"final_answer_reserve_seconds\", 0), max(0, timeout-1))))\\n    validate_timing(timeout, reserve)\\n    soft = limit(\"Soft budget limit in USD (warn when exceeded)\", carried.get(\"soft_limit_usd\", \"\"))\\n    hard = limit(\"Hard budget limit in USD (stop before spend)\", carried.get(\"hard_limit_usd\", \"\"))\\n    if soft > hard:\\n        raise ValueError(f\"soft budget limit {soft} exceeds hard budget limit {hard}\")\\n    extra = classifier_deployments(declaration)\\n    pool = {}\\n    if extra:\\n        poolgateway = prompt(\"Local LiteLLM API base for classification slots\",\\n                             \"http://127.0.0.1:4000/v1\").rstrip(\"/\")\\n        pool = dict(classifier_gateway=poolgateway, classifier_deployments=extra)\\n        print(f\"Initial classification may also send issue text, metadata and requested committed source/test \"\\n              f\"excerpts and Git history (commit messages, author names and emails) through {poolgateway} to \"\\n              f\"OpenRouter: {\\', \\'.join(extra)}. One issue per model at a time.\")\\n    print(f\"On launch, send issue text and evidence from committed source/tests and Git history to {announced} \"\\n          \"for intake and planning only. Classification shell commands run offline on a read-only snapshot \"\\n          \"with the history reachable from the issue\\'s revision. \"\\n          \"No paid routes, code edits or automatic merges.\")\\n    if prompt(\"Save these settings (yes/no)\", \"yes\").lower() not in (\"yes\", \"y\"):\\n        raise ValueError(\"setup not approved; no model binding saved\")\\n    if extra:\\n        inventory = model_inventory(pool[\"classifier_gateway\"], headers=classifier_headers(private))\\n        if missing := extra.keys() - inventory.keys():\\n            raise ValueError(\"classification gateway does not advertise: \" + \", \".join(sorted(missing)))\\n    from diwan import Ledger\\n    # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and\\n    # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402\\n    # carries the prior pair forward on a rerun).\\n    # The operator\\'s answered pair, named once: `Ledger.create` sizes a fresh pool from these exact amounts and\\n    # `operator.json` records the same two values, so the ledger and the binding cannot disagree\\n    # (c1-fresh-init-pool).\\n    limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)\\n    if not db.exists():\\n        if (private/\"operator.json\").exists():\\n            raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")\\n        # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise\\n        # the spending authority the operator already approved.\\n        Ledger.create(db, soft, hard)\\n    elif not (private/\"operator.json\").exists():\\n        # Mirror of the hoisted refusal, kept in the ledger block so the pair reads the same way at both ends of\\n        # init; the message lives in one place so the two refusals cannot drift (project_config.py:524 text).\\n        _refuse_ledger_without_binding(db)\\n    cfg = dict(workflow=materialize_workflow(repo, existing[\"workflow\"] if reuse_workflow else workflow_ref),\\n               skills=existing.get(\"skills\", {}) if isinstance(existing, dict) else {}, models=declaration)\\n    write_json(private/\"operator.json\", dict(owner=owner, timeout=timeout, source_research=\"offline-read-only-history\",\\n                                             final_answer_reserve_seconds=reserve, **limits, **binding, **pool))\\n    write_json(path, cfg)\\n    return path\\n'",
-                "FAILED (failures=1, errors=1)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1747,
-                "passed": 1745,
-                "failed": 2
+                "passed": 1747
               },
-              "failures": [
-                "test_init_binds_spec",
-                "test_init_refusal_and_prompt_list_spec_with_display_names"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -2080,7 +2068,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "c1fda2532fbfeaf25dde1c1511b2444ac8c70971",
+        "test_inventory_revision": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
         "guards": [
           {
             "criterion": "C4-init-binds-spec",
@@ -2096,7 +2084,478 @@
             "wrong_change": "prompt text and refusal message keep the old wording listing only sofa, chufu, none; display names 'Lights-out Software Factory' (sofa) and 'Specification driven development' (spec) absent from src/sofa/project_config.py, README.md or docs/design/requirements.md",
             "evidence": "guard asserts both display-name needles in project_config.py source and in README+requirements.md (union), and pins the four-key refusal message via bogus choice; at base both needles absent and message lacks spec, so the case fails there and passes at head; runner differential proof, no exact mutation supplied"
           }
-        ]
+        ],
+        "implement_head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+        "guard_proof_carry": {
+          "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+          "digest": "19f1bf15a8544b85a79f77f74bb878c210ac0e6d8b850fe55e3a61d346cd6d95",
+          "proofs": [
+            {
+              "criterion": "C4-init-binds-spec",
+              "case": "SpecInitBindingTests.test_init_binds_spec",
+              "path": null,
+              "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to c1fda2532fbf"
+            },
+            {
+              "criterion": "C13-display-names",
+              "case": "SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names",
+              "path": null,
+              "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to c1fda2532fbf"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C4-init-binds-spec",
+            "case": "SpecInitBindingTests.test_init_binds_spec",
+            "path": null,
+            "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to c1fda2532fbf"
+          },
+          {
+            "criterion": "C13-display-names",
+            "case": "SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names",
+            "path": null,
+            "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to c1fda2532fbf"
+          }
+        ],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C4-init-binds-spec",
+              "verdict": "pass",
+              "evidence": "Bound case tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_binds_spec present in runner inventory at head a19ddd56. Full suite green: unit-tests 1747/1747 passed, exit 0 (PYTHONPATH=src python -m unittest discover tests). Baseline 1745/1745 at a9fcb482; delta is exactly the two new guard cases, no case removed or weakened (inventory composition matches, e.g. all SpecProfileLoadTests cases still collected). Guard is a real sensor: differential proof pass, case fails with implementation reverted to c1fda2532fbf, where the base ValueError 'workflow must be sofa, chufu or none' fires before any prompt. Diff binds it: src/sofa/project_config.py:31 SPEC='shared:spec-driven.json', :32 WORKFLOW_CHOICES adds 'spec': (SPEC,'spec'); initialize_config accepts 'spec' and materialize_workflow writes .sofa/spec-driven.json, so cfg['workflow']=='spec-driven.json' and template['profile']=='spec'. Named wrong change (init refusing the spec choice) guarded. Runner did not run the standalone '-k init_binds_spec' command; covered by the inventory plus full-suite rule."
+            },
+            {
+              "id": "C13-display-names",
+              "verdict": "pass",
+              "evidence": "Verified from the executed guard plus supplied head sources. Guard case tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names in inventory, full suite green, differential proof pass (fails at reverted c1fda2532fbf: both display names absent, refusal omits spec). Head sources read directly: src/sofa/project_config.py initialize_config prompt contains both 'Lights-out Software Factory' and 'Specification driven development'; refusal message 'workflow must be sofa, spec, chufu or none'; README.md workflow section names both against shared:sofa-native.json and shared:spec-driven.json; docs/design/requirements.md:3 names both. Git diff on WORKFLOW_CHOICES: keys chufu and sofa keep their (CHUFU,'mvp') / (SOFA,'sofa') tuples, 'spec' added, no rename. Runner did not execute the grep command itself; checklist content is covered by the executed guard asserting each doc file on its own."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Two criteria, four files, one pass.",
+            "missing": "No shell. C4 standalone '-k' run not in inputs. C13 grep output not in inputs. Guard cases plus supplied head sources closed both gaps.",
+            "wanted": "Runner executes each criterion's own bound command beside the full suite, so checklists do not lean on guard encoding.",
+            "cost": "Reading diff, src/sofa/project_config.py, guard file. Matching inventory rows to guard cases. Count comparison 1745 vs 1747.",
+            "friction": "Checklist criterion carries no executed check of its own; verified only through guard case and source text.",
+            "cheaper": "unsure",
+            "notes": "Guard proof revert target c1fda2532fbf differs from base a9fcb482; read as protection commit holding the guards, proof valid against it. Citation gap '.sofa/spec-driven.json' is the runtime-materialized path, never committed; template presence evidenced by baseline suite green."
+          },
+          "handover": {
+            "done": "verify-done on task sofa-3427bea2f25cd50faa65e6fcda922a9c, head a19ddd56. C4-init-binds-spec pass. C13-display-names pass. Integrity sensors-intact. lint exit 0, mypy exit 0, unit-tests 1747/1747 exit 0 at head.",
+            "remains": "Review on same commit: scope verdict, code quality. Touchpoint line drift to note: initialize_config prompt and refusal sit at src/sofa/project_config.py:680-690, touchpoint cites :452-459.",
+            "next": "Open diff a9fcb482..a19ddd56 in review; start from src/sofa/project_config.py and tests/sofa/test_spec_workflow.py.",
+            "decided": "C4 scored via inventory plus full-suite green, not standalone '-k' run; rejected demanding exact command. C13 scored via executed guard case plus supplied head text; rejected unverifiable. Guard proof target c1fda2532fbf treated as protection commit; rejected failing proof on base-hash mismatch.",
+            "invariants": "Guards SpecInitBindingTests.test_init_binds_spec and test_init_refusal_and_prompt_list_spec_with_display_names intact. Refusal literal 'workflow must be sofa, spec, chufu or none'. WORKFLOW_CHOICES keys chufu, sofa, spec; chufu and sofa tuples unchanged.",
+            "verified": "Runner full suite green 1747/1747 at head a19ddd56; lint and mypy zero diagnostics both sides, same three commands compared. Both differential guard proofs pass. Read supplied diff plus head README.md, docs/design/requirements.md:3, src/sofa/project_config.py for needles, dict keys, refusal text.",
+            "assumed": "Inventory revision a19ddd56 is the head tree. Protection commit c1fda2532fbf holds the guard cases but not the init binding. No files changed beyond the four diff files."
+          }
+        },
+        "prediction": {
+          "probability": 0.84,
+          "checklist": {
+            "review-behavior": "Diff adds spec key only; chufu/sofa entries byte-unchanged (src/sofa/project_config.py:34, SPEC :32). Prompt names both displays (:683-685). ValueError lists sofa, spec, chufu, none (:687). none-path and default logic untouched (:680, :688-690). No key rename; git diff on WORKFLOW_CHOICES shows one added entry. New path binds shared:spec-driven.json, profile spec; covered by test_init_binds_spec.",
+            "review-test-evidence": "C4 command -k init_binds_spec selects test_init_binds_spec (tests/sofa/test_spec_workflow.py ~:154). C13 test pins per-file doc names, exact sorted key set, captured tty prompt text, refusal regex via initialize_config(repo,'bogus') (~:188-241). Docstrings document base-failure rationale; per-file doc assertions avoid union-assertion flaw. Limits: checks not run here; 8-answer prompt count and load_workflow 3-tuple unverified by execution.",
+            "review-readability": "Prompt rewrap readable (:683-685). Test docstrings state guard intent, base-failure proof, literal-drift guard. Nits: two trailing spaces on refusal with-line (~:237); criteria cite stale lines 452-459 vs actual guard ~:683-687; requirements.md:3 mild redundancy from intended name insertion.",
+            "review-error-handling": "Refusal message matches accepted key set (:686-687). Literal-vs-keyset drift guarded by assertEqual(sorted(WORKFLOW_CHOICES), [...]) with explanatory comment. No exception swallowing added. Unknown-choice path unchanged. Refusal pinned end-to-end through the public entry point, not a module substring."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Small diff, two criteria, four perspectives. Static review sufficient.",
+            "missing": "Execution env for C4 unittest and C13 grep. Full initialize_config body. load_workflow signature. Shared spec-driven.json presence at head.",
+            "wanted": "Run output for the C4 command and head copy of src/sofa/project_config.py.",
+            "cost": "Effort went to diff reading, hunk line counting, test-logic tracing, guessing prompt-answer count. No retries.",
+            "friction": "Criteria cite stale lines 452-459; actual guard ~:683-687. Re-derived location from hunk headers.",
+            "cheaper": "yes",
+            "notes": "Round 1, no previous_findings supplied, no divergence signal. Open set trivial-only (R2); R1 needs no action. Probability 0.84 = chance both criteria pass at head; residual risk is execution-only detail: 8 mocked answers matching init prompts, load_workflow returning (cfg, template, shared)."
+          },
+          "handover": {
+            "done": "Reviewed diff a9fcb482..a19ddd56 for task sofa-3427bea2f25cd50faa65e6fcda922a9c. Both criteria statically satisfied: WORKFLOW_CHOICES gains spec entry only (src/sofa/project_config.py:32, :34); prompt and ValueError updated (:683-687); both display names present in README.md workflow section and docs/design/requirements.md:3; guard tests added in tests/sofa/test_spec_workflow.py (SpecInitBindingTests). Findings R1, R2, both trivial.",
+            "remains": "Execute C4 command at head. Execute C13 grep. Confirm shared/config/workflows/spec-driven.json with profile spec exists at head. Human gate per approved high risk. Polish R2 whitespace.",
+            "next": "Run: PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k init_binds_spec; compare result against C4 expected (cfg['workflow']=='spec-driven.json', template['profile']=='spec', .sofa/spec-driven.json exists).",
+            "decided": "Verdict outlook merge-eligible, probability 0.84, because open findings are trivial-only and the new init path is exercised by an authored check. Rejected reject: non-execution here is a context limitation, not a missing check. Rejected blocking on R1 stale criteria lines: diff hunk headers are authoritative and the C4 command targets the test id.",
+            "invariants": "Keys chufu/sofa in WORKFLOW_CHOICES unchanged. Refusal literal stays synced to key set (sorted-key assertion guards it). C4 command must keep selecting test_init_binds_spec via -k.",
+            "verified": "Diff read line-by-line against both criteria; test asserted strings matched against new code literals; hunk line numbers counted for the guard location. Nothing executed.",
+            "assumed": "load_workflow(repo) returns a 3-tuple. initialize_config(repo,'spec') asks exactly the 8 mocked prompts. shared spec-driven.json and profile 'spec' exist at head. Criteria expectations encode real head behavior."
+          },
+          "round": 1,
+          "converged": true,
+          "checks_run": "none executed; static diff review only; no execution environment supplied this step",
+          "missing_evidence": "C4 unittest output; C13 grep output; full initialize_config body; load_workflow signature; presence of shared/config/workflows/spec-driven.json and profile 'spec' at head a19ddd56",
+          "unreviewed": "code outside diff hunks; other readers of WORKFLOW_CHOICES or the init prompt text; shared workflow file content",
+          "verdict_outlook": "merge-eligible: open set trivial-only (R2 polish pass), conditional on C4 execution passing; no open major/critical/unknown finding",
+          "findings": [
+            {
+              "id": "R1",
+              "cause": "stale-criteria-line-refs",
+              "signature": "criteria-line-refs + src/sofa/project_config.py:452-459",
+              "location": "task criteria C4/C13 artifact fields",
+              "attribution": "review-behavior",
+              "scenario": "a later step navigates to the cited criteria lines to inspect the init guard",
+              "expected": "criteria line refs locate the guard and refusal message in head a19ddd56",
+              "observed": "refs point elsewhere; the guard sits at ~:683-687 per diff hunk @@ -679,11 +680,11 @@ def initialize_config",
+              "evidence": "diff hunk headers; counted new-file line numbers of the second hunk",
+              "impact": "none at runtime; small navigation cost for later steps",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "task/planner author",
+              "fix": "none required; the diff is authoritative and the C4 command targets the test id, not line numbers"
+            },
+            {
+              "id": "R2",
+              "cause": "trailing-whitespace",
+              "signature": "trailing-whitespace + tests/sofa/test_spec_workflow.py refusal with-line",
+              "location": "tests/sofa/test_spec_workflow.py ~:237",
+              "attribution": "review-readability",
+              "scenario": "a linter or reviewer reads the new refusal-check with-statement",
+              "expected": "no trailing whitespace",
+              "observed": "two trailing spaces after the closing '})}:' of the with-statement in test_init_refusal_and_prompt_list_spec_with_display_names",
+              "evidence": "diff line '\"XDG_STATE_HOME\": str(home / \"state\")}):  '",
+              "impact": "cosmetic only",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "strip trailing spaces in the bounded polish pass; no second review needed"
+            }
+          ]
+        },
+        "review": {
+          "base": "a9fcb48210279b4d2a81917165ce8ac5911e15ee",
+          "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+          "stat": "README.md                        |  6 ++-\n docs/design/requirements.md      |  2 +-\n src/sofa/project_config.py       | 11 ++---\n tests/sofa/test_spec_workflow.py | 95 ++++++++++++++++++++++++++++++++++++++++\n 4 files changed, 106 insertions(+), 8 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1747,
+                  "passed": 1747
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C4-init-binds-spec",
+                "verdict": "pass",
+                "evidence": "Bound case tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_binds_spec present in runner inventory at head a19ddd56. Full suite green: unit-tests 1747/1747 passed, exit 0 (PYTHONPATH=src python -m unittest discover tests). Baseline 1745/1745 at a9fcb482; delta is exactly the two new guard cases, no case removed or weakened (inventory composition matches, e.g. all SpecProfileLoadTests cases still collected). Guard is a real sensor: differential proof pass, case fails with implementation reverted to c1fda2532fbf, where the base ValueError 'workflow must be sofa, chufu or none' fires before any prompt. Diff binds it: src/sofa/project_config.py:31 SPEC='shared:spec-driven.json', :32 WORKFLOW_CHOICES adds 'spec': (SPEC,'spec'); initialize_config accepts 'spec' and materialize_workflow writes .sofa/spec-driven.json, so cfg['workflow']=='spec-driven.json' and template['profile']=='spec'. Named wrong change (init refusing the spec choice) guarded. Runner did not run the standalone '-k init_binds_spec' command; covered by the inventory plus full-suite rule."
+              },
+              {
+                "id": "C13-display-names",
+                "verdict": "pass",
+                "evidence": "Verified from the executed guard plus supplied head sources. Guard case tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names in inventory, full suite green, differential proof pass (fails at reverted c1fda2532fbf: both display names absent, refusal omits spec). Head sources read directly: src/sofa/project_config.py initialize_config prompt contains both 'Lights-out Software Factory' and 'Specification driven development'; refusal message 'workflow must be sofa, spec, chufu or none'; README.md workflow section names both against shared:sofa-native.json and shared:spec-driven.json; docs/design/requirements.md:3 names both. Git diff on WORKFLOW_CHOICES: keys chufu and sofa keep their (CHUFU,'mvp') / (SOFA,'sofa') tuples, 'spec' added, no rename. Runner did not execute the grep command itself; checklist content is covered by the executed guard asserting each doc file on its own."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Two criteria, four files, one pass.",
+              "missing": "No shell. C4 standalone '-k' run not in inputs. C13 grep output not in inputs. Guard cases plus supplied head sources closed both gaps.",
+              "wanted": "Runner executes each criterion's own bound command beside the full suite, so checklists do not lean on guard encoding.",
+              "cost": "Reading diff, src/sofa/project_config.py, guard file. Matching inventory rows to guard cases. Count comparison 1745 vs 1747.",
+              "friction": "Checklist criterion carries no executed check of its own; verified only through guard case and source text.",
+              "cheaper": "unsure",
+              "notes": "Guard proof revert target c1fda2532fbf differs from base a9fcb482; read as protection commit holding the guards, proof valid against it. Citation gap '.sofa/spec-driven.json' is the runtime-materialized path, never committed; template presence evidenced by baseline suite green."
+            },
+            "handover": {
+              "done": "verify-done on task sofa-3427bea2f25cd50faa65e6fcda922a9c, head a19ddd56. C4-init-binds-spec pass. C13-display-names pass. Integrity sensors-intact. lint exit 0, mypy exit 0, unit-tests 1747/1747 exit 0 at head.",
+              "remains": "Review on same commit: scope verdict, code quality. Touchpoint line drift to note: initialize_config prompt and refusal sit at src/sofa/project_config.py:680-690, touchpoint cites :452-459.",
+              "next": "Open diff a9fcb482..a19ddd56 in review; start from src/sofa/project_config.py and tests/sofa/test_spec_workflow.py.",
+              "decided": "C4 scored via inventory plus full-suite green, not standalone '-k' run; rejected demanding exact command. C13 scored via executed guard case plus supplied head text; rejected unverifiable. Guard proof target c1fda2532fbf treated as protection commit; rejected failing proof on base-hash mismatch.",
+              "invariants": "Guards SpecInitBindingTests.test_init_binds_spec and test_init_refusal_and_prompt_list_spec_with_display_names intact. Refusal literal 'workflow must be sofa, spec, chufu or none'. WORKFLOW_CHOICES keys chufu, sofa, spec; chufu and sofa tuples unchanged.",
+              "verified": "Runner full suite green 1747/1747 at head a19ddd56; lint and mypy zero diagnostics both sides, same three commands compared. Both differential guard proofs pass. Read supplied diff plus head README.md, docs/design/requirements.md:3, src/sofa/project_config.py for needles, dict keys, refusal text.",
+              "assumed": "Inventory revision a19ddd56 is the head tree. Protection commit c1fda2532fbf holds the guard cases but not the init binding. No files changed beyond the four diff files."
+            }
+          },
+          "prediction": {
+            "probability": 0.84,
+            "checklist": {
+              "review-behavior": "Diff adds spec key only; chufu/sofa entries byte-unchanged (src/sofa/project_config.py:34, SPEC :32). Prompt names both displays (:683-685). ValueError lists sofa, spec, chufu, none (:687). none-path and default logic untouched (:680, :688-690). No key rename; git diff on WORKFLOW_CHOICES shows one added entry. New path binds shared:spec-driven.json, profile spec; covered by test_init_binds_spec.",
+              "review-test-evidence": "C4 command -k init_binds_spec selects test_init_binds_spec (tests/sofa/test_spec_workflow.py ~:154). C13 test pins per-file doc names, exact sorted key set, captured tty prompt text, refusal regex via initialize_config(repo,'bogus') (~:188-241). Docstrings document base-failure rationale; per-file doc assertions avoid union-assertion flaw. Limits: checks not run here; 8-answer prompt count and load_workflow 3-tuple unverified by execution.",
+              "review-readability": "Prompt rewrap readable (:683-685). Test docstrings state guard intent, base-failure proof, literal-drift guard. Nits: two trailing spaces on refusal with-line (~:237); criteria cite stale lines 452-459 vs actual guard ~:683-687; requirements.md:3 mild redundancy from intended name insertion.",
+              "review-error-handling": "Refusal message matches accepted key set (:686-687). Literal-vs-keyset drift guarded by assertEqual(sorted(WORKFLOW_CHOICES), [...]) with explanatory comment. No exception swallowing added. Unknown-choice path unchanged. Refusal pinned end-to-end through the public entry point, not a module substring."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Small diff, two criteria, four perspectives. Static review sufficient.",
+              "missing": "Execution env for C4 unittest and C13 grep. Full initialize_config body. load_workflow signature. Shared spec-driven.json presence at head.",
+              "wanted": "Run output for the C4 command and head copy of src/sofa/project_config.py.",
+              "cost": "Effort went to diff reading, hunk line counting, test-logic tracing, guessing prompt-answer count. No retries.",
+              "friction": "Criteria cite stale lines 452-459; actual guard ~:683-687. Re-derived location from hunk headers.",
+              "cheaper": "yes",
+              "notes": "Round 1, no previous_findings supplied, no divergence signal. Open set trivial-only (R2); R1 needs no action. Probability 0.84 = chance both criteria pass at head; residual risk is execution-only detail: 8 mocked answers matching init prompts, load_workflow returning (cfg, template, shared)."
+            },
+            "handover": {
+              "done": "Reviewed diff a9fcb482..a19ddd56 for task sofa-3427bea2f25cd50faa65e6fcda922a9c. Both criteria statically satisfied: WORKFLOW_CHOICES gains spec entry only (src/sofa/project_config.py:32, :34); prompt and ValueError updated (:683-687); both display names present in README.md workflow section and docs/design/requirements.md:3; guard tests added in tests/sofa/test_spec_workflow.py (SpecInitBindingTests). Findings R1, R2, both trivial.",
+              "remains": "Execute C4 command at head. Execute C13 grep. Confirm shared/config/workflows/spec-driven.json with profile spec exists at head. Human gate per approved high risk. Polish R2 whitespace.",
+              "next": "Run: PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k init_binds_spec; compare result against C4 expected (cfg['workflow']=='spec-driven.json', template['profile']=='spec', .sofa/spec-driven.json exists).",
+              "decided": "Verdict outlook merge-eligible, probability 0.84, because open findings are trivial-only and the new init path is exercised by an authored check. Rejected reject: non-execution here is a context limitation, not a missing check. Rejected blocking on R1 stale criteria lines: diff hunk headers are authoritative and the C4 command targets the test id.",
+              "invariants": "Keys chufu/sofa in WORKFLOW_CHOICES unchanged. Refusal literal stays synced to key set (sorted-key assertion guards it). C4 command must keep selecting test_init_binds_spec via -k.",
+              "verified": "Diff read line-by-line against both criteria; test asserted strings matched against new code literals; hunk line numbers counted for the guard location. Nothing executed.",
+              "assumed": "load_workflow(repo) returns a 3-tuple. initialize_config(repo,'spec') asks exactly the 8 mocked prompts. shared spec-driven.json and profile 'spec' exist at head. Criteria expectations encode real head behavior."
+            },
+            "round": 1,
+            "converged": true,
+            "checks_run": "none executed; static diff review only; no execution environment supplied this step",
+            "missing_evidence": "C4 unittest output; C13 grep output; full initialize_config body; load_workflow signature; presence of shared/config/workflows/spec-driven.json and profile 'spec' at head a19ddd56",
+            "unreviewed": "code outside diff hunks; other readers of WORKFLOW_CHOICES or the init prompt text; shared workflow file content",
+            "verdict_outlook": "merge-eligible: open set trivial-only (R2 polish pass), conditional on C4 execution passing; no open major/critical/unknown finding",
+            "findings": [
+              {
+                "id": "R1",
+                "cause": "stale-criteria-line-refs",
+                "signature": "criteria-line-refs + src/sofa/project_config.py:452-459",
+                "location": "task criteria C4/C13 artifact fields",
+                "attribution": "review-behavior",
+                "scenario": "a later step navigates to the cited criteria lines to inspect the init guard",
+                "expected": "criteria line refs locate the guard and refusal message in head a19ddd56",
+                "observed": "refs point elsewhere; the guard sits at ~:683-687 per diff hunk @@ -679,11 +680,11 @@ def initialize_config",
+                "evidence": "diff hunk headers; counted new-file line numbers of the second hunk",
+                "impact": "none at runtime; small navigation cost for later steps",
+                "likelihood": "always",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "task/planner author",
+                "fix": "none required; the diff is authoritative and the C4 command targets the test id, not line numbers"
+              },
+              {
+                "id": "R2",
+                "cause": "trailing-whitespace",
+                "signature": "trailing-whitespace + tests/sofa/test_spec_workflow.py refusal with-line",
+                "location": "tests/sofa/test_spec_workflow.py ~:237",
+                "attribution": "review-readability",
+                "scenario": "a linter or reviewer reads the new refusal-check with-statement",
+                "expected": "no trailing whitespace",
+                "observed": "two trailing spaces after the closing '})}:' of the with-statement in test_init_refusal_and_prompt_list_spec_with_display_names",
+                "evidence": "diff line '\"XDG_STATE_HOME\": str(home / \"state\")}):  '",
+                "impact": "cosmetic only",
+                "likelihood": "always",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "strip trailing spaces in the bounded polish pass; no second review needed"
+              }
+            ]
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k init_binds_spec (mocked prompts, pattern tests/sofa/test_profile.py:136-170)",
+              "expected": "initialize_config(repo,'spec') writes cfg['workflow']=='spec-driven.json', template['profile']=='spec', .sofa/spec-driven.json exists. Before: ValueError 'workflow must be sofa, chufu or none' (src/sofa/project_config.py:457-459)",
+              "id": "C4-init-binds-spec",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/project_config.py:25-28,452-459",
+              "check": "grep -rn 'Specification driven development\\|Lights-out Software Factory' docs README.md src/sofa/project_config.py; git diff on WORKFLOW_CHOICES keys",
+              "expected": "both names documented and shown in init prompt text; keys sofa/chufu unchanged, new key spec added",
+              "id": "C13-display-names",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-3427bea2f25cd50faa65e6fcda922a9c",
+          "head": "a19ddd5649a5322d6e62778e18d2bb14ce1f7657",
+          "base": "a9fcb48210279b4d2a81917165ce8ac5911e15ee",
+          "opened": true,
+          "number": 334,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/334",
+          "note": "pull request already open"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified high stands; actual matches.\nPublic init choice \"spec\" added \u2014 operator-visible contract change.\nPrompt and ValueError text changed \u2014 caller-visible.\nNo downgrade below classified allowed.\nNot extreme: no layer boundary change.\nNot extreme: no b-tree format change.\nNo migration; revert restores old refusal path.\nNew tests pin binding and refusal \u2014 coverage not thin.\nPerspectives: review-behavior + review-test-evidence only.\nreview-behavior: init flow, prompt, refusal logic.\nreview-test-evidence: two new guards, mock fidelity.\nOther perspectives unneeded: one component, no state, no durability, no architecture shift.\nReviewers 2 of cap 3 \u2014 one per perspective.",
+          "evidence": "Diff head 4aa4ef9e, base a9fcb482.\nsrc/sofa/project_config.py:31-33 \u2014 SPEC constant, WORKFLOW_CHOICES gains spec; sofa/chufu keys unchanged.\nsrc/sofa/project_config.py:680-690 \u2014 prompt text and ValueError message updated.\nREADME.md:204-208 \u2014 display names for both workflows.\ndocs/design/requirements.md:3 \u2014 renamed intro phrasing.\ntests/sofa/test_spec_workflow.py:144-217 \u2014 SpecInitBindingTests, test_init_binds_spec, refusal/display-name guard.\nDiff files equal declared touchpoints; no undeclared files.\nMock pattern matches tests/sofa/test_profile.py:136-170.\nNo migration, no store format, no auth surface, no concurrency effect.\nRollback evidence: assessment rollback field \u2014 revert commit, old gate records replay.",
+          "head": "4aa4ef9eae419a326d1c71c3190565357720acd8"
+        },
+        "adversarial_review": {
+          "head": "4aa4ef9eae419a326d1c71c3190565357720acd8",
+          "base": "a9fcb48210279b4d2a81917165ce8ac5911e15ee",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "c13-guard-asserts-substrings-not-runtime": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_spec_workflow.py:186-215 (SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)",
+              "scenario": "A future edit drops the display names from the runtime init prompt or renames a WORKFLOW_CHOICES key while a matching substring survives elsewhere in the file (comment, docstring) or in either single doc file \u2014 the needle and refusal-message assertions keep passing.",
+              "expected": "The C13 guard should fail when the prompt no longer displays both names at runtime and when the WORKFLOW_CHOICES key set drifts from the promised 'keys sofa/chufu unchanged, new key spec added'.",
+              "observed": "The guard reads project_config.py as text and asserts substring presence, asserts both display names only against the README+requirements concatenation (union, not per file), and never captures the prompt text or pins the key set: the hardcoded refusal message would still list a removed key, so the message pin does not guard the mapping itself.",
+              "evidence": "Direct read of the head test diff: read_text + assertIn needles for source and doc union; no prompt-text capture; no WORKFLOW_CHOICES assertion. Differential runner proofs (both cases red at reverted c1fda2532fbf, green at head 4aa4ef9e) confirm the current state is correct \u2014 this is future-drift robustness of the guard only, not a behavior defect.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Strengthen the same guard case: mock sys.stdin.isatty to True (the prompt only fires when isatty, else the default is taken), run initialize_config(repo, None) with the prompt mocked, and assert the captured prompt argument contains 'Lights-out Software Factory' and 'Specification driven development'; assert each display name against README.md and docs/design/requirements.md separately instead of the concatenation; and pin the key set, e.g. assertEqual(sorted(WORKFLOW_CHOICES), ['chufu', 'sofa', 'spec']).",
+              "cause": "c13-guard-asserts-substrings-not-runtime",
+              "signature": "161e6aecb7a4b3c37aa877d8be27c80f2d9e17229ce0a7196cbf7bb91ce78104"
+            }
+          },
+          "open": {
+            "c13-guard-asserts-substrings-not-runtime": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_spec_workflow.py:186-215 (SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)",
+              "scenario": "A future edit drops the display names from the runtime init prompt or renames a WORKFLOW_CHOICES key while a matching substring survives elsewhere in the file (comment, docstring) or in either single doc file \u2014 the needle and refusal-message assertions keep passing.",
+              "expected": "The C13 guard should fail when the prompt no longer displays both names at runtime and when the WORKFLOW_CHOICES key set drifts from the promised 'keys sofa/chufu unchanged, new key spec added'.",
+              "observed": "The guard reads project_config.py as text and asserts substring presence, asserts both display names only against the README+requirements concatenation (union, not per file), and never captures the prompt text or pins the key set: the hardcoded refusal message would still list a removed key, so the message pin does not guard the mapping itself.",
+              "evidence": "Direct read of the head test diff: read_text + assertIn needles for source and doc union; no prompt-text capture; no WORKFLOW_CHOICES assertion. Differential runner proofs (both cases red at reverted c1fda2532fbf, green at head 4aa4ef9e) confirm the current state is correct \u2014 this is future-drift robustness of the guard only, not a behavior defect.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Strengthen the same guard case: mock sys.stdin.isatty to True (the prompt only fires when isatty, else the default is taken), run initialize_config(repo, None) with the prompt mocked, and assert the captured prompt argument contains 'Lights-out Software Factory' and 'Specification driven development'; assert each display name against README.md and docs/design/requirements.md separately instead of the concatenation; and pin the key set, e.g. assertEqual(sorted(WORKFLOW_CHOICES), ['chufu', 'sofa', 'spec']).",
+              "cause": "c13-guard-asserts-substrings-not-runtime",
+              "signature": "161e6aecb7a4b3c37aa877d8be27c80f2d9e17229ce0a7196cbf7bb91ce78104"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "27cefaf5b587ed6e2e18335de9f9972ae19525378069ec70201553bc24a4fdcd",
+        "review_posted_key": "27cefaf5b587ed6e2e18335de9f9972ae19525378069ec70201553bc24a4fdcd",
+        "review_findings_to_address": {
+          "c13-guard-asserts-substrings-not-runtime": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_spec_workflow.py:186-215 (SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)",
+            "scenario": "A future edit drops the display names from the runtime init prompt or renames a WORKFLOW_CHOICES key while a matching substring survives elsewhere in the file (comment, docstring) or in either single doc file \u2014 the needle and refusal-message assertions keep passing.",
+            "expected": "The C13 guard should fail when the prompt no longer displays both names at runtime and when the WORKFLOW_CHOICES key set drifts from the promised 'keys sofa/chufu unchanged, new key spec added'.",
+            "observed": "The guard reads project_config.py as text and asserts substring presence, asserts both display names only against the README+requirements concatenation (union, not per file), and never captures the prompt text or pins the key set: the hardcoded refusal message would still list a removed key, so the message pin does not guard the mapping itself.",
+            "evidence": "Direct read of the head test diff: read_text + assertIn needles for source and doc union; no prompt-text capture; no WORKFLOW_CHOICES assertion. Differential runner proofs (both cases red at reverted c1fda2532fbf, green at head 4aa4ef9e) confirm the current state is correct \u2014 this is future-drift robustness of the guard only, not a behavior defect.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Strengthen the same guard case: mock sys.stdin.isatty to True (the prompt only fires when isatty, else the default is taken), run initialize_config(repo, None) with the prompt mocked, and assert the captured prompt argument contains 'Lights-out Software Factory' and 'Specification driven development'; assert each display name against README.md and docs/design/requirements.md separately instead of the concatenation; and pin the key set, e.g. assertEqual(sorted(WORKFLOW_CHOICES), ['chufu', 'sofa', 'spec']).",
+            "cause": "c13-guard-asserts-substrings-not-runtime",
+            "signature": "161e6aecb7a4b3c37aa877d8be27c80f2d9e17229ce0a7196cbf7bb91ce78104",
+            "head_location": "tests/sofa/test_spec_workflow.py:186-215 (SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)",
+            "head_revision": "4aa4ef9eae419a326d1c71c3190565357720acd8"
+          }
+        },
+        "review_responses": {
+          "161e6aecb7a4b3c37aa877d8be27c80f2d9e17229ce0a7196cbf7bb91ce78104": "Strengthened same guard case: captures runtime prompt text via isatty+prompt mocks, per-doc display-name asserts, pins WORKFLOW_CHOICES == [chufu, sofa, spec]; dropped source-substring read."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1838,
+                "passed": 1838
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "27cefaf5b587ed6e2e18335de9f9972ae19525378069ec70201553bc24a4fdcd",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Perspective: review-behavior only, as assigned. Scope: diff a9fcb482..4aa4ef9e over README.md, docs/design/requirements.md, src/sofa/project_config.py, tests/sofa/test_spec_workflow.py. Behavior traced from entry to observable result: (1) explicit choice 'spec' now passes validation and binds cfg['workflow']=='spec-driven.json', resolves template['profile']=='spec' via load_workflow, and materializes .sofa/spec-driven.json \\u2014 proven by guard case SpecInitBindingTests.test_init_binds_spec with mocked prompts per tests/sofa/test_profile.py:136-170; (2) 'bogus' choice raises the updated ValueError 'workflow must be sofa, spec, chufu or none' before prompts/writes \\u2014 guard case test_init_refusal_and_prompt_list_spec_with_display_names; (3) existing choices unchanged: WORKFLOW_CHOICES rows chufu->(CHUFU,'mvp') and sofa->(SOFA,'sofa') are byte-identical in the diff hunk, default logic untouched, no control or test removed \\u2014 confirmed by the full unfiltered suite 1747/1747 green including pre-existing init/profile cases (test_sofa_workflow_is_selectable_by_init, test_chufu_workflow_customizes_the_default_by_reference, rerun/limit cases). Criteria: C4-init-binds-spec and C13-display-names both judged pass; each is pinned by a runner differential guard proof (case red with implementation reverted to c1fda2532fbf, green at head 4aa4ef9e), so the new path is executed by checks and the change is not unverified. Prompt text carries both display names (sofa = Lights-out Software Factory, spec = Specification driven development, src/sofa/project_config.py:683-685); README.md:204-208 and docs/design/requirements.md:3 carry both needles. lint ruff exit 0; mypy exit 0; no new diagnostics. Scenarios not applicable to this surface: empty/duplicate/null input, limits, partial completion. Missing evidence: none blocking; limitations are that I ran no commands myself (all checks and proofs are runner-supplied), the base tree beyond the diff and a repo-wide enumeration of WORKFLOW_CHOICES consumers were not directly available, so unchanged-behavior claims rest on the green unfiltered suite and inventory. Unreviewed from this perspective: readability/style, test-evidence depth, error-handling, component design and the other assigned perspectives' scope. Verdict decided by: no open finding of any severity; both checkable criteria and promises hold.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one small additive diff, two criteria, all decisive evidence supplied in-context; no step outgrew a single sitting.\", \"missing\": \"No shell or tree-search capability: I could not grep the head tree for other WORKFLOW_CHOICES/initialize_config consumers beyond the four diff files, nor re-run any check; verification rests on runner-supplied checks, guard proofs and the green suite.\", \"wanted\": \"A read-only repository search (grep/ls-tree) exposed to review steps, so consumer enumeration beyond the diff becomes direct evidence instead of a suite-green inference.\", \"cost\": \"Effort went almost entirely to reading: the four-file diff, the two guard-proof records, the criteria text, and re-deriving head line numbers from hunk headers; no retries or re-runs were possible or needed.\", \"friction\": \"Criteria and task text cite base-era line numbers (project_config.py:25-28, 452-459, 457-459) that drifted from head hunks; each target had to be re-located from the diff before judging.\", \"cheaper\": \"unsure\", \"notes\": \"First review round: previous_findings is empty, so no cause restatement or per-signature convergence check applies from this report and there is no divergence to name. No open findings, so the open-set rule yields LGTM rather than reject; the two trivial-looking observations I considered (source-text assertions in a guard, possible trailing whitespace in an added test line) are style, not behavior, and belong to other perspectives.\"}, \"handover\": {\"done\": \"Reviewed task sofa-3427bea2f25cd50faa65e6fcda922a9c (base a9fcb482, head 4aa4ef9e) from the review-behavior perspective. Criteria C4-init-binds-spec and C13-display-names judged pass on runner differential guard proofs (red at reverted c1fda2532fbf, green at head 4aa4ef9e). Verdict LGTM with zero findings returned.\", \"remains\": \"The other perspectives assigned for this round (per the resolved risk, e.g. review-test-evidence) still owe their reports; the runner merges all reports and applies the open-set decision. No implementer action is pending from this perspective.\", \"next\": \"Runner: merge this report with the remaining perspective reports for round 1 of sofa-3427bea2f25cd50faa65e6fcda922a9c and decide routing on the merged open set.\", \"decided\": \"LGTM: both criteria verified pass, both new-path guards differentially proven, full unfiltered suite 1747/1747 green, ruff and mypy clean, no open finding of any severity. Rejected reject: no open major/critical/unknown in-scope finding exists. Rejected blocked: every piece of evidence needed to judge was supplied. change_risk medium: several files, one component, additive caller-visible init option, pinned by tests \\u2014 not a one-file local fix (low) and no contract break or thin coverage (high/extreme).\", \"invariants\": \"WORKFLOW_CHOICES keys chufu and sofa keep their bindings; the refusal keeps listing sofa, spec, chufu, none; SpecInitBindingTests.test_init_binds_spec and test_init_refusal_and_prompt_list_spec_with_display_names stay present and green in the unfiltered suite; the suite stays unfiltered with no new diagnostic at any risk level.\", \"verified\": \"Runner-executed at head: ruff exit 0, mypy exit 0, unittest 1747/1747 exit 0; guard proofs red-at-reverted-base and green-at-head for both new cases with inventory revision 4aa4ef9e listing both; direct read of the supplied diff and sources for prompt text, refusal message, WORKFLOW_CHOICES keys and both docs needles.\", \"assumed\": \"That no consumer outside the four touched files enumerates WORKFLOW_CHOICES in a way the new 'spec' key breaks (supported by the green suite and inventory, not by an exhaustive tree search); head line numbers taken from diff hunk positions, not recounted in full files; the runner guard-proof records are accurate as supplied.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"high\", \"evidence\": \"Perspective review-test-evidence on diff a9fcb482..4aa4ef9e (task sofa-3427bea2f25cd50faa65e6fcda922a9c). Read all four changed files. C4-init-binds-spec: the new SpecInitBindingTests.test_init_binds_spec drives initialize_config(repo,'spec') end-to-end with the sanctioned prompt-mock pattern (tests/sofa/test_profile.py:136-170), asserts the written cfg['workflow']=='spec-driven.json', resolves template['profile']=='spec' through the real load_workflow round-trip, and asserts .sofa/spec-driven.json materialises; runner differential proof shows the case red with the implementation reverted to c1fda2532fbf (base ValueError 'workflow must be sofa, chufu or none' fires before any prompt) and green at head \\u2014 the guard detects the named wrong change. C13-display-names: test_init_refusal_and_prompt_list_spec_with_display_names pins the four-key refusal message by runtime ValueError via choice='bogus' (fires before prompts, deterministic) and pins both display-name needles in project_config.py and in README+requirements.md; I confirmed the needles are present in the supplied head sources ('sofa = Lights-out Software Factory, spec = Specification driven development' at src/sofa/project_config.py:683-685; refusal :687; README.md:204-208; docs/design/requirements.md:3). WORKFLOW_CHOICES diff keeps chufu/sofa rows byte-unchanged and adds only 'spec'. Runner checks at head: ruff exit 0, mypy exit 0, full unfiltered suite 1747/1747 (delta +2 = the two new guards); guard_rejections empty; no existing test weakened or removed (class is purely additive). Test quality: tempdirs + scoped env/which/model_inventory/prompt mocks make both cases deterministic and isolated; a prompt-sequence mismatch would fail loudly via StopIteration, not silently pass. Pre-existing SpecProfileLoadTests (9 cases in head inventory) already cover the spec profile itself, so the new guards close exactly the init-binding gap. One trivial robustness gap filed as the single finding below; nothing here forces rework.\", \"findings\": [{\"cause\": \"c13-guard-asserts-substrings-not-runtime\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_spec_workflow.py:186-215 (SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names)\", \"scenario\": \"A future edit drops the display names from the runtime init prompt or renames a WORKFLOW_CHOICES key while a matching substring survives elsewhere in the file (comment, docstring) or in either single doc file \\u2014 the needle and refusal-message assertions keep passing.\", \"expected\": \"The C13 guard should fail when the prompt no longer displays both names at runtime and when the WORKFLOW_CHOICES key set drifts from the promised 'keys sofa/chufu unchanged, new key spec added'.\", \"observed\": \"The guard reads project_config.py as text and asserts substring presence, asserts both display names only against the README+requirements concatenation (union, not per file), and never captures the prompt text or pins the key set: the hardcoded refusal message would still list a removed key, so the message pin does not guard the mapping itself.\", \"evidence\": \"Direct read of the head test diff: read_text + assertIn needles for source and doc union; no prompt-text capture; no WORKFLOW_CHOICES assertion. Differential runner proofs (both cases red at reverted c1fda2532fbf, green at head 4aa4ef9e) confirm the current state is correct \\u2014 this is future-drift robustness of the guard only, not a behavior defect.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"trivial\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Strengthen the same guard case: mock sys.stdin.isatty to True (the prompt only fires when isatty, else the default is taken), run initialize_config(repo, None) with the prompt mocked, and assert the captured prompt argument contains 'Lights-out Software Factory' and 'Specification driven development'; assert each display name against README.md and docs/design/requirements.md separately instead of the concatenation; and pin the key set, e.g. assertEqual(sorted(WORKFLOW_CHOICES), ['chufu', 'sofa', 'spec']).\"}], \"retrospective\": {\"fit\": \"Right-sized. One small additive change with two new guard cases; all evidence needed to judge test strength was in the packet, so the perspective ran in one pass.\", \"missing\": \"No shell: could not re-run the suite or execute C13's standalone grep+git-diff checklist command myself; relied on runner proofs, the executed suite, and the supplied sources. No textual mutation fast-path proof was supplied (differential only, which is acceptable).\", \"wanted\": \"A runner-executed result for the C13 standalone checklist command beside the guard proofs, and a read-only shell to spot-check other files under docs/ for workflow-name drift beyond the two changed docs.\", \"cost\": \"Effort went almost entirely to reading the diff and the two new test bodies and re-deriving head line numbers from hunk headers; no retries or re-reads were needed.\", \"friction\": \"The supplied criteria cite base-era line numbers (project_config.py:25-28, 452-459) that drifted from the head hunks, so locations had to be re-mapped before they could be cited.\", \"cheaper\": \"unsure\", \"notes\": \"The guard is differential-proven and the change is behavior-pinned where it matters (binding round-trip, refusal message, materialized file). The single trivial finding is guard-robustness polish, not a merge blocker; verdict LGTM stands with it attached.\"}, \"handover\": {\"done\": \"Reviewed sofa-3427bea2f25cd50faa65e6fcda922a9c (base a9fcb482, head 4aa4ef9e) from the review-test-evidence perspective. C4-init-binds-spec and C13-display-names both hold on executed evidence: suite 1747/1747 green unfiltered, both guard cases differentially proven red at reverted c1fda2532fbf and green at head, no guard rejections, existing tests untouched. One trivial open finding filed: c13-guard-asserts-substrings-not-runtime (tests/sofa/test_spec_workflow.py:186-215) asking for runtime prompt-text capture, per-file doc needles, and a WORKFLOW_CHOICES key-set pin. Verdict LGTM; change_risk high (matches the operator-approved audit).\", \"remains\": \"Nothing blocks merge. If the runner routes the trivial finding to the bounded polish pass, implement the fix in tests/sofa/test_spec_workflow.py SpecInitBindingTests.test_init_refusal_and_prompt_list_spec_with_display_names, then merge without another review round.\", \"next\": \"Runner: apply the decision for task sofa-3427bea2f25cd50faa65e6fcda922a9c \\u2014 either accept the LGTM and merge head 4aa4ef9e, or dispatch the bounded polish pass for finding c13-guard-asserts-substrings-not-runtime.\", \"decided\": \"Scored the change as LGTM with one trivial open finding rather than zero findings: C13's 'keys sofa/chufu unchanged' clause is currently evidenced only by diff inspection and pre-existing selective tests, not pinned by any test, and the display-name needles are substring-based; both fit one cause and one concrete fix. Rejected the alternative of filing the needle weakness and the unpinned key set as two findings (one coherent guard-robustness cause) and of raising either as minor (the guard does detect its named wrong change, proven differentially, so it is not dead coverage). Rejected reject: no open finding above trivial, and no unverified new path \\u2014 both new guards execute in the green suite.\", \"invariants\": \"Do not rename WORKFLOW_CHOICES keys chufu/sofa or change the refusal wording 'workflow must be sofa, spec, chufu or none' without updating the pinned guard. Keep the full unfiltered suite green with no new ruff/mypy diagnostic. The two guard cases must keep failing at the protection base for their named wrong changes (differential contract).\", \"verified\": \"Runner-executed at head: ruff exit 0, mypy exit 0, unittest discover 1747/1747 exit 0; differential guard proofs for both new cases (red at reverted base, green at head). Read the full four-file diff and head sources for the display-name needles, prompt text, refusal text, and WORKFLOW_CHOICES keys, and read both new test bodies for assertion strength, determinism, and mock fidelity to the sanctioned pattern.\", \"assumed\": \"Head line numbers in locations are approximated from diff hunk positions, not recounted in the full file. The spec profile referenced by the new binding exists and is covered by pre-existing SpecProfileLoadTests, inferred from the head test inventory; I did not execute the loader myself. The runner's differential proofs are taken as given, not re-run.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },

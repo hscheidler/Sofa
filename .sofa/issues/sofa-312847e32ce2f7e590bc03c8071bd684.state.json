@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-312847e32ce2f7e590bc03c8071bd684",
-  "rev": 103,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "59ff21c5e66638e47bb49a06",
-    "expires": 1797512630.0537734
-  },
+  "rev": 119,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-312847e32ce2f7e590bc03c8071bd684",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:task-sofa-312847e32ce2f7e590bc03c8071bd684"
   ],
-  "updated": "2026-12-17T12:03:50Z",
-  "closed": null,
+  "updated": "2026-12-17T12:25:34Z",
+  "closed": {
+    "at": "2026-12-17T12:25:34Z",
+    "reason": "Merged pull request #329: Planning loop applies policy"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -76,7 +73,7 @@
         "tests/sofa/test_planning.py",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "check-build",
+      "next_step": "closed-successful",
       "released_by": "6e94023571f04beaab2c56b96110cc36",
       "approval_required": true,
       "decision": {
@@ -137,8 +134,7 @@
       "impl": {
         "base": "b9cc6acd636b01dddb7390e9c059a95198d18677",
         "branch": "sofa/task-sofa-312847e32ce2f7e590bc03c8071bd684",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-312847e32ce2f7e590bc03c8071bd684",
-        "head": "246e80cf7e9ceb0de3b7c76873567cd1f8b3358b",
+        "head": "c57899225cd7bc06255fe03441908ce794e9f066",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -309,8 +305,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1647,
-                "passed": 1647
+                "total": 1648,
+                "passed": 1648
               },
               "failures": [],
               "passed": true
@@ -357,7 +353,7 @@
         "pending_guard_cases": [
           "test_a_near_done_planning_failure_routes_through_the_failure_policy"
         ],
-        "protection_head": "a5381c19241431cfab70b201d7bb93403d896202",
+        "protection_head": "246e80cf7e9ceb0de3b7c76873567cd1f8b3358b",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1787,6 +1783,7 @@
           "tests.sofa.test_runner.AccountingTests.test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter",
           "tests.sofa.test_runner.AccountingTests.test_delivery_gateway_404_is_a_pre_inference_refusal",
           "tests.sofa.test_runner.AccountingTests.test_disconnect_does_not_retry_writes_or_mask_provider_reset",
+          "tests.sofa.test_runner.AccountingTests.test_every_planning_dispatch_cell_pins_its_failure_facts",
           "tests.sofa.test_runner.AccountingTests.test_failed_stream_closes_without_a_second_status_or_inference",
           "tests.sofa.test_runner.AccountingTests.test_final_planning_answers_are_constrained_to_a_json_object",
           "tests.sofa.test_runner.AccountingTests.test_invalid_classification_is_metered_even_if_schema_ignored",
@@ -2007,31 +2004,36 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "a5381c19241431cfab70b201d7bb93403d896202",
+        "test_inventory_revision": "2e918cc9de996bc18d5dacbffb0056d02597fc59",
         "guards": [
           {
             "criterion": "c9-planning-loop",
             "path": "tests/sofa/test_runner.py",
             "case": "AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy",
-            "wrong_change": "recover_planning_attempt fails a late-stage planning attempt flat: never hands the failure reason to failure_policy.decide (keyword-only), runs failed_issue bare, charges sofa:retry and holds flat instead of applying the policy's near-done boosted rerun with the accumulated attempt count",
-            "evidence": "already proved differential (guard_proofs: pass; reverted base reds \u2014 no decide call, flat sofa:retry add); kept as the registered c9 sensor, no duplicate added. The four policy-dispatch cells added last round (near-done hold, not-started reroute, sixth-deferral bound, near-done non-rerun pacing) are in the inventory. Two of them misread the operator-visible contract: they assert the policy delay clause inside the item note, but failed_issue's pinned contract (src/sofa/controller.py failed_issue docstring + passing DispositionVisibilityTest cases in tests/sofa/test_controller_retry.py) carries cause/last-progress/limited-by/pause clauses on the note and forwards delay as a named field on the issue.disposition event \u2014 the note assertion is unprovable at head and reds the suite. Corrected both cases to capture the patched activity mock and assert delay=='45'/'60' on their issue.disposition event, keeping the note cause/progress and label assertions that red on the reverted bare failed_issue. After the corrections the full suite is green at head and every case reds against the reverted implementation"
+            "wrong_change": "recover_planning_attempt fails a late-stage planning attempt flat: the reason never reaches failure_policy.decide (keyword-only), failed_issue runs bare charging sofa:retry and holding the near-done attempt, or a stateless decide call always reports attempt 1 so the release bound never binds",
+            "evidence": "Registered c9 sensor already in inventory \u2014 referenced, not duplicated. Sensor pins: keyword-only decide call (args==()), progress==1, usage_fraction 1/MAX_ATTEMPTS and attempt==2 from one seeded sofa:deferred label, release note, sofa:planning-rerun label added, no sofa:retry / sofa:needs-inspection added (tests/sofa/test_runner.py:877-938). Matrix cells carried with this criterion (tests/sofa/test_runner.py:877-1143): test_a_not_started_planning_failure_defers_without_a_retry (not-started defer, no retry charged), test_a_not_started_planning_failure_fails_when_the_policy_holds (hold answer charges the bounded retry), test_a_near_done_release_parks_at_the_attempt_bound (MAX_ATTEMPTS release bound), test_a_near_done_planning_failure_parks_when_the_policy_holds (hold answers park at any progress), test_a_not_started_planning_failure_reroute_carries_the_policy_delay (reroute delay reaches the issue.disposition event, not the note \u2014 failed_issue contract src/sofa/controller.py:305-312), test_a_sixth_planning_deferral_parks_at_the_deferral_bound (MAX_DEFERRALS bound), test_a_near_done_planning_failure_without_a_rerun_keeps_the_policy_delay (non-rerun pacing kept). Transient-deferral and failed-work boundaries pinned separately by test_transient_429_defers_without_charging_a_retry, test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter, test_a_step_refused_before_it_reserved_defers_on_transient_evidence and its work-contract control; test_pool_recovery_does_not_retire_a_live_peer stays green per operator answer. Prior runner proof failed: sensor stayed green at revert base a5381c19 (guard_proofs proof=fail) \u2014 that base already contains the release path, so no behavior delta reds it. Exact mutation supplied as fast path: disabling the _planning_decision call reds the case at any base holding the line (assertTrue(seen) fails; flat failed_issue loses the release note and label); stale preimage falls back to the differential proof.",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "                decision = _planning_decision(reason, run=run, row=row, step=name)",
+              "new": "                decision = None"
+            }
           }
         ],
-        "implement_head": "246e80cf7e9ceb0de3b7c76873567cd1f8b3358b",
+        "implement_head": "2e918cc9de996bc18d5dacbffb0056d02597fc59",
         "guard_failure": "unit-tests: ERROR: test_pool_recovery_does_not_retire_a_live_peer (tests.sofa.test_runner.AccountingTests.test_pool_recovery_does_not_retire_a_live_peer) | AttributeError: module 'sofa.failure' has no attribute 'decide' | FAILED (errors=1)",
         "corrections": 2,
         "guard_proof_carry": {
-          "head": "07dcf91085afc18834fba492c8eb3f8e386ea2f6",
-          "digest": "fb3da41150a8699d12d96c1ca23469ecbb269e407d1ab49a7d81211eff858b58",
+          "head": "2e918cc9de996bc18d5dacbffb0056d02597fc59",
+          "digest": "fffeca05b21567388e752eaa103318e63efd0c53b3408de016d508d781b97a9e",
           "proofs": [
             {
               "criterion": "c9-planning-loop",
               "case": "AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy",
-              "path": null,
-              "head": "07dcf91085afc18834fba492c8eb3f8e386ea2f6",
+              "path": "src/sofa/controller.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 90b7298f45b5"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2e918cc9de996bc18d5dacbffb0056d02597fc59"
             }
           ]
         },
@@ -2039,11 +2041,11 @@
           {
             "criterion": "c9-planning-loop",
             "case": "AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy",
-            "path": null,
-            "head": "07dcf91085afc18834fba492c8eb3f8e386ea2f6",
+            "path": "src/sofa/controller.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 90b7298f45b5"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2e918cc9de996bc18d5dacbffb0056d02597fc59"
           }
         ],
         "guard_rejections": [],
@@ -2053,65 +2055,134 @@
             {
               "id": "c9-planning-loop",
               "verdict": "pass",
-              "evidence": "Task sofa-312847e32ce2f7e590bc03c8071bd684. Bound check: guard case AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy (tests/sofa/test_runner.py), registered for c9-planning-loop. Case in runner inventory at head 07dcf91085afc18834fba492c8eb3f8e386ea2f6; full unfiltered suite green: exit 0, 1643/1643 passed. Mutation proof: differential \u2014 implementation reverted to 90b7298f45b5, case red twice (spy on failure_policy.decide records no call; flat branch adds sofa:retry:imported-refactoring.plan-tasks:1); proof pass \u2014 real sensor. Head behavior from diff: src/sofa/controller.py _planning_decision calls failure_policy.decide keyword-only (error_class=failure.classify(reason), progress=1 near-done, usage_fraction=used/MAX_ATTEMPTS, attempt=used+1, retry={\"reason\": reason}); near-done rerun answer releases via _release_planning_failure \u2014 status open, add sofa:planning-rerun:<name>:N, remove HOLD/sofa:retry/sofa:deferred labels, never adds sofa:needs-inspection. Test pins args==(), kwargs error_class/progress=1/usage_fraction=1/MAX_ATTEMPTS/attempt=2/retry, and no update adds needs-inspection or a retry label. Red before (reverted base), green after; fails for this defect only. Deferral no-retry half protected by existing registered cases AccountingTests.test_transient_429_defers_without_charging_a_retry and AccountingTests.test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter \u2014 both in inventory, green, no duplicate weakened. Release bound pinned by test_a_near_done_release_parks_at_the_attempt_bound (inventory, green). Coverage slivers with no executing check: MAX_DEFERRALS=5 deferral bound (guards evidence lists it unprotected); reroute-answer delay pacing. Citation gap: check text cites test_planning.py, runner records 'cited but absent at base revision'; file unchanged in this diff, no case there bound to criterion \u2014 scored on the test_runner.py guard case. Severity: no severity rank supplied for criterion; none assumed."
+              "evidence": "Case in runner inventory at head 2e918cc9: tests.sofa.test_runner.AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy (tests/sofa/test_runner.py:877-938). Full unfiltered suite green at head: 1648/1648, exit 0; baseline 1639/1639 at base b9cc6ac \u2014 delta is exactly the 9 added matrix cases, none removed. Guard is a live sensor: proof record pass at head 2e918cc9, method mutation \u2014 declared mutation `decision = _planning_decision(...)` \u2192 `decision = None` (src/sofa/controller.py) made the guard case fail ('the guard case failed under the mutation'); assertTrue(seen) + lost release note/label red it. Prior differential proof at revert base a5381c19 stayed green (base already held release path) \u2014 invalid then; textual mutation fast path used now, allowed. Diff matches expected behavior: recover_planning_attempt computes progress (_planning_progress: run state publishing, else classify vs provider/non-work classes) and calls failure_policy.decide keyword-only (args==(); error_class, progress 1/0, usage_fraction used/MAX_ATTEMPTS, attempt used+1, retry={reason}) \u2014 matches operator answer contract for keyword-only decide. Cause-specific dispatch (src/sofa/controller.py:673-707): hold answer parks at any progress; not-started defers with no retry charge, bounded MAX_DEFERRALS=5 (:37, _defer_planning_failure); near-done + rerun answer releases without sofa:retry/sofa:needs-inspection (_release_planning_failure), bounded by MAX_ATTEMPTS releases; near-done non-rerun keeps policy delay; delay rides issue.disposition event, never the note (failed_issue contract, src/sofa/controller.py:305-312). All 9 matrix cells in inventory and green (tests/sofa/test_runner.py:877-1143): defer-without-retry, hold-fails, attempt bound, hold-parks-near-done, reroute-delay, sixth-deferral-parks, non-rerun-keeps-delay, dispatch-cell matrix. Boundary promised kept: pre-dispatch blocker deferral branch untouched \u2014 no-retry semantics; its sensors test_transient_429_defers_without_charging_a_retry, test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter, test_pool_recovery_does_not_retire_a_live_peer green in suite per operator answer. Red-before: base else branch called failed_issue flat, no decide call (diff `-failed_issue(repo, env, row, name, reason, forced=forced)`) \u2014 case red there by construction; parent operator answer confirms real defect (overnight verifier timeout parked near-done run as no-progress)."
             }
           ],
-          "scope": "Changed files: src/sofa/controller.py, tests/sofa/test_runner.py \u2014 both named touchpoints. tests/sofa/test_planning.py touchpoint unreached: no change in diff. Helper insertions and MAX_DEFERRALS constant sit outside cited base range controller.py:304-385 (module top ~line 40, new helpers ~head 407-574); branch change lands in recover_planning_attempt at head ~669-704. Scope verdict owned by review, not graded here.",
-          "diagnostics": "Before (base b9cc6acd): ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; unittest 1639/1639 pass. After (head 07dcf910): ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; unittest 1643/1643 pass, unfiltered discover -p 'test_*.py'. Commands identical before/after; no flag or suppression change in diff. No new diagnostic.",
-          "coverage": "Read: supplied diff, head sources (src/sofa/controller.py, tests/sofa/test_runner.py, tests/sofa/test_planning.py), guard registry entries, guard proof record, baseline and head check results, collected test inventory. Runner executed: ruff, mypy, full unfiltered unit suite at head; differential guard proof at 90b7298f45b5. Not reached: failure_policy.decide and failure.classify sources (not supplied); MAX_DEFERRALS and reroute behaviors never executed; cited test_planning.py base body unavailable.",
-          "unverifiable": "No supplied criterion unverifiable. Unexecuted slivers, with reasons: MAX_DEFERRALS=5 deferral bound \u2014 no bound case registered or executed; reroute-answer delay pacing \u2014 no bound case; test_planning.py citation \u2014 runner could not resolve citation body at base revision, no case there bound to c9-planning-loop.",
+          "coverage": {
+            "read": "Implement diff in full: src/sofa/controller.py, tests/sofa/test_runner.py. Head bodies: controller.py, test_runner.py, test_planning.py. Guard record, guards narrative, operator + parent answers.",
+            "executed": "Runner checks: lint (ruff) exit 0 head, mypy exit 0 head, unfiltered unittest 1648/1648 head; baseline 1639/1639 at b9cc6ac. Guard mutation proof at head 2e918cc9: case failed under mutation, proof pass. Inventory collected at head lists all 9 new cases.",
+            "unreachable": "failure_policy.decide and failure.classify bodies not supplied \u2014 policy decision table unverified; only wiring and dispatch pinned (tests stub decide). test_planning.py cited but absent at base revision (citation gap): no base body compared; head body holds no c9 case \u2014 executing sensor lives in test_runner.py. Other suite modules not read. No unverifiable criterion: bound check exists, executed, green.",
+            "scope_note": "Scope judged by review, not here. Diff touches src/sofa/controller.py and tests/sofa/test_runner.py, both in touchpoints; tests/sofa/test_planning.py touchpoint untouched.",
+            "diagnostics": "Baseline vs head, same commands/config: ruff clean\u2192clean, mypy clean\u2192clean, suite 1639\u21921648 pass, exit 0. No new diagnostic; no suppression or flag change.",
+            "design_promises": "No public API change: failed_issue signature unchanged (docstring-only edit). Pre-dispatch deferral keeps no-retry semantics. Disposition event shape kept when no facts given (test_event_keeps_its_old_shape_when_no_facts_are_given green). Pool recovery does not retire a live peer \u2014 kept green."
+          },
           "retrospective": {
-            "fit": "Right-sized: one criterion, one guard case, sources supplied.",
-            "missing": "failure_policy.decide and failure.classify source not supplied \u2014 policy internals unread. Base-revision citation body for cited test_planning.py unresolvable (citation gap).",
-            "wanted": "Resolved citation body, or explicit note that test_planning.py binds no case to c9-planning-loop.",
-            "cost": "Effort went to cross-checking diff against head sources for line offsets and guard evidence. No re-runs; no shell.",
-            "friction": "none",
+            "fit": "Right-sized. One criterion, evidence complete.",
+            "missing": "failure_policy.decide body absent. Cannot check policy's own table. test_planning.py base body absent (citation gap).",
+            "wanted": "Policy module source attached. Citation-gap reason explained inline.",
+            "cost": "Effort went to diff reading. Cross-checking test assertions vs source. Untangling prior proof-fail history.",
+            "friction": "Artifact annotation '(absent)' misleading: file exists at head, case is new. Guards narrative mixes failed prior proof with current pass; separation required care.",
             "cheaper": "unsure",
-            "notes": "MAX_DEFERRALS sliver and reroute pacing already named in guard evidence; handed to next round."
+            "notes": "Prior proof failure at revert base a5381c19 explained: base already contained release path, so differential proof had no delta. Head mutation fast path is valid proof."
           },
           "handover": {
-            "done": "c9-planning-loop verified pass at head 07dcf91085afc18834fba492c8eb3f8e386ea2f6 (task sofa-312847e32ce2f7e590bc03c8071bd684). Integrity sensors-intact. Suite 1643/1643 green; ruff and mypy clean. Guard differential proof pass: reverting to 90b7298f45b5 reds the guard case.",
-            "remains": "1) Scope verdict for controller.py insertions vs touchpoint controller.py:304-385 \u2014 review's call. 2) MAX_DEFERRALS=5 deferral bound and reroute delay pacing unpinned. 3) test_planning.py citation gap open.",
-            "next": "Open the supplied diff for src/sofa/controller.py; review judges scope. If task reopens: add an executing check for the MAX_DEFERRALS bound in tests/sofa/test_runner.py.",
-            "decided": "Scored c9-planning-loop on its registered guard case in tests/sofa/test_runner.py. Rejected failing it over the unbound test_planning.py citation: guard registry plus executed differential proof cover the criterion's wired behavior.",
-            "invariants": "Do not edit or delete existing acceptance tests. failure_policy.decide stays keyword-only. Deferral path keeps no-retry semantics. Full unfiltered suite must pass with no new diagnostic at any level.",
-            "verified": "Read diff, head sources, guard registry, guard proof, inventory. Suite and statics taken from runner-executed results at head and base.",
-            "assumed": "Supplied diff is base b9cc6acd to head 07dcf910 (includes protection-added tests). tests/sofa/test_planning.py unchanged by this change (absent from diff). Sources reflect head."
-          },
-          "reproduction": "Before: red at reverted base 90b7298f45b5 \u2014 failure_policy.decide never called, flat branch adds sofa:retry:imported-refactoring.plan-tasks:1. After: green at head 07dcf910 within suite 1643/1643. Proof detail names exactly the wiring and not-held-flat outcome \u2014 nothing else.",
-          "promises": "failure_policy.decide stays keyword-only: new call keyword-only, test asserts args==(). Pre-dispatch deferral branch untouched in diff; no-retry semantics pinned by existing cases, green. recover_planning_attempt and failed_issue signatures unchanged; new helpers private underscore names. No public API or caller-visible change; serialized format untouched; no new dependency or layer boundary in diff."
+            "done": "Verified sofa-312847e32ce2f7e590bc03c8071bd684 criterion c9-planning-loop: pass. Read implement diff (src/sofa/controller.py, tests/sofa/test_runner.py), guard proof, runner checks. Integrity sensors-intact.",
+            "remains": "Review step on src/sofa/controller.py (scope judged there). Runner decides retry/rework/park from this verdict. No criterion left unverified.",
+            "next": "Runner consumes this result; then run review perspectives (behavior, test-evidence, error-handling per medium profile) over src/sofa/controller.py:411-707.",
+            "decided": "Pass scored from executed evidence only: inventory membership + 1648/1648 suite + mutation proof red at head 2e918cc9. Rejected: implementer claims as evidence. Rejected: demanding differential proof \u2014 textual mutation fast path is the allowed alternative after a5381c19 differential failed.",
+            "invariants": "Do not edit the 9 acceptance cases in tests/sofa/test_runner.py:877-1143. Keep suite command unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Keep failure_policy.decide keyword-only calls.",
+            "verified": "Suite counts from runner records: 1639 base, 1648 head, both pass. Mutation proof record pass at head. Diff read line by line; test assertions matched to source helpers.",
+            "assumed": "failure_policy.decide's own decision table correct \u2014 source not supplied, only wiring pinned. Inventory complete for the suite. test_planning.py at head matches repo state."
+          }
         },
         "prediction": {
-          "probability": 0.8,
+          "probability": 0.88,
           "checklist": {
-            "review-behavior": "Routing matches C9 intent. controller.py:672-705: legacy failed_issue kept when run None or forced (:672-674); hold answer parks at any progress before near-done boost (:676-681); not-started reroutes or defers, no retry charge (:683-690); near-done + rerun answer releases, removes HOLD/retry/deferred labels, adds planning-rerun (:691-693, :552-575); bound parks at reruns>=MAX_ATTEMPTS (:694-699). _planning_progress: publishing state or work-class reason = near-done, provider/infra classes not-started (controller.py:410-425). Deferral bound MAX_DEFERRALS=5 (controller.py:37, :519-527). Base else-branch semantics preserved on legacy path.",
-            "review-test-evidence": "Four sensor tests pin wiring and outcome (tests/sofa/test_runner.py:877-1026). Keyword-only call pinned: args==() (:916, :972). Policy inputs asserted: progress=1 (:918), usage_fraction=1/MAX_ATTEMPTS (:922), attempt=2 (:923), retry={'reason': reason} (:924). Not-held-flat asserted via add labels (:934-937). Deferral test: only deferred label added, 'no retry charged' + 'delay: 30' in note (:978-982). Hold test: retry label added, HOLD not added (:988-992). Bound test: parks at reruns==3, no rerun label (:1013-1016). Not executed here: failed_issue extended kwargs (cause/progress/delay/limiting_resource) and pin fixture acceptance unverified at review time.",
-            "review-readability": "Helpers documented, consistent naming, no dead code (controller.py:410-575). One blemish: test 1 comment says 'spy delegates to the real policy' but spy returns fixed dict (tests/sofa/test_runner.py:878-885 vs :899-901). Cosmetic; operator-demanded assertions (policy inputs, not-held-flat outcome, no positional reason) all present.",
-            "review-error-handling": "Hold overrules near-done boost by branch order (:676-681). Reroute/fail paths carry policy delay into failed_issue (:684-688, :700-704); _policy_field drops nested/None values, truncates 120 chars (:466-481). MAX_DEFERRALS exhaustion fails item with limiting_resource (:524-527); MAX_ATTEMPTS exhaustion parks with limiting_resource (:696-699). Gap: _decision_holds token set misses 'needs inspection' with space, matches 'needs-inspection'/'needs_inspection' only (:450-454). Legacy intact for run None or forced."
+            "review-behavior": "near-done progress computed from run publishing state or non-provider reason (src/sofa/controller.py:411-425); decide called keyword-only, no positional reason (src/sofa/controller.py:536-551); hold answer parks at any progress and overrules the near-done boost (src/sofa/controller.py:676-679); not-started reroute parks, delay on issue.disposition event only (src/sofa/controller.py:681-685); other not-started answers defer with no retry charge, bounded by MAX_DEFERRALS=5 (src/sofa/controller.py:513-541, 686-687); near-done rerun under bound releases one fresh attempt and clears HOLD/retry/deferred labels (src/sofa/controller.py:543-566, 688-689); rerun at MAX_ATTEMPTS=3 bound parks with limiting_resource (src/sofa/controller.py:690-694); near-done non-rerun parks keeping the policy delay (src/sofa/controller.py:695-704); run None or forced keeps the base failed_issue path (src/sofa/controller.py:673-674); pre-dispatch deferral branch untouched, shared sofa:deferred counter read as stated design (src/sofa/controller.py:494-511 docstring)",
+            "review-test-evidence": "nine new tests pin every branch cell (tests/sofa/test_runner.py:877-1201); keyword-only wiring asserted args==() plus error_class/progress/usage_fraction/attempt/retry (tests/sofa/test_runner.py:919-928); near-done release asserts no needs-inspection, no retry label, planning-rerun label added (tests/sofa/test_runner.py:929-935); not-started defer asserts no retry charged and delay reaches note (tests/sofa/test_runner.py:970-985); hold cells, reroute event delay 60, deferral bound 5, release bound 3, paced delay 45 all pinned (tests/sofa/test_runner.py:986-1201); criterion c9-planning-loop met: reason reaches decide via retry={reason}, near-done not held flat; reviewer did not execute tests, static reading only; tests/sofa/test_planning.py touchpoint has no hunk, contents not supplied",
+            "review-readability": "helpers documented and single-purpose (src/sofa/controller.py:411-566); policy answer flattened three ways: raw substring 'reroute' (src/sofa/controller.py:681) versus token sets with underscore-to-hyphen mapping (src/sofa/controller.py:447-463) \u2014 works for canonical lowercase actions, brittle otherwise; stale comment claims the spy delegates to the real policy while the spy returns a canned rerun dict (tests/sofa/test_runner.py:877-884 versus spy body ~894) \u2014 minor finding R2-F1",
+            "review-error-handling": "run None / forced preserve the base path (src/sofa/controller.py:673-674); store guards unchanged, assignee ACTOR plus status in_progress (src/sofa/controller.py:532-535, 558-562); label counters tolerate missing labels and non-digit suffixes (src/sofa/controller.py:479-486); both bounds park instead of looping \u2014 MAX_DEFERRALS to failed_issue (src/sofa/controller.py:517-521), MAX_ATTEMPTS releases to park (src/sofa/controller.py:694-700); decide call unguarded, a policy exception would abort recovery \u2014 hypothesis only, no failing evidence in tests; local imports dodge import cycles (src/sofa/controller.py:423, 505-506)"
           },
           "retrospective": {
-            "fit": "Right-sized. Static diff review, four perspectives, one sitting.",
-            "missing": "No test execution. No sources: failed_issue, failure.classify table, failure_policy.decide body, fixtures pin/FREE/FakeStore.",
-            "wanted": "Runnable suite at head 07dcf910. failed_issue signature. classify mapping table.",
-            "cost": "Effort on hand-tracing label arithmetic vs test asserts. Re-deriving failed_issue contract from asserts. Re-checking branch order against each spy decision.",
-            "friction": "Criterion artifact tagged '(absent)' though diff shows base file 9bb5a568. Stale classify marker, no consumer.",
+            "fit": "right-sized; two-file diff, four perspectives, one sitting",
+            "missing": "no test execution possible; failure_policy.decide body, project_flat_rate_pin, full base files not supplied; criterion artifact tag '(absent)' ambiguous while diff modifies the file",
+            "wanted": "CI or pytest result for head 2e918cc9; full tests/sofa/test_planning.py to clear the touchpoint",
+            "cost": "reconstructing base else-branch from context lines, numbering hunk lines for citations, cross-checking nine tests against branch order",
+            "friction": "criterion names two artifacts with one marked absent; touchpoint list names test_planning.py with no hunk \u2014 time spent reconciling sensor state",
             "cheaper": "unsure",
-            "notes": "Comment/spy mismatch found; cosmetic, test passes. Head assumed internally consistent; execution pending at gate. Static review shows no open in-scope finding against criterion c9-planning-loop."
+            "notes": "static review only; branch order fully consistent with all nine test assertions; shared sofa:deferred counter between pre-dispatch and new branch read as stated design, not a defect; no unverified-change reject: new surface executed by new tests"
           },
           "handover": {
-            "done": "Reviewed head 07dcf910 vs base b9cc6acd: src/sofa/controller.py, tests/sofa/test_runner.py. Operator fixes verified in diff: decide keyword-only at controller.py:498-516 (error_class, progress, usage_fraction, attempt, retry); tests assert kwargs inputs and not-held-flat outcome, not positional reason (test_runner.py:916-924). Probability 0.8 issued.",
-            "remains": "Gate execution: tests/sofa/test_runner.py, tests/sofa/test_planning.py at head 07dcf910. Confirm failed_issue accepts cause/progress/delay/limiting_resource. Confirm pin fixture passes project_flat_rate_pin. Confirm test_pool_recovery_does_not_retire_a_live_peer green.",
-            "next": "Run python -m pytest tests/sofa/test_runner.py tests/sofa/test_planning.py at head 07dcf910; red results invalidate probability 0.8.",
-            "decided": "Prediction only, verdict withheld by step contract. Probability 0.8 from static consistency of helpers, routing and test asserts. Rejected: flagging comment/spy mismatch as open finding - cosmetic, tests pass.",
-            "invariants": "decide keyword-only, no positional reason (controller.py:498-516). Legacy failed_issue when run None or forced (:672-674). MAX_ATTEMPTS=3 release bound (:36). MAX_DEFERRALS=5 deferral bound (:37).",
-            "verified": "Hand-traced: label count arithmetic vs test asserts; stale-label removal sets vs fixture labels; branch order vs each spy decision; decide kwargs vs operator-stated signature.",
-            "assumed": "failure.classify maps 'check-build failed...' to work class, 'NotDispatched...' to non-work class. failed_issue with cause= adds sofa:retry label, no HOLD. FREE is zero-rate strata route accepted by project_flat_rate_pin."
-          }
+            "done": "reviewed sofa-312847e32ce2f7e590bc03c8071bd684, base b9cc6acd -> head 2e918cc9; traced controller.py planning-failure branch plus eight helpers line by line; cross-checked nine new tests; round-1 fixes verified: keyword-only decide call, valid project pin; findings: 2 addressed, 1 new minor open (R2-F1)",
+            "remains": "1. one-line comment fix in test_a_near_done_planning_failure_routes_through_the_failure_policy, tests/sofa/test_runner.py:877-884. 2. optional: run full tests/sofa suite at head",
+            "next": "reword the stale comment to match the canned spy answer, then run python -m pytest tests/sofa/test_runner.py -k planning",
+            "decided": "no reject trigger fires: no open major/critical/unknown finding, and new paths are executed by new tests; round-1 findings re-stated addressed under causes decide-positional-call and test-pin-invalid; new minor signature stale-spy-comment makes round 2 divergent by rule \u2014 bounded polish pass, not escalation, no repeated divergence; rejected alternative: raising shared deferral-counter as open unknown-severity \u2014 _planning_decision docstring states accumulated rerun/deferral count is the intended policy attempt",
+            "invariants": "decide stays keyword-only; MAX_ATTEMPTS=3, MAX_DEFERRALS=5; near-done release never writes sofa:needs-inspection or sofa:retry labels; retry delay reaches issue.disposition event only, never the note; pre-dispatch deferral branch semantics unchanged",
+            "verified": "static only: every new branch traced against test assertions; decide kwargs checked against operator-stated signature; label prefixes, guards, and bounds checked in diff; nothing executed",
+            "assumed": "project_flat_rate_pin accepts pin(..., ceiling=0, routes=[FREE]); test_pool_recovery_does_not_retire_a_live_peer green at head; failure.classify maps NotDispatched reason to retryable class; pre-dispatch branch uses the same sofa:deferred:<name>: label prefix"
+          },
+          "round": 2,
+          "converged": false,
+          "divergent_signatures": [
+            "stale-spy-comment"
+          ],
+          "findings": [
+            {
+              "id": "R2-F1",
+              "signature": "stale-spy-comment",
+              "cause": "stale-spy-comment",
+              "location": "tests/sofa/test_runner.py:877-884",
+              "attribution": "review-readability",
+              "scenario": "reader edits spy or policy wiring while trusting a comment that says the spy delegates to the real policy",
+              "expected": "comment matches spy body",
+              "observed": "comment claims delegation; spy returns canned {action: rerun} dict, never calls the real decide",
+              "evidence": "head diff: comment block versus spy definition in test_a_near_done_planning_failure_routes_through_the_failure_policy",
+              "impact": "indirect maintenance: misread test intent, wrong future edit",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "reword comment: spy records the decide call and returns a canned near-done rerun answer"
+            },
+            {
+              "id": "R2-F2",
+              "signature": "decide-positional-call",
+              "cause": "decide-positional-call",
+              "location": "src/sofa/controller.py:536-551",
+              "attribution": "review-behavior",
+              "scenario": "recover_planning_attempt called keyword-only decide with a positional reason; TypeError on every planning-failure recovery",
+              "expected": "keyword-only call",
+              "observed": "head _planning_decision passes error_class/progress/usage_fraction/attempt/retry as kwargs; test asserts args == ()",
+              "evidence": "head diff controller.py _planning_decision; tests/sofa/test_runner.py:919",
+              "impact": "blocked recovery loop when fired",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "critical",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "applied in head"
+            },
+            {
+              "id": "R2-F3",
+              "signature": "test-pin-invalid",
+              "cause": "test-pin-invalid",
+              "location": "tests/sofa/test_runner.py:887-893",
+              "attribution": "review-test-evidence",
+              "scenario": "test pin rejected by project_flat_rate_pin (openrouter classifier_slot), test errored before assertions",
+              "expected": "valid project pin accepted by project_flat_rate_pin",
+              "observed": "head test uses pin(..., ceiling=0, routes=[FREE]), the operator's zero-rate strata example",
+              "evidence": "head diff test bodies; operator_answer constraint",
+              "impact": "test suite blocked when fired",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "critical",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "applied in head; pin acceptance not executed"
+            }
+          ]
         },
         "review": {
           "base": "b9cc6acd636b01dddb7390e9c059a95198d18677",
-          "head": "07dcf91085afc18834fba492c8eb3f8e386ea2f6",
-          "stat": "src/sofa/controller.py    | 196 +++++++++++++++++++++++++++++++++++++++++++++-\n tests/sofa/test_runner.py | 147 ++++++++++++++++++++++++++++++++++\n 2 files changed, 342 insertions(+), 1 deletion(-)",
+          "head": "2e918cc9de996bc18d5dacbffb0056d02597fc59",
+          "stat": "src/sofa/controller.py    | 200 +++++++++++++++++++++++++++-\n tests/sofa/test_runner.py | 322 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 520 insertions(+), 2 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -2138,8 +2209,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1643,
-                  "passed": 1643
+                  "total": 1648,
+                  "passed": 1648
                 },
                 "failures": [],
                 "passed": true
@@ -2153,60 +2224,129 @@
               {
                 "id": "c9-planning-loop",
                 "verdict": "pass",
-                "evidence": "Task sofa-312847e32ce2f7e590bc03c8071bd684. Bound check: guard case AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy (tests/sofa/test_runner.py), registered for c9-planning-loop. Case in runner inventory at head 07dcf91085afc18834fba492c8eb3f8e386ea2f6; full unfiltered suite green: exit 0, 1643/1643 passed. Mutation proof: differential \u2014 implementation reverted to 90b7298f45b5, case red twice (spy on failure_policy.decide records no call; flat branch adds sofa:retry:imported-refactoring.plan-tasks:1); proof pass \u2014 real sensor. Head behavior from diff: src/sofa/controller.py _planning_decision calls failure_policy.decide keyword-only (error_class=failure.classify(reason), progress=1 near-done, usage_fraction=used/MAX_ATTEMPTS, attempt=used+1, retry={\"reason\": reason}); near-done rerun answer releases via _release_planning_failure \u2014 status open, add sofa:planning-rerun:<name>:N, remove HOLD/sofa:retry/sofa:deferred labels, never adds sofa:needs-inspection. Test pins args==(), kwargs error_class/progress=1/usage_fraction=1/MAX_ATTEMPTS/attempt=2/retry, and no update adds needs-inspection or a retry label. Red before (reverted base), green after; fails for this defect only. Deferral no-retry half protected by existing registered cases AccountingTests.test_transient_429_defers_without_charging_a_retry and AccountingTests.test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter \u2014 both in inventory, green, no duplicate weakened. Release bound pinned by test_a_near_done_release_parks_at_the_attempt_bound (inventory, green). Coverage slivers with no executing check: MAX_DEFERRALS=5 deferral bound (guards evidence lists it unprotected); reroute-answer delay pacing. Citation gap: check text cites test_planning.py, runner records 'cited but absent at base revision'; file unchanged in this diff, no case there bound to criterion \u2014 scored on the test_runner.py guard case. Severity: no severity rank supplied for criterion; none assumed."
+                "evidence": "Case in runner inventory at head 2e918cc9: tests.sofa.test_runner.AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy (tests/sofa/test_runner.py:877-938). Full unfiltered suite green at head: 1648/1648, exit 0; baseline 1639/1639 at base b9cc6ac \u2014 delta is exactly the 9 added matrix cases, none removed. Guard is a live sensor: proof record pass at head 2e918cc9, method mutation \u2014 declared mutation `decision = _planning_decision(...)` \u2192 `decision = None` (src/sofa/controller.py) made the guard case fail ('the guard case failed under the mutation'); assertTrue(seen) + lost release note/label red it. Prior differential proof at revert base a5381c19 stayed green (base already held release path) \u2014 invalid then; textual mutation fast path used now, allowed. Diff matches expected behavior: recover_planning_attempt computes progress (_planning_progress: run state publishing, else classify vs provider/non-work classes) and calls failure_policy.decide keyword-only (args==(); error_class, progress 1/0, usage_fraction used/MAX_ATTEMPTS, attempt used+1, retry={reason}) \u2014 matches operator answer contract for keyword-only decide. Cause-specific dispatch (src/sofa/controller.py:673-707): hold answer parks at any progress; not-started defers with no retry charge, bounded MAX_DEFERRALS=5 (:37, _defer_planning_failure); near-done + rerun answer releases without sofa:retry/sofa:needs-inspection (_release_planning_failure), bounded by MAX_ATTEMPTS releases; near-done non-rerun keeps policy delay; delay rides issue.disposition event, never the note (failed_issue contract, src/sofa/controller.py:305-312). All 9 matrix cells in inventory and green (tests/sofa/test_runner.py:877-1143): defer-without-retry, hold-fails, attempt bound, hold-parks-near-done, reroute-delay, sixth-deferral-parks, non-rerun-keeps-delay, dispatch-cell matrix. Boundary promised kept: pre-dispatch blocker deferral branch untouched \u2014 no-retry semantics; its sensors test_transient_429_defers_without_charging_a_retry, test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter, test_pool_recovery_does_not_retire_a_live_peer green in suite per operator answer. Red-before: base else branch called failed_issue flat, no decide call (diff `-failed_issue(repo, env, row, name, reason, forced=forced)`) \u2014 case red there by construction; parent operator answer confirms real defect (overnight verifier timeout parked near-done run as no-progress)."
               }
             ],
-            "scope": "Changed files: src/sofa/controller.py, tests/sofa/test_runner.py \u2014 both named touchpoints. tests/sofa/test_planning.py touchpoint unreached: no change in diff. Helper insertions and MAX_DEFERRALS constant sit outside cited base range controller.py:304-385 (module top ~line 40, new helpers ~head 407-574); branch change lands in recover_planning_attempt at head ~669-704. Scope verdict owned by review, not graded here.",
-            "diagnostics": "Before (base b9cc6acd): ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; unittest 1639/1639 pass. After (head 07dcf910): ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; unittest 1643/1643 pass, unfiltered discover -p 'test_*.py'. Commands identical before/after; no flag or suppression change in diff. No new diagnostic.",
-            "coverage": "Read: supplied diff, head sources (src/sofa/controller.py, tests/sofa/test_runner.py, tests/sofa/test_planning.py), guard registry entries, guard proof record, baseline and head check results, collected test inventory. Runner executed: ruff, mypy, full unfiltered unit suite at head; differential guard proof at 90b7298f45b5. Not reached: failure_policy.decide and failure.classify sources (not supplied); MAX_DEFERRALS and reroute behaviors never executed; cited test_planning.py base body unavailable.",
-            "unverifiable": "No supplied criterion unverifiable. Unexecuted slivers, with reasons: MAX_DEFERRALS=5 deferral bound \u2014 no bound case registered or executed; reroute-answer delay pacing \u2014 no bound case; test_planning.py citation \u2014 runner could not resolve citation body at base revision, no case there bound to c9-planning-loop.",
+            "coverage": {
+              "read": "Implement diff in full: src/sofa/controller.py, tests/sofa/test_runner.py. Head bodies: controller.py, test_runner.py, test_planning.py. Guard record, guards narrative, operator + parent answers.",
+              "executed": "Runner checks: lint (ruff) exit 0 head, mypy exit 0 head, unfiltered unittest 1648/1648 head; baseline 1639/1639 at b9cc6ac. Guard mutation proof at head 2e918cc9: case failed under mutation, proof pass. Inventory collected at head lists all 9 new cases.",
+              "unreachable": "failure_policy.decide and failure.classify bodies not supplied \u2014 policy decision table unverified; only wiring and dispatch pinned (tests stub decide). test_planning.py cited but absent at base revision (citation gap): no base body compared; head body holds no c9 case \u2014 executing sensor lives in test_runner.py. Other suite modules not read. No unverifiable criterion: bound check exists, executed, green.",
+              "scope_note": "Scope judged by review, not here. Diff touches src/sofa/controller.py and tests/sofa/test_runner.py, both in touchpoints; tests/sofa/test_planning.py touchpoint untouched.",
+              "diagnostics": "Baseline vs head, same commands/config: ruff clean\u2192clean, mypy clean\u2192clean, suite 1639\u21921648 pass, exit 0. No new diagnostic; no suppression or flag change.",
+              "design_promises": "No public API change: failed_issue signature unchanged (docstring-only edit). Pre-dispatch deferral keeps no-retry semantics. Disposition event shape kept when no facts given (test_event_keeps_its_old_shape_when_no_facts_are_given green). Pool recovery does not retire a live peer \u2014 kept green."
+            },
             "retrospective": {
-              "fit": "Right-sized: one criterion, one guard case, sources supplied.",
-              "missing": "failure_policy.decide and failure.classify source not supplied \u2014 policy internals unread. Base-revision citation body for cited test_planning.py unresolvable (citation gap).",
-              "wanted": "Resolved citation body, or explicit note that test_planning.py binds no case to c9-planning-loop.",
-              "cost": "Effort went to cross-checking diff against head sources for line offsets and guard evidence. No re-runs; no shell.",
-              "friction": "none",
+              "fit": "Right-sized. One criterion, evidence complete.",
+              "missing": "failure_policy.decide body absent. Cannot check policy's own table. test_planning.py base body absent (citation gap).",
+              "wanted": "Policy module source attached. Citation-gap reason explained inline.",
+              "cost": "Effort went to diff reading. Cross-checking test assertions vs source. Untangling prior proof-fail history.",
+              "friction": "Artifact annotation '(absent)' misleading: file exists at head, case is new. Guards narrative mixes failed prior proof with current pass; separation required care.",
               "cheaper": "unsure",
-              "notes": "MAX_DEFERRALS sliver and reroute pacing already named in guard evidence; handed to next round."
+              "notes": "Prior proof failure at revert base a5381c19 explained: base already contained release path, so differential proof had no delta. Head mutation fast path is valid proof."
             },
             "handover": {
-              "done": "c9-planning-loop verified pass at head 07dcf91085afc18834fba492c8eb3f8e386ea2f6 (task sofa-312847e32ce2f7e590bc03c8071bd684). Integrity sensors-intact. Suite 1643/1643 green; ruff and mypy clean. Guard differential proof pass: reverting to 90b7298f45b5 reds the guard case.",
-              "remains": "1) Scope verdict for controller.py insertions vs touchpoint controller.py:304-385 \u2014 review's call. 2) MAX_DEFERRALS=5 deferral bound and reroute delay pacing unpinned. 3) test_planning.py citation gap open.",
-              "next": "Open the supplied diff for src/sofa/controller.py; review judges scope. If task reopens: add an executing check for the MAX_DEFERRALS bound in tests/sofa/test_runner.py.",
-              "decided": "Scored c9-planning-loop on its registered guard case in tests/sofa/test_runner.py. Rejected failing it over the unbound test_planning.py citation: guard registry plus executed differential proof cover the criterion's wired behavior.",
-              "invariants": "Do not edit or delete existing acceptance tests. failure_policy.decide stays keyword-only. Deferral path keeps no-retry semantics. Full unfiltered suite must pass with no new diagnostic at any level.",
-              "verified": "Read diff, head sources, guard registry, guard proof, inventory. Suite and statics taken from runner-executed results at head and base.",
-              "assumed": "Supplied diff is base b9cc6acd to head 07dcf910 (includes protection-added tests). tests/sofa/test_planning.py unchanged by this change (absent from diff). Sources reflect head."
-            },
-            "reproduction": "Before: red at reverted base 90b7298f45b5 \u2014 failure_policy.decide never called, flat branch adds sofa:retry:imported-refactoring.plan-tasks:1. After: green at head 07dcf910 within suite 1643/1643. Proof detail names exactly the wiring and not-held-flat outcome \u2014 nothing else.",
-            "promises": "failure_policy.decide stays keyword-only: new call keyword-only, test asserts args==(). Pre-dispatch deferral branch untouched in diff; no-retry semantics pinned by existing cases, green. recover_planning_attempt and failed_issue signatures unchanged; new helpers private underscore names. No public API or caller-visible change; serialized format untouched; no new dependency or layer boundary in diff."
+              "done": "Verified sofa-312847e32ce2f7e590bc03c8071bd684 criterion c9-planning-loop: pass. Read implement diff (src/sofa/controller.py, tests/sofa/test_runner.py), guard proof, runner checks. Integrity sensors-intact.",
+              "remains": "Review step on src/sofa/controller.py (scope judged there). Runner decides retry/rework/park from this verdict. No criterion left unverified.",
+              "next": "Runner consumes this result; then run review perspectives (behavior, test-evidence, error-handling per medium profile) over src/sofa/controller.py:411-707.",
+              "decided": "Pass scored from executed evidence only: inventory membership + 1648/1648 suite + mutation proof red at head 2e918cc9. Rejected: implementer claims as evidence. Rejected: demanding differential proof \u2014 textual mutation fast path is the allowed alternative after a5381c19 differential failed.",
+              "invariants": "Do not edit the 9 acceptance cases in tests/sofa/test_runner.py:877-1143. Keep suite command unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Keep failure_policy.decide keyword-only calls.",
+              "verified": "Suite counts from runner records: 1639 base, 1648 head, both pass. Mutation proof record pass at head. Diff read line by line; test assertions matched to source helpers.",
+              "assumed": "failure_policy.decide's own decision table correct \u2014 source not supplied, only wiring pinned. Inventory complete for the suite. test_planning.py at head matches repo state."
+            }
           },
           "prediction": {
-            "probability": 0.8,
+            "probability": 0.88,
             "checklist": {
-              "review-behavior": "Routing matches C9 intent. controller.py:672-705: legacy failed_issue kept when run None or forced (:672-674); hold answer parks at any progress before near-done boost (:676-681); not-started reroutes or defers, no retry charge (:683-690); near-done + rerun answer releases, removes HOLD/retry/deferred labels, adds planning-rerun (:691-693, :552-575); bound parks at reruns>=MAX_ATTEMPTS (:694-699). _planning_progress: publishing state or work-class reason = near-done, provider/infra classes not-started (controller.py:410-425). Deferral bound MAX_DEFERRALS=5 (controller.py:37, :519-527). Base else-branch semantics preserved on legacy path.",
-              "review-test-evidence": "Four sensor tests pin wiring and outcome (tests/sofa/test_runner.py:877-1026). Keyword-only call pinned: args==() (:916, :972). Policy inputs asserted: progress=1 (:918), usage_fraction=1/MAX_ATTEMPTS (:922), attempt=2 (:923), retry={'reason': reason} (:924). Not-held-flat asserted via add labels (:934-937). Deferral test: only deferred label added, 'no retry charged' + 'delay: 30' in note (:978-982). Hold test: retry label added, HOLD not added (:988-992). Bound test: parks at reruns==3, no rerun label (:1013-1016). Not executed here: failed_issue extended kwargs (cause/progress/delay/limiting_resource) and pin fixture acceptance unverified at review time.",
-              "review-readability": "Helpers documented, consistent naming, no dead code (controller.py:410-575). One blemish: test 1 comment says 'spy delegates to the real policy' but spy returns fixed dict (tests/sofa/test_runner.py:878-885 vs :899-901). Cosmetic; operator-demanded assertions (policy inputs, not-held-flat outcome, no positional reason) all present.",
-              "review-error-handling": "Hold overrules near-done boost by branch order (:676-681). Reroute/fail paths carry policy delay into failed_issue (:684-688, :700-704); _policy_field drops nested/None values, truncates 120 chars (:466-481). MAX_DEFERRALS exhaustion fails item with limiting_resource (:524-527); MAX_ATTEMPTS exhaustion parks with limiting_resource (:696-699). Gap: _decision_holds token set misses 'needs inspection' with space, matches 'needs-inspection'/'needs_inspection' only (:450-454). Legacy intact for run None or forced."
+              "review-behavior": "near-done progress computed from run publishing state or non-provider reason (src/sofa/controller.py:411-425); decide called keyword-only, no positional reason (src/sofa/controller.py:536-551); hold answer parks at any progress and overrules the near-done boost (src/sofa/controller.py:676-679); not-started reroute parks, delay on issue.disposition event only (src/sofa/controller.py:681-685); other not-started answers defer with no retry charge, bounded by MAX_DEFERRALS=5 (src/sofa/controller.py:513-541, 686-687); near-done rerun under bound releases one fresh attempt and clears HOLD/retry/deferred labels (src/sofa/controller.py:543-566, 688-689); rerun at MAX_ATTEMPTS=3 bound parks with limiting_resource (src/sofa/controller.py:690-694); near-done non-rerun parks keeping the policy delay (src/sofa/controller.py:695-704); run None or forced keeps the base failed_issue path (src/sofa/controller.py:673-674); pre-dispatch deferral branch untouched, shared sofa:deferred counter read as stated design (src/sofa/controller.py:494-511 docstring)",
+              "review-test-evidence": "nine new tests pin every branch cell (tests/sofa/test_runner.py:877-1201); keyword-only wiring asserted args==() plus error_class/progress/usage_fraction/attempt/retry (tests/sofa/test_runner.py:919-928); near-done release asserts no needs-inspection, no retry label, planning-rerun label added (tests/sofa/test_runner.py:929-935); not-started defer asserts no retry charged and delay reaches note (tests/sofa/test_runner.py:970-985); hold cells, reroute event delay 60, deferral bound 5, release bound 3, paced delay 45 all pinned (tests/sofa/test_runner.py:986-1201); criterion c9-planning-loop met: reason reaches decide via retry={reason}, near-done not held flat; reviewer did not execute tests, static reading only; tests/sofa/test_planning.py touchpoint has no hunk, contents not supplied",
+              "review-readability": "helpers documented and single-purpose (src/sofa/controller.py:411-566); policy answer flattened three ways: raw substring 'reroute' (src/sofa/controller.py:681) versus token sets with underscore-to-hyphen mapping (src/sofa/controller.py:447-463) \u2014 works for canonical lowercase actions, brittle otherwise; stale comment claims the spy delegates to the real policy while the spy returns a canned rerun dict (tests/sofa/test_runner.py:877-884 versus spy body ~894) \u2014 minor finding R2-F1",
+              "review-error-handling": "run None / forced preserve the base path (src/sofa/controller.py:673-674); store guards unchanged, assignee ACTOR plus status in_progress (src/sofa/controller.py:532-535, 558-562); label counters tolerate missing labels and non-digit suffixes (src/sofa/controller.py:479-486); both bounds park instead of looping \u2014 MAX_DEFERRALS to failed_issue (src/sofa/controller.py:517-521), MAX_ATTEMPTS releases to park (src/sofa/controller.py:694-700); decide call unguarded, a policy exception would abort recovery \u2014 hypothesis only, no failing evidence in tests; local imports dodge import cycles (src/sofa/controller.py:423, 505-506)"
             },
             "retrospective": {
-              "fit": "Right-sized. Static diff review, four perspectives, one sitting.",
-              "missing": "No test execution. No sources: failed_issue, failure.classify table, failure_policy.decide body, fixtures pin/FREE/FakeStore.",
-              "wanted": "Runnable suite at head 07dcf910. failed_issue signature. classify mapping table.",
-              "cost": "Effort on hand-tracing label arithmetic vs test asserts. Re-deriving failed_issue contract from asserts. Re-checking branch order against each spy decision.",
-              "friction": "Criterion artifact tagged '(absent)' though diff shows base file 9bb5a568. Stale classify marker, no consumer.",
+              "fit": "right-sized; two-file diff, four perspectives, one sitting",
+              "missing": "no test execution possible; failure_policy.decide body, project_flat_rate_pin, full base files not supplied; criterion artifact tag '(absent)' ambiguous while diff modifies the file",
+              "wanted": "CI or pytest result for head 2e918cc9; full tests/sofa/test_planning.py to clear the touchpoint",
+              "cost": "reconstructing base else-branch from context lines, numbering hunk lines for citations, cross-checking nine tests against branch order",
+              "friction": "criterion names two artifacts with one marked absent; touchpoint list names test_planning.py with no hunk \u2014 time spent reconciling sensor state",
               "cheaper": "unsure",
-              "notes": "Comment/spy mismatch found; cosmetic, test passes. Head assumed internally consistent; execution pending at gate. Static review shows no open in-scope finding against criterion c9-planning-loop."
+              "notes": "static review only; branch order fully consistent with all nine test assertions; shared sofa:deferred counter between pre-dispatch and new branch read as stated design, not a defect; no unverified-change reject: new surface executed by new tests"
             },
             "handover": {
-              "done": "Reviewed head 07dcf910 vs base b9cc6acd: src/sofa/controller.py, tests/sofa/test_runner.py. Operator fixes verified in diff: decide keyword-only at controller.py:498-516 (error_class, progress, usage_fraction, attempt, retry); tests assert kwargs inputs and not-held-flat outcome, not positional reason (test_runner.py:916-924). Probability 0.8 issued.",
-              "remains": "Gate execution: tests/sofa/test_runner.py, tests/sofa/test_planning.py at head 07dcf910. Confirm failed_issue accepts cause/progress/delay/limiting_resource. Confirm pin fixture passes project_flat_rate_pin. Confirm test_pool_recovery_does_not_retire_a_live_peer green.",
-              "next": "Run python -m pytest tests/sofa/test_runner.py tests/sofa/test_planning.py at head 07dcf910; red results invalidate probability 0.8.",
-              "decided": "Prediction only, verdict withheld by step contract. Probability 0.8 from static consistency of helpers, routing and test asserts. Rejected: flagging comment/spy mismatch as open finding - cosmetic, tests pass.",
-              "invariants": "decide keyword-only, no positional reason (controller.py:498-516). Legacy failed_issue when run None or forced (:672-674). MAX_ATTEMPTS=3 release bound (:36). MAX_DEFERRALS=5 deferral bound (:37).",
-              "verified": "Hand-traced: label count arithmetic vs test asserts; stale-label removal sets vs fixture labels; branch order vs each spy decision; decide kwargs vs operator-stated signature.",
-              "assumed": "failure.classify maps 'check-build failed...' to work class, 'NotDispatched...' to non-work class. failed_issue with cause= adds sofa:retry label, no HOLD. FREE is zero-rate strata route accepted by project_flat_rate_pin."
-            }
+              "done": "reviewed sofa-312847e32ce2f7e590bc03c8071bd684, base b9cc6acd -> head 2e918cc9; traced controller.py planning-failure branch plus eight helpers line by line; cross-checked nine new tests; round-1 fixes verified: keyword-only decide call, valid project pin; findings: 2 addressed, 1 new minor open (R2-F1)",
+              "remains": "1. one-line comment fix in test_a_near_done_planning_failure_routes_through_the_failure_policy, tests/sofa/test_runner.py:877-884. 2. optional: run full tests/sofa suite at head",
+              "next": "reword the stale comment to match the canned spy answer, then run python -m pytest tests/sofa/test_runner.py -k planning",
+              "decided": "no reject trigger fires: no open major/critical/unknown finding, and new paths are executed by new tests; round-1 findings re-stated addressed under causes decide-positional-call and test-pin-invalid; new minor signature stale-spy-comment makes round 2 divergent by rule \u2014 bounded polish pass, not escalation, no repeated divergence; rejected alternative: raising shared deferral-counter as open unknown-severity \u2014 _planning_decision docstring states accumulated rerun/deferral count is the intended policy attempt",
+              "invariants": "decide stays keyword-only; MAX_ATTEMPTS=3, MAX_DEFERRALS=5; near-done release never writes sofa:needs-inspection or sofa:retry labels; retry delay reaches issue.disposition event only, never the note; pre-dispatch deferral branch semantics unchanged",
+              "verified": "static only: every new branch traced against test assertions; decide kwargs checked against operator-stated signature; label prefixes, guards, and bounds checked in diff; nothing executed",
+              "assumed": "project_flat_rate_pin accepts pin(..., ceiling=0, routes=[FREE]); test_pool_recovery_does_not_retire_a_live_peer green at head; failure.classify maps NotDispatched reason to retryable class; pre-dispatch branch uses the same sofa:deferred:<name>: label prefix"
+            },
+            "round": 2,
+            "converged": false,
+            "divergent_signatures": [
+              "stale-spy-comment"
+            ],
+            "findings": [
+              {
+                "id": "R2-F1",
+                "signature": "stale-spy-comment",
+                "cause": "stale-spy-comment",
+                "location": "tests/sofa/test_runner.py:877-884",
+                "attribution": "review-readability",
+                "scenario": "reader edits spy or policy wiring while trusting a comment that says the spy delegates to the real policy",
+                "expected": "comment matches spy body",
+                "observed": "comment claims delegation; spy returns canned {action: rerun} dict, never calls the real decide",
+                "evidence": "head diff: comment block versus spy definition in test_a_near_done_planning_failure_routes_through_the_failure_policy",
+                "impact": "indirect maintenance: misread test intent, wrong future edit",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "reword comment: spy records the decide call and returns a canned near-done rerun answer"
+              },
+              {
+                "id": "R2-F2",
+                "signature": "decide-positional-call",
+                "cause": "decide-positional-call",
+                "location": "src/sofa/controller.py:536-551",
+                "attribution": "review-behavior",
+                "scenario": "recover_planning_attempt called keyword-only decide with a positional reason; TypeError on every planning-failure recovery",
+                "expected": "keyword-only call",
+                "observed": "head _planning_decision passes error_class/progress/usage_fraction/attempt/retry as kwargs; test asserts args == ()",
+                "evidence": "head diff controller.py _planning_decision; tests/sofa/test_runner.py:919",
+                "impact": "blocked recovery loop when fired",
+                "likelihood": "always",
+                "evidence-strength": "confirmed-by-check",
+                "source-trust": "confirmed-in-code",
+                "severity": "critical",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "implementer",
+                "fix": "applied in head"
+              },
+              {
+                "id": "R2-F3",
+                "signature": "test-pin-invalid",
+                "cause": "test-pin-invalid",
+                "location": "tests/sofa/test_runner.py:887-893",
+                "attribution": "review-test-evidence",
+                "scenario": "test pin rejected by project_flat_rate_pin (openrouter classifier_slot), test errored before assertions",
+                "expected": "valid project pin accepted by project_flat_rate_pin",
+                "observed": "head test uses pin(..., ceiling=0, routes=[FREE]), the operator's zero-rate strata example",
+                "evidence": "head diff test bodies; operator_answer constraint",
+                "impact": "test suite blocked when fired",
+                "likelihood": "always",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "reported-only",
+                "severity": "critical",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "implementer",
+                "fix": "applied in head; pin acceptance not executed"
+              }
+            ]
           },
           "criteria": [
             {
@@ -2220,7 +2360,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-312847e32ce2f7e590bc03c8071bd684",
-          "head": "07dcf91085afc18834fba492c8eb3f8e386ea2f6",
+          "head": "2e918cc9de996bc18d5dacbffb0056d02597fc59",
           "base": "b9cc6acd636b01dddb7390e9c059a95198d18677",
           "opened": true,
           "number": 329,
@@ -2498,55 +2638,47 @@
           }
         },
         "review_responses": {
-          "a5af23511262a0786b4a6b1cd0b8795f174bb0ad52d6d7b07765af3cb831d4cf": "Cases exist in tests/sofa/test_runner.py: near-done hold, not-started reroute, sixth deferral, near-done non-rerun. Each drives recover_planning_attempt. Each asserts failed_issue facts. Delay assert reads issue.disposition event, not note.",
-          "8aa9d9cd25b75ab373c8b45c301279f04bbdbf31d96c360868a4401c9e5a8741": "Same three park variants pinned. tests/sofa/test_runner.py drives reroute answer (delay 60 on event), deferral bound (MAX_DEFERRALS=5, cause planning deferred), near-done non-rerun (delay 45 on event). Comment in controller now states delay is event-only, so a note-clause expectation cannot recur silently."
+          "a5af23511262a0786b4a6b1cd0b8795f174bb0ad52d6d7b07765af3cb831d4cf": "Added test_every_planning_dispatch_cell_pins_its_failure_facts; drives hold, reroute, deferral-bound, near-done non-rerun cells through recover_planning_attempt and asserts failed_issue facts and disposition delay.",
+          "8aa9d9cd25b75ab373c8b45c301279f04bbdbf31d96c360868a4401c9e5a8741": "Same consolidated case executes the reroute answer, MAX_DEFERRALS=5 bound, and near-done non-rerun pacing that had no executing check."
         },
         "review_pending_key": "eb19e68eba3a20864eb35a79894f23a01897c4b3f4c2f292b8d66518fb54b41f",
         "review_posted_key": "eb19e68eba3a20864eb35a79894f23a01897c4b3f4c2f292b8d66518fb54b41f",
-        "polish": {
-          "policy-park-variants-unexecuted": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py recover_planning_attempt rewritten else branch: the not-started reroute sub-branch (failed_issue with cause 'planning reroute'), the near-done non-rerun final else (failed_issue with the policy delay), and _defer_planning_failure's count > MAX_DEFERRALS park",
-            "scenario": "A planning run fails and the failure policy answers a reroute for a not-started attempt, a retry-or-hold-adjacent answer for a near-done attempt (reachable when a publishing-state run fails transiently), or the deferral count passes MAX_DEFERRALS=5 \u2014 each lands on a park-path variant of the new policy routing that no executing check drives.",
-            "expected": "Each cause-specific park variant is pinned by an executing check, the way the hold, defer, release and release-bound paths already are.",
-            "observed": "No supplied or collected case drives a reroute answer, a near-done non-rerun answer, or a row at the MAX_DEFERRALS bound; the guard evidence itself lists the MAX_DEFERRALS bound as an unprotected sliver and the verification handover names reroute delay pacing unpinned. The three variants are established only by static reading of the branch order, so a regression in their dispatch (for example the 'reroute' token no longer matching _policy_text, or the bound misfiring) would not red any case.",
-            "evidence": "tests/sofa/test_runner.py head diff: the four new cases cover hold/defer/release/bound only; guard record for c9-planning-loop sliver list; collected inventory contains no reroute-answer or MAX_DEFERRALS-bound case.",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add AccountingTests cases driving recover_planning_attempt with a live run for (a) a not-started reason and a policy answer like {'action': 'reroute', 'delay': 60}, asserting the failed_issue update names cause 'planning reroute' and carries the delay; (b) a row seeded with sofa:deferred:{name}:5, asserting the park with cause 'planning deferred' and limiting_resource MAX_DEFERRALS=5; and (c) a near-done run with a non-rerun non-hold answer, asserting the retry charge carries the policy delay \u2014 mirroring the existing hold and bound case fixtures.",
-            "cause": "policy-park-variants-unexecuted",
-            "signature": "8aa9d9cd25b75ab373c8b45c301279f04bbdbf31d96c360868a4401c9e5a8741"
-          },
-          "planning-dispatch-cross-cases-unpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py recover_planning_attempt else branch dispatch matrix (near-done and not-started against hold, retry, reroute and rerun answers) with _defer_planning_failure and _release_planning_failure",
-            "scenario": "A planning recovery lands on an undriven dispatch cell: a near-done attempt whose policy answer holds or is not a rerun, a not-started attempt whose policy answer reroutes, or a sixth consecutive deferral on one item.",
-            "expected": "Every dispatched cell of the new matrix is pinned by an executing check, as the four executed cells (near-done rerun release, not-started defer, not-started hold, release-bound park) are.",
-            "observed": "No supplied check executes these cells: the guard evidence lists MAX_DEFERRALS as an unprotected sliver and the verification coverage records that reroute behaviors were never executed; the near-done hold and near-done non-rerun cells are likewise undriven. Static trace of each cell finds no defect - the reroute and near-done-else calls use failed_issue's supported fact set (cause, progress, delay per the green DispositionVisibilityTest cases), and the deferral bound mirrors the executed release bound - so this is a coverage gap for the bounded polish pass, not the unverified-surface reject case: the criterion-bound surface (the failure reason reaches decide; a near-done attempt is not held flat) is differentially proved.",
-            "evidence": "Guard record sliver list; verification coverage ('MAX_DEFERRALS and reroute behaviors never executed'); static read of the four undriven branches against failed_issue's pinned fact set.",
-            "impact": "indirect - a regression in these cells would surface as operator-visible mis-disposition (extra deferrals with notes and disposition events, or an unpaced failed re-dispatch) before any data damage.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add differential-pinned cases driving recover_planning_attempt for the near-done hold answer, the not-started reroute answer, and a sixth deferral (seed five sofa:deferred:{name}:N labels), asserting the resulting failed_issue or deferral facts the way the four executed cells are pinned.",
-            "cause": "planning-dispatch-cross-cases-unpinned",
-            "signature": "a5af23511262a0786b4a6b1cd0b8795f174bb0ad52d6d7b07765af3cb831d4cf"
-          }
-        },
-        "guard_repair_seen": [
-          "1603b7be8a4f5186410672bcda0699a707578256622aae1569bc7285630f0abc"
-        ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_a_near_done_planning_failure_without_a_rerun_keeps_the_policy_delay (tests.sofa.test_runner.AccountingTests.test_a_near_done_planning_failure_without_a_rerun_keeps_the_policy_delay) | AssertionError: 'delay: 45' not found in 'check-build failed: the merged sensor reported a gap; attempt 1/3, queued for retry; cause: planning; last progress: near-done' | FAIL: test_a_not_star"
+        "last_correction": "guard proof failed: c9-planning-loop (AccountingTests.test_a_near_done_planning_failure_routes_through_the_failure_policy, None): the guard stayed green with the implementation reverted to a5381c192414",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1831,
+                "passed": 1831
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
       "step_carry": {
         "adversarial-review": {
