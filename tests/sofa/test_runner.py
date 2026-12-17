@@ -706,8 +706,8 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(result(json.dumps(listed), bundle)["evidence"],
                          "branch intent landed on main\nnot the same work")
         value["handover"].pop("verified")
-        with self.assertRaisesRegex(ValueError, "incomplete handover"):
-            result(json.dumps(value), bundle)
+        # Non-load-bearing report fields are normalized, never a reason to fail the step.
+        self.assertEqual(result(json.dumps(value), bundle)["handover"]["verified"], "none")
 
     def test_reporting_blocks_accept_extra_fields_and_blank_free_text(self):
         value = answer()
@@ -719,17 +719,20 @@ class AccountingTests(unittest.TestCase):
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
         for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
-            with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
-                with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
-                    result(json.dumps(value), bundle)
+            with self.subTest(key=key):
+                malformed = answer()
+                malformed[block][key] = invalid
+                self.assertEqual(result(json.dumps(malformed), bundle)[block][key], "none")
         # An off-contract enum (a rating slip) is coerced to the unknown-safe member, not refused.
         coerced = answer()
         coerced["retrospective"]["cheaper"] = ""
         self.assertEqual(result(json.dumps(coerced), bundle)["retrospective"]["cheaper"], "unsure")
         value.update(disposition="clarification-needed")
         value["handover"]["next"] = ""
-        with self.assertRaisesRegex(ValueError, "handover.next"):
+        # A missing deciding question for clarification-needed is a load-bearing contract failure.
+        with self.assertRaisesRegex(ValueError, "clarification-needed requires"):
             result(json.dumps(value), bundle)
+        value["handover"]["next"] = "choose scope A or B"
         value["evidence"] = " "
         with self.assertRaisesRegex(ValueError, "invalid category"):
             result(json.dumps(value), bundle)
@@ -900,7 +903,7 @@ class AccountingTests(unittest.TestCase):
         self.assertNotIn("sofa:needs-inspection", update["add"])
         self.assertNotIn("attempt 1/", update["set"]["notes"])
 
-    def test_a_step_refused_before_it_reserved_still_fails_on_fatal_evidence(self):
+    def test_a_step_refused_before_it_reserved_still_fails_on_work_contract_evidence(self):
         # Control: the transcript reader must not turn every pre-reserve failure into a deferral.
         from sofa.controller import recover_planning_attempt
 
@@ -909,7 +912,7 @@ class AccountingTests(unittest.TestCase):
         name = "implement.protect-tests"
         log = repo/"step.jsonl"
         log.write_text(json.dumps({"event": "worker.error",
-                                   "error": "Refused: the proposed edit did not apply"}) + "\n",
+                                   "error": "check-build failed: lint reported an unused import"}) + "\n",
                        encoding="utf-8")
         fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
         with (patch("sofa.controller.state_dir", return_value=repo),

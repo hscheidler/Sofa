@@ -23,6 +23,12 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
+    "risk-audit": "Audit the actual revision-bound change against the classified risk and select the review "
+                  "perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; "
+                  "never below the classified change_risk), perspectives (nonempty unique subset of the allowed "
+                  "perspectives for the actual risk, always including review-behavior and review-test-evidence), "
+                  "reviewers (positive integer within the risk and severity reviewer cap), rationale and "
+                  "evidence naming what you inspected. Do not issue a merge verdict.",
     "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
                  "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
                  "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
@@ -30,15 +36,16 @@ DELIVERY_CONTRACTS = {
                  "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
                  "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
-                     "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
-                     "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
-                     "{path,old,new} literal edit to production code that must make that case fail (old matches "
-                     "exactly once) - a prose description is not a mutation and cannot be proven. old is an "
-                     "exact preimage of the merged head text, or an empty old for a new-file edit; a stale "
-                     "preimage comes back as a correction, not a skip. The permitted set is the task's "
-                     "declared touchpoints plus the new-test allowance. If the inventory already holds a case "
-                     "for the criterion, return protected and reference that case instead of adding a duplicate. "
-                     "Only new tests may be added to the protected tree. " + EDIT,
+                     "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
+                     "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
+                     "or one your edits add; path names the test file and wrong_change states the plausible "
+                     "wrong implementation behavior the guard catches. The runner proves each guard "
+                     "deterministically by running its case at head and against the implementation reverted "
+                     "(differential proof); an optional exact {path,old,new} mutation is only a fast path, and "
+                     "a stale preimage falls back to the differential proof instead of a correction. The "
+                     "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
+                     "inventory already holds a case for the criterion, return protected and reference that "
+                     "case instead of adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
@@ -105,8 +112,8 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     bundles = {}
     for step in DELIVERY_CONTRACTS:
         b = freeze(settings, capacity,
-                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
-                   else "implement",
+                   process="validate-and-merge"
+                   if step in ("adversarial-review", "merge-conflict", "risk-audit") else "implement",
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}
@@ -424,6 +431,19 @@ class Delivery:
         with self.ledger.transaction() as db:
             old = db.execute("SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
                              "AND state IN ('publishing','done')", (key,)).fetchone()
+            prior = db.execute("SELECT id,error_class FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
+                               "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 1", (key,)).fetchone()
+        from .failure import NON_WORK_CLASSES
+        resumed_home = None
+        session = None
+        prior_id = prior[0] if prior else None
+        prior_class = (prior[1] if len(prior) > 1 else None) if prior else None
+        state = getattr(self, "state", None)
+        if prior and state is not None and prior_class in {None, "transient", "interrupted", *NON_WORK_CLASSES}:
+            prior_home = state / ("home-" + str(prior_id))
+            if prior_home.is_dir():
+                resumed_home = prior_home
+                session = "ses_" + str(prior_id)
         from .recovery import current_operation
         op = current_operation.get()
         # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
@@ -444,7 +464,8 @@ class Delivery:
                 room.mkdir(mode=0o700, exist_ok=True)
                 cap = min(self.output_cap, route["max_output_tokens"])
                 with bridge(self.ledger, run, route, "local", self.gateway, cap) as (url, turn):
-                    raw = self.transport(cwd=room, home=self.state / ("home-" + run), session="ses_" + run,
+                    raw = self.transport(cwd=room, home=resumed_home or (self.state / ("home-" + run)),
+                                         session=session or ("ses_" + run),
                                          model="local", base_url=url, prompt=prompt, max_output_tokens=cap,
                                          timeout=b["timeout"])
                 need(turn["charged"], "model output without settled receipt")

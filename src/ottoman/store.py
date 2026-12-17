@@ -464,6 +464,16 @@ class Tracker:
         front, text = _split_master(path.read_text(encoding="utf-8"))
         return {"key": key, "text": text, **front}
 
+    def memory_delete(self, key):
+        """Delete one memory note; a missing note is a no-op."""
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
     def memory_search(self, *, link=None, include_expired=False, problems=None):
         """Every memory note, with a damaged note named instead of raised.
 

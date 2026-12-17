@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "id": "sofa-0703046cbfb1906a9dc03101f70ae182",
+  "rev": 8,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "81f7304ccd6c7818c9cf5b04",
+    "expires": 1797492861.9986875
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-0703046cbfb1906a9dc03101f70ae182",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-17T06:34:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "parent": "sofa-dcyzyc37shzmlnr4",
+      "base": "d4c271e92cd5537b08561d7aa38f63d72aacce0b",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- src/sofa/project_planner.py:207-212 select_model deployments branch: returns base/model/deployment/gateway_headers, no usd_per_token keys.\n- src/sofa/project_planner.py:215-226 classifier_op zeroes rates only when op.get('classifier_model'); deployments op has classifier_deployments not classifier_model. Confirmed by read.\n- src/sofa/gateway.py:542 metered = both rates > 0; route keeps planner rates 1.5e-6/6e-6 per blame handover lib call. Metered reserve at planner prices. Claim stands.\n- Work class defect: observed billing path deviates from expected zero-reservation guarantee stated in classifier_op docstring (project_planner.py:216-220).\n- Severity: impact degraded, not blocked; reserve inflated, work continues, settle corrects. Workaround: classify via classifier_model route which classifier_op zeroes. Likelihood rare: needs classifier_deployments set without classifier_model. Criteria match minor: real defect, workaround, rare, localized.\n- Cost s: fix is 2 lines in one branch + one test file. Touchpoints: project_planner.py select_model, tests/sofa/test_reproduce_select_model_deployments_free_route.py.\n- Risk high: boundary rule applies. No test pins select_model rate rebasing (grep: only test_planner stubs; test_gateway_price_headroom.py:249 and test_preflight.py:365 test config only). Missing protection for behavioral change forces at least high.\n- Priority low: impact rare secondary config path; cost s and risk high balance to low, not backlog since affected caller identified.\n- Not performance_only: defect in accounting, not a speed claim.\n- Missing: head 4c0556f8 and origin/sofa/task-sofa-dcyzyc37shzmlnr4 absent (rev-parse failed); checked at d4c271e. Sensor test file not in checkout; its recorded KeyError 'model' run taken from impl last_check metadata only.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Free deployments route keeps planner metered rates. Gateway reserves classification at planner prices until settle. Budget accounting wrong for deployments route."
+      },
+      "pool": "chufu",
+      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "python -m ruff check .",
+          "expected": "exit 0; no new ruff diagnostic",
+          "id": "C1-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "C2-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:208-215",
+          "check": "PYTHONPATH=src python -c \"from sofa import project_planner as p; p.classifier_headers=lambda private: {}; op={'model':'planner','input_usd_per_token':1.5e-6,'output_usd_per_token':6e-6,'classifier_input_usd_per_token':0,'classifier_output_usd_per_token':0,'classifier_gateway':'http://gw','classifier_deployments':{'deploy-a':'d1'}}; r=p.select_model(None, op, 'deploy-a'); assert (r['input_usd_per_token'], r['output_usd_per_token']) == (0, 0), r; assert r['deployment']=='d1' and r['base']=='http://gw'\"",
+          "expected": "exit 0; deployments route rates (0,0); deployment and base binding preserved",
+          "id": "C3-deployments-free-rates",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite passes; no failures",
+          "id": "C5-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-dcyzyc37shzmlnr4",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/project_planner.py:208-214",
+        "tests/sofa/test_planner.py:9-24",
+        "tests/sofa/test_planner.py ClassifierOpTests"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-47v5u2eukian2qq5",
+        "run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+        "owner": "vscode",
+        "question": "Approve high risk for Zero classifier rates on deployments route in select_model? Rollback: Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+        "deadline": "2026-12-24T05:53:38+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the two-line select_model fix and its tests.",
+        "at": "2026-12-17T06:30:01.366150+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-47v5u2eukian2qq5",
+          "run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+          "owner": "vscode",
+          "question": "Approve high risk for Zero classifier rates on deployments route in select_model? Rollback: Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+          "deadline": "2026-12-24T05:53:38+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the two-line select_model fix and its tests.",
+          "at": "2026-12-17T06:30:01.366150+00:00"
+        }
+      ],
+      "operator_answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the two-line select_model fix and its tests.",
+      "impl": {
+        "base": "94cb12724c2d2bbe54b9155b916132f3f9f7049a",
+        "branch": "sofa/task-sofa-0703046cbfb1906a9dc03101f70ae182",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-0703046cbfb1906a9dc03101f70ae182",
+        "head": "94cb12724c2d2bbe54b9155b916132f3f9f7049a"
+      }
+    }
+  },
+  "acceptance_criteria": "python -m ruff check . -> exit 0; no new ruff diagnostic\npython -m mypy src/sofa src/ottoman src/diwan -> exit 0; no new mypy diagnostic\nPYTHONPATH=src python -c \"from sofa import project_planner as p; p.classifier_headers=lambda private: {}; op={'model':'planner','input_usd_per_token':1.5e-6,'output_usd_per_token':6e-6,'classifier_input_usd_per_token':0,'classifier_output_usd_per_token':0,'classifier_gateway':'http://gw','classifier_deployments':{'deploy-a':'d1'}}; r=p.select_model(None, op, 'deploy-a'); assert (r['input_usd_per_token'], r['output_usd_per_token']) == (0, 0), r; assert r['deployment']=='d1' and r['base']=='http://gw'\" -> exit 0; deployments route rates (0,0); deployment and base binding preserved\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0; full unfiltered suite passes; no failures",
+  "master_sha256": "192f2f0b5b3a9d12852b15b8ef221728c9ca7a5df90354356aff22d5253847e7"
+}
