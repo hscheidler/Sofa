@@ -1,0 +1,135 @@
+"""Regression guards for the pull-requests block of the read-only status report.
+
+Guard module for sofa-10cd9b95cdd7abd8e40a27132dd224bf ("Group open PRs by state
+in report"). The report reads local pull-request metadata only — never the
+network. These guards pin the promised contract of report.build()/render():
+
+- build() returns ``pull_requests``: the local PR records bucketed ``in_review``,
+  ``gated``, ``abandoned`` and ``parked_open``, sorted oldest ``updated_at``
+  first, capped at 12 records.
+- The local record lives at ``metadata["sofa"]["pull_request"]`` as
+  ``{"number": <int>, "state": <"in_review"|"gated"|"abandoned">, "updated_at":
+  <ISO timestamp>}``; ``gated`` is what the gate step caches while the human
+  gate holds the PR. A parked item whose PR is not abandoned is ``parked_open``
+  even without any further marker.
+- render() shows a ``PULL REQUESTS`` block after FAILED WORK when at least one
+  record exists, and output without PR metadata stays unchanged.
+"""
+
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from sofa import report
+
+
+def build_over(issues):
+    """A report over a fake store, mirroring the Store at tests/sofa/test_report.py:58."""
+    class Store:
+        def list(self, **kw):
+            return issues
+
+        def ready(self, **kw):
+            return []
+
+    with tempfile.TemporaryDirectory() as tmp:
+        return report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+
+
+def pr(number, state, updated_at):
+    """One local pull_request record: the shape the steps cache from the forge."""
+    return {"number": number, "state": state, "updated_at": updated_at}
+
+
+class PullRequestReportGuards(unittest.TestCase):
+    def test_pull_requests_are_grouped_by_state_oldest_first(self):
+        """c9: build() buckets the local PR records in_review/gated/abandoned/parked_open,
+        sorts oldest ``updated_at`` first, caps at 12, and render() shows a PULL REQUESTS
+        block after FAILED WORK."""
+        issues = [
+            {"id": "sofa-pr-parked", "status": "open",
+             "labels": ["sofa:q-failed-work"],
+             "metadata": {"sofa": {"next_step": "parked",
+                                   "park_reason": "correction limit",
+                                   "pull_request": pr(6, "in_review",
+                                                      "2026-12-02T09:00:00+00:00")}}},
+            {"id": "sofa-pr-gated", "status": "open", "labels": ["sofa:waiting"],
+             "metadata": {"sofa": {"decision": {"state": "waiting"},
+                                   "pull_request": pr(7, "gated",
+                                                      "2026-12-03T09:00:00+00:00")}}},
+            {"id": "sofa-pr-abandoned", "status": "open", "labels": [],
+             "metadata": {"sofa": {"pull_request": pr(8, "abandoned",
+                                                      "2026-12-05T09:00:00+00:00")}}},
+            {"id": "sofa-pr-review", "status": "open", "labels": [],
+             "metadata": {"sofa": {"pull_request": pr(4, "in_review",
+                                                      "2026-12-08T09:00:00+00:00")}}},
+        ]
+        data = build_over(issues)
+        self.assertEqual(Counter(p["state"] for p in data["pull_requests"]),
+                         Counter({"in_review": 1, "gated": 1,
+                                  "abandoned": 1, "parked_open": 1}))
+        self.assertEqual([p["id"] for p in data["pull_requests"]],
+                         ["sofa-pr-parked", "sofa-pr-gated",
+                          "sofa-pr-abandoned", "sofa-pr-review"])
+        text = report.render(data)
+        self.assertIn("PULL REQUESTS", text)
+        self.assertLess(text.index("FAILED WORK (parked"),
+                        text.index("PULL REQUESTS"))
+
+        # The cap: fourteen open PRs leave the twelve oldest, still oldest first.
+        flooded = [{"id": "sofa-flood-%02d" % n, "status": "open", "labels": [],
+                    "metadata": {"sofa": {"pull_request": pr(
+                        n, "in_review", "2026-11-%02dT00:00:00+00:00" % n)}}}
+                   for n in range(1, 15)]
+        capped = build_over(flooded)
+        self.assertEqual(len(capped["pull_requests"]), 12)
+        self.assertEqual([p["id"] for p in capped["pull_requests"]],
+                         ["sofa-flood-%02d" % n for n in range(1, 13)])
+
+    def test_a_parked_pr_without_the_marker_is_reported_as_parked_still_open(self):
+        """c10: a parked item whose pull_request record carries no abandoned marker is still
+        an open PR: counted in the parked_open bucket, not hidden from the report."""
+        issues = [{"id": "sofa-parked-pr", "status": "open",
+                   "labels": ["sofa:q-failed-work"],
+                   "metadata": {"sofa": {
+                       "next_step": "parked",
+                       "pull_request": pr(11, "in_review",
+                                          "2026-12-04T09:00:00+00:00")}}}]
+        data = build_over(issues)
+        self.assertEqual(len(data["pull_requests"]), 1)
+        record = data["pull_requests"][0]
+        self.assertEqual(record["id"], "sofa-parked-pr")
+        self.assertEqual(record["state"], "parked_open")
+        self.assertIn("sofa-parked-pr", report.render(data))
+
+    def test_no_pull_requests_block_without_pr_metadata(self):
+        """c3: without local PR metadata the report stays unchanged: no record, no PULL
+        REQUESTS block, and the figures are the ones the store holds."""
+        issues = [
+            {"id": "sofa-plain", "status": "open", "labels": [],
+             "metadata": {"sofa": {"next_step": "implement"}}},
+            {"id": "sofa-closed", "status": "closed", "labels": [],
+             "metadata": {"sofa": {"source": {"path": "internal"}}}},
+        ]
+        data = build_over(issues)
+        self.assertEqual(data["pull_requests"], [])
+        text = report.render(data)
+        self.assertNotIn("PULL REQUESTS", text)
+        self.assertEqual(data["internal"]["failed_work"], 0)
+        self.assertNotIn("sofa-plain", text)
+
+    def test_report_gains_no_network_call(self):
+        """c15: report.py imports no HTTP or forge client: PR state comes from the local
+        records only, so a network fetch cannot enter the report module."""
+        source = Path(report.__file__).read_text(encoding="utf-8")
+        for line in source.splitlines():
+            stripped = line.strip()
+            self.assertFalse(
+                stripped.startswith(("import requests", "from requests",
+                                     "import urllib", "from urllib", "import http",
+                                     "from http", "import socket", "from socket",
+                                     "import codeberg", "import gitea", "import github",
+                                     "from .forge", "import forge")),
+                "report gained a network import: " + stripped)
+        self.assertNotIn("urlopen(", source)
