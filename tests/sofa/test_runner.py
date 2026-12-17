@@ -2642,7 +2642,8 @@ class DeliveryAnswerCitationScope(unittest.TestCase):
             # snapshot refutes.
             with self.assertRaises(ValueError) as caught:
                 validate_step({"step": "design", "policy": {}}, item, {"step": "design"}, {},
-                              json.dumps({**answer(), "design": "see src/absent.py:1"}), tree=str(tree))
+                              json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"}),
+                              tree=str(tree))
         self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
 
 
