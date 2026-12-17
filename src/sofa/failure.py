@@ -72,6 +72,7 @@ _PRE_INFERENCE_SIGNALS = (
     "settings_reload",
     "project settings changed",
     "database is locked",
+    "cannot lock ref",
     # A forge momentarily refusing a merge ("Please try again later") must retry the step, never rework.
     "temporarily unavailable",
     "try again later",
@@ -160,6 +161,7 @@ _OUTPUT_CONTRACT_SIGNALS = (
     "non-json response",
     "your last reply",
     "expected list:",
+    "protection may only touch tests",
     "cited path absent at base revision",
     "citation gate needs the base revision snapshot",
     "edit would overwrite",
