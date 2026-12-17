@@ -227,8 +227,7 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         if path.startswith("tests/") or path.startswith(".sofa/memory/"):
             return ""
         return ABSENT_PATH + token
-    if rest.startswith(":"):
-        rest = rest[1:]
+    rest = rest.strip(":")
     is_range = bool(rest) and bool(_RANGE_RE.match(rest))
     is_symbol = bool(rest) and not is_range and path.endswith(".py")
     if not (is_range or is_symbol):
