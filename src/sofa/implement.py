@@ -58,7 +58,7 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
 PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
 VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
-                    "referee"})
+                    "referee", "risk-audit"})
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
 CURSORS = ORDER + ("referee",)
@@ -76,8 +76,9 @@ STEP_KEYS = {
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
     "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
+    "risk-audit": ["change_risk", "perspectives", "reviewers", "rationale", "evidence"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
+VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict", "risk-audit"})
 # Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
 # compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
 # validation step" even after the profile declares it.
@@ -712,6 +713,14 @@ class Worker:
                                  "from the finding's signature to one line on what this change did to resolve it, or "
                                  "why it cannot be resolved in this change. Address every finding; do not silently "
                                  "drop one.")
+        if step == "implement" and context.get("drive_by_observations"):
+            bundle["prompt"] += ("\nSmall file-memory observations are supplied under drive_by_observations. You "
+                                 "may fix one or two only when they stay inside the task's existing touchpoints, "
+                                 "are immediately obvious, need no new design/API/config/dependency, preserve risk, "
+                                 "and fit within a small edit (<=50 lines or 10% of the task diff). List each one "
+                                 "in the optional `drive_by` array as {observation: id, edits: [...]}; omit it "
+                                 "when you fix none. Anything larger or unrelated must be left in file memory for "
+                                 "the scheduled review.")
         if step == "reproduce":
             bundle["prompt"] += ("\nThe runner runs the project checks exactly as configured; the unit suite is "
                                  "`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, so the test must be a "
@@ -1588,6 +1597,10 @@ class Worker:
         if step == "implement":
             ctx["repo_files"] = self.repo_files(tree)
             ctx["project_memory"] = self.project_memory()
+            from .improvements import drive_by_candidates
+            observations = drive_by_candidates(getattr(self, "store", None), m.get("touchpoints", []))
+            if observations:
+                ctx["drive_by_observations"] = observations
             if impl.get("review_findings_to_address"):
                 ctx["review_findings_to_address"] = impl["review_findings_to_address"]
             if impl.get("last_correction"):
@@ -1896,6 +1909,41 @@ class Worker:
                 return self.correct(task, m, "implement returned no edits; make the change the criteria require "
                                              "(a new test file counts) or say in the JSON why the criterion is "
                                              "already satisfied and which file carries it")
+            from .improvements import (drive_by_candidates, drive_by_within_bounds,
+                                       remove_file_observation_ids)
+            drive_ids, drive_edits = [], []
+            raw_drive = out.get("drive_by")
+            if raw_drive is not None:
+                if not isinstance(raw_drive, list):
+                    return self.correct(task, m, "drive_by must be an array of {observation, edits} objects")
+                offered = {o["id"]: o for o in drive_by_candidates(self.store, m.get("touchpoints", []))}
+                for entry in raw_drive:
+                    if (not isinstance(entry, dict) or not isinstance(entry.get("observation"), str)
+                            or not isinstance(entry.get("edits"), list) or not entry["edits"]):
+                        return self.correct(task, m, "drive_by entry needs an observation id and nonempty edits")
+                    observation = entry["observation"]
+                    if observation not in offered:
+                        return self.correct(task, m, "drive_by names an observation that was not offered: "
+                                            + observation)
+                    if observation in drive_ids:
+                        return self.correct(task, m, "drive_by repeats an observation: " + observation)
+                    drive_ids.append(observation)
+                    drive_edits.extend(entry["edits"])
+                if drive_edits:
+                    base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
+                    head = self.git(tree, "rev-parse", "HEAD")
+                    stat = self.git(tree, "diff", "--numstat", self.diff_base(tree, base, head), head)
+                    base_lines = 0
+                    for row in stat.splitlines():
+                        parts = row.split("\t")
+                        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                            base_lines += int(parts[0]) + int(parts[1])
+                    if not drive_by_within_bounds(drive_edits, m.get("touchpoints", []), base_lines,
+                                                  observation_count=len(drive_ids)):
+                        return self.correct(task, m, "drive-by fix exceeds the bounded small-edit budget "
+                                                     "(same touchpoints, <=2 observations, <=50 lines or 10% "
+                                                     "of the task diff); leave it in file memory")
+                    edits = [*edits, *drive_edits]
             allowed = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             outside = [e.get("path") for e in edits
                        if not edit_in_scope(str(e.get("path") or ""), allowed, tree)]
@@ -1927,6 +1975,8 @@ class Worker:
             amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
             impl["implement_head"] = impl["head"] = self.commit(
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
+            if drive_ids and hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys"):
+                remove_file_observation_ids(self.store, drive_ids)
             if isinstance(out.get("resolved"), dict):
                 impl["review_responses"] = out["resolved"]
             impl["referee_directive"] = None
@@ -2373,8 +2423,10 @@ class Worker:
                 m["next_step"] = "merge"
                 add = {"sofa:q-pull-request", "sofa:next-merge"}
             else:
-                m["next_step"] = "adversarial-review"
-                add = {"sofa:q-pull-request", "sofa:next-adversarial-review"}
+                # Every review pass begins with the risk audit; it validates actual risk and selects the
+                # sufficient perspective subset before adversarial-review fans out.
+                m["next_step"] = "risk-audit"
+                add = {"sofa:q-pull-request", "sofa:next-risk-audit"}
         else:
             m["next_step"] = nxt
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}

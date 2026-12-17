@@ -23,6 +23,12 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
+    "risk-audit": "Audit the actual revision-bound change against the classified risk and select the review "
+                  "perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; "
+                  "never below the classified change_risk), perspectives (nonempty unique subset of the allowed "
+                  "perspectives for the actual risk, always including review-behavior and review-test-evidence), "
+                  "reviewers (positive integer within the risk and severity reviewer cap), rationale and "
+                  "evidence naming what you inspected. Do not issue a merge verdict.",
     "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
                  "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
                  "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
@@ -98,8 +104,8 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     bundles = {}
     for step in DELIVERY_CONTRACTS:
         b = freeze(settings, capacity,
-                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
-                   else "implement",
+                   process="validate-and-merge"
+                   if step in ("adversarial-review", "merge-conflict", "risk-audit") else "implement",
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}

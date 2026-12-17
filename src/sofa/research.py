@@ -22,7 +22,8 @@ _SEARCH_ARGS = "invalid search_issues arguments"
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
 # claims to describe.
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
-                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
+                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding",
+                                "review-file-memory", "review-low-value-candidates"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
 # that branch against the revision, so the snapshot carries it when the item names one that still exists. The

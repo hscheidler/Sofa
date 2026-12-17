@@ -318,12 +318,35 @@ def answer_schema(bundle):
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
         "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "review-file-memory": {
+            "promotions": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "observations": {"type": "array", "items": string}})},
+            "stale": {"type": "array", "items": string},
+            "evidence": string},
+        "review-low-value-candidates": {
+            "groups": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "candidates": {"type": "array", "items": string}})},
+            "evidence": string},
+        "risk-audit": {
+            "change_risk": {"type": "string", "enum": ["low", "medium", "high", "extreme"]},
+            "perspectives": {"type": "array", "items": string},
+            "reviewers": {"type": "integer", "minimum": 1},
+            "rationale": string, "evidence": string},
         "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
-    return obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    if bundle.get("step") == "implement":
+        # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
+        # the runner before they count. Omit it when none are fixed.
+        edit = obj({"path": string, "old": string, "new": string})
+        schema["properties"]["drive_by"] = {"type": "array", "items": obj(
+            {"observation": string, "edits": {"type": "array", "items": edit}})}
+    return schema
 
 
 def classification_schema(bundle):  # backwards-compatible name
@@ -410,6 +433,16 @@ def _delivery_result(value, step=""):
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
                                          for e in edits)):
         raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    drive_by = value.get("drive_by")
+    if drive_by is not None:
+        ok = (isinstance(drive_by, list) and all(
+            isinstance(d, dict) and isinstance(d.get("observation"), str) and d.get("observation")
+            and isinstance(d.get("edits"), list) and d["edits"]
+            and all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                    for e in d["edits"])
+            for d in drive_by))
+        if not ok:
+            raise ValueError(f"{step}: drive_by must be an array of {{observation, edits}} objects")
     guards = value.get("guards")
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")

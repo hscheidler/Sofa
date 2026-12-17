@@ -218,20 +218,24 @@ def reanchor(findings, tree=None, head=None):
 
 class Promoter(Worker):
     def perspectives(self, m):
-        """The review perspectives the task's risk and severity select, and the reviewer cap."""
-        assessment = m.get("assessment") or {}
-        risk = self.risk.get(assessment.get("change_risk"), {})
-        severity = self.severity.get(assessment.get("severity"), {})
-        names = list(dict.fromkeys([*risk.get("review_perspectives", []),
-                                    *severity.get("review_extra_perspectives", [])]))
-        if not names:
-            names = ["review-behavior", "review-test-evidence"]
-        reviewers = min(risk.get("reviewers_max") or 1, severity.get("reviewers_max") or len(names))
-        return names, max(1, reviewers)
+        """The review perspectives the task's risk and severity select, and the reviewer cap.
+
+        A valid risk-audit record for the reviewed head narrows this to its approved subset; without one the
+        profile's risk/severity defaults remain authoritative.
+        """
+        from .improvements import review_perspectives_for
+        policy = {"risk": self.risk, "severity": self.severity}
+        audit = (m.get("impl") or {}).get("risk_audit")
+        head = getattr(self, "_review_head", None)
+        if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
+            audit = None
+        return review_perspectives_for(policy, m.get("assessment") or {}, audit)
 
     def validate(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
+        if step == "risk-audit":
+            return self.risk_audit(task, m)
         if step == REVIEW:
             return self.review(task, m)
         if step == MERGE:
@@ -239,6 +243,28 @@ class Promoter(Worker):
         if step == CONFLICT:
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
+
+    def risk_audit(self, task, m):
+        """Verify actual change risk against classification and select the sufficient review subset."""
+        from .improvements import validate_risk_audit
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        head = self.git(tree, "rev-parse", "HEAD")
+        context = dict(self.context(task, m, "risk-audit", tree),
+                       assessment=m.get("assessment") or {},
+                       risk=self.risk, severity=self.severity)
+        out, run = self.model_turn(task, "risk-audit", context, process="validate-and-merge")
+        self.finalize(run, out)
+        audit = validate_risk_audit(self.risk, self.severity, m.get("assessment") or {}, out)
+        audit["head"] = head
+        impl["risk_audit"] = audit
+        self.log("implement.risk_audit", issue=task["id"], head=head,
+                 classified=audit["classified_risk"], actual=audit["change_risk"],
+                 raised=audit["raised"], perspectives=audit["perspectives"], reviewers=audit["reviewers"])
+        if audit["raised"]:
+            self.log("implement.risk_raised", issue=task["id"], classified=audit["classified_risk"],
+                     actual=audit["change_risk"], reason=audit["rationale"][:300])
+        return self.project_validate(task, m, REVIEW)
 
     def stale_guards_at_head(self, guards, tree, head):
         """Mark each guard whose declared mutation preimage is absent at head.
@@ -289,8 +315,9 @@ class Promoter(Worker):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
-        names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        self._review_head = head
+        names, _reviewers = self.perspectives(m)
         if impl.get("guards"):
             # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
             impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head)
@@ -361,7 +388,7 @@ class Promoter(Worker):
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
-        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
+        follow_ups = [self.record_observation(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
@@ -581,6 +608,22 @@ class Promoter(Worker):
                     self.log("review.followup_legacy_ref_matched", ref=r["external_ref"], item=r["id"])
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
+
+    def record_observation(self, task, m, key, finding):
+        """Record an out-of-scope observation in the cited source file's memory.
+
+        Real Ottoman stores carry file-scoped observation notes; lightweight test doubles without the memory
+        API keep the legacy follow-up filing path so the review projection remains testable.
+        """
+        from .improvements import record_review_finding
+        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+            return self.file_followup(task, m, key, finding)
+        observation = record_review_finding(self.store, task, finding, key=key)
+        if observation is None:
+            return self.file_followup(task, m, key, finding)
+        self.log("review.observation_recorded", issue=task["id"], path=observation["path"],
+                 observation=observation["id"])
+        return {"id": "observation:" + observation["id"], "title": observation.get("scenario", "")[:120]}
 
     def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
@@ -1224,7 +1267,7 @@ class Promoter(Worker):
                     and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
             self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
             return self.project_validate(task, m, MERGE)
-        return self.project_validate(task, m, REVIEW)
+        return self.project_validate(task, m, "risk-audit")
 
     def merge_main_after_resolution(self, tree, paths):
         """Complete the real merge with origin/main after the resolver committed its resolution.

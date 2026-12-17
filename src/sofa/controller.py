@@ -697,6 +697,7 @@ class Controller:
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
         self.decisions_at = 0
+        self.reviews_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -929,6 +930,29 @@ class Controller:
         self.cursor_at = now + CURSOR_RECONCILE_SECONDS
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
+
+    def maybe_fire_scheduled_reviews(self, store, records=None):
+        """Create due interval-triggered review items (monthly file-memory/candidate scans) once per window."""
+        now = time.monotonic()
+        if now < getattr(self, "reviews_at", 0):
+            return
+        self.reviews_at = now + 60
+        try:
+            from .improvements import fire_due_reviews
+            from .profile import load_profile
+            from .project_config import load_workflow
+            _, template, _ = load_workflow(self.repo)
+            if "improvement-review" not in (template.get("processes") or []):
+                return
+            name = template.get("profile") or template.get("planner") or "mvp"
+            profile, _versions = load_profile(name=name)
+            revision = subprocess.check_output(
+                ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
+            created = fire_due_reviews(store, self.repo, profile, revision)
+            if created:
+                activity("review.scheduled", items=created)
+        except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
+            activity("review.schedule_failed", error=f"{type(exc).__name__}: {exc}")
 
     def maybe_tick_decisions(self):
         """Replay or expire waiting gate decisions on a slow timer.
@@ -1307,6 +1331,7 @@ class Controller:
         except ERRORS as exc:
             activity("trigger.drain_failed", reason=str(exc))
         self.pull_ready_edge(store, records)
+        self.maybe_fire_scheduled_reviews(store, records)
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return

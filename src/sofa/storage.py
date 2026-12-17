@@ -418,6 +418,13 @@ class Store:
         return [{"key": note["key"], "text": note["text"], "links": list(note.get("links") or [])}
                 for note in self.tracker.memory_search(link=link)]
 
+    def memory_put(self, key, text, *, source=(), links=()):
+        return self.tracker.memory_put(key, text, source=source, links=links)
+
+    def forget_memory(self, key):
+        """Remove one memory note (for example an empty file-observation note)."""
+        return self.tracker.memory_delete(key)
+
     # --- step projection -----------------------------------------------------------------
     def project_step(self, item, run, actor, trace, pin, output):
         if pin["step"] != "separate-defects" or pin.get("policy"):

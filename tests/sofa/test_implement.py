@@ -957,9 +957,10 @@ class StepTests(unittest.TestCase):
         self.assertIn("sofa:next-related-tasks", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["add"])
         out = task("review-prepare", ["sofa:q-" + QUEUE, "sofa:next-review-prepare"])
-        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "adversarial-review")
+        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "risk-audit")
         args = store.calls[-1]
         self.assertIn("sofa:q-pull-request", args["add"])
+        self.assertIn("sofa:next-risk-audit", args["add"])
         self.assertTrue(args["remove"])
 
     def test_project_parks_on_a_failed_correction(self):

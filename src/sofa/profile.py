@@ -397,7 +397,7 @@ def validate_profile(p, voc):
             gate["on_denial"] == "park-with-reason" and gate["release_worker_while_waiting"] is True,
             "unsafe manual gate policy")
     for q in p["queues"]:
-        require(q["name"] in consumers or q.get("consumer") == "operator",
+        require(q["name"] in consumers or q.get("consumer") in ("operator", "scheduled-review"),
                 f"queue has no consumer: {q['name']}")
         require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
 

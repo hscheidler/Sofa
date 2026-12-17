@@ -165,7 +165,7 @@ A step can host several sensors; they are listed below the step. Each sensor rep
 
 - **Input queue:** Unreproducible defects. Goal: keep this queue empty.
 - **Step:** Interview the reporter to obtain helpful information. If the defect becomes reproducible, return it to External defects.
-- **Step:** If reproduction fails, identify improvements in error detection, error reporting, logging, operational metrics, API contract assertions or other diagnostics that give better insight the next time the defect occurs at the customer. Create tasks for these in the Operations queue. Close the issue as unsuccessful.
+- **Step:** If reproduction fails, identify improvements in error detection, error reporting, logging, operational metrics, API contract assertions or other diagnostics that give better insight the next time the defect occurs at the customer. An obvious, cheap improvement may be created as a task in the Operations queue; speculative, expensive, or unconfirmed gaps are recorded as file-memory observations for scheduled review instead of forcing a task. Close the issue as unsuccessful.
 - No output queue; every issue either returns or closes.
 - The interview has a generous time limit. If the reporter does not answer in time, the process continues with the second step.
 
@@ -206,11 +206,13 @@ Requirements:
 - Formatting, lint, build and unit tests run as computational steps before any model-based verification. Their output is fed back to the implementing agent. *(sensors)*
 - The number of implement-and-verify rounds and of CI rounds per task is limited by a configurable maximum.
 - The verification steps check that existing tests were not removed or weakened *(sensor)*. Tests that encode the "done" criteria cannot be changed by the implementing agent.
+- Small observations discovered in the code already being changed may be folded into the task's rework only when they stay within the task touchpoints, do not add public behavior/config/dependency or risk, and fit a strict small-edit budget; otherwise they go to file memory for scheduled review.
 - The pull request carries its evidence: test results, a checklist of the "done" criteria, a summary of the changes, and links to the task and its step runs.
 
 ### 1g. Pull Request Validation
 
 - **Input queue:** Pull request.
+- **Step (sensor):** Risk audit. Verify independently that the actual implementation matches the classified risk (never downgrading it) and select the sufficient subset of review perspectives for that risk, always preserving behavior and test-evidence review.
 - **Step (sensor):** Adversarial code review. On failure, send to rework. On repeated failure, trigger the message board or a human. The step hosts these sensors; the list is configured per project:
   - Formatting style
   - Naming style
@@ -312,6 +314,12 @@ The process:
 - **Input queue:** Refactoring, and KTLO items that require work in the code base. A `ktlo` item is processed like a refactoring item — indirect-value classification, definition of done, task plan, implementation, review — and keeps its own work class and cause label so audits can tell the two apart.
 - **Step (guide):** Generate issues and tasks, classify, prioritize, estimate. This requires a different skill than classifying defects or enhancements, because refactoring and KTLO usually have no direct customer value.
 - **Output queue:** Ready for implementation.
+
+Improvement observations and value gating:
+
+- Nit-picks and improvement ideas discovered during work are stored as structured observations in the memory of the cited source file, not as tracker chores. A scheduled review step (monthly by default, quarterly optional) scans these observations, removes stale/already-fixed entries, and promotes only coherent groups whose benefit clears the system's measured resolution overhead.
+- Classification can reject work as not worth the estimated effort against that measured overhead (which adapts automatically as the system's own runs/requests/cost change). Rejected items park in `low-value-candidates`; a scheduled review groups related candidates into one complete work order when the aggregate value clears the bar. This is not a concurrency or WIP cap; capacity remains a business decision through model request limits.
+- Unrelated findings discovered during research are filed as separate issues (or memory observations) rather than subtasks of the current work order; a task is one complete work order without a todo list of tracker subtasks.
 
 Requirements:
 
@@ -527,7 +535,7 @@ The project memory is a repository that lets agents navigate quickly to relevant
 - A short entry document serves as a table of contents that points to the detailed documents. Agents load details on demand instead of loading everything.
 - An agent can add a memory entry during any step. Relevant entries are provided to an agent at the start of a step.
 - The memory is versioned together with the code base and changed through the same review process. Each entry records its source (task, step run) and date.
-- A scheduled step checks the memory against the code and corrects or removes entries that are out of date. It can also consolidate entries or rephrase them to reduce their context impact.
+- A scheduled step checks the memory against the code and corrects or removes entries that are out of date. It can also consolidate entries or rephrase them to reduce their context impact. File-scoped improvement observations are memory entries consumed by that scheduled review: it removes stale entries and promotes or ignores them, so observation locations need not be kept current between runs.
 - Old closed work items are summarized, so that history stays searchable without filling an agent's context.
 
 ## 8. Interfaces

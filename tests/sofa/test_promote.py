@@ -683,7 +683,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
         self.assertIn("src/sofa/x.py", log["comments"][0])       # the pull request is told, with the paths
 
-    def test_resolved_conflict_reenters_review_not_merge(self):
+    def test_resolved_conflict_reenters_risk_audit_not_merge(self):
         # c2: a resolved conflict is applied, committed, re-checked, pushed and re-reviewed — never
         # forge-merged or closed behind the reviewers' backs. Also pins integrate_main's capture: base is
         # the merge-base, ours is HEAD, theirs is origin/main.
@@ -709,7 +709,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
         p.close_item = lambda *a, **kw: closed.append(a)
         p.merge_pull_request = lambda *a, **kw: forged.append(a)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(len(writes), 1)                             # its edits were applied
         # Pin the call shape Worker.write actually takes: (tree, [edits]). A per-path (tree, path, old, new)
@@ -731,7 +731,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["test_inventory"], ["tests.sofa.test_x.FreshCase"])
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         labels = store.calls[-1]["add"]
-        self.assertIn("sofa:next-adversarial-review", labels)
+        self.assertIn("sofa:next-risk-audit", labels)
         self.assertIn("sofa:q-pull-request", labels)
 
     def test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only(self):
@@ -753,7 +753,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         step, ctx = turns[0]
         self.assertEqual(step, "merge-conflict")
         text = json.dumps(ctx, default=str)
@@ -855,7 +855,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS,
                          "the record survives the hand-off")   # same 5-key record after the hand-off
@@ -1064,7 +1064,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda tree, edits: writes.extend(e["path"] for e in edits)
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(writes, ["src/sofa/x.py"])                       # never the unconflicted path
         self.assertIn("implement.merge_conflict_edit_refused", log["logs"])
         self.assertTrue(any(a[:2] == ["add", "--"] for a in log["git"]))  # staged explicitly
@@ -1089,7 +1089,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # no stale replay
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1113,7 +1113,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # resumed at the checks, not replayed
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1227,7 +1227,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda *a, **kw: None
         p.run_checks = lambda tree: {"passed": True}
         p.git = fake(True)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
 
         # reject turn: a clean integration, then the forge refuses; the task returns to implement
         store2, log2 = FakeStore(), {}
@@ -1494,7 +1494,7 @@ class MergeConflictTests(unittest.TestCase):
         p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
         p.test_inventory_revision = lambda tree: "RESOLVED1"
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         # No no-main assertion here: push_branch is stubbed to a no-op above, so this case records no push
         # argv and such a check would pass vacuously. The push guarantee lives in
