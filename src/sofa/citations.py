@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import urllib.parse
 
 ABSENT_PATH = "cited path absent at base revision: "
 RANGE_PAST_EOF = "cited range past EOF: "
@@ -71,16 +72,34 @@ def resolve(
     """
     if not tree or not text:
         return ""
-    for token, negated in _token_pairs(text):
+    for token, negated, optional in _token_pairs(text):
         if negated or not _is_citation(token):
             continue
-        path = token.partition(":")[0]
+        normalized = _normalize_token(token)
+        if normalized is None:
+            continue
+        path = normalized.partition(":")[0]
         if _is_prose_slash(path, tree):
             continue
-        refusal = _check(tree, token, tests_only, strict)
+        refusal = _check(tree, normalized, tests_only, strict)
         if refusal:
+            if optional and refusal.startswith(ABSENT_PATH):
+                continue
             return refusal
     return ""
+
+
+def _normalize_token(token: str) -> str | None:
+    """Strip revision prefixes and URL quoting; None for globs, templates and code fragments."""
+    if any(ch in token for ch in "=(){}<>*;\\\"'`"):
+        return None
+    match = re.match(r"^[0-9a-fA-F]{7,40}:(.+)$", token)
+    if match is not None:
+        token = match.group(1)
+    path, sep, rest = token.partition(":")
+    if "%" in path:
+        path = urllib.parse.unquote(path)
+    return path + (":" + rest if sep else "")
 
 
 def _is_prose_slash(path: str, tree: str) -> bool:
@@ -90,6 +109,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
     still refuse)."""
     if path.startswith("/api/"):
+        return True
+    if path.startswith("/") and path.count("/") == 1:
         return True
     if "/" not in path or path.startswith("/") or os.path.isabs(path):
         return False
@@ -113,6 +134,11 @@ _NEGATIONS = frozenset({
     "reject", "rejects", "rejected", "instead", "rather", "drop", "drops", "dropped",
     "remove", "removes", "removed", "unlike",
 })
+_ABSENT_OK_WORDS = frozenset({
+    "add", "adds", "added", "adding", "create", "creates", "created", "creating", "new",
+    "write", "writes", "written", "introduce", "introduces", "generate", "generates",
+    "generated", "delete", "deletes", "deleted", "removing",
+})
 _SENTENCE_END = (".", "!", "?", ";")
 
 
@@ -121,13 +147,9 @@ def _tokens(text: str) -> list[str]:
     return [token for token in trimmed if token]
 
 
-def _token_pairs(text: str) -> list[tuple[str, bool]]:
-    """Citation tokens with whether the immediately preceding prose negates them.
-
-    A design that says "no new memories-ADRs.md" names an absent path to reject it, not a citation
-    claim about the base revision; skipping negated tokens keeps the gate strict for positive claims.
-    """
-    out: list[tuple[str, bool]] = []
+def _token_pairs(text: str) -> list[tuple[str, bool, bool]]:
+    """Citation tokens with whether preceding prose negates or marks them as new/removed paths."""
+    out: list[tuple[str, bool, bool]] = []
     window: list[str] = []
     for raw in text.split():
         token = raw.lstrip(_TRIM_LEAD).rstrip(_TRIM)
@@ -135,7 +157,8 @@ def _token_pairs(text: str) -> list[tuple[str, bool]]:
             continue
         words = [w.strip(_TRIM).lower() for w in window[-8:]]
         negated = any(word in _NEGATIONS for word in words)
-        out.append((token, negated))
+        optional = negated or any(word in _ABSENT_OK_WORDS for word in words)
+        out.append((token, negated, optional))
         window.append(raw)
         if raw.endswith(_SENTENCE_END):
             window = []
