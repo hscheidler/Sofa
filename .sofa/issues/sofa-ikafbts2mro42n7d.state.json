@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-ikafbts2mro42n7d",
-  "rev": 36,
+  "rev": 41,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "216269b64bf3b9fcdbf902b2",
-    "expires": 1797485742.374966
+    "token": "37e732cd0b58085f8e8439f2",
+    "expires": 1797489069.7048085
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:enhancement.plan-tasks:1"
   ],
-  "updated": "2026-12-17T04:58:22Z",
+  "updated": "2026-12-17T05:34:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +43,12 @@
         "e48d0e13eb8a4b86a51d925672490c9e",
         "49281a91ed484bc19b9463190b3a6a88",
         "357aefc0b0e2498d8cd0a47694ec449f",
-        "5cf43f16a2554259889e62f22719be2a"
+        "5cf43f16a2554259889e62f22719be2a",
+        "98d2ba55715740a181a4d6ea6fb00232"
       ],
-      "last_step_run": "fc349ec6322443248439d9629901a406",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "plan-tasks",
+      "last_step_run": "e2634eeb3ce74d768054cc0d0bad597f",
+      "process_version": "6969c7be0a0a7be0dd1db463521d3c99c7a84d5c1f6ece87e1734027d841d8d1",
+      "next_step": "planned",
       "dedupe": {
         "decision": "duplicate",
         "evidence": "Duplicate check ran after source inspection. Candidate set came from `search_issues` queries: \"delivery_conformance\" (0 hits), \"conformance sandboxes outside test_*.py discovery execute standard suite\" (8 hits), \"beads_conformance conformance sandboxes project_checks execute\" (8 hits), plus the runner-supplied candidate list. Biggest shared cause across candidates: conformance sandboxes are excluded by discovery. Confirmed the item's premise holds for `delivery_conformance.py`. `tests/sofa/m14_sandbox.py:8` calls `sandbox_case('delivery_conformance.py', delivery=True)`, but `m14_sandbox.py` itself does not match the `test_*.py` discovery pattern. `tests/sofa/test_suite_integrity.py:114` lists it in HELPERS (\"sandbox runners execute directly\"). A repo-wide grep for `m14_sandbox` found only that HELPERS entry, so no `test_*.py` module and no runner check invokes it. `config/process/process.sofa.yaml:345` declares the gap: `extend_later: [conformance sandboxes (beads_conformance.py, delivery_conformance.py, ...), coverage]`. Candidate `sofa-hkp4yauoi47ychla` is the same root problem in the same component. Its scenario is the full suite never importing `tests/sofa/project_planner_conformance.py` because of the same `test_*.py` pattern. Its expected outcome is that the conformance module runs in the standard suite \"or an equivalently pinned check\", and its suggested fix is a `project_checks` entry. That is the same unmet mechanism. The `extend_later` line already names `delivery_conformance.py`, so one fix (adding a conformance check command that runs the sandbox modules) removes the gap for both modules. The candidates were rejected for these reasons: `sofa-sqrhs4zoeobqpfab` (execute each criterion's check command) is about runner criterion execution, not sandbox discovery. `sofa-6soail7ayfjkvuuh` (guard mutation proofs) is about static proof versus executed proof. `sofa-f5vxia6iizzuggg2`, `sofa-5r2ergzivpubhjc6`, `sofa-hbtqhnfo2xpbqssz` and `sofa-ma4ygejib4nl7f2i` are about `_FailedTest` inventory placeholders and loader failures, not about unexecuted sandboxes. `sofa-nqnxb2doox5y5uwq` is about one protected sensor's collection. `sofa-n5nedv3sm6ddlu6l` is about merge-conflict routing. `sofa-iv3hglajp7mxylfj` is about an implement guard composition path. Uncertain case recorded: the item's cited `tests/sofa/test_review_delta_guards.py` is absent at this revision (`ls` fails), so the reporter's 'four guard mutation proofs' were not verifiable; the item's own metadata already flags this (`head failed`).",
@@ -247,9 +247,50 @@
           "id": "c7-extend-later-truthful",
           "kind": "checklist"
         }
+      ],
+      "research_carry": "- `cd /source && sed -n '1,60p' tests/sofa/delivery_conformance.py && echo '---REWORK---' && sed -n '60,200p' tests/sofa/delivery_conformance.py` -> \"\"\"An offline, compiled fixture with real native task claims, manual gates, receipts, Git and local checks.\"\"\" import json import os import secrets import signal import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest.mock import patch from store_conformance import serving from tests.sofa.planning_conformance import StepResults, rating from sofa\n- `cd /source && sed -n '330,350p' config/process/process.sofa.yaml && echo '---INTEGRITY---' && sed -n '95,125p' tests/sofa/test_suite_integrity.py && echo '---M14---' && cat tests/sofa/m14_sandbox.py` -> # `check-build` is the project's own build with every check enabled, run in the # Linux container. Sofa is a Python project with no linter or CI configured in # the repository yet, so this profile adds ruff and mypy alongside the unit # suite. `candidate_checks` generalizes over these names; the Chufu commands stay # in process.mvp.yaml. project_checks: sofa: container: linux container with the de",
+      "plan": [
+        {
+          "criteria": [
+            "c1-runtime-rework-executes",
+            "c2-gap-test-rework-mutation-fails",
+            "c3-discoverable-name",
+            "c4-full-suite-regression",
+            "c5-existing-guards-regression",
+            "c6-build-clean"
+          ],
+          "depends_on": [],
+          "description": "Add tests/sofa/test_delivery_rework_runtime.py. Name matches test_*.py at config/process/process.sofa.yaml:341.\nImport CompiledDelivery from tests.sofa.delivery_conformance (class at tests/sofa/delivery_conformance.py:77). Import raises path setup: tests/sofa/__init__.py:11 adds tests/sofa to sys.path.\nBuild six bundles via sofa.runner.freeze (src/sofa/runner.py:110): related-tasks, protect-tests, implement, verify-done, verify-quality with process=implement; adversarial-review with process=validate-and-merge.\nWrite fixture.json into tempdir; chdir there; run CompiledDelivery('test_real_claim_checks_review_rework_and_idempotent_merge') via unittest loader.\nDo not copy fixture setup: delivery_conformance.py:79 reads Path('fixture.json').\n/var/tmp absent in this sandbox (ls fails). delivery_conformance.py:80 hardcodes dir='/var/tmp'. Driver must shim tempfile.TemporaryDirectory to drop dir= when /var/tmp missing; patch scoped to the case, reverted after.\nProduction untouched: src/sofa/delivery.py, tests/sofa/delivery_conformance.py, tests/sofa/m14_sandbox.py byte-identical. No HELPERS edit needed (tests/sofa/test_suite_integrity.py:104).\nMust hold after: full suite green, no new ruff/mypy.\nMutation proof for c2: drop sofa:q-rework label on reject, driver fails; revert before commit.",
+          "key": "t1-runtime-driver",
+          "title": "Add discoverable runtime driver for CompiledDelivery rework case",
+          "touchpoints": [
+            "tests/sofa/test_delivery_rework_runtime.py (new)",
+            "tests/sofa/delivery_conformance.py:77-79",
+            "src/sofa/runner.py:110",
+            "config/process/process.sofa.yaml:341"
+          ]
+        },
+        {
+          "criteria": [
+            "c7-extend-later-truthful"
+          ],
+          "depends_on": [
+            "t1-runtime-driver"
+          ],
+          "description": "Edit extend_later line at config/process/process.sofa.yaml:345. Remove delivery_conformance.py or annotate closed with driver name tests/sofa/test_delivery_rework_runtime.py.\nKeep beads_conformance.py, project_planner_conformance.py, coverage entries unchanged (out of scope).\nLine stays valid YAML list; no other project_checks edit.\nMust hold after: unit-tests command at :341 unchanged; claim truthful only once t1 landed.",
+          "key": "t2-extend-later",
+          "title": "Drop delivery_conformance.py from project_checks extend_later gap list",
+          "touchpoints": [
+            "config/process/process.sofa.yaml:345"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-87d17101756640027e244e9abfaccc82",
+        "sofa-cd2d2b929d9bb74e04cf22781de854a4"
       ]
     }
   },
   "master_sha256": "1ff7a2a6ad3573563fd015605ffefc2db459aa4b27af4daa9957371770908c49",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nSofa step enhancement.plan-tasks exited 1; attempt 1/3, queued for retry\nSofa step enhancement.plan-tasks exited 1; attempt 2/3, queued for retry\nSofa step enhancement.plan-tasks exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved."
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nSofa step enhancement.plan-tasks exited 1; attempt 1/3, queued for retry\nSofa step enhancement.plan-tasks exited 1; attempt 2/3, queued for retry\nSofa step enhancement.plan-tasks exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged"
 }

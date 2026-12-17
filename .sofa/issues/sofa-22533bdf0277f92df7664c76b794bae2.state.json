@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-22533bdf0277f92df7664c76b794bae2",
-  "rev": 61,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 64,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9acfc9e47b1b3ad0ef1ce81f",
+    "expires": 1797490239.7547836
+  },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-22533bdf0277f92df7664c76b794bae2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-17T04:58:07Z",
+  "updated": "2026-12-17T05:50:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -124,7 +128,7 @@
         "tests/sofa/test_ledger_wedge_sweep.py",
         "tests/sofa/test_controller_ledger_gate.py:5-23"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "f9593bd395074540ac1c12bf4436be5c",
       "approval_required": true,
       "decision": {
@@ -1893,99 +1897,70 @@
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
-          "scope": "Changed files: src/diwan/__init__.py, src/sofa/controller.py, new tests/sofa/test_ledger_wedge_sweep.py \u2014 all within plan touchpoint files; no file outside the plan's file set. Deviation note for review: plan named ledger_gate :777-793 and step.reservation_retired; diff instead rewrites reconcile_orphaned_reservations (~src/sofa/controller.py:1029) and keeps base event names. Line-level scope is the review's call.",
           "criteria": [
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Case test_dead_workerless_run_is_retired_and_the_pause_clears_with_no_operator_call in head inventory; full suite green 1282/1282 exit 0. Guard proof: mutation deleted the sweep call from ledger_gate src/sofa/controller.py; case failed assertTrue(allowed), pause stood, run stayed reserved; reverted. Real Ledger fixture, no operator call."
+              "evidence": "Case tests.sofa.test_ledger_wedge_sweep.WedgeSweepTests.test_dead_workerless_run_is_retired_and_the_pause_clears_with_no_operator_call in inventory at head 3812700743; full suite 1282/1282 green. Guard proof pass: mutation removing sweep call from ledger_gate failed case (allowed False, run stayed reserved). Head controller.py reconcile_orphaned_reservations retires worker-less reserved run via reserved_with_pending, pause lifts, one ledger.recovered."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "Case test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id in inventory; green. Guard proof: mutation removed the run-id liveness half src/sofa/controller.py; run-id subTest failed, live run retired and pause lifted; reverted. Both run-id and issue-id key spaces pinned."
+              "evidence": "Case test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id in inventory, green. Guard proof pass: mutation dropping run-id liveness half failed run-id subTest (live run retired mid-flight). Head checks run id, run item, pin item, pin family against self.workers (controller.py reconcile_orphaned_reservations); live run untouched across repeated gates."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Case test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named in inventory; green in both subTests (claim_actor None, foreign actor). Guard proof: mutation dropped project_flat_rate_pin check in src/diwan/__init__.py retire_local_attempt; subTests failed (state got failed, allowed got True); reverted. Refusal named per run via activity ledger.blocked with run id."
+              "evidence": "Case test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named in inventory, green, both subTests. Guard proof pass: mutation dropping project_flat_rate_pin check in diwan retire_local_attempt failed both subTests (run retired, allowed True). Head: Refused caught per run, ledger.blocked names run id (controller.py reconcile); ownership stays in diwan retire_local_attempt, untouched by diff."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "Case test_the_reconciled_path_still_clears_once_with_no_duplicate_recovery_event in inventory; green: exactly one ledger.recovered, quiet run stays reserved, no sweep events. Guard proof: mutation removed the reconciled-path recovered activity src/sofa/controller.py; case failed with 0 events; reverted."
+              "evidence": "Case test_the_reconciled_path_still_clears_once_with_no_duplicate_recovery_event in inventory, green: allowed True, exactly one ledger.recovered, run stays reserved, no sweep events. Guard proof pass: removing guarded activity around clear_reconciled_pause gave 0 recovered events. Plain reconciled clear path in ledger_gate unchanged by diff."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_controller_ledger_gate.py untouched by diff; all 7 LedgerGateTests cases in inventory, green. Guard proof: mutation flipped ledger_gate return to False; test_an_unpaused_ledger_allows_dispatch failed; reverted. new_controller already sets c.workers (tests/sofa/test_controller_ledger_gate.py:16-20); plan's fixture edit unneeded, none made; assertions and events identical."
+              "evidence": "All 7 LedgerGateTests cases in inventory at head, green: unpaused fixture events == [] and True; budget-exhausted blocked logged once, c.error None. Guard proof pass: flipping ledger_gate return failed unpaused case. tests/sofa/test_controller_ledger_gate.py absent from diff; new hasattr fallback keeps FakeLedger path identical."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "test_retire_and_cancel_store_optional_error_fields and test_only_project_local_attempts_can_retire_without_a_receipt in inventory, green. Guard proof: mutation clean(error) to clean(reason) src/diwan/__init__.py; case failed, expected timeout/provider got worker exited; reverted. Diff adds only reserved_with_pending; retire_local_attempt body unchanged; begin_request/settle/complete guards untouched."
+              "evidence": "test_retire_and_cancel_store_optional_error_fields and test_only_project_local_attempts_can_retire_without_a_receipt in inventory, green. Guard proof pass: mutation explicit=clean(error)->clean(reason) failed retire case (stored error verbatim lost). diwan diff adds only reserved_with_pending; retire_local_attempt (diwan :371-438) and begin_request/settle/complete untouched."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Head checks: lint exit 0, types exit 0, unit-tests 1282/1282 exit 0, diagnostics empty. Baseline 9e87d240 same commands 1276/1276, diagnostics empty. Command text identical; config untouched by diff; C7 guard re-pinned it (mutation filtered suite cmd, guard case failed, reverted). No new diagnostic; +6 cases = the new sweep file."
+              "evidence": "Executed at head: ruff exit 0 clean, mypy exit 0 clean, PYTHONPATH=src unfiltered discover 1282/1282 exit 0. Baseline at 9e87d240: same three commands, 1276/1276, no diagnostics. Command set identical both revisions, no new diagnostic, suite passed unfiltered; guard test_sofa_checks_pin_lint_types_and_full_unfiltered_suite in inventory, green."
             },
             {
               "id": "C9",
               "verdict": "pass",
-              "evidence": "Ledger half executed: test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied green; guard mutation left run state reserved; case failed, re-admit refused already-has-an-active-run; reverted. Claim-release half static: diff adds Controller.release_orphaned_claim src/sofa/controller.py, guard assignee ACTOR plus status in_progress, sets open, mirrors launch release controller.py:1152-1160. No Store fixture source supplied, so runner executed no case for that half; checklist kind, static evidence suffices."
+              "evidence": "Checklist kind. Ledger half executable: test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied in inventory, green; guard proof pass \u2014 mutation leaving run 'reserved' failed case, re-admit refused 'already has an active run'. Claim-release half has no executable case (guard record says so): verified from diff, release_orphaned_claim releases ACTOR-owned in_progress item like launch (controller.py release_orphaned_claim, guard assignee/status, set open), silent on foreign/unreadable store."
             },
             {
               "id": "C10",
-              "verdict": "unverifiable",
-              "evidence": "Bound artifact tests/sofa/test_ledger_wedge_repro.py absent at base 9e87d240 and head; origin branch ref absent; operator decision sofa-a6op3rhrvr2fi2nu; parent operator: module not part of this change. Runner could not execute the named module; case absent from collected inventory. Scenario is replayed in-process by test_the_dead_delivery_reproduction_scenario_clears_within_ten_ticks_with_no_operator_call (green; mutation proof pass: case failed under the diwan interrupted-to-pending mutation) but a substituted sensor is not the criterion's own bound check. To pass: restore the module from its origin ref or rewrite C10 to bind the in-process replay case."
+              "verdict": "pass",
+              "evidence": "Case test_the_dead_delivery_reproduction_scenario_clears_within_ten_ticks_with_no_operator_call in inventory at head, green. Guard proof pass (first proof): mutation keeping requests 'pending' failed case \u2014 allowed False all ten ticks. Operator answer sofa-a6op3rhrvr2fi2nu binds criterion to this existing case; absent tests/sofa/test_ledger_wedge_repro.py not required."
             }
           ],
-          "reproduction": {
-            "before": "Base 9e87d240: named module tests/sofa/test_ledger_wedge_repro.py already absent (origin ref absent, operator decision sofa-a6op3rhrvr2fi2nu). New sweep file absent, so C1-C4/C9/C10 cases had no base colour; guard preimage evidence shows C2 red at base (liveness keyed by item id only) and C3 red at base (Refused swallowed silently).",
-            "after": "Head 38127007: all six sweep cases green inside the 1282/1282 suite; the in-process C10 replay clears within ten ticks. The bound module is still absent, so no before-after colour exists for the criterion's own artifact."
-          },
-          "diagnostics": {
-            "config": "config/process/process.sofa.yaml project_checks.sofa: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py, full unfiltered suite",
-            "before": "Baseline 9e87d240: all three exit 0, 1276/1276 passed, diagnostics empty",
-            "after": "Head 38127007: all three exit 0, 1282/1282 passed, diagnostics empty; command set identical, no config change in diff; no new compiler, analyzer or sanitizer diagnostic"
-          },
-          "promises": [
-            "Ledger schema and serialized format unchanged: diff adds one read-only SELECT method, no DDL.",
-            "retire_local_attempt contract untouched: diwan diff is a single method insertion; C6 guards green plus mutation proof.",
-            "unsettled_reservations kept: hasattr fallback src/sofa/controller.py keeps FakeLedger consumers on the old read path; C5 events and returns identical.",
-            "Public API additions limited to promised Ledger.reserved_with_pending and the Controller.release_orphaned_claim helper, both named plan touchpoints.",
-            "Existing event step.reservation_reconciled preserved for retirement; new per-run ledger.blocked and issue.released are additive.",
-            "Discrepancy: summary claims ledger_gate reordered to sweep before clear and step.reservation_retired per retirement; diff shows ledger_gate unchanged from base and step.reservation_reconciled kept. No supplied criterion pins either; review owns this."
-          ],
-          "could_not_verify": [
-            "C10 bound module tests/sofa/test_ledger_wedge_repro.py: absent at base and head, origin ref absent (sofa-a6op3rhrvr2fi2nu); no step can run it.",
-            "C9 claim-release half (release_orphaned_claim): no executable case, no Store fixture source supplied; read from diff only.",
-            "delivery.py:266 Chufu-slot-occupied caller: cited but absent at base revision; not read.",
-            "sofa/storage.py Store.update guard semantics behind release_orphaned_claim: not supplied, not read."
-          ],
-          "coverage": {
-            "read": "src/diwan/__init__.py, src/sofa/controller.py, tests/sofa/test_ledger_wedge_sweep.py, tests/sofa/test_controller_ledger_gate.py, guard cases in tests/sofa/test_runner.py, checks block of config/process/process.sofa.yaml.",
-            "executed": "Runner ran lint, types, unit-tests at head (exit 0, 1282/1282, diagnostics empty) and the same at baseline (1276/1276); nine mutation proofs C1-C7, C9, C10 all pass, each guard case failed under its mutation then reverted; test inventory collected at head revision 3812700743d5b6d057a09a791612ab5f97155df6.",
-            "unreached": "The named repro module run; Store-backed execution of the claim-release half; delivery.py and the rest of the tree."
-          },
           "handover": {
-            "done": "Verified sofa-22533bdf0277f92df7664c76b794bae2 at head 3812700743d5b6d057a09a791612ab5f97155df6 vs base 9e87d2401231e22c753029d6ca46af07608d42f0: C1-C7 and C9 pass on executed evidence, C10 unverifiable, sensors-intact, suite 1282/1282 with no new diagnostic.",
-            "remains": "C10 still bound to the absent module tests/sofa/test_ledger_wedge_repro.py; someone must restore it from its origin ref or rewrite C10 to bind the in-process replay case.",
-            "next": "Runner: read the criteria verdicts, route C10 to the recorded person decision sofa-a6op3rhrvr2fi2nu or a criterion rewrite, then send the change to verify-quality.",
-            "decided": "Scored C10 unverifiable, not pass: its bound artifact is absent at both revisions and missing from the inventory; rejected pass-via-substituted-sensor because the skill requires the criterion's own bound check. Kept step.reservation_reconciled over the planned step.reservation_retired because the existing fixture pins the old event name.",
-            "invariants": "Protected set intact: no existing test edited or deleted. Check commands stay pinned in config/process/process.sofa.yaml project_checks.sofa with the full unfiltered suite.",
-            "verified": "Head checks exit 0 (lint, mypy, unittest 1282/1282) against baseline 1276/1276, diagnostics empty on both; nine mutation proofs pass; every criterion's named case except C10's module is in the collected inventory.",
-            "assumed": "Store.update and Store.issue semantics behind release_orphaned_claim read from the diff only; delivery.py:266 caller unread because the file is absent at the base revision."
+            "done": "Verified change 3812700743 vs base 9e87d240: diwan reserved_with_pending added; controller sweep rewritten plus release_orphaned_claim; tests/sofa/test_ledger_wedge_sweep.py added with 6 cases. Criteria C1-C7, C9, C10 all pass. Integrity sensors-intact; no existing test edited or deleted.",
+            "remains": "verify-quality, review-prepare, referee per implement graph. C9 Store claim-release half has no executable case: reviewer judges it from diff.",
+            "next": "Open src/sofa/controller.py release_orphaned_claim; compare its guard/set with launch orphan-claim release path.",
+            "decided": "C9 scored pass: ledger half mutation-proven and green, claim half read per checklist kind; rejected fail because bound check exists and executed evidence covers the ledger half. C10 bound to existing sweep case per operator answer sofa-a6op3rhrvr2fi2nu; rejected demand for absent repro module.",
+            "invariants": "Do not edit tests/sofa/test_controller_ledger_gate.py; do not weaken sweep guard cases; unit-tests command stays unfiltered discover; diwan retire_local_attempt stays untouched; reserved_with_pending stays read-only.",
+            "verified": "From runner-executed results only: lint and mypy clean at base and head; suite 1276 to 1282, all green, +6 new cases; nine guard mutation proofs pass with named cases. No shell this step.",
+            "assumed": "Guard proofs at head 23508232 carry to final head 3812700743 via proof carry-gate; Store.update guard semantics match launch release path; hasattr fallback covers older Ledgers."
           },
           "retrospective": {
-            "fit": "Right-sized: one diff, nine criteria, all runner evidence supplied and decidable in one sitting.",
-            "missing": "No Store fixture source, so the C9 claim-release half has no executed case; no copy of the C10 bound module or its origin ref.",
-            "wanted": "A Store fixture source or an executable case for Controller.release_orphaned_claim, and the restored test_ledger_wedge_repro.py or a rewritten C10.",
-            "cost": "Effort went to reconciling the summary against the diff (ledger_gate order, event name) and re-deriving the base preimage of each mutation; no guessing or retrying.",
-            "friction": "C10 stays bound to a module the operator already removed (sofa-a6op3rhrvr2fi2nu), forcing the unverifiable route again; a rewritten criterion would remove this work.",
+            "fit": "Nine criteria, one source diff, two supplied test files. Right-sized single sitting.",
+            "missing": "No Store fixture source: C9 claim-release half unverifiable by execution.",
+            "wanted": "Store test fixture supplied with packet, making claim-release half executable.",
+            "cost": "Reading diff and supplied head files; mapping proofs to criteria; no re-derivation, no commands available.",
+            "friction": "Guard proofs cite head 23508232, change head is 3812700743; carry-gate reconciles but records cite stale hash.",
             "cheaper": "unsure",
-            "notes": "Summary-vs-diff discrepancies recorded under promises for the review step; C10 sensor substitution is documented in its evidence so the next round can rewrite the criterion rather than re-litigate it."
+            "notes": "delivery.py:266 cited but absent at base revision (citation_gaps); operator decision covers gap. All criteria pass; no unverifiable verdict used."
           }
         },
         "referee_rounds": 0,
