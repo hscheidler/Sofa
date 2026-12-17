@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
-  "rev": 86,
+  "rev": 90,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3a395ca89b36f10f4b1601c7",
-    "expires": 1797497570.226575
+    "token": "0997463f101a23d8e6199248",
+    "expires": 1797502171.603775
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:1"
   ],
-  "updated": "2026-12-17T08:26:48Z",
+  "updated": "2026-12-17T09:09:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +81,7 @@
         "tests/sofa/test_gateway_admin.py",
         "tests/sofa/test_gateway_price_headroom.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -376,7 +377,7 @@
           ],
           "passed": true
         },
-        "protection_head": "841441b0e9fb9418560ca2eb7b293ec6acf2e4b9",
+        "protection_head": "e801b7ec628cc46a375159e3526e91505ee9a635",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1862,18 +1863,28 @@
         "test_inventory_revision": "e801b7ec628cc46a375159e3526e91505ee9a635",
         "guards": [
           {
-            "case": "tests.sofa.test_gateway_admin.ConfigTests.test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it",
             "criterion": "C6",
-            "evidence": "Case registered in inventory at head 841441b0 (prior protection round; re-referenced, no duplicate added). Differential proof: revert src/sofa/gateway_admin.py to base 7a392d75 (installed_catalog reads SHARED/config/gateway/strata.yaml rows carrying no upstream key) and the case goes red on assertIn('upstream', row); at head it passes because installed_catalog setdefaults the join key into row, model_info and litellm_params while build_config pops it from emitted config rows. Fast-path mutation supplied (drops the litellm_params view of the join key). Remaining C6 promises are each already pinned by registered inventory cases, so no duplicate is added: emitted shape by id plus row key sets (ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates), hosted route strings unchanged (ConfigTests.test_config_rebases_only_the_local_routes_onto_local_base, CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned), local-route rebase onto local_base (ConfigTests.test_build_config_rebases_a_local_route_onto_local_base), master key stays os.environ/SOFA_GATEWAY_KEY (ConfigTests.test_master_key_still_reads_from_the_environment), glm route present, rate >= list price, cap > rate (VerifierRoutePriceHeadroomTest.test_glm_route_is_present_in_catalog, test_glm_route_cap_is_strictly_above_declared_rate), deepseek rate==cap (DeepseekPriceRuleTest.test_deepseek_declared_rate_equals_routing_cap), join-key derivation semantics (ConfigTests.test_with_upstream_derives_only_missing_join_keys, test_with_upstream_skips_mappings_that_name_no_route). Per contract: inventory already holds a case for the criterion, so verdict is protected and edits stay empty.",
             "path": "src/sofa/gateway_admin.py",
-            "wrong_change": "installed_catalog drops the upstream join key from rendered catalog rows (or build_config leaks it into emitted litellm_params), so every reader joining catalog to registry dies with KeyError('upstream') \u2014 the 20-case red observed on the rejected candidate"
+            "case": "tests.sofa.test_gateway_admin.ConfigTests.test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it",
+            "wrong_change": "installed_catalog drops the upstream join key from rendered catalog rows (row, model_info or litellm_params view), or build_config leaks the join key into emitted config rows",
+            "evidence": "Case registered in test_inventory at head e801b7ec; prior round recorded proof=pass differentially. Reverting src/sofa/gateway_admin.py to base 7a392d75 removes all three views of the join key, so assertIn('upstream', row['litellm_params']) goes red; case passes at head. Fast-path mutation supplied. Inventory already holds the case, so no duplicate test is added.",
+            "mutation": {
+              "path": "src/sofa/gateway_admin.py",
+              "old": "        params.setdefault(\"upstream\", upstream)",
+              "new": "        params.pop(\"upstream\", None)"
+            }
           },
           {
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "criterion": "C9",
-            "evidence": "Case registered in inventory at head 841441b0 (prior round; re-referenced, no duplicate added). Fix for the failed proof of the previous round: that round offered no mutation (path null, method differential), and reverting gateway_admin cannot turn a yaml-pinning case red, so the proof degraded to weak. This round supplies the exact preimage in the guard's own target file, which is byte-identical at base 7a392d75 and head 841441b0 (untouched by the rejected diff): mutating the unit-tests discover pattern to a gateway-only subset makes assertIn(UNIT, text) fail deterministically, so the proof no longer depends on reverting the implementation. The case itself is unchanged and passes at head under the three configured commands (config/process/process.sofa.yaml:330-334).",
-            "path": "tests/sofa/test_process_check_commands_guard.py",
-            "wrong_change": "config/process/process.sofa.yaml project_checks.sofa is weakened (suite discovery filtered to a subset, lint or types dropped, full unfiltered discovery replaced) so the candidate build rule stops running the full suite and a broken candidate merges"
+            "path": "src/sofa/gateway_admin.py",
+            "case": "tests.sofa.test_gateway_admin.ConfigTests.test_with_upstream_skips_mappings_that_name_no_route",
+            "wrong_change": "with_upstream removed/renamed (AttributeError on gw.with_upstream) or derives the upstream without stripping the provider prefix, so the registry render regresses and the candidate goes red under the full unfiltered suite (C9 build rule)",
+            "evidence": "Replaces the rejected C9 meta guard per operator answer: tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite is invariant under reverting gateway_admin.py, so reverting the implementation reddened other cases but not its own (prior failure). This distinct registered case errors on gw.with_upstream at base 7a392d75 (function absent) and passes at head e801b7ec, so the differential proof lands on the guard's own case. Fast-path mutation supplied. Inventory already holds the case, so no duplicate test is added.",
+            "mutation": {
+              "path": "src/sofa/gateway_admin.py",
+              "old": "    provider, _, upstream = model.partition(\"/\")",
+              "new": "    return model"
+            }
           }
         ],
         "implement_head": "e801b7ec628cc46a375159e3526e91505ee9a635",
@@ -1946,5 +1957,5 @@
   },
   "acceptance_criteria": "`python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_price_headroom` -> Rendered catalog equals today's shape by id: `model_name=id`, `litellm_params.model=<prefix>/<model>`, local routes rebased when `provider.kind==local`, `max_price` carried, master key still `os.environ/SOFA_GATEWAY_KEY`; price-headroom assertions (glm route present, rate \u2265 list price, cap > rate) pass over the rendered catalog unchanged.\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
   "master_sha256": "76bf804b0fd7398c68474f3590e16db94662bc3d3d54711a61aab5170840b0f4",
-  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved."
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
 }

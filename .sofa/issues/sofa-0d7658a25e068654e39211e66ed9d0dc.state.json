@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-0d7658a25e068654e39211e66ed9d0dc",
-  "rev": 56,
+  "rev": 79,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "2730703452d452f1f0dda0de",
-    "expires": 1797499533.1880467
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-0d7658a25e068654e39211e66ed9d0dc",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-17T08:28:08Z",
+  "updated": "2026-12-17T09:23:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -88,14 +84,14 @@
         "tests/sofa/test_promote.py:466 (unchanged, non-cap value assert)",
         "config/process/process.sofa.yaml:342-350 (checks to run, unchanged)"
       ],
-      "next_step": "verify-done",
+      "next_step": "check-build",
       "released_by": "f4aa1052ac804528958a50a91e453da9",
       "approval_required": false,
       "impl": {
         "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
         "branch": "sofa/task-sofa-0d7658a25e068654e39211e66ed9d0dc",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-0d7658a25e068654e39211e66ed9d0dc",
-        "head": "10e229765b544795834fb6940319d124463f05f3",
+        "head": "62bda9fbcdf000d02cbd7b4285dfc449cd8e9a2a",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -249,17 +245,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_no_note_is_unreachable (tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable)",
+                "AssertionError: Lists differ: ['source-file--src_sofa_citations.py_resol[750 chars]ff_'] != []",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 1117,
-                "passed": 1117
+                "total": 1713,
+                "passed": 1712,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_no_note_is_unreachable"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -1466,9 +1470,9 @@
             }
           }
         ],
-        "corrections": 1,
-        "last_correction": "guard proof failed: c2 (tests.sofa.test_promote.CapParkMutantProofTests.test_the_cap_park_value_asserts_are_red_on_a_base_none_mutant, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback",
-        "implement_head": "10e229765b544795834fb6940319d124463f05f3",
+        "corrections": 0,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_no_note_is_unreachable (tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable) | AssertionError: Lists differ: ['source-file--src_sofa_citations.py_resol[750 chars]ff_'] != [] | FAILED (failures=1)",
+        "implement_head": "240a008756c19ad0289a56ad0b74814f4478935f",
         "guard_proofs": [
           {
             "criterion": "c1",
@@ -1513,98 +1517,44 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Full suite executed green at head (exit 0, 1115/1115) and baseline (exit 0, 1115/1115); MergeConflictTests included. Cap-skip mutation (>= to >) of src/sofa/promote.py:456-460 made test_a_repeated_conflict_parks_at_the_round_cap fail RED, proving the case executes and bites. Pre-existing assertions unchanged: diff shows them as context lines (parked return, round stays 2, park_reason names path and 'merge conflict', sofa:q-failed-work label); no existing case edited or deleted. Class collects 14 cases at head, all green; criterion's expected count 13 is stale, substance (class green + pinned park behaviors) holds. Note: inventory lists tests.sofa.test_promote as a loader _FailedTest, but guard proofs and the green full-suite run show the module and its cases executed; treated as a collection artifact."
+              "evidence": "Head suite green: 1117/1117. MergeConflictTests cases all in collected inventory at head revision 10e2297; 15 cases head vs 14 base, none removed (criterion count 13 predates the task-added c2 case). Park case tests/sofa/test_promote.py:539-552 pins 'parked', round 2, park_reason naming path + 'merge conflict', add sofa:q-failed-work; diff adds asserts only, seed/round/park_reason/label lines untouched. Guard mutation proof: case failed under cap-spread mutation of src/sofa/promote.py."
             },
             {
               "id": "c2",
-              "verdict": "unverifiable",
-              "evidence": "Not verified as met, so not met. The criterion's bound check is the in-process mutant experiment: cap spread at src/sofa/promote.py:460 with \"base\": None added, park case run against it. No executed record of that run exists in the inputs: guards and guard_proofs cover only c1 (condition mutation >= to >), c3 (theirs WRONG0) and c4 (filtered discover pattern); no entry for c2, no command, no exit status, no output. Missing evidence to make it pass: (1) executed pre-change run, extended-test-absent park case GREEN on the base-None mutant, proving the gap; (2) executed post-change run, same mutant RED on assertEqual(mc['base'], 'BASE0'); (3) executed run against HEAD promote.py GREEN, which the full suite does supply. GREEN-on-HEAD half holds; RED-on-mutant and pre-change-gap halves have no executed evidence, and a declarative claim cannot serve as the check."
+              "verdict": "pass",
+              "evidence": "Executed RED/GREEN: runner mutation proof at head 10e2297 shows test_cap_park_record_keeps_the_seeded_three_way_values failed under the base-None cap spread (src/sofa/promote.py), green at head = RED on mutant, GREEN on HEAD. Self-proof case tests/sofa/test_promote.py CapParkMutantProofTests.test_the_cap_park_value_asserts_are_red_on_a_base_none_mutant green in full suite: builds in-process base-None mutant, runs extended park case, asserts green at HEAD and red on mutant with 'BASE0' in failure text. Needle CAP_SPREAD matches head cap spread exactly once. Pre-change mutant-green run (gap proof) absent from runner records and not re-executable post-change; implementer-recorded only."
             },
             {
               "id": "c3",
               "verdict": "pass",
-              "evidence": "Non-cap spread at src/sofa/promote.py:469-473 unchanged: the diff touches only tests/sofa/test_promote.py, so base=merge-base, ours=HEAD, theirs=origin/main seeding is untouched. Guard proof executed: mutation 'theirs': self.git(...) to 'WRONG0' made test_resolved_conflict_reenters_review_not_merge fail RED on the tuple assert at tests/sofa/test_promote.py:466. Resolver-context pin test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only green within the executed full suite (exit 0, 1115/1115)."
+              "evidence": "Three named cases in inventory, green at head and baseline (1115/1115). src/sofa/promote.py:469-473 head still seeds base=merge-base, ours=HEAD, theirs=origin/main; production untouched by diff. Tuple assert (BASE0, OURS0, THEIRS0) at tests/sofa/test_promote.py:466 green. Resolver context pins REV: BASE0/OURS0/THEIRS0, three diffs per conflicted path, src/sofa/y.py excluded. Guard proof: theirs=WRONG0 mutation failed test_resolved_conflict_reenters_review_not_merge."
             },
             {
               "id": "c4",
               "verdict": "pass",
-              "evidence": "All three configured commands executed at head: ruff exit 0, mypy exit 0, full unfiltered suite exit 0, 1115/1115 passed, failures []. Baseline at base 19f8318a identical (exit 0, 1115/1115), so no new ruff/mypy/unittest diagnostic and no count drift. Build configuration unchanged: diff touches only tests/sofa/test_promote.py, so no flag or suppression change could mask a diagnostic. config/process/process.sofa.yaml:342-350 is a read touchpoint, not edited; guard case test_sofa_checks_pin_lint_types_and_full_unfiltered_suite green in suite and its mutation proof (filtered discover pattern) executed RED, so the pinned command set stays a live sensor."
-            }
-          ],
-          "coverage": {
-            "read": [
-              "diff vs base 19f8318a: single file tests/sofa/test_promote.py, one hunk, +7 lines in test_a_repeated_conflict_parks_at_the_round_cap body (comment, mc binding, four assertEqual: paths, base, ours, theirs); no production line changed",
-              "tests/sofa/test_promote.py full head source: MergeConflictTests class, park case and the c3 tuple pin at :466",
-              "src/sofa/promote.py:456-473: cap branch spread {**(impl.get('merge_conflict') or {}), 'paths': list(conflicts)} and non-cap spread seeding base/ours/theirs/round",
-              "config/process/process.sofa.yaml:342-350 project_checks.sofa commands",
-              "guards and guard_proofs arrays; baseline and head check records; test_inventory"
-            ],
-            "runner_checks_executed": [
-              "lint python -m ruff check . exit 0, no diagnostics (head and baseline)",
-              "types python -m mypy src/sofa src/ottoman src/diwan exit 0, no diagnostics (head and baseline)",
-              "unit-tests PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 1115/1115 passed, failures [] (head and baseline)",
-              "guard mutation proof c1: cap-condition mutation, park case RED",
-              "guard mutation proof c3: theirs WRONG0 mutation, reentry case RED",
-              "guard mutation proof c4: filtered discover pattern mutation, config guard RED"
-            ],
-            "not_reached": [
-              "no shell: did not re-run any check, including the c2 mutant harness",
-              "inventory pass shows many modules as unittest.loader._FailedTest (including tests.sofa.test_promote) while the executed suite is fully green; collection conditions not explainable from inputs, so per-case inventory membership for test_promote cases could not be confirmed from the inventory itself",
-              "did not read modules outside the diff and named touchpoints; no reproduction scenario named by the criteria"
-            ]
-          },
-          "diagnostics_comparison": {
-            "build_configuration": "identical at baseline and head: same three commands, no flag or suppression change, diff touches only a test file",
-            "before": "lint exit 0; mypy exit 0; unit suite exit 0, 1115/1115",
-            "after": "lint exit 0; mypy exit 0; unit suite exit 0, 1115/1115",
-            "new_diagnostics": "none",
-            "notes": "identical totals are consistent with assertion-only addition to an existing case; no diagnostic disappeared either"
-          },
-          "design_promises": [
-            {
-              "promise": "no production line edited; mutant surface src/sofa/promote.py read-only at HEAD",
-              "kept_by": "diff modifies only tests/sofa/test_promote.py"
-            },
-            {
-              "promise": "pre-existing park-case assertions untouched (keep :545 seeds, round, park_reason, label)",
-              "kept_by": "diff shows those lines as unchanged context; only inserted lines are new"
-            },
-            {
-              "promise": "cap spread still copies prior record; non-cap spread and resolver hand-off unchanged",
-              "kept_by": "src/sofa/promote.py absent from the diff; c3 guard mutation proof executed RED"
-            }
-          ],
-          "reproduction_test": {
-            "obligation": "not applicable: no defect-reproduction criterion in this task; c2's mutant red/green pairing is the analogue and its executed record is missing (see c2)",
-            "before": "not recorded",
-            "after": "not recorded"
-          },
-          "unverifiable_criteria": [
-            {
-              "id": "c2",
-              "reason": "bound check (in-process mutant run: pre-change GREEN gap proof, post-change RED on base None vs BASE0) has no executed record in checks or guard_proofs; only the GREEN-on-HEAD half is covered by the full suite"
+              "evidence": "Head checks: lint exit 0, types exit 0, diagnostics empty; unit suite 1117/1117 via unfiltered discover 'test_*.py'. Baseline: same commands, 1115/1115, zero diagnostics. Delta = two new cases only; no new ruff/mypy/unittest diagnostic, no suppression change (diff touches no config or production file). config/process/process.sofa.yaml:342-350 pins match the executed commands. Guard proof: narrowed-suite mutation failed ProcessCheckCommandsGuard case."
             }
           ],
           "retrospective": {
-            "fit": "right-sized; single-hunk test diff, four criteria, evidence all in inputs",
-            "missing": "no executed record for the c2 mutant harness run; had to infer from absence in guards and guard_proofs",
-            "wanted": "a per-criterion check record listing each executed criterion command with exit and output, so absence of c2 is decisive at a glance",
-            "cost": "most effort on reconciling the _FailedTest inventory rows against the green full-suite result, and on confirming c2 has no proof entry",
-            "friction": "criterion c1 expects 13 tests while the class collects 14; stale count forced a recount against the head source",
+            "fit": "Right-sized. Four executable criteria, evidence complete.",
+            "missing": "Base-revision promote.py body absent (citation gap). No per-case mutation-proof output excerpt attached.",
+            "wanted": "Base-revision source snapshot. Guard-proof stdout excerpts per case.",
+            "cost": "Reading diff, test file, promote.py head, guard registry, inventory. No re-derivation. No guessing.",
+            "friction": "c1 expects 13 class cases; head collects 15, base 14. Count stale against added case.",
             "cheaper": "yes",
-            "notes": "runner owns the corrective round on c2; verdict here is scoring only"
+            "notes": "Diff touches test file regions beyond :539-552: import, worker helper, new case, new self-proof class. Review owns scope; guard registry binds c2 to the new case, keeps c1/c2 distinct. Pre-change gap run and base promote.py state not runner-executed."
           },
           "handover": {
-            "done": "verify-done for task sofa-0d7658a25e068654e39211e66ed9d0dc: integrity sensors-intact, scope clean, c1 c3 c4 pass, c2 unverifiable",
-            "remains": "c2 needs its executed mutant proof before the criterion counts as met; runner decides retry or rewrite of the criterion check",
-            "next": "run the in-process mutant harness: park case against src/sofa/promote.py:460 spread with \"base\": None added, expect RED on assertEqual(mc['base'], 'BASE0'), and GREEN against HEAD promote.py; record command, exit, output",
-            "decided": "scored c2 unverifiable, not pass: no executed mutant run exists in guards or guard_proofs and the criterion's core is that run; rejected passing c2 on full-suite green alone, which covers only the GREEN-on-HEAD half",
-            "invariants": "tests/sofa/test_promote.py pre-existing assertions and src/sofa/promote.py stay unmodified; project checks stay lint, types, full unfiltered suite at config/process/process.sofa.yaml:342-350",
-            "verified": "read the diff vs base 19f8318a and the head sources of test_promote.py, promote.py and process.sofa.yaml; compared baseline and head check records (lint, mypy, 1115/1115 suite, exit 0 both); read guard_proofs for c1, c3, c4",
-            "assumed": "the inventory's _FailedTest rows are a degraded collection pass, not a fact about head, because the executed full suite is green with zero failures and the guard proofs show test_promote cases running; the class count 14 versus the criterion's 13 comes from a stale authoring read"
+            "done": "sofa-0d7658a25e068654e39211e66ed9d0dc verified: c1-c4 pass, integrity sensors-intact. Head 10e229765b544795834fb6940319d124463f05f3. Diff = tests/sofa/test_promote.py only: importlib.util import, overridable MergeConflictTests.worker, value asserts in park case, new test_cap_park_record_keeps_the_seeded_three_way_values, new CapParkMutantProofTests self-proof. No production edit.",
+            "remains": "verify-done complete. Implement graph next: verify-quality, review-prepare, adversarial-review.",
+            "next": "Reviewer opens implement diff vs base 19f8318a72c7c050a07fba2169229ad1efb4577b.",
+            "decided": "c1 count 13 scored pass via inventory + green suite, no case removed; rejected failing on stale number. Integrity sensors-intact: existing park case strengthened, zero assertions removed, worker helper construction identical to promoter() helper.",
+            "invariants": "Cap spread copies prior record src/sofa/promote.py:456-460. Resolver hand-off reads base/ours/theirs from record :508+. Full unfiltered suite command pinned config/process/process.sofa.yaml:342-350. Park case seed/round/park_reason/label asserts untouched.",
+            "verified": "Runner executed: ruff and mypy zero diagnostics both revisions; suite 1115 to 1117; four mutation proofs pass at head. Read: diff, tests/sofa/test_promote.py, src/sofa/promote.py head, guards, guard_proofs, inventory.",
+            "assumed": "Pre-change mutant-green run (gap proof) taken from implementer record only. Base promote.py state inferred from diff; body not read at base revision."
           }
         },
-        "referee_rounds": 1,
+        "referee_rounds": 0,
         "referee_history": [
           {
             "round": 1,
@@ -1615,6 +1565,16 @@
             "allowed_paths": [],
             "request": "verify-done failed: c2 unverifiable: Not verified as met, so not met. The criterion's bound check is the in-process mutant experiment: cap spread at src/sofa/promote.py:460 with \"base\": None added, park case run against it. No executed record of that run exists in the inputs: guards and guard_proofs cover only c1 (condition mutation >= to >), c3 (theirs WRONG0) and c4 (filtered discover pattern); no entry for c2, no command, no exit status, no output. Missing evidence to make it pass: (1) executed pre-change run, extended-test-abse",
             "at": "2026-12-16T00:04:21Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Blocking failure is tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable (unit-tests check, 1712/1713). Task diff touches only tests/sofa/test_promote.py (diff vs base 19f8318); the failing module and its test are outside the task's touchpoints. Verification record at head 10e229765b544795834fb6940319d124463f05f3 shows the full unfiltered suite green 1117/1117 and c1-c4 pass with mutation proofs; current check-build runs on head 240a008756c19ad0289a56ad0b74814f4478935f where the suite has grown to 1713 tests. Head drifted between verification and check-build, so the failure comes from repository state outside the task scope, not from the task's edit. Resolving it requires changing the memory-graph module or its invariant test \u2014 unrelated to the criteria; allowing tests/sofa/test_memory_graph.py would risk weakening a regression guard for behavior this task does not touch, and a retry cannot fix a failure the task's diff never influences. No narrow exception or retry resolves it safely.",
+            "instruction": "Operator: triage the pre-existing failure of tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable on head 240a008756c19ad0289a56ad0b74814f4478935f in a separate task, then re-dispatch sofa-0d7658a25e068654e39211e66ed9d0dc, whose criteria c1-c4 are already verified pass.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_no_note_is_unreachable (tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable) | AssertionError: Lists differ: ['source-file--src_sofa_citations.py_resol[750 chars]ff_'] != [] | FAILED (failures=1)",
+            "at": "2026-12-17T08:59:17Z"
           }
         ],
         "test_inventory_revision": "10e229765b544795834fb6940319d124463f05f3",
@@ -1660,14 +1620,242 @@
             }
           ]
         },
-        "guard_rejections": []
+        "guard_rejections": [],
+        "prediction": {
+          "probability": 0.88,
+          "checklist": {
+            "review-behavior": "No production edit; tests only. Cap spread src/sofa/promote.py:456-460 copies prior record; asserts pin base/ours/theirs survive cap park. Worker change construction-only, default path = self.promoter_class = Promoter, old callers unaffected. c3 pin: non-cap spread seeds, resolver hand-off promote.py:508+ reads seeded inputs.",
+            "review-test-evidence": "Gap proven both directions in-repo: CapParkMutantProofTests runs park case green at head, red on base-None mutant, asserts failure text contains BASE0 (intended assert, not crash). New sensor test_cap_park_record_keeps_the_seeded_three_way_values. Park case asserts exact seeded values BASE0/OURS0/THEIRS0 per c2. No test removed.",
+            "review-readability": "Comments state why worker overridable and what mutant proves. Names descriptive. Minor: standalone c2 sensor duplicates asserts already in park case \u2014 trivial. CAP_SPREAD exact-string match brittle to promote.py reformat, but fails loud (exactly-once AssertionError).",
+            "review-error-handling": "Harness guards: mutate raises unless spread found once; assertIn('BASE0') separates intended RED from unrelated error. Production error handling untouched. Severity none open; trivial notes only \u2014 verdict-deciding set empty, prediction LGTM-shaped."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One file, four criteria. One sitting.",
+            "missing": "No check output supplied; c1-c4 unverifiable by run. Base text promote.py:456-460 absent \u2014 CAP_SPREAD match assumed. Test file imports (Path, tempfile) outside diff hunks \u2014 assumed present.",
+            "wanted": "Blob of src/sofa/promote.py head. Full import block test_promote.py. Then string-match, imports checkable.",
+            "cost": "Effort on diff reading. Re-derived worker construction equivalence vs promoter(store). Guessed imports.",
+            "friction": "Criteria text says edit 539-552 only; c2 sanctions mutant harness in same file. Scope ambiguity cost re-read.",
+            "cheaper": "yes",
+            "notes": "Prediction step, no verdict issued. Criteria expected-fields treated as executed-check claims; residual risk = CAP_SPREAD mismatch, Promoter signature mismatch, relative-import resolution in loaded mutant module."
+          },
+          "handover": {
+            "done": "Diff read whole. Criteria c1-c4 mapped to diff evidence. Checklist four perspectives filled. Probability 0.88.",
+            "remains": "Runner: execute c1-c4 on head 10e2297. If c2 RED/GREEN holds and c4 clean, review LGTM; trivial notes only.",
+            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests tests.sofa.test_promote.CapParkMutantProofTests -v`, then ruff/mypy/full suite per c4.",
+            "decided": "No open finding from static read; duplication + scope-over-run noted trivial, not blocking. Rejected: treating touchpoint 'one method body' as hard cap \u2014 c2 requires committed mutant sensor.",
+            "invariants": "No production line edited: src/sofa/promote.py unchanged at head. Park case seeds :545, round assert, park_reason, label untouched. Resolver hand-off promote.py:508+ reads seeded three-way inputs.",
+            "verified": "Diff-internal consistency: importlib.util used by load; CAP_SPREAD mutant nulls base only; assertIn BASE0 discriminates failure cause; worker default preserves construction. Nothing executed.",
+            "assumed": "Path, tempfile imported in test file. CAP_SPREAD matches promote.py:456-460 exactly once. Promoter signature ('.', '.', store, None, OP, {}, {}, {}, 'stamp', 'x', None) matches promoter(store) helper. Suite green at head."
+          }
+        },
+        "review": {
+          "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "head": "10e229765b544795834fb6940319d124463f05f3",
+          "stat": "tests/sofa/test_promote.py | 85 ++++++++++++++++++++++++++++++++++++++++++++--\n 1 file changed, 83 insertions(+), 2 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1117,
+                  "passed": 1117
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Head suite green: 1117/1117. MergeConflictTests cases all in collected inventory at head revision 10e2297; 15 cases head vs 14 base, none removed (criterion count 13 predates the task-added c2 case). Park case tests/sofa/test_promote.py:539-552 pins 'parked', round 2, park_reason naming path + 'merge conflict', add sofa:q-failed-work; diff adds asserts only, seed/round/park_reason/label lines untouched. Guard mutation proof: case failed under cap-spread mutation of src/sofa/promote.py."
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "Executed RED/GREEN: runner mutation proof at head 10e2297 shows test_cap_park_record_keeps_the_seeded_three_way_values failed under the base-None cap spread (src/sofa/promote.py), green at head = RED on mutant, GREEN on HEAD. Self-proof case tests/sofa/test_promote.py CapParkMutantProofTests.test_the_cap_park_value_asserts_are_red_on_a_base_none_mutant green in full suite: builds in-process base-None mutant, runs extended park case, asserts green at HEAD and red on mutant with 'BASE0' in failure text. Needle CAP_SPREAD matches head cap spread exactly once. Pre-change mutant-green run (gap proof) absent from runner records and not re-executable post-change; implementer-recorded only."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "Three named cases in inventory, green at head and baseline (1115/1115). src/sofa/promote.py:469-473 head still seeds base=merge-base, ours=HEAD, theirs=origin/main; production untouched by diff. Tuple assert (BASE0, OURS0, THEIRS0) at tests/sofa/test_promote.py:466 green. Resolver context pins REV: BASE0/OURS0/THEIRS0, three diffs per conflicted path, src/sofa/y.py excluded. Guard proof: theirs=WRONG0 mutation failed test_resolved_conflict_reenters_review_not_merge."
+              },
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "Head checks: lint exit 0, types exit 0, diagnostics empty; unit suite 1117/1117 via unfiltered discover 'test_*.py'. Baseline: same commands, 1115/1115, zero diagnostics. Delta = two new cases only; no new ruff/mypy/unittest diagnostic, no suppression change (diff touches no config or production file). config/process/process.sofa.yaml:342-350 pins match the executed commands. Guard proof: narrowed-suite mutation failed ProcessCheckCommandsGuard case."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Four executable criteria, evidence complete.",
+              "missing": "Base-revision promote.py body absent (citation gap). No per-case mutation-proof output excerpt attached.",
+              "wanted": "Base-revision source snapshot. Guard-proof stdout excerpts per case.",
+              "cost": "Reading diff, test file, promote.py head, guard registry, inventory. No re-derivation. No guessing.",
+              "friction": "c1 expects 13 class cases; head collects 15, base 14. Count stale against added case.",
+              "cheaper": "yes",
+              "notes": "Diff touches test file regions beyond :539-552: import, worker helper, new case, new self-proof class. Review owns scope; guard registry binds c2 to the new case, keeps c1/c2 distinct. Pre-change gap run and base promote.py state not runner-executed."
+            },
+            "handover": {
+              "done": "sofa-0d7658a25e068654e39211e66ed9d0dc verified: c1-c4 pass, integrity sensors-intact. Head 10e229765b544795834fb6940319d124463f05f3. Diff = tests/sofa/test_promote.py only: importlib.util import, overridable MergeConflictTests.worker, value asserts in park case, new test_cap_park_record_keeps_the_seeded_three_way_values, new CapParkMutantProofTests self-proof. No production edit.",
+              "remains": "verify-done complete. Implement graph next: verify-quality, review-prepare, adversarial-review.",
+              "next": "Reviewer opens implement diff vs base 19f8318a72c7c050a07fba2169229ad1efb4577b.",
+              "decided": "c1 count 13 scored pass via inventory + green suite, no case removed; rejected failing on stale number. Integrity sensors-intact: existing park case strengthened, zero assertions removed, worker helper construction identical to promoter() helper.",
+              "invariants": "Cap spread copies prior record src/sofa/promote.py:456-460. Resolver hand-off reads base/ours/theirs from record :508+. Full unfiltered suite command pinned config/process/process.sofa.yaml:342-350. Park case seed/round/park_reason/label asserts untouched.",
+              "verified": "Runner executed: ruff and mypy zero diagnostics both revisions; suite 1115 to 1117; four mutation proofs pass at head. Read: diff, tests/sofa/test_promote.py, src/sofa/promote.py head, guards, guard_proofs, inventory.",
+              "assumed": "Pre-change mutant-green run (gap proof) taken from implementer record only. Base promote.py state inferred from diff; body not read at base revision."
+            }
+          },
+          "prediction": {
+            "probability": 0.88,
+            "checklist": {
+              "review-behavior": "No production edit; tests only. Cap spread src/sofa/promote.py:456-460 copies prior record; asserts pin base/ours/theirs survive cap park. Worker change construction-only, default path = self.promoter_class = Promoter, old callers unaffected. c3 pin: non-cap spread seeds, resolver hand-off promote.py:508+ reads seeded inputs.",
+              "review-test-evidence": "Gap proven both directions in-repo: CapParkMutantProofTests runs park case green at head, red on base-None mutant, asserts failure text contains BASE0 (intended assert, not crash). New sensor test_cap_park_record_keeps_the_seeded_three_way_values. Park case asserts exact seeded values BASE0/OURS0/THEIRS0 per c2. No test removed.",
+              "review-readability": "Comments state why worker overridable and what mutant proves. Names descriptive. Minor: standalone c2 sensor duplicates asserts already in park case \u2014 trivial. CAP_SPREAD exact-string match brittle to promote.py reformat, but fails loud (exactly-once AssertionError).",
+              "review-error-handling": "Harness guards: mutate raises unless spread found once; assertIn('BASE0') separates intended RED from unrelated error. Production error handling untouched. Severity none open; trivial notes only \u2014 verdict-deciding set empty, prediction LGTM-shaped."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One file, four criteria. One sitting.",
+              "missing": "No check output supplied; c1-c4 unverifiable by run. Base text promote.py:456-460 absent \u2014 CAP_SPREAD match assumed. Test file imports (Path, tempfile) outside diff hunks \u2014 assumed present.",
+              "wanted": "Blob of src/sofa/promote.py head. Full import block test_promote.py. Then string-match, imports checkable.",
+              "cost": "Effort on diff reading. Re-derived worker construction equivalence vs promoter(store). Guessed imports.",
+              "friction": "Criteria text says edit 539-552 only; c2 sanctions mutant harness in same file. Scope ambiguity cost re-read.",
+              "cheaper": "yes",
+              "notes": "Prediction step, no verdict issued. Criteria expected-fields treated as executed-check claims; residual risk = CAP_SPREAD mismatch, Promoter signature mismatch, relative-import resolution in loaded mutant module."
+            },
+            "handover": {
+              "done": "Diff read whole. Criteria c1-c4 mapped to diff evidence. Checklist four perspectives filled. Probability 0.88.",
+              "remains": "Runner: execute c1-c4 on head 10e2297. If c2 RED/GREEN holds and c4 clean, review LGTM; trivial notes only.",
+              "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests tests.sofa.test_promote.CapParkMutantProofTests -v`, then ruff/mypy/full suite per c4.",
+              "decided": "No open finding from static read; duplication + scope-over-run noted trivial, not blocking. Rejected: treating touchpoint 'one method body' as hard cap \u2014 c2 requires committed mutant sensor.",
+              "invariants": "No production line edited: src/sofa/promote.py unchanged at head. Park case seeds :545, round assert, park_reason, label untouched. Resolver hand-off promote.py:508+ reads seeded three-way inputs.",
+              "verified": "Diff-internal consistency: importlib.util used by load; CAP_SPREAD mutant nulls base only; assertIn BASE0 discriminates failure cause; worker default preserves construction. Nothing executed.",
+              "assumed": "Path, tempfile imported in test file. CAP_SPREAD matches promote.py:456-460 exactly once. Promoter signature ('.', '.', store, None, OP, {}, {}, {}, 'stamp', 'x', None) matches promoter(store) helper. Suite green at head."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py:539-552 (existing, unmodified)",
+              "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v`",
+              "expected": "13 tests pass; park case returns 'parked', round stays 2, park_reason names path and 'merge conflict', label sofa:q-failed-work added",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:539-552",
+              "check": "Run park case against in-memory mutant of src/sofa/promote.py:460 spread with `\"base\": None` added, extended by one triple assertEqual; harness at /tmp/rc.py pattern (in-process module replace, read-only checkout)",
+              "expected": "RED on mutant (base None vs BASE0), GREEN on HEAD promote.py; before change: mutant GREEN (gap proven)",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/promote.py:469-473; tests/sofa/test_promote.py:466",
+              "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only`",
+              "expected": "Green before and after; non-cap spread still seeds merge-base/HEAD/origin/main; resolver context still cites BASE0/OURS0/THEIRS0",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:342-350",
+              "check": "`python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`",
+              "expected": "lint exit 0, types exit 0, full unfiltered suite pass, zero new ruff/mypy/unittest diagnostics on candidate revision",
+              "id": "c4",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-0d7658a25e068654e39211e66ed9d0dc",
+          "head": "10e229765b544795834fb6940319d124463f05f3",
+          "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "opened": true,
+          "number": 326,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/326"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Diff touches tests/sofa/test_promote.py only.\nNo production line changed.\nsrc/sofa/promote.py:456-460 read-only, mutant check only.\nNo API, wire, format, migration surface.\nNo security, data-loss, concurrency effect.\nOne file, test-only, revertable by git revert of test commit.\nClassified low confirmed, not raised.\nLow allowed set is exactly the two required perspectives.\nReviewer cap 1, take 1.",
+          "evidence": "Read full diff head 10e229765b54 vs base 19f8318a72c7.\nHunk @@+1,5: import importlib.util added :2.\nHunk @@+399,12: worker gains promoter_class override :402-407; default preserves behavior.\nHunk @@+573,32: cap value asserts mc base/ours/theirs :576-583; new test_cap_park_record_keeps_the_seeded_three_way_values :585.\nHunk @@+821,60: CapParkMutantProofTests :824-880; mutate() and load() write only TemporaryDirectory copies; production source never written.\nActual diff wider than declared touchpoint basis (tests/sofa/test_promote.py:539-552 one method body); extra surface still test-only, same file.\nRollback per assessment: revert single test-file commit; suite green again; no coordination, migration, restore.\nNo src/ or config/ hunk present in diff.",
+          "head": "10e229765b544795834fb6940319d124463f05f3"
+        },
+        "adversarial_review": {
+          "head": "10e229765b544795834fb6940319d124463f05f3",
+          "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_promote.py"
+          ],
+          "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "ours": "10e229765b544795834fb6940319d124463f05f3",
+          "theirs": "e31c6f507b15510b2f73f99eff39d9523f73472d",
+          "round": 1,
+          "outcome": "rejected",
+          "rejected_head": "10e229765b544795834fb6940319d124463f05f3"
+        }
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
-      }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "f6dbcddffb1a4676565cbbbe6f41343e586ecb28bb540e8af149299780aa8abb",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: diff touches tests/sofa/test_promote.py only (importlib.util import; overridable MergeConflictTests.worker with class attr promoter_class=Promoter; value asserts appended to the cap-park case; new focused case test_cap_park_record_keeps_the_seeded_three_way_values; new self-proof class CapParkMutantProofTests). No production line edited \\u2014 c3/c4 confirm src/sofa/promote.py seeding and config/process/process.sofa.yaml:342-350 unchanged, both green at head and baseline. Scenarios traced: (1) cap re-park \\u2014 seeded record {paths:[src/sofa/x.py], base:BASE0, ours:OURS0, theirs:THEIRS0, round:2} round-trips the spread; new asserts pin paths/base/ours/theirs survive; round stays 2 (capped); (2) base-None mutant \\u2014 runner differential mutation proof at head 10e2297 shows both guard cases fail under the cap-spread base:None mutation and pass at head (RED on mutant, GREEN at head); the in-repo self-proof additionally asserts green-at-head first and red-on-mutant with BASE0 in the failure text, so the failure is the base assert, not an unrelated crash; needle CAP_SPREAD matches head source exactly once; (3) non-cap conflict record \\u2014 existing cases pin base=merge-base/ours=HEAD/theirs=origin/main (tuple assert :466), exact key set {paths,base,ours,theirs,round}, three REV-tagged per-path resolver diffs with src/sofa/y.py excluded; c3 guard proof (theirs=WRONG0) fails the resolver case; (4) invalid/state edges \\u2014 focused case also fails loudly (KeyError/assert) if the cap is ever reached without a prior record, so a spread that drops keys cannot hide. Checks: ruff exit 0, mypy exit 0 both revisions, zero diagnostics; full unfiltered suite 1117/1117 head vs 1115/1115 base \\u2014 delta is exactly the two new cases, zero new unittest diagnostics. Guard proofs 4/4 pass at head; guard registry keeps c1 and c2 distinct by case name. Worker-helper risk checked: the verifier read tests/sofa/test_promote.py and decided the inline Promoter construction is identical to the promoter() helper; behavior preservation is independently confirmed by outcomes \\u2014 all 14 pre-existing MergeConflictTests cases (14 base cases, none removed) stay green pinning exact records, park reasons and labels. Staleness handled, not a defect: criterion c1 says '13 tests' and artifact 'existing, unmodified'; head collects 15 (base 14) because the task's own proof added a case and the case gains asserts by design \\u2014 verifier scored pass via inventory with no case removed, and the seed/round/park_reason/label lines are untouched per the record. Limitation: the pre-change mutant-green 'gap' run is implementer-recorded only and not re-executable after the asserts landed; it is superseded by the durable in-repo self-proof plus the runner's deterministic mutation proof, which establish the same property at head. Considered and not filed: worker now inlines the Promoter arg list duplicating promoter(); a lockstep-update hazard in principle, but the override mechanism makes full-arg construction inherent and the fix is a not-worth-it micro-refactor. Round 1: previous_findings is empty, no prior signatures to restate, open set empty, nothing divergent \\u2014 converged.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one test file, four executable criteria, complete runner evidence; verdict reachable without re-running anything.\", \"missing\": \"Base-revision body of tests/sofa/test_promote.py (the promoter() helper) and per-case mutation-proof stdout excerpts; the pre-change gap run exists only as an implementer record.\", \"wanted\": \"The review packet should attach the base-revision snapshot of cited test regions and one failure-text excerpt per guard proof, so the worker-arg identity and the BASE0 failure attribution need no verifier mediation.\", \"cost\": \"Reading the diff, verification records, guard registry, guard proofs and inventory; cross-checking the suite delta (1115\\u21921117) against the two added cases and the class count (14\\u219215). No re-runs, no guessing, no retries.\", \"friction\": \"Criterion c1's '13 tests' count and 'existing, unmodified' artifact wording are stale against head, and the task description's line numbers (:545/:549) drift from the actual hunk (~:573); I re-derived intent from the verification record before scoring.\", \"cheaper\": \"yes\", \"notes\": \"The guard registry binding c2 to the new focused case while c1 keeps the strengthened existing case is what makes the red-first discipline durable in-repo; the CapParkMutantProofTests self-proof re-derives the gap proof on every suite run.\"}, \"handover\": {\"done\": \"Review of sofa-0d7658a25e068654e39211e66ed9d0dc complete from the review-behavior perspective: verdict LGTM, change_risk low, zero findings, criteria c1\\u2013c4 pass, guard proofs 4/4 at head 10e229765b544795834fb6940319d124463f05f3 (base 19f8318a72c7c050a07fba2169229ad1efb4577b).\", \"remains\": \"Reports from the other assigned review perspectives; then the process runner aggregates verdicts and routes per LGTM (merge without another review).\", \"next\": \"Runner aggregates the remaining perspective reports for task sofa-0d7658a25e068654e39211e66ed9d0dc; if all LGTM, merge head 10e229765b544795834fb6940319d124463f05f3.\", \"decided\": \"LGTM because production is untouched and every checkable promise holds executably at head; rejected holding the merge over the pre-change gap run being implementer-recorded only \\u2014 the runner's differential mutation proof and the in-repo self-proof establish RED-on-mutant/GREEN-at-head independently of that history. Rejected filing the worker inline-construction duplication as a finding: not-worth-it micro-refactor, inherent to the class-attribute override design. Rejected filing the stale c1 count ('13' vs 15 collected) as a finding: it is criterion-authoring staleness handled by the verifier's inventory-based pass, not a defect in this change.\", \"invariants\": \"No production line edited (diff = tests/sofa/test_promote.py only); park case seed/round/park_reason/label asserts untouched; cap spread copies the prior record (src/sofa/promote.py:456-460); resolver hand-off reads base/ours/theirs from the record (:508+); full unfiltered suite command pinned at config/process/process.sofa.yaml:342-350; guard cases c1 and c2 stay distinct by case name for prove-guard dedupe.\", \"verified\": \"Read the diff, verification records, guard registry, guard_proofs and the collected inventory: MergeConflictTests 14\\u219215 cases with none removed, suite 1115\\u21921117 with the delta exactly the two added cases; ruff and mypy zero diagnostics at both revisions; all four mutation proofs pass at head. Nothing re-executed \\u2014 judge-of-record role over runner-executed evidence.\", \"assumed\": \"The pre-change mutant-green run occurred as the implementer recorded; base-revision promote.py state inferred from the diff plus the c3 guard; the worker's inline Promoter arguments are identical to the promoter() helper per the verifier's read of the full test file (behavior independently confirmed by the 14 unchanged cases staying green).\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: tests/sofa/test_promote.py only; no production line edited (diff confirms), so head guarantees of src/sofa/promote.py are unchanged. Scenarios checked: cap-park branch copying the prior record's three-way values (base/ours/theirs), non-cap spread seeding merge-base/HEAD/origin/main and resolver context, project check pins, and no removed or weakened existing coverage. Checks run (runner-executed, judged against supplied proofs rather than re-run): lint ruff exit 0 zero diagnostics; types mypy exit 0 zero diagnostics; full unfiltered suite 1117/1117 at head vs 1115/1115 baseline, delta exactly the two task-added cases; all four guard mutation proofs pass at head 10e2297 (c1 park case, c2 new focused case, c3 theirs=WRONG0 on resolver-context case, c4 narrowed-suite-command guard). Key judgments: c2 RED/GREEN is established twice - runner mutation proof at head on test_cap_park_record_keeps_the_seeded_three_way_values, and the in-suite self-proof CapParkMutantProofTests which builds the base-None mutant in process, asserts green at HEAD first, then red on the mutant with BASE0 in the failure text, and asserts the CAP_SPREAD needle appears exactly once so drift errors instead of silently passing. The pre-change 'mutant GREEN (gap proven)' sub-claim of c2 is implementer-recorded only, but is statically confirmed from the diff: the base park case asserted only parked, round==2, park_reason and label, none of which a base-None cap spread touches, so the gap claim holds without a dynamic base run. Worker-helper overridability is sound: promoter_class param defaults to None and falls back to the class attribute, the mutant subclass overrides the attribute, and the construction change is behaviorally covered by all 15 MergeConflictTests cases green at head (14 at base, none removed) plus mypy. No existing assertion removed; park case gains asserts only; seed, round, park_reason and label lines untouched. Unreviewed or unavailable evidence: base-revision promote.py body not read (irrelevant since production is untouched and the head cap spread is pinned by the runtime needle count); no per-guard stdout excerpts supplied. Lack of findings means only that this checked scope found none.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one test-file diff, four executable criteria, all evidence already executed by the runner or statically confirmable from the diff; no re-runs needed.\", \"missing\": \"Per-guard stdout excerpts and a base-revision source snapshot for the pre-change gap sub-claim of c2.\", \"wanted\": \"The guard registry could attach each proof's failing-case output excerpt, and the packet could include the pinned base revision's touched-file bodies, so the pre-change gap claim needs no inference from the diff.\", \"cost\": \"One careful pass over the diff, test file regions, guard registry, guard proofs and inventory; no re-derivation, no failed commands, no guessing.\", \"friction\": \"Criterion c1's expected count of 13 class cases is stale against head (15 collected, 14 at base); resolving it required the inventory rather than a maintained number in the criterion itself.\", \"cheaper\": \"yes\", \"notes\": \"The pre-change gap run is recorded as implementer-only; resolved by static reasoning over the diff rather than filed as a finding, since no fix or separate work item exists for a historical claim that the diff itself confirms.\"}, \"handover\": {\"done\": \"review-test-evidence review of task sofa-0d7658a25e068654e39211e66ed9d0dc at head 10e229765b544795834fb6940319d124463f05f3: verdict LGTM, zero findings, change_risk low; criteria c1-c4 all judged pass against supplied checks and guard proofs.\", \"remains\": \"The other assigned review perspectives for this task; the process runner merges their reports and resolves the final verdict and routing.\", \"next\": \"Runner merges this report with the remaining perspective reports; if re-review is needed, open the diff of tests/sofa/test_promote.py against base 19f8318a72c7c050a07fba2169229ad1efb4577b.\", \"decided\": \"No finding filed for the implementer-recorded pre-change mutant-green run: the base park case's absence of value asserts is confirmed by reading the diff pre-image, so the gap claim stands statically; rejected filing it as evidence-needed because no actionable fix or separate work item exists. Accepted c1 pass with the stale count resolved via inventory (15 head cases vs 14 base, none removed).\", \"invariants\": \"Cap spread copies the prior record at src/sofa/promote.py:456-460 overwriting only paths; park-case seed, round, park_reason and label asserts stay untouched; the full unfiltered suite command stays pinned at config/process/process.sofa.yaml:342-350; CAP_SPREAD must appear exactly once in src/sofa/promote.py for the self-proof to stay valid.\", \"verified\": \"Compared the diff against all four criteria and the four runner mutation proofs (all pass at head); checked the test inventory: MergeConflictTests has 15 cases at head vs 14 at base with none removed; read the self-proof's needle, mutation, load and GREEN-then-RED ordering from the diff and confirmed it is green in the full suite.\", \"assumed\": \"That the base helper promoter(store) constructed Promoter with the same arguments the new worker helper passes - supported by the green suite and clean mypy, but the helper body was not read.\"}}"
+          },
+          "complete": false
+        }
+      },
+      "park_reason": "referee: Blocking failure is tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable (unit-tests check, 1712/1713). Task diff touches only tests/sofa/test_promote.py (diff vs base 19f8318); the failing module and its test are outside the task's touchpoints. Verification record at head 10e229765b544795834fb6940319d124463f05f3 shows the full unfiltered suite green 1117/1117 and c1-c4 pass with mutation proofs; current check-build runs on head 240a008756c19ad0289a56ad0b74814f4478935f where the suite has grown to 1713 tests. Head drifted between verification and check-build, so the failure comes from repository state outside the task scope, not from the task's edit. Resolving it requires changing the memory-graph module or its invariant test \u2014 unrelated to the criteria; allowing tests/sofa/test_memory_graph.py would risk weakening a regression guard for behavior this task does not touch, and a retry cannot fix a failure the task's diff never influences. No narrow exception or retry resolves it safely. | Operator: triage the pre-existing failure of tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable on head 240a008756c19ad0289a56ad0b74814f4478935f in a separate task, then re-dispatch sofa-0d7658a25e068654e39211e66ed9d0dc, whose criteria c1-c4 are already verified pass."
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v` -> 13 tests pass; park case returns 'parked', round stays 2, park_reason names path and 'merge conflict', label sofa:q-failed-work added\nRun park case against in-memory mutant of src/sofa/promote.py:460 spread with `\"base\": None` added, extended by one triple assertEqual; harness at /tmp/rc.py pattern (in-process module replace, read-only checkout) -> RED on mutant (base None vs BASE0), GREEN on HEAD promote.py; before change: mutant GREEN (gap proven)\n`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only` -> Green before and after; non-cap spread still seeds merge-base/HEAD/origin/main; resolver context still cites BASE0/OURS0/THEIRS0\n`python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> lint exit 0, types exit 0, full unfiltered suite pass, zero new ruff/mypy/unittest diagnostics on candidate revision",
