@@ -100,10 +100,10 @@ def _self_deploy_status(repo):
             block["installed_revision"] = installed()
     except Exception as exc:  # noqa: BLE001 - a status report must print even when the deploy probe faults
         # Status is what an operator runs on a project that is already broken. A deploy entry point that
-        # raises - a config shape it does not expect (KeyError), a revision reader that faults - must leave
-        # the documented all-None block, never abort the report before stdout. The probe is optional, so its
-        # fault is not the project's to report as a traceback. The same holds for the activity write itself:
-        # a project whose log directory is gone must still get its report.
+        # raises - a config shape it does not expect (KeyError), a revision reader that faults - must still
+        # return the six documented keys, with the unprobed ones None, never abort the report before stdout.
+        # The probe is optional, so its fault is not the project's to report as a traceback. The same holds
+        # for the activity write itself: a project whose log directory is gone must still get its report.
         try:
             activity("deploy.status_unavailable", reason=str(exc))
         except Exception:  # noqa: BLE001 - recording the probe fault must not become a second fault
@@ -120,9 +120,34 @@ def request_deploy(repo):
     return action(repo)
 
 
+def _deploy_module_entry(name):
+    """One deploy entry point read from the deploy module alone, or None.
+
+    `_deploy_entry` prefers a controller-level name so a host can pin an entry point, and the controller's
+    own `request_deploy` is such a name: asking it whether the deploy module can be asked would always
+    answer yes, so a module with no request action would pass the safe point's gate and then wedge it.
+    """
+    module = globals().get("deploy")
+    if module is None:
+        try:
+            module = _deploy_module()
+        except ERRORS:
+            return None
+    return getattr(module, name, None)
+
+
+def _deploy_request_action():
+    """The deploy module's request action, or None when it exposes neither name."""
+    return _deploy_module_entry("request_deploy") or _deploy_module_entry("request")
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# How often an idle controller probes the deploy module for a safe-point deploy. The probe loads and validates
+# the workflow and counts deployable commits with git, so it belongs on a cadence beside the cursor reconcile
+# instead of on every tick of an idle controller. The timer starts at 0, so a drained worker probes at once.
+DEPLOY_PROBE_SECONDS = 2
 # How often the controller replays or expires waiting gate decisions. The experiment loop and the decisions CLI
 # call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
 # elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
@@ -769,6 +794,8 @@ class Controller:
         self.idle = False
         self.ready_empty = None
         self.poll_at = 0
+        # The deploy safe point's own cadence: every recurring duty keeps a timer beside poll_at.
+        self.deploy_probe_at = 0
         self.store_at = 0
         self.remediate_at = 0
         self.last_blocker = None
@@ -1352,7 +1379,12 @@ class Controller:
                     del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             self.keep_alive()
-        if not self.draining and not self.workers:
+        probe_at = getattr(self, "deploy_probe_at", 0)
+        if not self.draining and not self.workers and time.monotonic() >= probe_at:
+            # The probe loads and validates the workflow and shells out to git, so it keeps the paced cadence
+            # every other recurring duty in advance() has; unpaced, an idle controller paid that cost on each
+            # poll wake and each unrelated event. The timer starts at 0, so the first idle tick probes at once.
+            self.deploy_probe_at = time.monotonic() + DEPLOY_PROBE_SECONDS
             # C5 safe point: nothing is in flight, so a deploy can re-exec the
             # installed launcher without interrupting a step. Record the intent
             # before the request, so a crash between the two stays visible.
@@ -1362,7 +1394,11 @@ class Controller:
                 read_state = _deploy_entry("read_state")
                 write_state = _deploy_entry("write_state")
                 head = _deploy_entry("head")
-                if all((settings, pending, read_state, write_state, head)):
+                # The acting collaborator is part of the gate. Resolving it later, inside request_deploy,
+                # left a module that exposes the five probes but no request action passing this check: the
+                # intent was recorded, the drain latched, and the deploy silently never happened.
+                action = _deploy_request_action()
+                if all((settings, pending, read_state, write_state, head)) and action is not None:
                     cfg, _template, _shared = load_workflow(self.repo)
                     threshold = settings(cfg)
                     recorded = read_state(self.repo) or {}
@@ -1372,9 +1408,23 @@ class Controller:
                     if (threshold and isinstance(threshold, int) and isinstance(count, int)
                             and count >= threshold and recorded.get("state") != "deploying"):
                         target = head(self.repo)
-                        write_state(self.repo, {"state": "deploying", "target": target})
+                        # Carry the prior record forward: the installed revision is still the old one until
+                        # the deploy completes, and status reads it from this same file.
+                        write_state(self.repo, {**recorded, "state": "deploying", "target": target})
                         self.draining = True
-                        request_deploy(self.repo)
+                        try:
+                            request_deploy(self.repo)
+                        except ERRORS as exc:
+                            # A request that did not go out must not stay recorded as deploying: the gate
+                            # above suppresses every later fire on that word, so the deploy would never be
+                            # asked again until an operator deleted deploy.json by hand. Name the fault,
+                            # mark the intent failed and clear the drain so the next probe re-issues it.
+                            activity("deploy.request_failed", reason=str(exc), target=target)
+                            self.draining = False
+                            try:
+                                write_state(self.repo, {**recorded, "state": "failed", "target": target})
+                            except ERRORS:
+                                pass
             except ERRORS:
                 pass
         if self.draining or time.monotonic() < self.poll_at:
