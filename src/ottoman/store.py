@@ -742,8 +742,14 @@ class Tracker:
         revision or status the ready query would misread. The refusal comes before any history write.
         """
         master_path, state_path = self._master_path(iid), self._state_path(iid)
-        master_sha = _sha256(master_path.read_bytes())
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        # A read fault is named for this pair, like every write fault below: a master removed or made unreadable
+        # between the sweep's listing and this call must not abort the health report and lose the problems
+        # collected behind this pair. Same per-pair rule as the guarded writes further down.
+        try:
+            master_sha = _sha256(master_path.read_bytes())
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except OSError as error:
+            return f"could not read {iid}: {error}"
         field = _adopt_defect(state)
         if field is not None:
             # The original value is the evidence a person needs to repair the pair; capture it before the rev
