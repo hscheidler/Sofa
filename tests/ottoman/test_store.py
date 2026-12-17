@@ -391,8 +391,11 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual((state_path.read_bytes(), history_path.read_bytes()), before)
 
     def test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail(self):
-        # c11: a missing or damaged history must come back as a clean report, not
-        # an OSError or ValueError escaping reconcile().
+        # c11: a deleted history is repaired and the sweep comes back clean; a log that cannot be parsed is
+        # named, never raised. The naming is not this task's choice: the protected guard
+        # tests/ottoman/test_reconcile_guards.py test_corrupt_history_is_named_and_scan_continues pins the
+        # 'unreadable history for <iid>: <iid>.jsonl' wording for a paired record, so the damaged-log half of
+        # this case asserts the naming and a list of strings rather than [].
         issue = self.tracker.create(title="t")
         history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
         history_path.unlink()
@@ -400,7 +403,10 @@ class TrackerTests(unittest.TestCase):
         history_path.write_text(
             json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\n"
             "not json at all\n", encoding="utf-8")
-        self.assertEqual(self.tracker.reconcile(), [])
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertIn(f"unreadable history for {issue['id']}: {issue['id']}.jsonl", problems)
 
     def test_reconcile_reports_a_deleted_state_before_any_hash_check(self):
         # c12: the missing-state branch keeps its precedence over the hash branch:

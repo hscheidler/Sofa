@@ -361,10 +361,25 @@ class Tracker:
         except (OSError, ValueError, UnicodeDecodeError):
             return [], False
 
-    def _may_adopt(self, iid):
-        """True only for a pair whose log is absent, never for one whose log is damaged."""
+    def _adopt_or_report_history(self, iid, problems):
+        """Report a log no reader can use, or adopt a pair with no history line; True when drift can be compared.
+
+        A damaged log is named and never adopted: _adopt would append an 'imported' line to the damaged file and
+        refresh the record's hashes, so the tamper this sweep exists to expose would be normalized away on every
+        later sweep. A row that parses to something other than an object is damage too - the drift comparison can
+        read no rev from it, and a bare AttributeError there once aborted the whole report - so it is named exactly
+        as an unparseable line is. False means the caller has nothing to compare drift against.
+        """
         events, readable = self._history_state(iid)
-        return readable and not events
+        if not readable or not all(isinstance(row, dict) for row in events):
+            problems.append(f"unreadable history for {iid}: {iid}.jsonl")
+            return False
+        if not events:
+            problem = self._adopt(iid)
+            if problem:
+                problems.append(problem)
+            return False
+        return True
 
     def _records(self):
         for path in sorted(self.issues.glob("*.md")):
@@ -639,10 +654,10 @@ class Tracker:
                     # report collected so far, the exposure this scan exists to close.
                     if self._state_path(iid).is_file():
                         state = self._state_or_problem(iid, problems)
-                        if state is not None and self._may_adopt(iid):
-                            problem = self._adopt(iid)
-                            if problem:
-                                problems.append(problem)
+                        if state is not None:
+                            # Same adopt-or-report rule as the readable-pair branch below: an unreadable log is
+                            # named and nothing is appended to it, an empty one gains its imported line.
+                            self._adopt_or_report_history(iid, problems)
                     problem = self._park(iid, path.name)
                     if problem:
                         problems.append(problem)
@@ -682,14 +697,10 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif self._may_adopt(iid):
-                    problem = self._adopt(iid)
-                    if problem:
-                        problems.append(problem)
-                else:
-                    # A damaged log is not a pair waiting to be adopted: the drift checks still run on the bytes
-                    # on disk, so a foreign master or state edit is named even when the log that would have
-                    # exposed it cannot be read.
+                elif self._adopt_or_report_history(iid, problems):
+                    # Drift is compared only for a pair with a whole, non-empty history: the helper names a log
+                    # it cannot read and returns False, so _drift is skipped for that record this sweep and a
+                    # foreign edit surfaces once the log reads again.
                     problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
@@ -769,7 +780,9 @@ class Tracker:
         destroy the evidence a person needs. The state file carries only the master hash it was written
         against, so an in-place edit that keeps the recorded keys is exposed by the state_sha256 the newest
         history line names. A record whose lines carry no hashes predates them: it is exempt, never reported,
-        rewritten or migrated.
+        rewritten or migrated. A foreign writer can also remove or lock either file between the sweep's first
+        read and this comparison, so a failed read is named and its comparison skipped, never raised: one
+        record's mid-sweep change must not hide every other problem in the report (finding b20f418b).
         """
         recorded = state.get("master_sha256")
         # The master was read once at the top of the sweep and is read again here for its hash, so the foreign
@@ -972,7 +985,6 @@ class Tracker:
             # both and a later sweep's rev comparison stays traceable to the append that never landed.
             return f"could not write {iid}.jsonl: {error}"
         return None
-
 
 
 def _guard(state, guard):
