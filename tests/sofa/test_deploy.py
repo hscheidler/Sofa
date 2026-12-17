@@ -268,5 +268,262 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(reader(_with_self_deploy(base, 2)), 2)
 
 
+def _self_deploy_armed():
+    """C4/C5 arm switch: true once the self-deploy change has landed.
+
+    The deploy module imports (the C1 guard already fails soft before that) and
+    Controller.advance consults it, so the safe-point exists to guard. Guards
+    written from the current output would let the wrong change pass; the arm
+    switch reads the promised wiring, never the produced behaviour.
+    """
+    try:
+        from sofa import controller as controller_mod
+        from sofa import deploy as deploy_mod
+    except ImportError:
+        return None, None
+    import inspect
+    if "deploy" not in inspect.getsource(controller_mod.Controller.advance):
+        return None, None
+    return deploy_mod, controller_mod
+
+
+def _fake_controller(controller_mod, repo, workers):
+    """A Controller built without __init__ carrying every attribute advance()
+    reads on the way to the safe-point and the drain return."""
+    import threading
+    import time
+    root = Path(repo)
+    (root / "steps").mkdir(parents=True, exist_ok=True)
+    fake = controller_mod.Controller.__new__(controller_mod.Controller)
+    fake.repo = root
+    fake.env = {"SOFA_CONTROLLER_LOG": str(root / "controller.log"),
+                "SOFA_STEP_LOG_DIR": str(root / "steps"),
+                "SOFA_PROJECT_ROOT": str(root)}
+    fake.steps = {}
+    now = time.monotonic()
+    fake.started = now
+    fake.workers = dict(workers)
+    fake.unavailable = {}
+    fake.pool_models = set()
+    fake.daily_requests = {}
+    fake.max_workers = 1
+    fake.classifier_max = 1
+    fake.last_slot = None
+    fake.error = None
+    fake.draining = False
+    fake.idle = False
+    fake.ready_empty = None
+    fake.poll_at = now + 1e9
+    fake.store_at = now + 1e9
+    fake.remediate_at = None
+    fake.last_blocker = None
+    fake.awake_at = now + 1e9
+    fake.cursor_at = now + 1e9
+    fake.decisions_at = now + 1e9
+    fake.awake = []
+    fake.force = False
+    fake.lock = threading.Lock()
+    fake.waiters = []
+    fake.trigger_requests = []
+    fake.budget_at = now + 1e9
+    fake.budget_remaining = None
+    fake.budget_previous = None
+    fake.budget_blocked = False
+    fake.budget_diverged = False
+    fake.defer_backoff = {}
+    fake.deadline_alarmed = False
+    fake.deadline_gap_noted = False
+    fake.last_progress_at = time.time()
+    return fake
+
+
+class _StubStore:
+    """The safe-point legs must never need the issue store."""
+
+    def records(self):
+        return []
+
+
+class _DeployStub:
+    """Deploy module as the safe-point should see it.
+
+    Fake pending count and fake settings threshold; write_state recorded so the
+    guard can pin the recording route (its mode 600 is pinned by the C1 leg of
+    PendingTests). Any entry point not named here is recorded, never executed.
+    """
+
+    def __init__(self, read_state_value, calls):
+        self.read_state_value = read_state_value
+        self.calls = calls
+
+    def pending(self, repo):
+        return 5
+
+    def settings(self, doc):
+        return 1
+
+    def read_state(self, repo):
+        return dict(self.read_state_value)
+
+    def write_state(self, repo, payload):
+        self.calls["write"].append((repo, dict(payload)))
+
+    def head(self, repo):
+        return "t" * 40
+
+    def __getattr__(self, name):
+        def recorded(*args, **kwargs):
+            self.calls["request"].append((name, args))
+            return None
+        return recorded
+
+
+class SafePointTests(unittest.TestCase):
+    """C5: the safe-point deploy request in Controller.advance.
+
+    With a fake pending count and a fake worker: a worker in flight makes no
+    deploy request; empty workers set draining, record deploy.json in state
+    deploying through deploy.write_state and request the deploy; deploy.json
+    already deploying makes no second request.
+    """
+
+    def _patched(self, read_state_value):
+        from unittest import mock
+        deploy_mod, controller_mod = _self_deploy_armed()
+        calls = {"write": [], "request": []}
+        stub = _DeployStub(read_state_value, calls)
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(read_state_value),
+            "write_state": lambda repo, payload: calls["write"].append((repo, dict(payload))),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *a, **k: ({}, {}, False),
+        }
+
+        def recorder(name):
+            def record(*args, **kwargs):
+                calls["request"].append((name, args))
+                return None
+            return record
+
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, creating=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, creating=True))
+            patchers.append(mock.patch.object(deploy_mod, name, fn, creating=True))
+        for name in ("request_deploy", "request", "trigger_deploy", "deploy_now"):
+            patchers.append(mock.patch.object(controller_mod, name, recorder(name), creating=True))
+            patchers.append(mock.patch.object(deploy_mod, name, recorder(name), creating=True))
+        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore(), creating=True))
+        return patchers, calls
+
+    def _advance(self, workers, read_state_value):
+        deploy_mod, controller_mod = _self_deploy_armed()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        fake = _fake_controller(controller_mod, tmp.name, workers)
+        patchers, calls = self._patched(read_state_value)
+        try:
+            for patcher in patchers:
+                patcher.start()
+            controller_mod.Controller.advance(fake)
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+        return fake, calls, tmp.name
+
+    def test_worker_present_makes_no_deploy_request(self):
+        """C5: a worker in flight requests no deploy and begins no drain."""
+        deploy_mod, controller_mod = _self_deploy_armed()
+        if deploy_mod is None:
+            return
+        import time
+        workers = {"i1": controller_mod.Worker({"step": "forge-merge", "issue": "i1"},
+                                               time.monotonic() + 1e9, [])}
+        fake, calls, _tmp = self._advance(workers, {})
+        self.assertEqual(calls["write"], [], "a worker in flight must suppress the safe-point")
+        self.assertEqual(calls["request"], [])
+        self.assertFalse(fake.draining)
+
+    def test_empty_workers_begin_the_drain_and_request_deploy(self):
+        """C5: empty workers set draining, record deploying state, request."""
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        if deploy_mod is None:
+            return
+        fake, calls, tmp = self._advance({}, {})
+        self.assertTrue(fake.draining, "empty workers must set draining=True")
+        if calls["write"]:
+            payload = calls["write"][0][1]
+        else:
+            path = Path(project_config.state_dir(tmp)) / "deploy.json"
+            self.assertTrue(path.exists(), "the deploying state must be recorded")
+            payload = json.loads(path.read_text())
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o777, 0o600)
+        self.assertEqual(payload.get("state"), "deploying")
+        self.assertIn("target", payload)
+
+    def test_state_deploying_makes_no_second_request(self):
+        """C5: deploy.json already deploying must not re-fire the safe-point."""
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        if deploy_mod is None:
+            return
+        fake, calls, _tmp = self._advance({}, {"state": "deploying"})
+        self.assertFalse(fake.draining)
+        self.assertEqual(calls["write"], [])
+        self.assertEqual(calls["request"], [])
+
+
+class StatusSelfDeployTests(unittest.TestCase):
+    """C4: ``sofa status`` JSON carries the self_deploy block with the six
+    documented keys, and the feature adds no new subcommand."""
+
+    def test_sofa_status_reports_self_deploy(self):
+        """C4 execute surface: run the project CLI status, parse the JSON."""
+        import sys
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        if deploy_mod is None:
+            return
+        import sofa
+        root = str(Path(sofa.__file__).resolve().parents[1])
+        env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
+        with tempfile.TemporaryDirectory() as tmp:
+            run = subprocess.run([sys.executable, "-m", "sofa", "project", "status"],
+                                 cwd=tmp, env=env, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=300)
+            payload = json.loads(run.stdout)
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "sofa status must report the self_deploy block")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+
+    def test_controller_status_carries_self_deploy_keys(self):
+        """C4 unit leg: Controller.status() itself carries the block."""
+        deploy_mod, controller_mod = _self_deploy_armed()
+        if deploy_mod is None:
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            payload = fake.status()
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "Controller.status must carry self_deploy")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+
+    def test_sofa_help_gains_no_deploy_subcommand(self):
+        """C4 boundary: the feature must add no new subcommand."""
+        import re
+        import sys
+        run = subprocess.run([sys.executable, "-m", "sofa", "--help"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        usage = "\n".join(line for line in run.stdout.decode().splitlines()
+                          if line.lower().startswith("usage"))
+        names = {token.strip() for group in re.findall(r"\{([^{}]*)\}", usage)
+                 for token in group.split(",")}
+        self.assertFalse({"deploy", "self-deploy", "deploy-status"} & names,
+                         "the self-deploy feature must not add a subcommand")
+
+
 if __name__ == "__main__":
     unittest.main()
