@@ -341,3 +341,155 @@ class AdvanceConformance(unittest.TestCase):
         self.assertEqual(result, "verify-quality")
         self.assertEqual(sofa["next_step"], "verify-quality")
         self.assertEqual(self.corrected, [])
+
+
+class AcceptWiring(unittest.TestCase):
+    """c8: ``Delivery.accept`` requires the stored criterion records to be bound to this head and hands
+    them to ``check_verification``, so a pass an executed run contradicts is refused at acceptance.
+    Red before the change, when accept read no record head and called the gate with two arguments."""
+
+    @staticmethod
+    def accept_text():
+        return re.sub(r"\s+", " ", inspect.getsource(Delivery.accept))
+
+    def test_mismatched_record_head_refuses(self):
+        text = self.accept_text()
+        self.assertIn('records = d.get("criterion_records") or {}', text,
+                      "accept must read the stored criterion records; without that read there is no head "
+                      "to bind the acceptance to")
+        self.assertIn('records.get("head") == head', text,
+                      "accept must refuse a candidate whose criterion records were executed at another "
+                      "head; accepting them binds this revision to a run it never had")
+
+    def test_contradicted_pass_refuses(self):
+        text = self.accept_text()
+        self.assertIn('check_verification(d["verification"], criteria(m["done_criteria"]), '
+                      'records.get("records"))', text,
+                      "accept must hand the executed records to the gate; a two-argument call cannot see "
+                      "that an executed run contradicted the pass it is accepting")
+        self.assertNotIn('check_verification(d["verification"], criteria(m["done_criteria"]))', text,
+                         "the two-argument gate is exactly the wiring this criterion removes")
+
+    def test_contradicted_pass_is_refused_and_all_pass_accepts(self):
+        # The behaviour the forwarded records buy: a pass an executed nonzero exit contradicts does not
+        # pass, and a matching reply over zero exits still does.
+        defined = {"c8": dict(id="c8", kind="executable", check="python -m unittest tests.sofa.test_x")}
+        reply = passed("c8")
+        self.assertFalse(check_verification(reply, defined, {"c8": record("c8", "executed", 1)}))
+        self.assertTrue(check_verification(reply, defined, {"c8": record("c8", "executed", 0)}))
+
+    def test_receipt_equality_stays_model_field_only(self):
+        needle = re.sub(r"\s+", " ", 'all(output.get(k) == v for k, v in json.loads(r["output"]).items()), '
+                                         '"unbound verification receipt")')
+        self.assertEqual(self.accept_text().count(needle), 1,
+                         "the receipt equality loop must compare the stored run output against the "
+                         "reply's model fields only; widening it to criterion records refuses genuinely "
+                         "bound receipts")
+
+
+class AcceptBehaviour(unittest.TestCase):
+    """c8's accepting direction, executed through ``Delivery.accept``.
+
+    The source cases above pin the wiring; only a run through accept shows the new binding did not turn
+    acceptance into a blanket refusal. A candidate whose criterion records are bound to this head, whose
+    executed records all exited zero and whose review is LGTM on this head is accepted; the same fixture with
+    a contradicting nonzero-exit record is refused by the candidate need. The gate's own contradiction rule
+    is pinned by ``AcceptWiring.test_contradicted_pass_is_refused_and_all_pass_accepts``.
+    """
+
+    BASE = "a" * 40
+    HEAD = "b" * 40
+
+    def _accept(self, exit_code):
+        import json
+        import tempfile
+
+        reply = passed("c8")
+        verification = dict(reply, head=self.HEAD, run="run-verify")
+        report = dict(verdict="LGTM", change_risk="low", evidence="read the diff", findings=[],
+                      run="run-review")
+        tmp = tempfile.mkdtemp()
+        check = {"passed": True, "directory": tmp}
+        Path(tmp, "manifest.json").write_text(json.dumps(check), encoding="utf8")
+        sofa = dict(
+            done_criteria=[dict(id="c8", kind="executable",
+                                check="python -m unittest tests.sofa.test_x")],
+            delivery=dict(base=self.BASE, head=self.HEAD, round=0, protected={},
+                          proofs=[{"criterion": "c8"}], verification=verification,
+                          perspectives=["review-behavior"],
+                          review=dict(verdict="LGTM", head=self.HEAD, approval_required=False,
+                                      reports={"review-behavior": report}),
+                          criterion_records={"head": self.HEAD,
+                                             "records": {"c8": record("c8", "executed", exit_code)}},
+                          precheck=check, merge_check=check, baseline={"directory": tmp}))
+        task = dict(id="sofa-x", metadata={"sofa": sofa})
+        runs = {
+            "run-verify": dict(state="done", item="sofa-x", step="verify-done", output=json.dumps(reply),
+                               pin=json.dumps({"head": self.HEAD, "round": 0, "perspective": None})),
+            "run-review": dict(state="done", item="sofa-x", step="adversarial-review",
+                               output=json.dumps({k: v for k, v in report.items() if k != "run"}),
+                               pin=json.dumps({"head": self.HEAD, "round": 0,
+                                               "perspective": "review-behavior"})),
+        }
+
+        class Db:
+            def __init__(self, log):
+                self.log = log
+
+            def execute(self, sql, *_args):
+                self.log.append(sql)
+                return self
+
+            def fetchone(self):
+                return None
+
+        class Tx:
+            def __init__(self, log):
+                self.log = log
+
+            def __enter__(self):
+                return Db(self.log)
+
+            def __exit__(self, *_exc):
+                return False
+
+        class Ledger:
+            def __init__(self):
+                self.log = []
+
+            def get(self, run):
+                return runs[run]
+
+            def transaction(self):
+                return Tx(self.log)
+
+        worker = object.__new__(Delivery)
+        worker.state = Path("/ws")
+        worker.ledger = Ledger()
+        patches = [
+            mock.patch.object(delivery_module, "clean", lambda *_a: None),
+            mock.patch.object(delivery_module, "files_at", lambda *_a: {}),
+            mock.patch.object(delivery_module, "criteria", lambda rows: {r["id"]: r for r in rows}),
+            mock.patch.object(delivery_module, "inventory", lambda _report: set()),
+            mock.patch.object(delivery_module, "checks_pass", lambda *_a, **_k: True),
+            mock.patch.object(delivery_module, "git", lambda *_a, **_k: self.BASE),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            worker.accept(task, Path("/ws/ws"))
+        return worker.ledger.log
+
+    def test_valid_candidate_with_bound_all_pass_records_is_accepted(self):
+        log = self._accept(0)
+        self.assertTrue(any("'accepted'" in sql for sql in log),
+                        "a fully valid candidate must reach the accepted ledger update, not be refused by "
+                        "the new criterion-records binding")
+
+    def test_contradicted_pass_is_refused_at_accept(self):
+        with self.assertRaises(Exception) as caught:
+            self._accept(1)
+        self.assertIn("missing independent verification", str(caught.exception),
+                      "an executed nonzero exit contradicts the pass, so acceptance is refused by the "
+                      "candidate need")
+

@@ -658,9 +658,14 @@ class Delivery:
         base, head = d["base"], d["head"]
         clean(tree, head)
         files = files_at(tree, head)
+        # The executed criterion records carry the head that ran them: a map bound to another revision
+        # describes a run this candidate never had. Forwarding the records into the gate is what lets a
+        # pass an executed nonzero exit contradicts be refused here instead of merged.
+        records = d.get("criterion_records") or {}
         need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(criteria(m["done_criteria"]))
              and d["review"]["verdict"] == "LGTM" and d["review"]["head"] == head
-             and d["verification"]["head"] == head and check_verification(d["verification"], criteria(m["done_criteria"]))
+             and d["verification"]["head"] == head and records.get("head") == head
+             and check_verification(d["verification"], criteria(m["done_criteria"]), records.get("records"))
              and all(files.get(p) == blob for p, blob in d["protected"].items()),
              "missing independent verification, protected sensor or LGTM on this candidate")
         need(review_result(d["review"]["reports"], d["perspectives"])[0] == "LGTM", "missing required review")
