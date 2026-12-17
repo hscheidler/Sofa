@@ -1049,11 +1049,8 @@ class AccountingTests(unittest.TestCase):
         def infer(request, route_, messages, cap, **kwargs):
             rounds.append(len(messages))
             asks.append(" ".join(m.get("content") or "" for m in messages if m.get("role") == "user"))
-            if len(rounds) == 1:
-                call = {"id": "call-1", "type": "function", "function": {"name": "inspect_source",
-                        "arguments": json.dumps({"command": "ls", "then_answer": True})}}
-                return request, route_, 5, 5, [dict(finish_reason="tool_calls",
-                                                    message=dict(role="assistant", tool_calls=[call]))]
+            # A non-research step runs with source=None, so every round must finish "stop": a tool_calls
+            # reply raises Refused in _completion before the corrective loop is ever reached.
             return request, route_, 5, 5, [dict(finish_reason="stop",
                                                 message=dict(role="assistant", content=bad))]
 
@@ -1066,7 +1063,8 @@ class AccountingTests(unittest.TestCase):
         gateway = Mock(infer=infer)
         bundle = {"step": "design", "process": "internal-intake", "queue": "fixture", "next": None,
                   "version": "fixture", "skill": "fixture", "skill_version": "fixture", "tokens": 100000,
-                  "iterations": 8, "allowance": 2, "source_path": "fixture", "reserve_usd": 0,
+                  "iterations": 8, "allowance": 2, "source_path": "fixture", "source_file": None,
+                  "reserve_usd": 0,
                   "prompt": "Define done.", "routes": [route],
                   "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
                                       min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
@@ -1086,13 +1084,13 @@ class AccountingTests(unittest.TestCase):
                 dispatch(self.ledger, FakeStore(row), Mock(), gateway, bundle, routes=[route],
                          output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
                          transport=transport, owned=("task", PROJECT_ACTOR))
-        self.assertEqual(len(rounds), 4)   # tool round + two corrective re-asks; the failure is not re-asked
+        self.assertEqual(len(rounds), 3)   # initial slip + two corrective re-asks; the failure is not re-asked
         self.assertTrue(any("was rejected" in text and "missing text: design" in text for text in asks[1:]))
         with self.ledger.transaction() as db:
             run_id, state = db.execute("SELECT id, state FROM runs").fetchone()
         self.assertNotEqual(state, "done")
         usage = self.ledger.usage(run_id)
-        self.assertEqual(len(usage), 4)
+        self.assertEqual(len(usage), 3)
         self.assertTrue(all(row["state"] == "settled" for row in usage))
 
     def test_checked_output_keeps_one_call_site_inside_validate_step(self):
