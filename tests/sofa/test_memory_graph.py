@@ -68,5 +68,57 @@ class MemoryGraphTests(unittest.TestCase):
                                       "unlinked-navigation": {"links": []}}), ["unlinked-navigation"])
 
 
+class RequiredMemoryNoteGuards(unittest.TestCase):
+    """Every key the sofa profile requires is a committed note with text.
+
+    implement reads project_memory.required from the shipped profile and maps
+    a missing key to None (src/sofa/implement.py:1518-1530); a required key
+    without a note file, or whose body — the text Store.recall returns
+    (src/sofa/storage.py:399-402) — is empty, is reported missing and sends
+    the agent to no such memory. The required list is read from the shipped
+    profile, so a renamed list without matching notes fails here, and a note
+    renamed without the profile fails here too.
+    """
+
+    def test_every_required_key_has_a_note_with_nonempty_recall_text(self):
+        from sofa.profile import load_profile
+
+        p, _ = load_profile(name="sofa")
+        self.assertEqual(p["project_memory"]["required"],
+                         ["architecture", "inventory", "conventions",
+                          "build-and-check-commands"])
+        found = notes()
+        for key in p["project_memory"]["required"]:
+            self.assertIn(key, found, "required memory key with no note: " + key)
+            lines = (MEMORY / (key + ".md")).read_text(encoding="utf-8").splitlines()
+            end = next((i for i in range(1, len(lines)) if lines[i].strip() == FRONT),
+                       None)
+            body = "\n".join(lines[end + 1:]) if end is not None else "\n".join(lines)
+            self.assertTrue(body.strip(),
+                            "required note with empty recall text: " + key)
+
+    def test_no_stale_required_key_name_survives_anywhere(self):
+        """c10 guard: the rename leaves no stale key reference repo-wide.
+
+        Mirrors the criterion's grep: no tracked file outside .git may still
+        name the dropped overview or map keys. The needles are built by
+        concatenation so this source cannot match itself.
+        """
+        stale = ("architecture" + "-overview", "module" + "-map")
+        hits = []
+        for path in sorted(ROOT.rglob("*")):
+            if ".git" in path.parts or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for needle in stale:
+                if needle in text:
+                    hits.append("%s: %s" % (path, needle))
+        self.assertEqual(hits, [],
+                         "stale memory key names survive in: " + "; ".join(hits))
+
+
 if __name__ == "__main__":
     unittest.main()

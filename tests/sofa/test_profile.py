@@ -638,6 +638,34 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("ruff", commands["lint"])
         self.assertIn("mypy", commands["types"])
 
+    def test_sofa_profile_required_memory_keys_are_the_renamed_notes(self):
+        """c9 guard: the sofa profile requires exactly the renamed keys.
+
+        The committed graph holds architecture, inventory, conventions and
+        build-and-check-commands notes under .sofa/memory; the profile's
+        project_memory.required must name those four keys and no others.
+        Exact-list equality fails a partial rename, a leftover stale key and
+        a retargeted rename. Red on the base tree, which still carries the
+        stale required names.
+        """
+        p, _ = load_profile(name="sofa")
+        self.assertEqual(p["project_memory"]["required"],
+                         ["architecture", "inventory", "conventions",
+                          "build-and-check-commands"])
+
+    def test_sofa_profile_config_drops_the_stale_memory_claims(self):
+        """c6 guard: the profile config states where memory lives.
+
+        The replaced comments must not keep the stale claims that memory is
+        held as Beads memories or that no memory graph is populated: the
+        required notes live on disk and are read through the store. Red on
+        the base tree, which still carries both claims.
+        """
+        config = (ROOT / "config" / "process" / "process.sofa.yaml").read_text(
+            encoding="utf-8")
+        self.assertNotIn("Beads memories", config)
+        self.assertNotIn("no memory graph", config)
+
     def test_intake_classes_route_to_planning_entry_steps(self):
         """c3: for each shipped profile, every internal-intake out_by_class value
         that is not a closed-* terminal is an input queue of a planning process."""
