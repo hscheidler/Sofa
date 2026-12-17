@@ -102,6 +102,8 @@ def bindings(repo, cfg, template):
 
 def steps(repo, cfg, template):
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    declared = profile_name(template) if ("profile" in template or "planner" in template) else str(p.get("project") or "")
+    resolved = str(p.get("project") or "")
     daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
@@ -170,11 +172,17 @@ def steps(repo, cfg, template):
             type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
-    declared = (p.get("scheduling") or {}).get("planning_order")
+    # Every emitted step carries the workflow's declared profile name and the resolved
+    # profile so the controller can pass them into the worker env. Without these keys the
+    # worker env receives empty strings and every step refuses its profile gate.
+    for spec in result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    planning_order = (p.get("scheduling") or {}).get("planning_order")
     # Only an absent (or explicitly null) key means "no declared order": a present but
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
-    return result if declared is None else ordered(result, declared)
+    return result if planning_order is None else ordered(result, planning_order)
 
 
 def ordered(result, declared):

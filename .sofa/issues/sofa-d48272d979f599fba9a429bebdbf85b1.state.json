@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d48272d979f599fba9a429bebdbf85b1",
-  "rev": 25,
+  "rev": 51,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3bb2899dd6a4283c83fd8a6e",
+    "expires": 1797499519.6347544
+  },
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-d48272d979f599fba9a429bebdbf85b1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-17T04:32:06Z",
+  "updated": "2026-12-17T08:26:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,14 +71,14 @@
         "config/skills/process/define-done/SKILL.md",
         "tests/sofa/test_process_guidance_guards.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-done",
       "released_by": "77dbc73809ed450890549d6ffc19d5e3",
       "approval_required": false,
       "impl": {
         "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
         "branch": "sofa/task-sofa-d48272d979f599fba9a429bebdbf85b1",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d48272d979f599fba9a429bebdbf85b1",
-        "head": "17943c408caf28e91352982dd8e1894e98547f5a",
+        "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -298,8 +302,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1177,
-                "passed": 1177
+                "total": 1178,
+                "passed": 1178
               },
               "failures": [],
               "passed": true
@@ -346,7 +350,7 @@
         "pending_guard_cases": [
           "test_define_done_forbids_absolute_suite_count"
         ],
-        "protection_head": "17943c408caf28e91352982dd8e1894e98547f5a",
+        "protection_head": "7522da5d4f203117a8776cb643c6afe45a80afa5",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -997,6 +1001,7 @@
           "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
           "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_absolute_suite_count",
           "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_stubbing_another_items_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_guidance_carries_no_pinned_suite_count",
           "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_requires_executing_a_caller_visible_surface",
           "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_review_rejects_an_unexecuted_change",
           "tests.sofa.test_profile.ModelInventoryUrlGuardTests.test_bad_base_raises_with_the_reviewed_message",
@@ -1526,34 +1531,56 @@
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_error_becomes_refused",
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused"
         ],
-        "test_inventory_revision": "17943c408caf28e91352982dd8e1894e98547f5a",
+        "test_inventory_revision": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_process_guidance_guards.py",
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_absolute_suite_count",
-            "wrong_change": "SKILL.md step 6 build rule drops or rewords the two no-count pass-condition sentences; count drift turns a correct pass into a recorded fail again",
+            "wrong_change": "step 6 build rule drops or rewords the two no-count pass-condition sentences; expected result drifts back to an absolute suite count and a correct pass reads as a recorded fail",
+            "evidence": "Case in inventory at head de5bb13a, green in recorded baseline (unit-tests 1177/1177). _norm joins whitespace before assertIn. Mutation rewords sentence 2 at config/skills/process/define-done/SKILL.md:88; prior run proved case red under it (method mutation, proof pass). Differential: prose absent at base b5e694e2, so assertIn red when reverted.",
             "mutation": {
               "path": "config/skills/process/define-done/SKILL.md",
               "old": "drifts with every added test",
               "new": "drift with every added test"
-            },
-            "evidence": "Case registered, green at head 17943c40. _norm joins whitespace before matching. Mutation breaks sentence-2 assertIn; case red. Preimage matches once: config/skills/process/define-done/SKILL.md:88."
+            }
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_process_guidance_guards.py",
+            "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_guidance_carries_no_pinned_suite_count",
+            "wrong_change": "guidance demonstrates the expected result with a literal numbered example such as 'Ran 42 tests'; the pinned count drifts with every added test",
+            "evidence": "New case mirrors criterion c3 grep exactly: assertNotRegex 'Ran [0-9]+ tests' over _norm'd SKILL.md. Mutation inserts pinned count after 'what they enable.' (SKILL.md:85) so the case is red under the wrong change. Own dedicated case, distinct from c1: implement dedupes guards by case keeping the first, so reusing the c1 case would drop the c3 proof.",
+            "mutation": {
+              "path": "config/skills/process/define-done/SKILL.md",
+              "old": "what they enable.",
+              "new": "what they enable. A clean run prints Ran 42 tests."
+            }
           }
         ],
-        "implement_head": "17943c408caf28e91352982dd8e1894e98547f5a",
+        "implement_head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0",
         "corrections": 2,
-        "last_correction": "criterion c3 has no executed guard proof",
         "guard_proof_carry": {
-          "head": "17943c408caf28e91352982dd8e1894e98547f5a",
-          "digest": "e1a34e604efe617af88e3c59064f5acff10c4eb4e143a35a4eed01800c0cb78a",
+          "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0",
+          "digest": "4f09356d4f3df234803aaeb87c9ef975ca8df640d4195728f2da56e0399880d4",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_absolute_suite_count",
               "path": "config/skills/process/define-done/SKILL.md",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0"
+            },
+            {
+              "criterion": "c3",
+              "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_guidance_carries_no_pinned_suite_count",
+              "path": "config/skills/process/define-done/SKILL.md",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0"
             }
           ]
         },
@@ -1563,10 +1590,333 @@
             "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_absolute_suite_count",
             "path": "config/skills/process/define-done/SKILL.md",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_guidance_carries_no_pinned_suite_count",
+            "path": "config/skills/process/define-done/SKILL.md",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "895ce8bc4cde793c6268ff271bc90fd23f8ed1c0"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Case test_define_done_forbids_absolute_suite_count in collected inventory at head e1a6c56d. Full suite head: 1178/1178 green. Mutation proof pass: reword 'drifts with'->'drift with' at config/skills/process/define-done/SKILL.md:88 made the case red at head e1a6c56d \u2014 red-without-prose / green-with-prose differential. Supplied source: step 6 carries both no-count sentences; guard assertIn strings match after _norm. Base b5e694e2: 1176/1176 green, prose absent. Must-holds met: rule present; guard red before edit, green after; three existing guards untouched and green (all five cases in inventory, suite green)."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "Guard case test_define_done_guidance_carries_no_pinned_suite_count executes the criterion's no-match expectation: assertNotRegex r'Ran [0-9]+ tests' over _norm'd config/skills/process/define-done/SKILL.md. Case in inventory at head e1a6c56d; suite green 1178/1178. Mutation proof pass: inserting 'what they enable. A clean run prints Ran 42 tests.' at SKILL.md:85 made the case red at head e1a6c56d. Supplied source body: no 'Ran [0-9]+ tests' occurrence; counter-example rule generic, no literal count. Coverage note: standalone grep run not recorded; suite-executed assertion decides."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Two files, two criteria.",
+            "missing": "No standalone execution record for c3's bound grep run.",
+            "wanted": "Runner records each bound-case command run, like unittest cases.",
+            "cost": "Reading diff, proofs, sources, inventory. One re-derivation: c3 check coverage.",
+            "friction": "c3 bound check is grep, not unittest case; rule 5 wording forced re-derivation via guard binding.",
+            "cheaper": "yes",
+            "notes": "citation_gaps flags bare 'SKILL.md' cited but absent at base revision; full-path source body supplied; verification unaffected."
+          },
+          "handover": {
+            "done": "Verification sofa-d48272d979f599fba9a429bebdbf85b1 complete: c1 pass, c3 pass; integrity sensors-intact. Head e1a6c56d adds no-count rule to config/skills/process/define-done/SKILL.md step 6 and two guard tests in tests/sofa/test_process_guidance_guards.py.",
+            "remains": "Nothing in verification. Next process step: review on same head.",
+            "next": "Runner: route head e1a6c56d to review with this result; no rework entry.",
+            "decided": "c3 scored pass, not unverifiable: guard case test_define_done_guidance_carries_no_pinned_suite_count executes the no-match assertion inside green suite (1178/1178) with mutation proof pass. Rejected alternative \u2014 unverifiable for missing standalone grep record \u2014 because an executed equivalent decides.",
+            "invariants": "Never pin a 'Ran N tests' example in config/skills/process/define-done/SKILL.md. Existing guards in tests/sofa/test_process_guidance_guards.py stay unedited. Suite command stays unfiltered full discover.",
+            "verified": "Inventory membership at head e1a6c56d for both new cases. Full suite 1178/1178 head vs 1176/1176 base: delta exactly the two new cases, no new diagnostics, same commands. Both mutation proofs pass, red under own mutations. Guard strings matched against supplied source.",
+            "assumed": "de5bb13a inventory and 1177/1177 baseline cited in guard evidence are an intermediate state; verdict rests only on base b5e694e2 and head e1a6c56d records."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "- guidance+guard change only, no product code\n- new pass-condition prose, SKILL.md:85-90\n- consistent with rule already at SKILL.md:83-84\n- no caller-visible behavior change",
+            "review-test-evidence": "- red before edit: sentences absent from base paragraph\n- green after: verbatim string match\n- sentence 1: SKILL.md:85-87 = guards.py:31-36\n- sentence 2: SKILL.md:87-89 = guards.py:37-42\n- whole-file no-count guard, guards.py:45-47\n- existing guards guards.py:26-27 untouched\n- not run here: c1 unittest, c3 grep",
+            "review-readability": "- prose pins no suite count\n- hyphen-dash style matches file, SKILL.md:85-87\n- list indent kept; item 7 intact, SKILL.md:94\n- test names self-describing, guards.py:29,45",
+            "review-error-handling": "- no runtime error path added\n- guard fails loud: assertIn shows substring\n- assertNotRegex pattern strict, guards.py:43,47\n- gap: catches only 'Ran N tests' form; matches criterion c3"
+          },
+          "retrospective": {
+            "fit": "right-sized; one diff, two files, static review",
+            "missing": "full head SKILL.md beyond hunk; grep output for 'Ran [0-9]+ tests'",
+            "wanted": "whole-file grep result; clears last unverified assumption",
+            "cost": "line-number derivation, char-level string compare",
+            "friction": "step says prediction-only, no verdict; coordinator skill demands verdict",
+            "cheaper": "unsure",
+            "notes": "guards.py = tests/sofa/test_process_guidance_guards.py; criteria c1, c3 executable, not executed here"
+          },
+          "handover": {
+            "done": "review of sofa-d48272d979f599fba9a429bebdbf85b1 complete; diff b5e694e..e1a6c56 checked; prose/guard strings verified; checklist mapped",
+            "remains": "runner executes c1 and c3; verdict routed on their results",
+            "next": "run python -m unittest tests.sofa.test_process_guidance_guards.ProcessGuidanceTests; then grep -nE 'Ran [0-9]+ tests' config/skills/process/define-done/SKILL.md",
+            "decided": "no open findings; kept second whole-file guard test \u2014 enforces c3 continuously; rejected scope-creep complaint (trivial, strengthens guard)",
+            "invariants": "head SKILL.md stays free of 'Ran N tests'; new sentence wording exact \u2014 guards assert it",
+            "verified": "no commands run; static diff review only",
+            "assumed": "_norm collapses whitespace, pattern proven by guards.py:17-27; no 'Ran N tests' elsewhere in head SKILL.md; head line numbers derived from @@ headers"
+          }
+        },
+        "review": {
+          "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
+          "head": "e1a6c56d53673587eec95a53832515553a2ae39d",
+          "stat": "config/skills/process/define-done/SKILL.md | 11 ++++++++---\n tests/sofa/test_process_guidance_guards.py | 20 ++++++++++++++++++++\n 2 files changed, 28 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1178,
+                  "passed": 1178
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Case test_define_done_forbids_absolute_suite_count in collected inventory at head e1a6c56d. Full suite head: 1178/1178 green. Mutation proof pass: reword 'drifts with'->'drift with' at config/skills/process/define-done/SKILL.md:88 made the case red at head e1a6c56d \u2014 red-without-prose / green-with-prose differential. Supplied source: step 6 carries both no-count sentences; guard assertIn strings match after _norm. Base b5e694e2: 1176/1176 green, prose absent. Must-holds met: rule present; guard red before edit, green after; three existing guards untouched and green (all five cases in inventory, suite green)."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "Guard case test_define_done_guidance_carries_no_pinned_suite_count executes the criterion's no-match expectation: assertNotRegex r'Ran [0-9]+ tests' over _norm'd config/skills/process/define-done/SKILL.md. Case in inventory at head e1a6c56d; suite green 1178/1178. Mutation proof pass: inserting 'what they enable. A clean run prints Ran 42 tests.' at SKILL.md:85 made the case red at head e1a6c56d. Supplied source body: no 'Ran [0-9]+ tests' occurrence; counter-example rule generic, no literal count. Coverage note: standalone grep run not recorded; suite-executed assertion decides."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Two files, two criteria.",
+              "missing": "No standalone execution record for c3's bound grep run.",
+              "wanted": "Runner records each bound-case command run, like unittest cases.",
+              "cost": "Reading diff, proofs, sources, inventory. One re-derivation: c3 check coverage.",
+              "friction": "c3 bound check is grep, not unittest case; rule 5 wording forced re-derivation via guard binding.",
+              "cheaper": "yes",
+              "notes": "citation_gaps flags bare 'SKILL.md' cited but absent at base revision; full-path source body supplied; verification unaffected."
+            },
+            "handover": {
+              "done": "Verification sofa-d48272d979f599fba9a429bebdbf85b1 complete: c1 pass, c3 pass; integrity sensors-intact. Head e1a6c56d adds no-count rule to config/skills/process/define-done/SKILL.md step 6 and two guard tests in tests/sofa/test_process_guidance_guards.py.",
+              "remains": "Nothing in verification. Next process step: review on same head.",
+              "next": "Runner: route head e1a6c56d to review with this result; no rework entry.",
+              "decided": "c3 scored pass, not unverifiable: guard case test_define_done_guidance_carries_no_pinned_suite_count executes the no-match assertion inside green suite (1178/1178) with mutation proof pass. Rejected alternative \u2014 unverifiable for missing standalone grep record \u2014 because an executed equivalent decides.",
+              "invariants": "Never pin a 'Ran N tests' example in config/skills/process/define-done/SKILL.md. Existing guards in tests/sofa/test_process_guidance_guards.py stay unedited. Suite command stays unfiltered full discover.",
+              "verified": "Inventory membership at head e1a6c56d for both new cases. Full suite 1178/1178 head vs 1176/1176 base: delta exactly the two new cases, no new diagnostics, same commands. Both mutation proofs pass, red under own mutations. Guard strings matched against supplied source.",
+              "assumed": "de5bb13a inventory and 1177/1177 baseline cited in guard evidence are an intermediate state; verdict rests only on base b5e694e2 and head e1a6c56d records."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "- guidance+guard change only, no product code\n- new pass-condition prose, SKILL.md:85-90\n- consistent with rule already at SKILL.md:83-84\n- no caller-visible behavior change",
+              "review-test-evidence": "- red before edit: sentences absent from base paragraph\n- green after: verbatim string match\n- sentence 1: SKILL.md:85-87 = guards.py:31-36\n- sentence 2: SKILL.md:87-89 = guards.py:37-42\n- whole-file no-count guard, guards.py:45-47\n- existing guards guards.py:26-27 untouched\n- not run here: c1 unittest, c3 grep",
+              "review-readability": "- prose pins no suite count\n- hyphen-dash style matches file, SKILL.md:85-87\n- list indent kept; item 7 intact, SKILL.md:94\n- test names self-describing, guards.py:29,45",
+              "review-error-handling": "- no runtime error path added\n- guard fails loud: assertIn shows substring\n- assertNotRegex pattern strict, guards.py:43,47\n- gap: catches only 'Ran N tests' form; matches criterion c3"
+            },
+            "retrospective": {
+              "fit": "right-sized; one diff, two files, static review",
+              "missing": "full head SKILL.md beyond hunk; grep output for 'Ran [0-9]+ tests'",
+              "wanted": "whole-file grep result; clears last unverified assumption",
+              "cost": "line-number derivation, char-level string compare",
+              "friction": "step says prediction-only, no verdict; coordinator skill demands verdict",
+              "cheaper": "unsure",
+              "notes": "guards.py = tests/sofa/test_process_guidance_guards.py; criteria c1, c3 executable, not executed here"
+            },
+            "handover": {
+              "done": "review of sofa-d48272d979f599fba9a429bebdbf85b1 complete; diff b5e694e..e1a6c56 checked; prose/guard strings verified; checklist mapped",
+              "remains": "runner executes c1 and c3; verdict routed on their results",
+              "next": "run python -m unittest tests.sofa.test_process_guidance_guards.ProcessGuidanceTests; then grep -nE 'Ran [0-9]+ tests' config/skills/process/define-done/SKILL.md",
+              "decided": "no open findings; kept second whole-file guard test \u2014 enforces c3 continuously; rejected scope-creep complaint (trivial, strengthens guard)",
+              "invariants": "head SKILL.md stays free of 'Ran N tests'; new sentence wording exact \u2014 guards assert it",
+              "verified": "no commands run; static diff review only",
+              "assumed": "_norm collapses whitespace, pattern proven by guards.py:17-27; no 'Ran N tests' elsewhere in head SKILL.md; head line numbers derived from @@ headers"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_process_guidance_guards.py",
+              "check": "python -m unittest tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_absolute_suite_count",
+              "expected": "exit 0 before change: red (assertion absent) -> green after SKILL.md step 6 gains no-suite-count sentences",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/skills/process/define-done/SKILL.md",
+              "check": "grep -nE 'Ran [0-9]+ tests' config/skills/process/define-done/SKILL.md",
+              "expected": "no match: guidance never demonstrates a pinned suite count; add uses a counter-example quote only",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-d48272d979f599fba9a429bebdbf85b1",
+          "head": "e1a6c56d53673587eec95a53832515553a2ae39d",
+          "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
+          "opened": true,
+          "number": 324,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/324"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Actual risk matches classified medium. Kept medium, never downgrade. Diff narrower than assessment: planning.py:58 absent from diff. Two files, one component. Guidance prose plus guard tests. No API, wire, data, migration change. Guard tests pin new prose. No error path added: error-handling perspective unneeded. One reviewer covers both required perspectives, cap 2.",
+          "evidence": "Read full diff head e1a6c56. config/skills/process/define-done/SKILL.md:85-94: added no-count sentences, hunk @@-82,9+82,14. tests/sofa/test_process_guidance_guards.py:29-48: two new tests, existing guards intact. Criteria c1, c3 executable, cover both files. Touchpoint list matches diff files. planning.py:58 CONTRACTS untouched. No persistent format, no concurrency, no security surface. Rollback: git revert, readily-reversible per assessment.",
+          "head": "e1a6c56d53673587eec95a53832515553a2ae39d"
+        },
+        "adversarial_review": {
+          "head": "e1a6c56d53673587eec95a53832515553a2ae39d",
+          "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "counter-example-quote-vs-guard-format-ban": {
+              "attribution": "introduced",
+              "location": "config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')",
+              "scenario": "A future editor of the guidance strengthens the counter-example point with a literal illustration in the unittest output format, e.g. a line like 'Ran 42 tests is not the expected result', believing the new sentence permits quoting a count as a counter-example, and the guard test fails on assertNotRegex.",
+              "expected": "The prose this change adds and the guard this change adds agree on what the guidance file may contain: either the sentence is scoped to done-criteria documents written by skill users, or the counter-example allowance excludes the canonical quoting format the guard forbids.",
+              "observed": "The sentence conditionally permits quoting a count as a counter-example while the dedicated guard unconditionally forbids the canonical quoting format anywhere in SKILL.md; the supplied mutation proof (inserting 'A clean run prints Ran 42 tests.') already demonstrates that such a quote trips the guard. Currently harmless: the file carries no count, so the green suite passes; the conflict only bites on a future compliant-looking edit.",
+              "evidence": "Head e1a6c56d diff adds both the sentence (immediately after 'the prose never pins one.') and the assertNotRegex guard; the same pattern is criterion c3's bound grep, verified no-match; suite green 1178/1178 at head. The guard is a tripwire for the canonical format, not an exhaustive ban on every count phrasing, which caps the blast radius at one wasted edit cycle.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-d48272d979f599fba9a429bebdbf85b1, via the bounded polish pass",
+              "fix": "Reword the unpinned sentence so prose and guard agree, e.g. 'Quote a count only as a counter-example outside the unittest output form this file forbids, never as the expected result.' No assertIn covers this sentence, so the reword cannot trip either guard; both pinned sentences and the regex stay intact.",
+              "cause": "counter-example-quote-vs-guard-format-ban",
+              "signature": "76d796c3e3c2a491b7dcd7b3fe46e04cd6b1ad1f4b7409a8b9257ff0b09e9768"
+            }
+          },
+          "open": {
+            "counter-example-quote-vs-guard-format-ban": {
+              "attribution": "introduced",
+              "location": "config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')",
+              "scenario": "A future editor of the guidance strengthens the counter-example point with a literal illustration in the unittest output format, e.g. a line like 'Ran 42 tests is not the expected result', believing the new sentence permits quoting a count as a counter-example, and the guard test fails on assertNotRegex.",
+              "expected": "The prose this change adds and the guard this change adds agree on what the guidance file may contain: either the sentence is scoped to done-criteria documents written by skill users, or the counter-example allowance excludes the canonical quoting format the guard forbids.",
+              "observed": "The sentence conditionally permits quoting a count as a counter-example while the dedicated guard unconditionally forbids the canonical quoting format anywhere in SKILL.md; the supplied mutation proof (inserting 'A clean run prints Ran 42 tests.') already demonstrates that such a quote trips the guard. Currently harmless: the file carries no count, so the green suite passes; the conflict only bites on a future compliant-looking edit.",
+              "evidence": "Head e1a6c56d diff adds both the sentence (immediately after 'the prose never pins one.') and the assertNotRegex guard; the same pattern is criterion c3's bound grep, verified no-match; suite green 1178/1178 at head. The guard is a tripwire for the canonical format, not an exhaustive ban on every count phrasing, which caps the blast radius at one wasted edit cycle.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-d48272d979f599fba9a429bebdbf85b1, via the bounded polish pass",
+              "fix": "Reword the unpinned sentence so prose and guard agree, e.g. 'Quote a count only as a counter-example outside the unittest output form this file forbids, never as the expected result.' No assertIn covers this sentence, so the reword cannot trip either guard; both pinned sentences and the regex stay intact.",
+              "cause": "counter-example-quote-vs-guard-format-ban",
+              "signature": "76d796c3e3c2a491b7dcd7b3fe46e04cd6b1ad1f4b7409a8b9257ff0b09e9768"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "polish": {
+          "counter-example-quote-vs-guard-format-ban": {
+            "attribution": "introduced",
+            "location": "config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')",
+            "scenario": "A future editor of the guidance strengthens the counter-example point with a literal illustration in the unittest output format, e.g. a line like 'Ran 42 tests is not the expected result', believing the new sentence permits quoting a count as a counter-example, and the guard test fails on assertNotRegex.",
+            "expected": "The prose this change adds and the guard this change adds agree on what the guidance file may contain: either the sentence is scoped to done-criteria documents written by skill users, or the counter-example allowance excludes the canonical quoting format the guard forbids.",
+            "observed": "The sentence conditionally permits quoting a count as a counter-example while the dedicated guard unconditionally forbids the canonical quoting format anywhere in SKILL.md; the supplied mutation proof (inserting 'A clean run prints Ran 42 tests.') already demonstrates that such a quote trips the guard. Currently harmless: the file carries no count, so the green suite passes; the conflict only bites on a future compliant-looking edit.",
+            "evidence": "Head e1a6c56d diff adds both the sentence (immediately after 'the prose never pins one.') and the assertNotRegex guard; the same pattern is criterion c3's bound grep, verified no-match; suite green 1178/1178 at head. The guard is a tripwire for the canonical format, not an exhaustive ban on every count phrasing, which caps the blast radius at one wasted edit cycle.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-d48272d979f599fba9a429bebdbf85b1, via the bounded polish pass",
+            "fix": "Reword the unpinned sentence so prose and guard agree, e.g. 'Quote a count only as a counter-example outside the unittest output form this file forbids, never as the expected result.' No assertIn covers this sentence, so the reword cannot trip either guard; both pinned sentences and the regex stay intact.",
+            "cause": "counter-example-quote-vs-guard-format-ban",
+            "signature": "76d796c3e3c2a491b7dcd7b3fe46e04cd6b1ad1f4b7409a8b9257ff0b09e9768"
+          }
+        },
+        "review_findings_to_address": {
+          "counter-example-quote-vs-guard-format-ban": {
+            "attribution": "introduced",
+            "location": "config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')",
+            "scenario": "A future editor of the guidance strengthens the counter-example point with a literal illustration in the unittest output format, e.g. a line like 'Ran 42 tests is not the expected result', believing the new sentence permits quoting a count as a counter-example, and the guard test fails on assertNotRegex.",
+            "expected": "The prose this change adds and the guard this change adds agree on what the guidance file may contain: either the sentence is scoped to done-criteria documents written by skill users, or the counter-example allowance excludes the canonical quoting format the guard forbids.",
+            "observed": "The sentence conditionally permits quoting a count as a counter-example while the dedicated guard unconditionally forbids the canonical quoting format anywhere in SKILL.md; the supplied mutation proof (inserting 'A clean run prints Ran 42 tests.') already demonstrates that such a quote trips the guard. Currently harmless: the file carries no count, so the green suite passes; the conflict only bites on a future compliant-looking edit.",
+            "evidence": "Head e1a6c56d diff adds both the sentence (immediately after 'the prose never pins one.') and the assertNotRegex guard; the same pattern is criterion c3's bound grep, verified no-match; suite green 1178/1178 at head. The guard is a tripwire for the canonical format, not an exhaustive ban on every count phrasing, which caps the blast radius at one wasted edit cycle.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-d48272d979f599fba9a429bebdbf85b1, via the bounded polish pass",
+            "fix": "Reword the unpinned sentence so prose and guard agree, e.g. 'Quote a count only as a counter-example outside the unittest output form this file forbids, never as the expected result.' No assertIn covers this sentence, so the reword cannot trip either guard; both pinned sentences and the regex stay intact.",
+            "cause": "counter-example-quote-vs-guard-format-ban",
+            "signature": "76d796c3e3c2a491b7dcd7b3fe46e04cd6b1ad1f4b7409a8b9257ff0b09e9768",
+            "head_location": "config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')",
+            "head_revision": "e1a6c56d53673587eec95a53832515553a2ae39d"
+          }
+        },
+        "review_responses": {
+          "76d796c3e3c2a491b7dcd7b3fe46e04cd6b1ad1f4b7409a8b9257ff0b09e9768": "Reworded the counter-example sentence at config/skills/process/define-done/SKILL.md:88 so the prose allowance excludes the unittest output form the guard forbids. Both pinned assertIn sentences and assertNotRegex untouched; no count added."
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "1997b3219a796c01bac0bccf126db87d38d31c49170b025ad44471c29ce4474e",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Compared base b5e694e25cbc747cb9b2a102d2b4405ea93f7b35 and head e1a6c56d53673587eec95a53832515553a2ae39d from the supplied diff: one paragraph added to config/skills/process/define-done/SKILL.md step 6 (pass-condition statement, absolute-count prohibition, counter-example sentence) and two cases added to tests/sofa/test_process_guidance_guards.py. Verified from supplied executed records: full suite 1178/1178 at head vs 1176/1176 at base, delta exactly the two new cases; lint and mypy exit 0; both mutation proofs pass (rewording 'drifts'->'drift' at SKILL.md:88 turns test_define_done_forbids_absolute_suite_count red; inserting 'what they enable. A clean run prints Ran 42 tests.' turns test_define_done_guidance_carries_no_pinned_suite_count red), so both new guard surfaces are executed by checks, not unverified prose. Matched both assertIn strings word-for-word against the supplied head body after the documented whitespace normalization: exact matches. Traced beyond the diff: the three pre-existing guards in the module are untouched and green in the inventory; the paragraph has no other caller; the prose rule and criterion c3 share the same forbidden pattern r'Ran [0-9]+ tests', so guard and criterion agree. Criteria c1 and c3 carry verifier verdicts pass. Round 1 (first review): previous_findings is empty, so there is no prior open set to re-check and the divergence question cannot arise on a first round. Perspectives reviewed: review-behavior only; the remaining perspectives are the runner's fan-out, not merged here.\", \"findings\": [{\"id\": \"fb-1\", \"signature\": \"prose-permits-count-quote-guard-forbids-format\", \"cause\": \"counter-example-quote-vs-guard-format-ban\", \"location\": \"config/skills/process/define-done/SKILL.md step 6, new sentence 'Quote a count only as a counter-example, never as the expected result.' vs tests/sofa/test_process_guidance_guards.py::ProcessGuidanceTests::test_define_done_guidance_carries_no_pinned_suite_count (assertNotRegex r'Ran [0-9]+ tests')\", \"attribution\": \"introduced\", \"scenario\": \"A future editor of the guidance strengthens the counter-example point with a literal illustration in the unittest output format, e.g. a line like 'Ran 42 tests is not the expected result', believing the new sentence permits quoting a count as a counter-example, and the guard test fails on assertNotRegex.\", \"expected\": \"The prose this change adds and the guard this change adds agree on what the guidance file may contain: either the sentence is scoped to done-criteria documents written by skill users, or the counter-example allowance excludes the canonical quoting format the guard forbids.\", \"observed\": \"The sentence conditionally permits quoting a count as a counter-example while the dedicated guard unconditionally forbids the canonical quoting format anywhere in SKILL.md; the supplied mutation proof (inserting 'A clean run prints Ran 42 tests.') already demonstrates that such a quote trips the guard. Currently harmless: the file carries no count, so the green suite passes; the conflict only bites on a future compliant-looking edit.\", \"evidence\": \"Head e1a6c56d diff adds both the sentence (immediately after 'the prose never pins one.') and the assertNotRegex guard; the same pattern is criterion c3's bound grep, verified no-match; suite green 1178/1178 at head. The guard is a tripwire for the canonical format, not an exhaustive ban on every count phrasing, which caps the blast radius at one wasted edit cycle.\", \"impact\": \"indirect\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer of sofa-d48272d979f599fba9a429bebdbf85b1, via the bounded polish pass\", \"fix\": \"Reword the unpinned sentence so prose and guard agree, e.g. 'Quote a count only as a counter-example outside the unittest output form this file forbids, never as the expected result.' No assertIn covers this sentence, so the reword cannot trip either guard; both pinned sentences and the regex stay intact.\"}], \"retrospective\": {\"fit\": \"Right-sized: a two-file guidance change with two guard cases; diff, proofs, criteria and inventory reviewed in one sitting.\", \"missing\": \"Only the changed paragraph and the test module were supplied in full; the remainder of define-done/SKILL.md and neighbouring guidance files were not, so any count mention outside the supplied body could only be ruled out via the executed suite, not by direct reading.\", \"wanted\": \"The full guidance-file body (or the bound grep output for criterion c3) attached to the packet, so the no-count claim could be confirmed by direct scan instead of inferred from the green suite.\", \"cost\": \"Effort went to word-by-word matching of the guard assertIn strings against the supplied head body, and to re-deriving c3's binding after its criterion phrasing ('add uses a counter-example quote only') had to be reconciled with the no-match expectation.\", \"friction\": \"Criterion c3 is bound as a grep while its decisive evidence runs through a unittest case; the verifier note resolves it, but the criterion wording alone left that path ambiguous.\", \"cheaper\": \"unsure\", \"notes\": \"previous_findings was empty, so no convergence re-check applied. The single minor finding does not block: minor-only open findings route to the bounded polish pass and merge without another review.\"}, \"handover\": {\"done\": \"Review-behavior perspective complete for change sofa-d48272d979f599fba9a429bebdbf85b1 at head e1a6c56d53673587eec95a53832515553a2ae39d (base b5e694e2): SKILL.md step 6 no-count prose and two guard cases in tests/sofa/test_process_guidance_guards.py verified correct against criteria c1 and c3 (both verifier pass), lint and mypy clean, suite 1178/1178 at head vs 1176/1176 at base.\", \"remains\": \"Runner: fan-out and merge of the other perspectives for head e1a6c56d; optionally the bounded polish pass applying or declining the one-sentence reword from finding fb-1.\", \"next\": \"Open tests/sofa/test_process_guidance_guards.py beside config/skills/process/define-done/SKILL.md step 6 and decide on the fb-1 reword of the sentence 'Quote a count only as a counter-example, never as the expected result.'\", \"decided\": \"Verdict LGTM with one minor open finding; rejected alternative: filing no finding, because the new prose sentence conditionally permits quoting a count while the new guard unconditionally forbids the canonical format in the same file. change_risk low: guidance prose plus guard tests only, no public API change, rollback is a plain git revert of the commit.\", \"invariants\": \"The two assertIn pass-condition sentences and the assertNotRegex r'Ran [0-9]+ tests' pin stay intact; the three pre-existing guards in tests/sofa/test_process_guidance_guards.py stay unedited; the suite command stays the unfiltered full discover; no 'Ran N tests' example may be added to the guidance file.\", \"verified\": \"Cross-checked supplied executed records, not re-run: suite counts base 1176/1176 and head 1178/1178 with delta exactly the two new cases, lint and mypy exit 0, both mutation proofs pass showing each guard is red under its own mutation; matched both assertIn strings character-for-character against the supplied head body after the documented whitespace normalization.\", \"assumed\": \"That _norm collapses whitespace only, so the string matches are exact; that no other line of SKILL.md matches the forbidden regex, supported by the green suite but not independently re-scanned; that the 'Quote a count...' sentence can be reworded safely because no assertion pins it.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"First review round from the test-evidence perspective; previous_findings empty, nothing to restate. Scope: the two-file diff (config/skills/process/define-done/SKILL.md step 6 prose; two new guard cases in tests/sofa/test_process_guidance_guards.py), criteria c1/c3, guard_proofs, verification records, checks and test inventory at head e1a6c56d vs base b5e694e2. Scenarios checked: (1) rule presence \\u2014 both asserted sentences match the supplied SKILL.md body after _norm; the full unfiltered suite is green 1178/1178 at head, so the assertions hold against the real file. (2) No pinned count \\u2014 assertNotRegex 'Ran [0-9]+ tests' executed green in-suite; the c3 mutation inserting 'A clean run prints Ran 42 tests.' after 'what they enable.' turned the case red (proof pass), so the guard detects the exact wrong change the criterion forbids. (3) Red-before/green-after \\u2014 the no-count prose is absent at base b5e694e2 (suite 1176/1176), so assertIn is red on revert; head adds exactly the two new cases (1178 = 1176 + 2), delta carries nothing else. (4) Mutation sensitivity \\u2014 rewording 'drifts'->'drift' at SKILL.md:88 turned the c1 case red (proof pass), so the verbatim pin catches rewording, not only deletion. (5) The duplicated assertNotRegex is deliberate: guards dedupe by case keeping the first, so c3 needs its own dedicated case to carry its own mutation proof. (6) Removed/weakened coverage \\u2014 none: the diff only adds; the old closing sentences are re-added verbatim; the three pre-existing guard cases remain in the inventory and green. Tests are deterministic pure text assertions with no mocks or ordering dependence. Checks: lint, mypy, full suite 1178/1178 \\u2014 all green at head. Unavailable evidence: no standalone execution record for c3's bound grep command; the verifier scored it via the in-suite guard case executing the same no-match assertion, which I accept \\u2014 an executed equivalent decides. Noted limitation, not a defect: the regex enforces the canonical unittest summary format that criterion c3 itself specifies; the prose rationale sentence covers other phrasings for readers, and the task states the file must carry no pinned count at all, so a hypothetical future counter-example quote would correctly trip the guard. No material gap found: every guarantee this change promises is pinned by an executed, mutation-proven assertion.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: two files, two criteria; the runner had already supplied proofs and inventory, so the step was judging present evidence rather than re-deriving it.\", \"missing\": \"A standalone execution record for c3's bound grep command was absent; the verdict had to rest on the in-suite guard case as the executed equivalent.\", \"wanted\": \"The runner to record each bound-criterion command run individually, as it does for unittest cases, so c3 would not need the equivalence reasoning.\", \"cost\": \"Reading the diff, guard source, proof records and inventory; one re-derivation of why the two new cases duplicate the assertNotRegex before the guard-dedupe mechanic explained it.\", \"friction\": \"The reason for the intentional assertion duplication sat only inside guard evidence strings, not next to the diff, so it had to be re-derived before trusting it.\", \"cheaper\": \"yes\", \"notes\": \"No convergence comparison was possible: previous_findings was empty, so this is round 1 with an empty prior open set.\"}, \"handover\": {\"done\": \"Test-evidence review of head e1a6c56d for task sofa-d48272d979f599fba9a429bebdbf85b1 complete: verdict LGTM, change_risk low, zero findings; criteria c1 and c3 confirmed supported by executed, mutation-proven guard cases.\", \"remains\": \"Nothing for this perspective; the sibling perspective reports for the same head still need to be merged into the coordinated verdict.\", \"next\": \"Runner: combine this report with the other assigned perspectives for head e1a6c56d and route per the review-change-coordinator decision rules; no rework entry from this report.\", \"decided\": \"Accepted c3's in-suite guard case as the executed equivalent of the unrecorded standalone grep, rejecting the alternative of holding the criterion unverifiable, because an executed assertion inside the green suite decides. Accepted the regex's canonical-format scope because criterion c3 defines that exact grep; rejected demanding a broader pinned-count pattern as out of the criterion's contract.\", \"invariants\": \"Do not edit the three pre-existing guard cases in tests/sofa/test_process_guidance_guards.py; the two asserted no-count sentences in config/skills/process/define-done/SKILL.md step 6 must stay verbatim for the guards to stay green; the suite command stays the full unfiltered unittest discover.\", \"verified\": \"Suite 1178/1178 green at head vs 1176/1176 at base with the delta exactly the two new cases; both guard mutation proofs pass with each case red under its own mutation; assertIn strings match the supplied SKILL.md body after _norm; no diff removals or weakened coverage.\", \"assumed\": \"The supplied diff is the whole change; the de5bb13a intermediate baseline at 1177/1177 cited in guard evidence is an intermediate state consistent with the two guard cases landing in sequence; verdicts rest only on base b5e694e2 and head e1a6c56d records.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },

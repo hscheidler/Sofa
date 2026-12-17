@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-e6cc20a85c55614802784bb9417fbceb",
-  "rev": 32,
+  "rev": 50,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e8ff43bda62b3cea9c610f7a",
+    "expires": 1797499565.0659506
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e6cc20a85c55614802784bb9417fbceb",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-17T04:32:06Z",
+  "updated": "2026-12-17T08:27:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -98,7 +102,7 @@
         "src/sofa/profile.py:407-419",
         "tests/sofa/test_spec_workflow.py (new)"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "286dc0a3a1804dbcb934f4f2d4e67ae7",
       "approval_required": true,
       "decision": {
@@ -134,7 +138,7 @@
         "base": "480e91e0c1105c21142457066889273730676a75",
         "branch": "sofa/task-sofa-e6cc20a85c55614802784bb9417fbceb",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e6cc20a85c55614802784bb9417fbceb",
-        "head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
+        "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -379,7 +383,7 @@
           "test_spec_profile_pins_before_merge_human_gate",
           "test_spec_workflow_resolves_profile_and_processes"
         ],
-        "protection_head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
+        "protection_head": "1e2af4f414cfce5d479d11683ef9e6b7ec7e6ee1",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1564,33 +1568,33 @@
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_error_becomes_refused",
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused"
         ],
-        "test_inventory_revision": "fc59e51ebca428afb088c9dc897409f91073b3d1",
+        "test_inventory_revision": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
         "guards": [
           {
             "criterion": "C1-spec-profile-loads",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates",
-            "wrong_change": "Spec overlay merge drops the approval_gates top-level key, so load_profile(name='spec') returns a profile without gates and fails the spec gate requirement at validation.",
+            "wrong_change": "Spec overlay merge drops the approval_gates top-level key, so load_profile(name='spec') returns a profile without gates and validation rejects the missing spec gates.",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "            if key not in (\"base\", \"processes\", \"steps\"):",
-              "new": "            if key not in (\"base\", \"processes\", \"steps\", \"approval_gates\"):",
-              "note": "old matches head fc59e51 exactly once (load_profile spec branch)"
+              "old": "            if key not in (\"processes\", \"steps\"):",
+              "new": "            if key not in (\"processes\", \"steps\", \"approval_gates\"):",
+              "note": "old matches head 1e2af4f4 exactly once (load_profile overlay copy loop)"
             },
-            "evidence": "Mutation excludes approval_gates from the overlay key copy, src/sofa/profile.py:407-419 region, head fc59e51. Merged profile loses the key; validate_profile raises the spec gate require; guard case errors. guard_probe isolates the named case, expect {total:1, failed:1}. Mutation reverted after proof."
+            "evidence": "Mutation excludes approval_gates from the overlay key copy in load_profile, src/sofa/profile.py. Merged spec profile loses gates; validate_profile raises the spec gate require; guard case errors. guard_probe expect {total:1, failed:1}. Previous attempt failed here: stale preimage written against fc59e51 text forced a differential whose revert target still contains process.spec.yaml. This old matches head text, so the mutation proof runs."
           },
           {
             "criterion": "C2-sofa-profile-unchanged",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads",
-            "wrong_change": "Spec overlay branch widened to the sofa profile name, so the sofa load path applies process.spec.yaml and approval_gates reaches the sofa profile; load then fails the sofa no-gates rule.",
+            "wrong_change": "Spec overlay branch widened to the sofa profile name, so process.spec.yaml is merged into the sofa load and approval_gates reaches the sofa profile.",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "    if profile == \"spec\":",
-              "new": "    if profile in (\"spec\", \"sofa\"):",
-              "note": "old matches head fc59e51 exactly once"
+              "old": "    if name == \"spec\":",
+              "new": "    if name in (\"spec\", \"sofa\"):",
+              "note": "old matches head 1e2af4f4 exactly once (load_profile spec branch)"
             },
-            "evidence": "Mutation widens the overlay branch condition, src/sofa/profile.py load_profile, head fc59e51. load_profile(name='sofa') then applies the spec overlay, merged profile carries approval_gates, sofa no-gates require raises, guard case errors. expect {total:1, failed:1}. Reverted after proof."
+            "evidence": "Mutation applies the spec overlay on the sofa load path. Merged sofa profile carries approval_gates; validation still passes, so the guard's assertNotIn('approval_gates', p) fails. guard_probe expect {total:1, failed:1}. Previous preimage used the old variable name and was stale at head."
           },
           {
             "criterion": "C3-spec-workflow-resolves",
@@ -1601,9 +1605,9 @@
               "path": "config/workflows/spec-driven.json",
               "old": "  \"profile\": \"spec\"",
               "new": "  \"profile\": \"sofa\"",
-              "note": "old matches head fc59e51 exactly once"
+              "note": "old matches head 1e2af4f4 exactly once"
             },
-            "evidence": "Mutation retargets the workflow profile key, config/workflows/spec-driven.json head fc59e51. resolve_workflow returns profile 'sofa'; guard's assertEqual(resolved['profile'],'spec') fails. expect {total:1, failed:1}. Reverted after proof."
+            "evidence": "Mutation retargets the workflow profile key. resolve_workflow returns profile 'sofa'; the guard's assertEqual(resolved['profile'], 'spec') fails. Proof passed by mutation at head 1e2af4f4 in the previous round; unchanged."
           },
           {
             "criterion": "C9-defect-refactoring-gated",
@@ -1614,9 +1618,9 @@
               "path": "config/process/process.spec.yaml",
               "old": "    graph: reproduce -> bisect-blame -> diagnostic-coverage -> group-defect-themes -> classify -> incremental-design -> define-done -> plan-tasks",
               "new": "    graph: reproduce -> bisect-blame -> diagnostic-coverage -> classify -> incremental-design -> define-done -> plan-tasks",
-              "note": "old matches head fc59e51 exactly once"
+              "note": "old matches head 1e2af4f4 exactly once (internal-defect graph)"
             },
-            "evidence": "Mutation deletes group-defect-themes from the spec defect graph, config/process/process.spec.yaml head fc59e51. Guard asserts the exact split graph list including group-defect-themes; list mismatch fails the case. Load still validates (no gate step removed). expect {total:1, failed:1}. Reverted after proof."
+            "evidence": "Mutation deletes group-defect-themes from the spec defect graph. Load still validates (gates remain declared steps); the guard asserts the exact split graph list and the missing step fails the assertEqual. Proof passed by mutation at head 1e2af4f4 in the previous round; unchanged."
           },
           {
             "criterion": "C10-ktlo-operations-untouched",
@@ -1627,9 +1631,9 @@
               "path": "config/process/process.spec.yaml",
               "old": "  - incremental-design",
               "new": "  - incremental-design\n  - classify-indirect",
-              "note": "old matches head fc59e51 exactly once"
+              "note": "old matches head 1e2af4f4 exactly once (approval_gates list)"
             },
-            "evidence": "Mutation appends classify-indirect to spec approval_gates, config/process/process.spec.yaml head fc59e51. Load still validates (classify-indirect is a declared graph step), guard's assertNotIn('classify-indirect', approval_gates) fails. expect {total:1, failed:1}. Reverted after proof."
+            "evidence": "Mutation appends classify-indirect to spec approval_gates. Load still validates (declared graph step); the guard's assertNotIn('classify-indirect', approval_gates) fails. Proof passed by mutation at head 1e2af4f4 in the previous round; unchanged."
           },
           {
             "criterion": "C11-merge-approval-unchanged",
@@ -1640,24 +1644,71 @@
               "path": "config/process/process.spec.yaml",
               "old": "    before_merge: human-gate",
               "new": "    before_merge: rework",
-              "note": "old matches head fc59e51 exactly once"
+              "note": "old matches head 1e2af4f4 exactly once (validate-and-merge process)"
             },
-            "evidence": "Mutation retargets before_merge in the spec overlay, config/process/process.spec.yaml head fc59e51. Merged profile fails the load-time human-approval require, guard case errors before its assert. expect {total:1, failed:1}. Reverted after proof."
+            "evidence": "Mutation retargets before_merge in the spec overlay. Merged profile fails the load-time human-approval require, so the guard case errors before its assert. Proof passed by mutation at head 1e2af4f4 in the previous round; unchanged."
           }
         ],
-        "implement_head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
+        "implement_head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
         "corrections": 2,
-        "last_correction": "guard proof failed: C1-spec-profile-loads (tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates, src/sofa/profile.py): the suite failed, but not on the guard's own case | and 3 more line(s) | criterion C3-spec-workflow-resolves has no executed guard proof | stale guard proof: C3-spec-workflow-resolves (tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_workflow_resolves_profile_and_processes, src/sofa/profile.py) at head fc59e51ebca428afb088c9dc897409f91073b3d1: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Resolve the M1 project profile and the files it actually binds.\"\"\"\n2: \n3: import hashlib\n4: import re\n5: from pathlib import Path\n6: \n7: import yaml\n8: \n9: from .baseline import APPLICATION, CHECKS\n10: \n11: LIBRARY = Path(__file__).resolve().parents[1]\n12: INSTALLED = LIBRARY.parent.name == \"l",
+        "last_correction": "guard proof failed: C1-spec-profile-loads (tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates, src/sofa/profile.py): the guard stayed green with the implementation reverted to fc59e51ebca4 | and 1 more line(s)",
         "guard_proof_carry": {
-          "head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
-          "digest": "6e90de632ecdd925b488fd1de32cb59e231409d00d788b87e26369f7e745d080",
+          "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
+          "digest": "e0267599ee4b56288c444fd43be00b11bf061412a2973ce78f03b9640355bb3c",
           "proofs": [
+            {
+              "criterion": "C1-spec-profile-loads",
+              "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates",
+              "path": "src/sofa/profile.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+            },
+            {
+              "criterion": "C2-sofa-profile-unchanged",
+              "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads",
+              "path": "src/sofa/profile.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+            },
+            {
+              "criterion": "C3-spec-workflow-resolves",
+              "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_workflow_resolves_profile_and_processes",
+              "path": "config/workflows/spec-driven.json",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+            },
+            {
+              "criterion": "C9-defect-refactoring-gated",
+              "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_defect_and_refactoring_graphs_carry_gates",
+              "path": "config/process/process.spec.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+            },
+            {
+              "criterion": "C10-ktlo-operations-untouched",
+              "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_ktlo_graph_matches_sofa_and_gates_exclude_ktlo_steps",
+              "path": "config/process/process.spec.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+            },
             {
               "criterion": "C11-merge-approval-unchanged",
               "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_pins_before_merge_human_gate",
-              "path": "src/sofa/profile.py",
+              "path": "config/process/process.spec.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
             }
           ]
         },
@@ -1666,48 +1717,324 @@
             "criterion": "C1-spec-profile-loads",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates",
             "path": "src/sofa/profile.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
           },
           {
             "criterion": "C2-sofa-profile-unchanged",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads",
             "path": "src/sofa/profile.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+          },
+          {
+            "criterion": "C3-spec-workflow-resolves",
+            "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_workflow_resolves_profile_and_processes",
+            "path": "config/workflows/spec-driven.json",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
           },
           {
             "criterion": "C9-defect-refactoring-gated",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_defect_and_refactoring_graphs_carry_gates",
-            "path": "src/sofa/profile.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "path": "config/process/process.spec.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
           },
           {
             "criterion": "C10-ktlo-operations-untouched",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_ktlo_graph_matches_sofa_and_gates_exclude_ktlo_steps",
-            "path": "src/sofa/profile.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "path": "config/process/process.spec.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
           },
           {
             "criterion": "C11-merge-approval-unchanged",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_pins_before_merge_human_gate",
-            "path": "src/sofa/profile.py",
+            "path": "config/process/process.spec.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
           }
         ],
-        "guard_rejections": [
-          {
-            "criterion": "C3-spec-workflow-resolves",
-            "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_workflow_resolves_profile_and_processes",
-            "path": "src/sofa/profile.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Resolve the M1 project profile and the files it actually binds.\"\"\"\n2: \n3: import hashlib\n4: import re\n5: from pathlib import Path\n6: \n7: import yaml\n8: \n9: from .baseline import APPLICATION, CHECKS\n10: \n11: LIBRARY = Path(__file__).resolve().parents[1]\n12: INSTALLED = LIBRARY.parent.name == \"libexec\"\n13: ROOT = LIBRARY.parents[1] / \"share/sofa\" if INSTALLED else LIBRARY.parent\n14: TERMINALS = {\"closed-duplicate\", \"closed-with-reason\", \"closed-unsuccessful\", \"closed-successful\"}\n15: \n16: \n17: class _Loader(yaml.SafeLoader):\n18:     def construct_mapping(self, node, deep=False):\n19:         result = super().construct_mapping(node, deep)\n20:         require(len(result) == len(node.value), f\"duplicate YAML key at {node.start_mark}\")"
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1-spec-profile-loads",
+              "verdict": "pass",
+              "evidence": "Guard case tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates in head inventory d3a50cfa; full suite 1182/1182 green; mutation proof pass (overlay-copy mutation drops approval_gates, validate_profile raises, guard_probe failed 1/1). Head config/process/process.spec.yaml:2-5: project sofa, gates [design, incremental-design]."
+            },
+            {
+              "id": "C2-sofa-profile-unchanged",
+              "verdict": "pass",
+              "evidence": "Both named cases in head inventory (ProfileTests.test_both_project_profiles_validate_and_bind_skills, SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads); suite green; proof pass (mutation applies spec overlay on sofa load, assertNotIn fails). src/sofa/profile.py base-less branch requires approval_gates absent. Note: literal -k pattern is not a substring of the guard method name; executed binding is proof record + inventory."
+            },
+            {
+              "id": "C3-spec-workflow-resolves",
+              "verdict": "pass",
+              "evidence": "Case test_spec_workflow_resolves_profile_and_processes in inventory; suite green; proof pass (profile-key mutation flips resolved profile, assertEqual fails). Head config/workflows/spec-driven.json binds profile spec, extends shared:default.json. Ktlo-equality clause of this criterion is sensorized by the C10 guard (green, proven)."
+            },
+            {
+              "id": "C9-defect-refactoring-gated",
+              "verdict": "pass",
+              "evidence": "Case test_spec_defect_and_refactoring_graphs_carry_gates in inventory; suite green; proof pass (graph mutation drops group-defect-themes, exact-list assertEqual fails). config/process/process.spec.yaml:8 internal-defect graph reproduce->bisect-blame->diagnostic-coverage->group-defect-themes->classify->incremental-design->define-done->plan-tasks; :10 refactoring graph; :13-23 declare both steps in steps block. Literal -k pattern does not match case name; binding is proof record + inventory."
+            },
+            {
+              "id": "C10-ktlo-operations-untouched",
+              "verdict": "pass",
+              "evidence": "Case test_spec_ktlo_graph_matches_sofa_and_gates_exclude_ktlo_steps in inventory; suite green; proof pass (classify-indirect appended to gates fails assertNotIn). Overlay overrides no imported-ktlo process, so merged spec inherits sofa's graph and step entries; gates only [design, incremental-design] (process.spec.yaml:3-5). Literal -k pattern does not match case name; binding is proof record + inventory."
+            },
+            {
+              "id": "C11-merge-approval-unchanged",
+              "verdict": "pass",
+              "evidence": "Implement diff base 480e91e0->head d3a50cfa contains no src/sofa/delivery.py hunk and no hunk before base src/sofa/profile.py:377, so the :301 before_merge pin is unchanged. Head process.spec.yaml:12 pins validate-and-merge before_merge: human-gate; guard test_spec_profile_pins_before_merge_human_gate in inventory, suite green, proof pass (retarget to rework errors at load-time require). Stated gap stands: no test pins approval in tests/sofa/test_delivery.py; delivery.py surface checked from diff only."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right size. Six criteria, one sitting.",
+            "missing": "No per-criterion command outputs supplied. Literal -k runs absent from checks.",
+            "wanted": "Runner executes literal bound-check commands once, records exit per criterion.",
+            "cost": "Effort went to guard names vs criteria -k patterns; reading profile.py overlay merge.",
+            "friction": "Criteria -k patterns mismatch guard method names. Touchpoint line ranges exclude actual hunks (profile.py:377-382, 416-422).",
+            "cheaper": "unsure",
+            "notes": "citation_gaps keys are bare tokens ('delivery.py', 'process.spec.yaml'): resolution artifacts, not absence. Resolved from attached head sources and diff."
+          },
+          "handover": {
+            "done": "Verified sofa-e6cc20a85c55614802784bb9417fbceb at head d3a50cfa vs base 480e91e0. Six criteria scored pass. Integrity sensors-intact. Suite 1182/1182, lint+mypy zero diagnostics, no new diagnostics vs baseline 1176/1176. Mutation proofs pass all six guards.",
+            "remains": "Runner-owned: verify-quality, adversarial review, merge. Review judges scope: hunks at base src/sofa/profile.py:377-382 and 416-422 vs touchpoint ranges profile.py:184-310, 407-419 (same two functions, outside declared line slices).",
+            "next": "Runner binds this verification to head d3a50cfa and opens verify-quality.",
+            "decided": "All six pass from executed evidence: head inventory lists six test_spec_workflow guards; suite green; each proof failed its own case at head (guard_probe failed 1/1). C11 pass: no delivery.py hunk in implement diff, no hunk before base line 377, process.spec.yaml:12 pin. Rejected alternative: unverifiable for C2/C9/C10 over -k pattern mismatch \u2014 inventory+suite+proof standard decides.",
+            "invariants": "Protected sensor tests/sofa/test_spec_workflow.py (protection commit; adding it is intact). before_merge human-gate pins: src/sofa/profile.py and config/process/process.spec.yaml:12. Ktlo/operations untouched per operator answer sofa-qljhpcsey6wamuvc.",
+            "verified": "Post checks executed at head: ruff clean, mypy clean, unittest 1182/1182 unfiltered. Six mutation proofs at head d3a50cfa. Implement diff touches only config/process/process.spec.yaml, config/workflows/spec-driven.json, src/sofa/profile.py, tests/sofa/test_spec_workflow.py.",
+            "assumed": "Literal -k patterns in C2/C9/C10 do not substring-match their guard method names (unittest -k matches the test id); criteria binding rests on proof records and inventory, not the -k strings. process.sofa.yaml base body not attached; inherited ktlo equality rests on the C10 guard assert. No shell here: nothing re-run locally."
           }
-        ]
+        },
+        "prediction": {
+          "probability": 0.86,
+          "checklist": {
+            "review-behavior": "behavior matches task. overlay merge: spec reads process.spec.yaml onto sofa base profile.py:438-458. internal-defect graph reproduce->bisect-blame->diagnostic-coverage->group-defect-themes->classify->incremental-design->define-done->plan-tasks process.spec.yaml:8. imported-refactoring classify-indirect->incremental-design->define-done->plan-tasks process.spec.yaml:10. enhancement not overridden - keeps design->classify per task. imported-ktlo, operations absent from overlay - untouched. validate-and-merge re-pinned before_merge human-gate, same value process.spec.yaml:11-12. project stays sofa process.spec.yaml:2. validator: gates optional list; base-less profile rejects key; base==sofa requires both gates; gate must be in steps AND in declared graph profile.py:403-418. no caller-visible change to mvp/sofa loads. no blocking defect found.",
+            "review-test-evidence": "criteria map to guards. C1<->test_spec_workflow.py:33 load spec, assert gates, wrong gate name raises. C2<->:42 sofa loads, key absent, key raises. C3<->:50 resolve_workflow spec-driven.json. C9<->:58 both graph orders. C10<->:72 ktlo graph + step entries equal sofa, gates exclude ktlo steps. C11 partly<->:84 before_merge guard; delivery.py check is grep/diff only, no test in test_delivery.py - gap pre-existing, noted in criterion. checks NOT run in this step: static review only, no criterion observed executing. mvp regression covered only by pre-existing test_profile.py, no new guard.",
+            "review-readability": "validator comment explains placement + base detection profile.py:400-403. clear. nit 1: else-branch message 'profile without a base does not declare approval_gates' also fires when base exists but != sofa - misleading profile.py:418. nit 2: dead ROOT = None, unused tests/sofa/test_spec_workflow.py:14. nit 3: validator conflates base=='sofa' with 'is spec' - future base-sofa overlay forced to both gates; documented intent, acceptable. no blocker.",
+            "review-error-handling": "distinct require messages: invalid list, duplicate gate, undeclared step, missing required gates, forbidden key profile.py:403-418. spec path failure modes covered: non-dict/wrong-base overlay, unknown process name, steps not mapping profile.py:438-458. missing process.spec.yaml -> FileNotFoundError from read(); file now exists, C1 documents before-state. residual, hypothesis level: no runtime consumer of approval_gates appears in supplied content - gates validated, enforcement path unverified. not a finding against this diff."
+          },
+          "retrospective": {
+            "fit": "right-sized. one diff, six criteria, static trace fits one sitting.",
+            "missing": "full sources. profile.py elided head+tail. process.sofa.yaml. project_config.py resolve_workflow. no shell, no criterion run results.",
+            "wanted": "criterion run logs on task. contents of process.sofa.yaml:260-330 and profile.py load_profile tail.",
+            "cost": "effort went to tracing hunk context, re-deriving load_profile cache semantics from elided code. no retries.",
+            "friction": "criteria cite lines invisible in diff (process.sofa.yaml:269, :311-321). resolve_workflow behavior unverifiable from supplied inputs.",
+            "cheaper": "yes",
+            "notes": "cache-aliasing hypothesis: if load_profile memoizes shared parsed objects, in-place overlay merge could pollute a cached sofa profile. not established from diff. C2 guard test_spec_workflow.py:42 would fail if real. left to runner checks."
+          },
+          "handover": {
+            "done": "reviewed diff 480e91e0..d3a50cfa for task sofa-e6cc20a85c55614802784bb9417fbceb. static trace of all four touchpoints vs criteria C1,C2,C3,C9,C10,C11. no finding above minor. two trivial nits logged.",
+            "remains": "1 run executable criteria C1,C2,C3,C9,C10 + C11 grep/diff. 2 confirm resolve_workflow accepts profile 'spec'. 3 locate runtime consumer of approval_gates. 4 full review round issuing verdict per Process Definition.md \u00a72 finding records.",
+            "next": "run: PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow tests.sofa.test_profile -v; attach output to task sofa-e6cc20a85c55614802784bb9417fbceb.",
+            "decided": "no rework demand: nits trivial/minor only, cannot force reject. rejected: flagging overlay-instead-of-full-copy as defect - criteria test behavior, not file shape. rejected: cache-pollution as finding - no evidence in supplied content, hypothesis only.",
+            "invariants": "delivery.py untouched. before_merge human-gate pinned process.spec.yaml:11-12. sofa/mvp profiles must not carry approval_gates. spec profile project key stays sofa. workflow file mirrors sofa-native pattern spec-driven.json:1-4.",
+            "verified": "static only. diff parsed, hunks traced against criteria and task description. nothing executed.",
+            "assumed": "process.sofa.yaml declares enhancement design->classify, validate-and-merge with before_merge pin, steps design/assess-finding/classify-indirect, graphs cover design+incremental-design. load_profile tail validates merged profile, returns (p, voc). resolve_workflow passes profile name to load_profile. no cache aliasing between spec and sofa loads."
+          }
+        },
+        "review": {
+          "base": "480e91e0c1105c21142457066889273730676a75",
+          "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
+          "stat": "config/process/process.spec.yaml  | 23 ++++++++++\n config/workflows/spec-driven.json |  4 ++\n src/sofa/profile.py               | 40 +++++++++++++++++\n tests/sofa/test_spec_workflow.py  | 90 +++++++++++++++++++++++++++++++++++++++\n 4 files changed, 157 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1182,
+                  "passed": 1182
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1-spec-profile-loads",
+                "verdict": "pass",
+                "evidence": "Guard case tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates in head inventory d3a50cfa; full suite 1182/1182 green; mutation proof pass (overlay-copy mutation drops approval_gates, validate_profile raises, guard_probe failed 1/1). Head config/process/process.spec.yaml:2-5: project sofa, gates [design, incremental-design]."
+              },
+              {
+                "id": "C2-sofa-profile-unchanged",
+                "verdict": "pass",
+                "evidence": "Both named cases in head inventory (ProfileTests.test_both_project_profiles_validate_and_bind_skills, SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads); suite green; proof pass (mutation applies spec overlay on sofa load, assertNotIn fails). src/sofa/profile.py base-less branch requires approval_gates absent. Note: literal -k pattern is not a substring of the guard method name; executed binding is proof record + inventory."
+              },
+              {
+                "id": "C3-spec-workflow-resolves",
+                "verdict": "pass",
+                "evidence": "Case test_spec_workflow_resolves_profile_and_processes in inventory; suite green; proof pass (profile-key mutation flips resolved profile, assertEqual fails). Head config/workflows/spec-driven.json binds profile spec, extends shared:default.json. Ktlo-equality clause of this criterion is sensorized by the C10 guard (green, proven)."
+              },
+              {
+                "id": "C9-defect-refactoring-gated",
+                "verdict": "pass",
+                "evidence": "Case test_spec_defect_and_refactoring_graphs_carry_gates in inventory; suite green; proof pass (graph mutation drops group-defect-themes, exact-list assertEqual fails). config/process/process.spec.yaml:8 internal-defect graph reproduce->bisect-blame->diagnostic-coverage->group-defect-themes->classify->incremental-design->define-done->plan-tasks; :10 refactoring graph; :13-23 declare both steps in steps block. Literal -k pattern does not match case name; binding is proof record + inventory."
+              },
+              {
+                "id": "C10-ktlo-operations-untouched",
+                "verdict": "pass",
+                "evidence": "Case test_spec_ktlo_graph_matches_sofa_and_gates_exclude_ktlo_steps in inventory; suite green; proof pass (classify-indirect appended to gates fails assertNotIn). Overlay overrides no imported-ktlo process, so merged spec inherits sofa's graph and step entries; gates only [design, incremental-design] (process.spec.yaml:3-5). Literal -k pattern does not match case name; binding is proof record + inventory."
+              },
+              {
+                "id": "C11-merge-approval-unchanged",
+                "verdict": "pass",
+                "evidence": "Implement diff base 480e91e0->head d3a50cfa contains no src/sofa/delivery.py hunk and no hunk before base src/sofa/profile.py:377, so the :301 before_merge pin is unchanged. Head process.spec.yaml:12 pins validate-and-merge before_merge: human-gate; guard test_spec_profile_pins_before_merge_human_gate in inventory, suite green, proof pass (retarget to rework errors at load-time require). Stated gap stands: no test pins approval in tests/sofa/test_delivery.py; delivery.py surface checked from diff only."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right size. Six criteria, one sitting.",
+              "missing": "No per-criterion command outputs supplied. Literal -k runs absent from checks.",
+              "wanted": "Runner executes literal bound-check commands once, records exit per criterion.",
+              "cost": "Effort went to guard names vs criteria -k patterns; reading profile.py overlay merge.",
+              "friction": "Criteria -k patterns mismatch guard method names. Touchpoint line ranges exclude actual hunks (profile.py:377-382, 416-422).",
+              "cheaper": "unsure",
+              "notes": "citation_gaps keys are bare tokens ('delivery.py', 'process.spec.yaml'): resolution artifacts, not absence. Resolved from attached head sources and diff."
+            },
+            "handover": {
+              "done": "Verified sofa-e6cc20a85c55614802784bb9417fbceb at head d3a50cfa vs base 480e91e0. Six criteria scored pass. Integrity sensors-intact. Suite 1182/1182, lint+mypy zero diagnostics, no new diagnostics vs baseline 1176/1176. Mutation proofs pass all six guards.",
+              "remains": "Runner-owned: verify-quality, adversarial review, merge. Review judges scope: hunks at base src/sofa/profile.py:377-382 and 416-422 vs touchpoint ranges profile.py:184-310, 407-419 (same two functions, outside declared line slices).",
+              "next": "Runner binds this verification to head d3a50cfa and opens verify-quality.",
+              "decided": "All six pass from executed evidence: head inventory lists six test_spec_workflow guards; suite green; each proof failed its own case at head (guard_probe failed 1/1). C11 pass: no delivery.py hunk in implement diff, no hunk before base line 377, process.spec.yaml:12 pin. Rejected alternative: unverifiable for C2/C9/C10 over -k pattern mismatch \u2014 inventory+suite+proof standard decides.",
+              "invariants": "Protected sensor tests/sofa/test_spec_workflow.py (protection commit; adding it is intact). before_merge human-gate pins: src/sofa/profile.py and config/process/process.spec.yaml:12. Ktlo/operations untouched per operator answer sofa-qljhpcsey6wamuvc.",
+              "verified": "Post checks executed at head: ruff clean, mypy clean, unittest 1182/1182 unfiltered. Six mutation proofs at head d3a50cfa. Implement diff touches only config/process/process.spec.yaml, config/workflows/spec-driven.json, src/sofa/profile.py, tests/sofa/test_spec_workflow.py.",
+              "assumed": "Literal -k patterns in C2/C9/C10 do not substring-match their guard method names (unittest -k matches the test id); criteria binding rests on proof records and inventory, not the -k strings. process.sofa.yaml base body not attached; inherited ktlo equality rests on the C10 guard assert. No shell here: nothing re-run locally."
+            }
+          },
+          "prediction": {
+            "probability": 0.86,
+            "checklist": {
+              "review-behavior": "behavior matches task. overlay merge: spec reads process.spec.yaml onto sofa base profile.py:438-458. internal-defect graph reproduce->bisect-blame->diagnostic-coverage->group-defect-themes->classify->incremental-design->define-done->plan-tasks process.spec.yaml:8. imported-refactoring classify-indirect->incremental-design->define-done->plan-tasks process.spec.yaml:10. enhancement not overridden - keeps design->classify per task. imported-ktlo, operations absent from overlay - untouched. validate-and-merge re-pinned before_merge human-gate, same value process.spec.yaml:11-12. project stays sofa process.spec.yaml:2. validator: gates optional list; base-less profile rejects key; base==sofa requires both gates; gate must be in steps AND in declared graph profile.py:403-418. no caller-visible change to mvp/sofa loads. no blocking defect found.",
+              "review-test-evidence": "criteria map to guards. C1<->test_spec_workflow.py:33 load spec, assert gates, wrong gate name raises. C2<->:42 sofa loads, key absent, key raises. C3<->:50 resolve_workflow spec-driven.json. C9<->:58 both graph orders. C10<->:72 ktlo graph + step entries equal sofa, gates exclude ktlo steps. C11 partly<->:84 before_merge guard; delivery.py check is grep/diff only, no test in test_delivery.py - gap pre-existing, noted in criterion. checks NOT run in this step: static review only, no criterion observed executing. mvp regression covered only by pre-existing test_profile.py, no new guard.",
+              "review-readability": "validator comment explains placement + base detection profile.py:400-403. clear. nit 1: else-branch message 'profile without a base does not declare approval_gates' also fires when base exists but != sofa - misleading profile.py:418. nit 2: dead ROOT = None, unused tests/sofa/test_spec_workflow.py:14. nit 3: validator conflates base=='sofa' with 'is spec' - future base-sofa overlay forced to both gates; documented intent, acceptable. no blocker.",
+              "review-error-handling": "distinct require messages: invalid list, duplicate gate, undeclared step, missing required gates, forbidden key profile.py:403-418. spec path failure modes covered: non-dict/wrong-base overlay, unknown process name, steps not mapping profile.py:438-458. missing process.spec.yaml -> FileNotFoundError from read(); file now exists, C1 documents before-state. residual, hypothesis level: no runtime consumer of approval_gates appears in supplied content - gates validated, enforcement path unverified. not a finding against this diff."
+            },
+            "retrospective": {
+              "fit": "right-sized. one diff, six criteria, static trace fits one sitting.",
+              "missing": "full sources. profile.py elided head+tail. process.sofa.yaml. project_config.py resolve_workflow. no shell, no criterion run results.",
+              "wanted": "criterion run logs on task. contents of process.sofa.yaml:260-330 and profile.py load_profile tail.",
+              "cost": "effort went to tracing hunk context, re-deriving load_profile cache semantics from elided code. no retries.",
+              "friction": "criteria cite lines invisible in diff (process.sofa.yaml:269, :311-321). resolve_workflow behavior unverifiable from supplied inputs.",
+              "cheaper": "yes",
+              "notes": "cache-aliasing hypothesis: if load_profile memoizes shared parsed objects, in-place overlay merge could pollute a cached sofa profile. not established from diff. C2 guard test_spec_workflow.py:42 would fail if real. left to runner checks."
+            },
+            "handover": {
+              "done": "reviewed diff 480e91e0..d3a50cfa for task sofa-e6cc20a85c55614802784bb9417fbceb. static trace of all four touchpoints vs criteria C1,C2,C3,C9,C10,C11. no finding above minor. two trivial nits logged.",
+              "remains": "1 run executable criteria C1,C2,C3,C9,C10 + C11 grep/diff. 2 confirm resolve_workflow accepts profile 'spec'. 3 locate runtime consumer of approval_gates. 4 full review round issuing verdict per Process Definition.md \u00a72 finding records.",
+              "next": "run: PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow tests.sofa.test_profile -v; attach output to task sofa-e6cc20a85c55614802784bb9417fbceb.",
+              "decided": "no rework demand: nits trivial/minor only, cannot force reject. rejected: flagging overlay-instead-of-full-copy as defect - criteria test behavior, not file shape. rejected: cache-pollution as finding - no evidence in supplied content, hypothesis only.",
+              "invariants": "delivery.py untouched. before_merge human-gate pinned process.spec.yaml:11-12. sofa/mvp profiles must not carry approval_gates. spec profile project key stays sofa. workflow file mirrors sofa-native pattern spec-driven.json:1-4.",
+              "verified": "static only. diff parsed, hunks traced against criteria and task description. nothing executed.",
+              "assumed": "process.sofa.yaml declares enhancement design->classify, validate-and-merge with before_merge pin, steps design/assess-finding/classify-indirect, graphs cover design+incremental-design. load_profile tail validates merged profile, returns (p, voc). resolve_workflow passes profile name to load_profile. no cache aliasing between spec and sofa loads."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k profile_loads",
+              "expected": "load_profile(name='spec') returns project 'sofa' and approval_gates ['design','incremental-design']. Before: FileNotFoundError process.spec.yaml",
+              "id": "C1-spec-profile-loads",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_profile.py:33; tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills tests.sofa.test_spec_workflow -k sofa_has_no_approval_gates",
+              "expected": "sofa profile loads; 'approval_gates' absent from sofa profile. Guard green before and after",
+              "id": "C2-sofa-profile-unchanged",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k workflow_resolves",
+              "expected": "resolve_workflow(config/workflows/spec-driven.json) gives profile 'spec', processes include enhancement, internal-defect, imported-refactoring; imported-ktlo graph equals sofa's",
+              "id": "C3-spec-workflow-resolves",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k defect_refactoring_gated",
+              "expected": "spec defect graph order reproduce -> bisect-blame -> diagnostic-coverage -> group-defect-themes -> classify -> incremental-design -> define-done -> plan-tasks; refactoring graph classify-indirect -> incremental-design -> define-done -> plan-tasks; both steps declared in steps block",
+              "id": "C9-defect-refactoring-gated",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k ktlo_untouched",
+              "expected": "spec imported-ktlo graph and assess-finding/classify-indirect step entries equal sofa's; neither step in approval_gates (operator answer sofa-qljhpcsey6wamuvc)",
+              "id": "C10-ktlo-operations-untouched",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/delivery.py:415-455; src/sofa/profile.py:301",
+              "check": "git diff --exit-code src/sofa/delivery.py src/sofa/profile.py:301 region; plus grep -n 'before_merge: human-gate' config/process/process.spec.yaml",
+              "expected": "delivery.py and the before_merge pin unchanged; spec profile also pins before_merge: human-gate. No test pins approval in tests/sofa/test_delivery.py (gap)",
+              "id": "C11-merge-approval-unchanged",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-e6cc20a85c55614802784bb9417fbceb",
+          "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4",
+          "base": "480e91e0c1105c21142457066889273730676a75",
+          "opened": true,
+          "number": 325,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/325"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "\u2022 Classified high. Actual diff matches. Floor kept.\n\u2022 New operator-facing contract: approval_gates key validated, src/sofa/profile.py:380-398.\n\u2022 Loader gains spec overlay branch, src/sofa/profile.py:438-460.\n\u2022 Scope: 2 new config files, 1 module, 1 test module.\n\u2022 No b-tree, no store migration, no layer-boundary change.\n\u2022 Extreme criteria absent; high retained, not raised.\n\u2022 Subset chosen: review-behavior, review-test-evidence, review-error-handling.\n\u2022 Error-handling covers new require() failure modes in validator and overlay loader.\n\u2022 Readability, component-design, state-resources, data-durability, architecture dropped: no changed surface for them.\n\u2022 Reviewers 2 within cap 3: one reads loader+validator code paths, one audits test pinning.",
+          "evidence": "\u2022 Read full diff, base 480e91e0, head d3a50cfa.\n\u2022 config/process/process.spec.yaml:1-23 new; base sofa, gates design+incremental-design, before_merge human-gate.\n\u2022 config/workflows/spec-driven.json:1-4 new; extends shared:default.json, profile spec.\n\u2022 src/sofa/profile.py:380-398: gate list check, duplicate check, gates \u2286 declared steps and graphs, base-conditional rules.\n\u2022 src/sofa/profile.py:438-460: spec\u2192sofa overlay, per-process update, steps merge, extend-sofa require.\n\u2022 Diff contains no src/sofa/delivery.py or pin-region change (criterion C11).\n\u2022 tests/sofa/test_spec_workflow.py:1-90 maps criteria C1, C2, C3, C9, C10 plus before_merge pin.\n\u2022 Assessment named decisions.py, runner.py, project_config.py; none appear in diff. Actual risk not above classified.\n\u2022 Rollback: plain revert; no persistent format touched. Matches classified readily-reversible.",
+          "head": "d3a50cfa9f6d57f86ab88b482aeaa65e456ac4d4"
+        }
       }
     }
   },
