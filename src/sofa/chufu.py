@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -62,7 +63,11 @@ def pool_local_models():
     """
     try:
         return model_pools.local_ids(registry_document())
-    except REGISTRY_READ_ERRORS:
+    except REGISTRY_READ_ERRORS as exc:
+        # A narrowed freeze is an operator-visible event, not a silent default: the controller's
+        # registry reader logs planner.providers_unavailable for the same failure family.
+        print(f"chufu.registry_unavailable: {exc}; delivery freeze falls back to the implementer alias",
+              file=sys.stderr, flush=True)
         return None
 
 

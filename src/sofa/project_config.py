@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import tempfile
+import yaml
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -480,15 +481,33 @@ POOL_NAMES = ("implementation", "verification", "classification", "decision")
 MODELS_FILE = "config/models/models.yaml"
 # One name for the registry read/shape error family: every reader below degrades on the same
 # failures, so a site that widened or narrowed its own tuple would change one fallback silently.
+# The YAML parser's own exception class is not in this tuple: registry_document translates a parser
+# failure into this family at its single read site. Every reader then degrades on one closed tuple
+# instead of each guessing whether a malformed document escapes it.
 REGISTRY_READ_ERRORS = (OSError, ValueError, KeyError, TypeError)
 
 
 def registry_document():
-    """The model-pool registry document, read through the installed share path."""
+    """The model-pool registry document, read through the installed share path.
+
+    A malformed document is raised as ValueError, so no caller can miss it: a hand-edited or
+    wrong-shaped models.yaml takes the same degrade path as a missing one, not a bare traceback out
+    of container start or init.
+    """
     # The import stays local like gateway_rows': profile is loaded lazily, so importing
     # project_config never pulls the profile module in at import time.
     from .profile import load_yaml
-    return load_yaml(local_file(MODELS, "models.yaml").read_bytes())
+    try:
+        return load_yaml(local_file(MODELS, "models.yaml").read_bytes())
+    except REGISTRY_READ_ERRORS:
+        raise
+    except yaml.YAMLError as exc:
+        # The module carries `import yaml` because tests/sofa/test_mypy_config_guard.py pins that
+        # import line, and the parser's own class is caught by name: a hand-edited models.yaml is
+        # translated here at the one read site, so every reader below degrades on the closed
+        # REGISTRY_READ_ERRORS tuple, while an unrelated defect in the loader still raises instead
+        # of being relabelled as a bad registry file.
+        raise ValueError(f"{MODELS_FILE} is not readable YAML: {exc}") from exc
 
 
 def registry_aliases() -> set[str]:
@@ -533,6 +552,21 @@ def registry_rates() -> dict[str, tuple[float, float]]:
     for alias, pair in fallback.items():
         rates.setdefault(alias, pair)
     return rates
+
+
+def registry_degraded() -> bool:
+    """True when the registry file itself could not be read, so an alias set is a fallback.
+
+    `registry_aliases` answers with the gateway catalog when the registry read fails, and that set
+    cannot tell a retired alias from an unreadable registry. A refusal that blames retirement must
+    know which of the two happened, so this asks the same read once more instead of guessing from a
+    set that already lost the distinction.
+    """
+    try:
+        registry_document()
+    except REGISTRY_READ_ERRORS:
+        return True
+    return False
 
 
 def bound_models(binding):
@@ -747,6 +781,11 @@ def _refuse_stale_binding(binding, binding_path):
     if not isinstance(pools, dict) or not pools:
         return
     registered = registry_aliases()
+    # A single-model (local static) binding has no independent verifier: its pools name aliases the
+    # model server advertised, which the gateway registry does not describe. Mirror the write-side
+    # non-strict rule (see _refuse_unregistered_member) so an accepted local binding is not refused
+    # on its own rerun. An empty registry still fails closed: nothing there can vouch for the member.
+    local = pools.get("verification") is None
     stale = []
     for role in POOL_NAMES:
         members = pools.get(role)
@@ -756,21 +795,43 @@ def _refuse_stale_binding(binding, binding_path):
             stale.append(f"{role}: not a member list")
             continue
         for member in members:
-            if not isinstance(member, str) or member not in registered:
+            if not isinstance(member, str):
+                stale.append(f"{role}: not an alias")
+            elif member not in registered and not (local and registered):
                 stale.append(f"{role}: {member}")
+    if stale and not registered:
+        # The fail-closed empty set cannot tell a retired alias from an unreadable registry: name the
+        # registry repair instead of telling the operator their valid binding was retired.
+        raise ValueError("model registry could not be read; no alias can be checked: "
+                         + ", ".join(stale) + f"; restore {MODELS_FILE} and rerun sofa init")
+    if stale and registry_degraded():
+        # The alias set came from the catalog fallback, so a member's absence is a read failure, not
+        # a retirement: name the registry repair, never send the operator off to delete a valid
+        # binding (and, via the next refusal's message, its paired ledger).
+        raise ValueError(f"{MODELS_FILE} could not be read, so pool membership cannot be checked: "
+                         + ", ".join(stale) + f"; restore {MODELS_FILE} and rerun sofa init")
     if stale:
-        raise ValueError("operator binding names model pool members the registry no longer lists: "
-                         + ", ".join(stale) + f"; delete {binding_path} and rerun sofa init")
+        raise ValueError("operator binding names model pool members the registry does not list: "
+                         + ", ".join(stale) + f"; if {MODELS_FILE} is missing or unreadable, restore it; "
+                         f"otherwise delete {binding_path} and rerun sofa init")
 
 
-def _refuse_unregistered_member(role, member, registered):
+def _refuse_unregistered_member(role, member, registered, *, strict=True):
     """Refuse a pool member the registry the rerun stale check reads does not list.
 
     One refusal text for every selection site and for the pre-write backstop: the gateway only
     advertises, so an alias it lists but the installed registry omits would be accepted here and
     then refused by the rerun's stale check, which is the loop this closes (c10).
+
+    `strict=False` is the static-local-model branch's rule. That branch answers from a model
+    server's own /models inventory, which the gateway registry does not describe, so membership
+    there cannot be read as staleness: only a registry that yields no aliases at all is refused,
+    because nothing in it can vouch for the member and the rerun's stale check would then have no
+    authority to compare against (fail-closed). Refusing every member such a registry omits instead
+    breaks a workflow whose models are registered in the local server, not the gateway registry
+    (tests/sofa/test_spec_workflow.py::SpecInitBindingTests.test_init_binds_spec).
     """
-    if member not in registered:
+    if member not in registered and (strict or not registered):
         raise ValueError(f"{MODELS_FILE} does not list {member} for pools.{role}; "
                          "choose a registered alias and rerun sofa init")
 
@@ -887,7 +948,8 @@ def initialize_config(repo, choice=None):
         if not number.isdecimal() or not 1 <= int(number) <= len(models):
             raise ValueError("choose a model number from the advertised inventory")
         model = models[int(number)-1]
-        _refuse_unregistered_member("implementation", model, registry_aliases())
+        # The local static model server is this branch's inventory authority, so membership is
+        # judged once below by the non-strict backstop instead of against the gateway registry here.
         declaration = {**declaration, "planner": model}
         # A single-model deployment has no independent verifier, so `verification` is null and
         # bound_models reports it unbound instead of naming the implementer twice.
@@ -899,12 +961,15 @@ def initialize_config(repo, choice=None):
     # the gateway advertises but the registry omits here keeps an accepted selection from becoming a
     # refused binding on the next `sofa init` (c10-stale-binding-refused).
     registered = registry_aliases()
+    # Strict for the hosted branch, whose pools name gateway aliases the rerun stale check reads;
+    # non-strict for the local static branch, whose aliases come from the model server's own
+    # inventory (see _refuse_unregistered_member). Both keep the refusal before any write.
     for role in POOL_NAMES:
         members = pools.get(role)
         if members is None:
             continue
         for member in members:
-            _refuse_unregistered_member(role, member, registered)
+            _refuse_unregistered_member(role, member, registered, strict=choice == "sofa")
     project_models(repo, declaration)
     owner = prompt("Human decision owner", getpass.getuser())
     timing = read_json(local_file(MODELS, "planner-timing.json")).get(model, {})

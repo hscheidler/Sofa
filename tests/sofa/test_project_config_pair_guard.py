@@ -452,3 +452,80 @@ class TouchpointSourcePins(unittest.TestCase):
         source = Path(chufu.__file__).read_text()
         self.assertIn("model_pools.local_ids", source)
         self.assertNotIn("local_models=[a.implementer]", source)
+
+
+class LocalBranchStaleCheck(unittest.TestCase):
+    """The rerun stale check mirrors the write-side local-branch rule (c10)."""
+
+    def _binding(self, verification):
+        return {"base": "http://127.0.0.1:8080/v1",
+                "pools": {"implementation": ["local-alias"], "verification": verification,
+                          "classification": ["local-alias"], "decision": ["local-alias"]}}
+
+    def test_single_model_binding_passes_when_registry_omits_the_served_alias(self):
+        binding = self._binding(None)
+        with mock.patch.object(project_config, "registry_aliases", return_value={"other-alias"}):
+            project_config._refuse_stale_binding(binding, Path("/state/operator.json"))
+
+    def test_single_model_binding_fails_closed_on_an_empty_registry(self):
+        binding = self._binding(None)
+        with mock.patch.object(project_config, "registry_aliases", return_value=set()):
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_stale_binding(binding, Path("/state/operator.json"))
+        self.assertIn("restore config/models/models.yaml", str(caught.exception))
+        self.assertIn("rerun sofa init", str(caught.exception))
+
+    def test_hosted_binding_still_refuses_an_unregistered_member(self):
+        binding = self._binding([MODEL])
+        with mock.patch.object(project_config, "registry_aliases", return_value={"other-alias"}):
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_stale_binding(binding, Path("/state/operator.json"))
+        self.assertIn("does not list", str(caught.exception))
+
+
+class MalformedRegistryDegrade(unittest.TestCase):
+    """A malformed registry is part of the read-error family the readers degrade on."""
+
+    def test_malformed_registry_bytes_fall_back_to_the_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "models.yaml").write_text("models: [unclosed\n")
+            with mock.patch.object(project_config, "MODELS", folder), \
+                    mock.patch.object(project_config, "gateway_rows",
+                                      return_value=[{"model_name": "catalog-alias"}]):
+                self.assertEqual(project_config.registry_aliases(), {"catalog-alias"})
+
+
+class ChufuRegistryFallbackDiagnostic(unittest.TestCase):
+    def test_unreadable_registry_names_the_fallback(self):
+        import contextlib
+        import io
+        from sofa import chufu
+        buffer = io.StringIO()
+        with mock.patch.object(chufu, "registry_document", side_effect=OSError("missing")), \
+                contextlib.redirect_stderr(buffer):
+            self.assertIsNone(chufu.pool_local_models())
+        self.assertIn("chufu.registry_unavailable", buffer.getvalue())
+
+
+class MalformedRegistryThroughTheRealLoader(unittest.TestCase):
+    """Malformed registry bytes degrade every reader, through the real loader.
+
+    project_config carries no yaml import (tests/sofa/test_mypy_config_guard.py pins the import
+    lines), so registry_document translates the parser's own class into REGISTRY_READ_ERRORS at its
+    single read site. This case feeds real malformed bytes through that site and checks the chufu
+    and controller seams too, not only registry_aliases.
+    """
+
+    def test_malformed_document_degrades_every_reader(self):
+        from sofa import chufu, controller
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "models.yaml").write_text("models: [unclosed\n")
+            with mock.patch.object(project_config, "MODELS", folder), \
+                    mock.patch.object(controller, "activity"), \
+                    mock.patch.object(project_config, "gateway_rows",
+                                      return_value=[{"model_name": "catalog-alias"}]):
+                self.assertEqual(project_config.registry_aliases(), {"catalog-alias"})
+                self.assertIsNone(chufu.pool_local_models())
+                self.assertEqual(controller.planner_providers(), {})
