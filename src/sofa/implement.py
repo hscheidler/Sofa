@@ -1291,6 +1291,17 @@ class Worker:
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
+            impl["verification"] = out
+            # An unproved criterion is an unmet one whatever the reply claims, so the guard gate runs before the
+            # verification shape check: a candidate whose verdicts would all pass still goes back to the step
+            # that owns the guard, never to the implementer. The acceptance check in Delivery.accept
+            # (src/sofa/delivery.py) compares the same two sets, so a gap that reached here could never be
+            # accepted anyway.
+            gaps = guard_gaps(m, impl.get("guard_proofs", []), impl.get("guard_rejections") or [],
+                              include_rejections=False)
+            if gaps:
+                return self.correct(task, m, "guard proof does not cover every done criterion: "
+                                    + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
             # The runner executes the criteria in its own worktree and stores the records, so a ``pass`` verdict
             # rests on a run this process made, not on the verifier's word.
             executions = run_criteria(tree, criteria(m["done_criteria"]))
