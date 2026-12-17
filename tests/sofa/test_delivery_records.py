@@ -10,10 +10,15 @@ so the guards are green before the change and still fail a wrong change to
 either surface.
 """
 
+import contextlib
 import inspect
+import re
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from sofa.delivery import check_verification
+from sofa import checks, delivery as delivery_module
+from sofa.delivery import Delivery, check_verification, digest
 
 ACCEPTS_RECORDS = "records" in inspect.signature(check_verification).parameters
 
@@ -27,6 +32,103 @@ def passed(*cids):
 
 def record(cid, status, exit_):
     return {"id": cid, "status": status, "exit": exit_}
+
+
+class CheckBuildRecords(unittest.TestCase):
+    """c6: check-build runs the kind=executable done criteria through ``run_criteria`` and stores their
+    records bound to the head that ran them. Red before the change, when the check-build branch had no
+    ``run_criteria`` caller, and red again if that wiring or its ordering is removed."""
+
+    def test_records_stored_with_verified_head_and_one_record_per_executable_criterion(self):
+        from sofa.delivery import Delivery
+        source = inspect.getsource(Delivery._advance)
+        start = source.index('step == "check-build"')
+        block = source[start:source.index('step == "verify-done"', start)]
+        self.assertIn("from .checks import run_criteria", block,
+                      "check-build must run the executable done criteria; a criterion nobody ran is never a pass")
+        self.assertRegex(block, r"rows = run_criteria\(tree, executable, timeout=",
+                         "the executable criteria must run at the revision check-build verified")
+        self.assertRegex(block, r'criterion_records"\] = \{"head": head, "records": ',
+                         "each record must be bound to the head that ran it, so verify-done can cross-check")
+        self.assertLess(block.index('if not result["passed"]'), block.index("rows = run_criteria(tree"),
+                        "no criterion runs when the configured checks failed")
+        # Deleting the block fails the assertIn/assertRegex above; a mutated block that runs the criteria twice,
+        # stores records before running them, or binds them to another head fails these \u2014 each is a promised
+        # fact of c6, so each has its own live needle.
+        self.assertEqual(len(re.findall(r"run_criteria\(", block)), 1,
+                         "the executable criteria run once per check-build, at the revision it verified")
+        self.assertLess(block.index("rows = run_criteria(tree"), block.index('criterion_records"]'),
+                        "the records are stored after the run that produced them")
+        self.assertIn('"head": head', block,
+                      "the stored records are bound to the head check-build verified")
+
+
+class VerifyDoneWiring(unittest.TestCase):
+    """c7: verify-done forwards the stored criterion records to ``check_verification``, so a verdict an
+    executed run contradicts routes to ``correct`` or a park and never to verify-quality. Red before the
+    change, when the gate was called with two arguments and the contradiction was invisible."""
+
+    def test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality(self):
+        from sofa.delivery import Delivery
+        source = inspect.getsource(Delivery._advance)
+        start = source.index('step == "verify-done"')
+        block = source[start:source.index('step == "verify-quality"', start)]
+        self.assertIn('records = (d.get("criterion_records") or {}).get("records")', block,
+                      "verify-done must read the records check-build stored for this revision")
+        self.assertIn("check_verification(out, defined, records=records)", block,
+                      "the gate must judge each verdict against the run behind it")
+        self.assertIn("verification_unverifiable(out)", block,
+                      "nothing failed but evidence was missing: park for a person, no corrective round")
+        self.assertIn("self.correct(task, step", block,
+                      "a contradicted or failed reply routes to correct, never straight to verify-quality")
+        # The gate call must carry the records as its own argument and never match by accident inside
+        # ``criterion_records=records``; and verify-quality is reached only after that gate answers True.
+        self.assertEqual(len(re.findall(r"check_verification\(out, defined, records=records\)", block)), 1,
+                         "the gate judges each verdict against the stored run, in one three-argument call")
+        self.assertLess(block.index("check_verification(out, defined, records=records)"),
+                        block.index('nxt = "verify-quality"'),
+                        "verify-quality is reached only after the records-carrying gate passes")
+
+
+class VerificationUnverifiable(unittest.TestCase):
+    """The park rule as behaviour, not as a source string: nothing failed and only evidence was missing. A later
+    tightening on one path alone would otherwise drift from the rule the other path applies, invisibly."""
+
+    @staticmethod
+    def reply(*verdicts, integrity="sensors-intact"):
+        return {"integrity": integrity,
+                "criteria": [dict(id="c%d" % i, verdict=v, evidence="evidence") for i, v in enumerate(verdicts)]}
+
+    def test_nothing_failed_and_evidence_missing_parks(self):
+        from sofa.delivery import verification_unverifiable
+        self.assertTrue(verification_unverifiable(self.reply("pass", "unverifiable")))
+        self.assertTrue(verification_unverifiable(self.reply("unverifiable")))
+
+    def test_a_failure_a_full_pass_or_touched_integrity_does_not_park(self):
+        from sofa.delivery import verification_unverifiable
+        self.assertFalse(verification_unverifiable(self.reply("pass")))
+        self.assertFalse(verification_unverifiable(self.reply("pass", "fail", "unverifiable")))
+        self.assertFalse(verification_unverifiable(self.reply("unverifiable", integrity="sensors-touched")))
+        self.assertFalse(verification_unverifiable(self.reply()))
+
+
+class CriterionFailureReason(unittest.TestCase):
+    """A corrective round or a park must name what is missing. A contradicted pass has no non-pass row, so the
+    stored record is what names it; without it the reason read "no criterion verdict" for the one case the
+    cross-check exists to catch."""
+
+    def test_contradicted_pass_is_named_with_its_record(self):
+        from sofa.delivery import criterion_failures
+        records = {"c6": dict(record("c6", "executed", 2), command="python -m unittest tests.sofa.test_x")}
+        reason = criterion_failures(passed("c6"), records)
+        self.assertIn("c6", reason)
+        self.assertIn("exit 2", reason)
+
+    def test_non_pass_row_keeps_its_own_evidence(self):
+        from sofa.delivery import criterion_failures
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c6", verdict="fail", evidence="suite red on the revision")]}
+        self.assertIn("c6 fail: suite red on the revision", criterion_failures(out))
 
 
 class VerifyRecords(unittest.TestCase):
@@ -66,3 +168,176 @@ class VerifyRecords(unittest.TestCase):
             self.assertTrue(check_verification(out, {"c1", "c2"}, records=records))
         else:
             self.assertTrue(check_verification(out, {"c1", "c2"}))
+
+
+class _Db:
+    """The one query _advance makes before it reads the task: the pool's pause flag."""
+
+    def execute(self, *_args):
+        return self
+
+    def fetchone(self):
+        return (0,)
+
+
+class _Tx:
+    """A stand-in for ``Ledger.transaction()``: a context manager yielding the paused query."""
+
+    def __enter__(self):
+        return _Db()
+
+    def __exit__(self, *_exc):
+        return False
+
+
+class _Ledger:
+    """Only the admission checks _advance performs; no run, hold or correction is accounted here."""
+
+    def transaction(self):
+        return _Tx()
+
+    def check_holds(self, _db):
+        pass
+
+    def active_event(self, _db):
+        return None
+
+
+class _Store:
+    def __init__(self, task):
+        self.task = task
+
+    def issue(self, _iid):
+        return self.task
+
+
+class AdvanceConformance(unittest.TestCase):
+    """d6d45978 / 7585125a: the new routing executed through ``Delivery._advance``, not read.
+
+    The source cases above pin that the wiring is present. These drive the real check-build and verify-done
+    branches of ``Delivery._advance`` with the worktree, the configured checks and the store stubbed, so the
+    record store, its head binding, the park (metadata, label, cursor removal) and the corrective routing are
+    all executed by a collected case instead of being asserted as source text."""
+
+    BASE = "a" * 40
+    HEAD = "b" * 40
+
+    def setUp(self):
+        self.calls = []
+        self.persisted = []
+        self.corrected = []
+        self.task = {}
+
+    def _persist(self, _store=None, _task=None, **kwargs):
+        self.persisted.append(kwargs)
+
+    def _run_criteria(self, _tree, listed, *, timeout=1800, **_kwargs):
+        self.calls.append("run_criteria")
+        return [{"id": c["id"], "status": "executed", "exit": 0, "command": c["check"], "reason": ""}
+                for c in listed]
+
+    def _checks(self, passed=True):
+        def run(_tree, _head, _phase, **_kwargs):
+            self.calls.append("run_checks")
+            return {"passed": passed, "checks": [{"exit": 0 if passed else 1, "name": "unit"}],
+                    "directory": "/tmp/check"}
+        return run
+
+    def _advance(self, step, reply, records, checks_passed=True):
+        worker = object.__new__(Delivery)
+        worker.state = Path("/ws")
+        worker.actor = Delivery.actor
+        worker.version = "v1"
+        worker.rules = {"allow_crc_skip": False}
+        worker.bundles = {"implement": {"timeout": 5}}
+        worker.capacity = lambda: None
+        worker.store = _Store(self.task)
+        worker.ledger = _Ledger()
+        worker.model = lambda *_a, **_k: (reply, "run-1")
+
+        def correct(task, corrected_step, reason):
+            self.corrected.append((corrected_step, reason))
+            task["metadata"]["sofa"]["next_step"] = "implement"
+            return "implement"
+
+        worker.correct = correct
+        defined = [dict(id="c6", kind="executable", check="python -m unittest tests.sofa.test_x")]
+        sofa = dict(next_step=step, done_criteria=defined, assessment={"change_risk": "low"},
+                    parent="sofa-parent", touchpoints=["src/sofa/delivery.py"], required_links=[],
+                    delivery=dict(version="v1", workspace="ws", base=self.BASE, head=self.HEAD, round=0,
+                                  history=[], protected={}, guards=[], cap=2, perspectives=[], baseline={},
+                                  route="implementation", precheck={"passed": True, "checks": []}))
+        sofa["delivery"]["inputs"] = digest([defined, sofa["assessment"], sofa["parent"],
+                                             sofa["touchpoints"]])
+        if records is not None:
+            sofa["delivery"]["criterion_records"] = {"head": self.HEAD, "records": records}
+        self.task.clear()
+        self.task.update(id="sofa-x", status="in_progress", assignee=Delivery.actor, labels=[],
+                         description="task", metadata={"sofa": sofa})
+        patches = [
+            mock.patch.object(delivery_module, "workspace", lambda *_a: Path("/ws/ws")),
+            mock.patch.object(delivery_module, "clean", lambda *_a: None),
+            mock.patch.object(delivery_module, "git", lambda *_a, **_k: ""),
+            mock.patch.object(delivery_module, "files_at", lambda *_a: {}),
+            mock.patch.object(delivery_module, "criteria", lambda rows: {r["id"]: r for r in rows}),
+            mock.patch.object(delivery_module, "inventory", lambda _report: set()),
+            mock.patch.object(delivery_module, "cursor_labels", lambda _task: ["sofa:next-" + step]),
+            mock.patch.object(delivery_module, "persist", self._persist),
+            mock.patch.object(delivery_module, "run_checks", self._checks(checks_passed)),
+            mock.patch.object(checks, "run_criteria", self._run_criteria),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            result = worker._advance("sofa-x", None)
+        return result, sofa
+
+    def test_check_build_stores_records_bound_to_the_verified_head(self):
+        result, sofa = self._advance("check-build", {}, None)
+        self.assertEqual(result, "verify-done")
+        stored = sofa["delivery"]["criterion_records"]
+        self.assertEqual(stored["head"], self.HEAD)
+        self.assertEqual([r["id"] for r in stored["records"].values()], ["c6"])
+        self.assertIn("run_criteria", self.calls)
+        self.assertLess(self.calls.index("run_checks"), self.calls.index("run_criteria"),
+                        "the criteria run only after the configured checks passed")
+
+    def test_no_criterion_runs_when_the_configured_checks_fail(self):
+        result, sofa = self._advance("check-build", {}, None, checks_passed=False)
+        self.assertNotIn("run_criteria", self.calls)
+        self.assertNotIn("criterion_records", sofa["delivery"])
+        self.assertEqual(result, "implement")
+
+    def test_unverifiable_only_reply_parks_with_label_and_cursor_removed(self):
+        reply = dict(integrity="sensors-intact",
+                     criteria=[dict(id="c6", verdict="unverifiable", evidence="no run behind it")])
+        records = {"c6": dict(id="c6", status="executed", exit=1)}
+        result, sofa = self._advance("verify-done", reply, records)
+        self.assertEqual(result, "parked")
+        self.assertEqual(sofa["next_step"], "parked")
+        self.assertIn("verify-done unverifiable", sofa["park_reason"])
+        self.assertEqual(self.persisted[-1]["add"], ["sofa:q-failed-work"])
+        self.assertEqual(self.persisted[-1]["remove"], ["sofa:next-verify-done"])
+        self.assertEqual(self.persisted[-1]["actor"], Delivery.actor)
+        self.assertEqual(self.corrected, [])
+
+    def test_contradicted_pass_routes_to_correct_never_verify_quality(self):
+        reply = dict(integrity="sensors-intact",
+                     criteria=[dict(id="c6", verdict="pass", evidence="suite green")])
+        records = {"c6": dict(id="c6", status="executed", exit=2)}
+        result, sofa = self._advance("verify-done", reply, records)
+        self.assertEqual(result, "implement")
+        self.assertNotEqual(sofa["next_step"], "verify-quality")
+        self.assertEqual(len(self.corrected), 1)
+        self.assertEqual(self.corrected[0][0], "verify-done")
+        self.assertIn("c6", self.corrected[0][1])
+        self.assertIn("exit 2", self.corrected[0][1])
+
+    def test_matching_records_reach_verify_quality(self):
+        reply = dict(integrity="sensors-intact",
+                     criteria=[dict(id="c6", verdict="pass", evidence="suite green")])
+        records = {"c6": dict(id="c6", status="executed", exit=0)}
+        result, sofa = self._advance("verify-done", reply, records)
+        self.assertEqual(result, "verify-quality")
+        self.assertEqual(sofa["next_step"], "verify-quality")
+        self.assertEqual(self.corrected, [])

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-cb08d29cdf30d1087c0a217d43d30948",
-  "rev": 20,
-  "status": "open",
-  "assignee": null,
+  "rev": 29,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4d968cc56b23a98b995c881e",
-    "expires": 1797541096.8593976
+    "token": "ea8e01f5894682525d2107e3",
+    "expires": 1797545417.3206892
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-cb08d29cdf30d1087c0a217d43d30948",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-17T20:01:53Z",
+  "updated": "2026-12-17T21:10:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -89,7 +89,7 @@
         "tests/sofa/test_profile_declared.py (protected, read-only)",
         "config/process/process.sofa.yaml:337-341 (build commands)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-quality",
       "released_by": "07c3abb935b746589b5b7e0ca6a0546e",
       "approval_required": false,
       "impl": {
@@ -293,7 +293,7 @@
           "test_keyless_template_routes_every_call_site_through_the_helper",
           "test_no_inline_declared_name_expression_survives_in_src"
         ],
-        "protection_head": "50db27fddd467f299a4a488a11c3418ecf3ddec6",
+        "protection_head": "883de4425341928e0cdc1410c04c5d058581e3ba",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2321,30 +2321,34 @@
             "criterion": "dc-3",
             "path": "tests/sofa/test_profile_declared.py",
             "case": "tests.sofa.test_profile_declared.InlineDeclaredNameScan.test_no_inline_declared_name_expression_survives_in_src",
-            "wrong_change": "a declared-name call site keeps or reintroduces its own inline template.get(\"profile\") or template.get(\"planner\") rule instead of importing profile.py's declared_profile_name \u2014 a second declared-name rule that can drift from the shared resolver (precedence, keyless handling, Mapping normalization)",
-            "evidence": "red at the protection base: controller.py's local profile_name copy matches the literal exactly; green once the five call sites import the helper. The shared helper spells the same reads through declared.get(...), so only a second inline rule matches. No exact mutation preimage copied \u2014 differential proof"
+            "wrong_change": "a declared-name call site keeps or reintroduces its own inline template.get(\"profile\") or template.get(\"planner\") rule instead of importing sofa.profile.declared_profile_name \u2014 a second declared-name rule that can drift from the shared resolver (precedence, keyless handling, Mapping normalization)",
+            "evidence": "already in tree at head 883de44 from the prior protection round \u2014 referenced, not re-added. Differential proof pass: case red with implementation reverted to 50db27fddd46 (controller.py local copy matches the literal), green at head. No exact mutation preimage copied \u2014 differential proof."
           },
           {
             "criterion": "dc-6",
             "path": "tests/sofa/test_profile_declared.py",
             "case": "tests.sofa.test_profile_declared.KeylessTemplateResolutionTest.test_keyless_template_routes_every_call_site_through_the_helper",
-            "wrong_change": "a declared-name call site resolves the name from its own copy instead of the shared resolver, so that site's keyless-template handling stops following declared_profile_name's contract (profile wins, planner falls back, keyless resolves to None) and its documented absence handling can drift: refuse naming profile at file_issue/file_followup, degrade the read-only dashboard view to the directory name, degrade dispatch to (1,1) at concurrency_limits",
-            "evidence": "differential: at base the controller leg consults no helper (its local copy answers) so the routing delta assert fails; at head every callable leg consults the spy and every documented absence handling reads green. Boundary legs green/green by construction \u2014 they pin behaviour the refactor must keep, e.g. an mvp fallback at the dashboard reddens view[0]. The report branch has no callable seam; the dc-3 scan is its sensor"
+            "wrong_change": "a declared-name call site resolves the name from its own copy instead of the shared declared_profile_name resolver, so its keyless-template absence handling drifts from the shared contract \u2014 concurrency_limits stops degrading to (1,1), file_issue/file_followup stop refusing naming profile, the dashboard view stops degrading to the directory name",
+            "evidence": "already in tree at head from the prior round \u2014 referenced, not re-added. Differential proof pass: at the reverted implementation the controller leg consults no helper (its local copy answers), so the routing delta assert fails; at head every callable leg consults the spy and every documented absence handling reads green. Boundary legs green/green by construction \u2014 they pin behaviour the refactor must keep. The report branch has no callable seam; the dc-3 inline scan is its sensor."
           },
           {
             "criterion": "dc-7",
             "path": "tests/sofa/test_c6_candidate_suite_integrity.py",
             "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
-            "wrong_change": "a candidate revision that fails the pinned ruff select, the mypy files scan or the full unfiltered unit suite",
-            "evidence": "criterion already carried by a registered case plus the three project_checks.sofa commands (process.sofa.yaml:337-341); referenced, not duplicated. No new test added"
+            "wrong_change": "a candidate revision that fails the pinned ruff select (E4/E9/F) or the mypy files scan, or a test module that no longer imports and collects \u2014 e.g. a typo'd symbol reference at a delegation site (F821 undefined name) that lint must fail",
+            "evidence": "criterion carried by the registered case plus the three project_checks.sofa commands (config/process/process.sofa.yaml:339-341), all recorded passed at head; also carried by tests/sofa/test_lint_rule_set_guard.py and tests/sofa/test_mypy_config_guard.py (they execute ruff and mypy) and tests/sofa/test_process_check_commands_guard.py (command-declaration pin) \u2014 referenced, not duplicated. The reverted implementation fails the suite on the dc-3/dc-6 guard cases, not on this one, so the differential alone is weak; the mutation fast path is the proof: the exact preimage re-types the controller delegation call, F821 fails lint, the case goes red; preimage reverted, case green.",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "    return declared_profile_name(template)",
+              "new": "    return declared_profile_nme(template)"
+            }
           }
         ],
         "implement_head": "883de4425341928e0cdc1410c04c5d058581e3ba",
         "corrections": 1,
-        "last_correction": "guard proof failed: dc-7 (tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean, None): the suite failed with the implementation reverted, but not on the guard's own case",
         "guard_proof_carry": {
           "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
-          "digest": "ab3341e8e662246bf8ca99097baace8773af6315cbadacc094a4fdd35cee4aab",
+          "digest": "ed3ebdf56f49dd8238ea531bfd421437d0fc3e141e169f35a4a8cfc0305d8c06",
           "proofs": [
             {
               "criterion": "dc-3",
@@ -2353,7 +2357,7 @@
               "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
               "proof": "pass",
               "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 50db27fddd46"
+              "detail": "the guard case failed with the implementation reverted to 8a220c7086be"
             },
             {
               "criterion": "dc-6",
@@ -2362,7 +2366,16 @@
               "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
               "proof": "pass",
               "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 50db27fddd46"
+              "detail": "the guard case failed with the implementation reverted to 8a220c7086be"
+            },
+            {
+              "criterion": "dc-7",
+              "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
+              "path": "src/sofa/controller.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "883de4425341928e0cdc1410c04c5d058581e3ba"
             }
           ]
         },
@@ -2374,7 +2387,7 @@
             "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
             "proof": "pass",
             "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 50db27fddd46"
+            "detail": "the guard case failed with the implementation reverted to 8a220c7086be"
           },
           {
             "criterion": "dc-6",
@@ -2383,22 +2396,76 @@
             "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
             "proof": "pass",
             "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 50db27fddd46"
+            "detail": "the guard case failed with the implementation reverted to 8a220c7086be"
           },
           {
             "criterion": "dc-7",
             "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
-            "path": null,
-            "head": "883de4425341928e0cdc1410c04c5d058581e3ba",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
+            "path": "src/sofa/controller.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "883de4425341928e0cdc1410c04c5d058581e3ba"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "4c007e657dd061c9d7aa81e8e3a76c680a35fa911bdf7e8d3ad52333c2fa50f1"
-        ]
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "dc-3",
+              "verdict": "pass",
+              "evidence": "src/sofa/controller.py:159 profile_name delegates: `from .profile import declared_profile_name`, then returns it; no key read, no default of its own. src/sofa/controller.py:196-200 concurrency_limits normalizes a non-Mapping template to {} and applies its own (1, 1) absence branch. src/sofa/project.py:73 declared_profile imports the one rule and normalizes non-Mapping to {}; src/sofa/project.py:154 dashboard_context and src/sofa/promote.py:289 file_followup both call declared_profile, so a keyless template is refused by name. The literal `template.get(\"profile\") or template.get(\"planner\")` appears in no src/sofa/*.py head source supplied (controller.py, project.py, profile.py, promote.py checked). One rule lives in src/sofa/profile.py:declared_profile_name; profile_name adds only the require."
+            },
+            {
+              "id": "dc-6",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_profile_declared.py:KeylessTemplateResolutionTest patches sofa.profile.declared_profile_name with a spy and load_workflow -> ({}, {}, {}). Each leg reaches the spy because src/sofa/profile.py:profile_name reads the helper as a module global at call time, so controller.py:159, project.py:declared_profile and promote.py:file_followup all hit the patch. Leg outcomes match the pinned contract: concurrency_limits (1, 1) via controller.py:197-200; file_issue ValueError naming profile; dashboard_context ({'name': 'keyless-sites'}) via its except fallback; file_followup ValueError naming profile. Spy count reaches 4, satisfying assertGreaterEqual(len(seen), 4)."
+            },
+            {
+              "id": "dc-7",
+              "verdict": "unverifiable",
+              "evidence": "config/process/process.sofa.yaml:339-341 carries the three commands (python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'). This step has no shell, so none of the three was executed here; the commands and pyproject.toml are unchanged by this reply, and tests/sofa/test_c6_candidate_suite_integrity.py re-runs ruff over the tree inside the suite, so a lint regression fails the candidate run. Execution belongs to check-build."
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "dc-3",
+              "verdict": "pass",
+              "evidence": "Bound check = guard InlineDeclaredNameScan.test_no_inline_declared_name_expression_survives_in_src. Runner executed differential proof: red at revert 8a220c7086be (controller.py local copy matched literal), green at head 883de442. Full suite unfiltered: 2019/2019, exit 0. Scan green: no `template.get(\"profile\") or template.get(\"planner\")` anywhere in src/sofa. One rule: profile.py declared_profile_name; profile.py profile_name kept as refusal wrapper for runner/planner callers (pinned by ProfileNameDeclaredTest, green). All five artifact sites read shared rule: controller.py:159 delegates; project.py:73/:154/:289 via declared_profile; promote.py:289 via declared_profile. Note: criterion text says callers apply literal `or \"mvp\"`; head applies per-site absence handling instead \u2014 refusal naming profile (controller.py:1243-1256, project.py via profile.py profile_name, promote.py file_followup), (1,1) at controller.py:193-208, directory-name degrade at project.py:154/:289. That is behavior-preserving consolidation per parent answer; protected NoSilentMvpDefaultTest + FileIssue/FileFollowupProfileRefusalTest forbid the mvp spelling in touched modules. Git grep forms not run standalone (no shell); guard scan + suite are executed form."
+            },
+            {
+              "id": "dc-6",
+              "verdict": "pass",
+              "evidence": "Bound check = guard KeylessTemplateResolutionTest.test_keyless_template_routes_every_call_site_through_the_helper. Runner executed differential proof: red at 8a220c7086be (controller leg consulted no helper, routing delta assert failed), green at head 883de442. Case in collected inventory; suite 2019/2019 exit 0. Spy fires on \u22654 callable legs, each preserving documented absence handling: controller concurrency_limits \u2192 (1,1); file_issue \u2192 ValueError naming profile; dashboard_context \u2192 {\"name\": \"keyless-sites\"}; Promoter.file_followup \u2192 ValueError naming profile. Report branch no callable seam; dc-3 inline scan is its sensor. Pre-change state as criterion records: routing and degrade legs uncovered at base; refusal legs already pinned by dc-7 guards. Note: criterion expected text says \"resolves name 'mvp' instead of raising\"; executable guard asserts preserved refusal/degrade \u2014 guard is the verified form; mvp phrase stale versus protected dc-7 refusal guards. Standalone `-m unittest tests.sofa.test_profile_declared` not run; subsumed by full unfiltered suite."
+            },
+            {
+              "id": "dc-7",
+              "verdict": "pass",
+              "evidence": "Bound check = three project checks, config/process/process.sofa.yaml:339-341. Head 883de442: lint exit 0, types exit 0, unit-tests 2019/2019 exit 0, diagnostics []. Baseline 8a220c70: same commands, 2017/2017 exit 0, diagnostics []. No new ruff/mypy/unittest diagnostic; build configuration unchanged (pyproject.toml untouched in diff), so no diagnostic vanished by suppression. Guard CandidateSuiteIntegrity mutation proof: preimage `declared_profile_nme` in src/sofa/controller.py \u2192 F821 \u2192 lint red \u2192 case red under mutation; revert green. Live sensor."
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized; three criteria, evidence supplied",
+            "missing": "criterion texts carry stale `or \"mvp\"` phrase contradicting protected guards; spent budget re-deriving intent from parent answer and diff",
+            "wanted": "define-done expected field citing its own guard cases, not mvp shorthand",
+            "cost": "reading controller.py, profile.py, test_profile_declared.py; one intent re-derivation; no retrying",
+            "friction": "mvp phrase in dc-3/dc-6 forced reconciliation against NoSilentMvpDefaultTest and refusal guards",
+            "cheaper": "unsure",
+            "notes": "counts reconcile: 2017+2 new cases = 2019; both cases in inventory; controller_conformance.py outside test_*.py pattern, not executed"
+          },
+          "handover": {
+            "done": "verify-done run on sofa-cb08d29cdf30d1087c0a217d43d30948; head 883de442; dc-3, dc-6, dc-7 scored pass on executed evidence; integrity sensors-intact",
+            "remains": "verify-quality \u2192 review-prepare \u2192 referee \u2192 risk-audit \u2192 adversarial-review per implement/validate graphs; review owns scope verdict",
+            "next": "review reads diff 8a220c70..883de442 against touchpoints controller.py:159, project.py:73/:154/:289, promote.py:289, test_profile_declared.py, process.sofa.yaml:337-341",
+            "decided": "dc-3/dc-6 scored on executable guards, not literal mvp phrase; head keeps per-site absence handling (refusal/degrade) = behavior-preserving parent decision; rejected: fail verdicts to force mvp spelling \u2014 would break NoSilentMvpDefaultTest and behavior promise",
+            "invariants": "one declared-name rule profile.py declared_profile_name; profile.py profile_name refusal kept for runner/planner; no inline declared-name expression in src; suite green unfiltered; guards in test_profile_declared.py owned by protect-tests, read-only for implementers",
+            "verified": "lint/mypy/suite at head exit 0, 2019/2019, no new diagnostic vs baseline; differential proofs dc-3/dc-6 red at 8a220c7086be, green at head; mutation proof dc-7 red under declared_profile_nme typo; controller.py:193-208 and :1243-1256 keep base behavior explicitly ( swallowed-ValueError paths made explicit)",
+            "assumed": "promote.py leg verified via guard spy leg, not standalone run; git grep forms of dc-3 check unexecuted (no shell) \u2014 head has zero `or \"mvp\"` lines per NoSilentMvpDefaultTest scan of controller.py/project.py/promote.py; tests/sofa/controller_conformance.py not executed by runner (outside discovery pattern), criterion itself records it uninspected; sources outside supplied files (project_planner.py, ottan/diwan, remaining src) not read"
+          }
+        }
       }
     }
   },

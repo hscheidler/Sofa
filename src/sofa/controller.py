@@ -39,6 +39,9 @@ MAX_DEFERRALS = 5
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+# How often one route re-reports that it sits at its catalogue cap. The gate can hold an item for many polls,
+# and a per-poll event would bury the log the incident is diagnosed from.
+ROUTE_SATURATED_SECONDS = 300
 
 
 def deferral_reason(model, reason):
@@ -177,27 +180,16 @@ def version(steps):
 
 
 def profile_name(template):
-    """The profile a workflow template declares it runs under.
+    """The declared profile name, resolved by profile.py's one rule.
 
-    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
-    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
-    worker count and bindings came from a profile it never selected.
+    A delegation seam, not a copy: this holds no key read and no default of its own, so the
+    template-to-name contract stays in `sofa.profile.declared_profile_name`. It stays a module-level name
+    because the controller's call sites are pinned to it by
+    tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, while the resolver is imported
+    at call time so the site consults whatever `sofa.profile` currently exports.
     """
-    # The same template-to-name contract is pinned by
-    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
-    # drift: the name resolved here sizes the workers while the spec stamp carries
-    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
-    # profile's bindings and another profile's worker caps. The earlier "module not readable" note
-    # is stale: src/sofa/profile.py does export this symbol, which project.file_issue and
-    # promote.Promoter.file_followup already import, so a guessed-symbol ImportError is not the risk it
-    # was. The copy stays only because re-pointing this call site is its own change with its own
-    # guard; it remains pinned on both sides while it stands: this call site by
-    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
-    # ProfileNameDeclaredTest.
-    name = template.get("profile") or template.get("planner")
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("workflow declares no profile or planner")
-    return name.strip()
+    from .profile import declared_profile_name
+    return declared_profile_name(template)
 
 
 def concurrency_limits(repo):
@@ -207,11 +199,16 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        # A non-mapping template is refused by profile_name the same way an undeclared one is, instead of
-        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap.
-        # The check is project.declared_profile's own (an Mapping, not a dict): a loader node wrapper keeps its
-        # declared name here exactly as it does there, so the two copies cannot disagree.
+        # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
+        # time, so this site consults the shared rule instead of a copy kept here that could drift from it.
+        # The Mapping normalization is project.declared_profile's own: a loader node wrapper keeps its
+        # declared name, and a malformed template is not left to raise AttributeError into the (1, 1) the
+        # guard below returns.
         name = profile_name(template if isinstance(template, Mapping) else {})
+        if not name:
+            # Absence handling stays this site's own: a keyless workflow sizes the factory at (1, 1)
+            # rather than being refused, which is what this cap has always done.
+            return 1, 1
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -224,6 +221,17 @@ def concurrency(repo):
     the dedicated classifier worker(s)."""
     delivery, classifier = concurrency_limits(repo)
     return delivery + classifier
+
+
+def route_caps(repo):
+    """Per-alias request caps from the model catalogue (the gateway's max_parallel_requests for an alias).
+
+    The controller bounds in-flight work per alias with it: a step pinned to a route already serving its cap
+    queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
+    lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
+    """
+    from .project_config import route_caps as catalogue_caps
+    return catalogue_caps(repo)
 
 
 def our_peer(sock):
@@ -948,6 +956,20 @@ class Controller:
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
+        # The catalogue's per-alias request cap (route_running/route_cap) is read on the first pinned route the
+        # admission gate considers, never here: a Controller is built to answer status, and by tests, far more
+        # often than it dispatches, so construction pays no catalogue I/O and cannot delay the instance claim
+        # that notify() observes at launch. An unreadable or non-mapping catalogue leaves this map empty, so
+        # route_cap answers the gateway's serial default of 1 and the factory keeps dispatching, throttled per
+        # route, instead of stopping; load_route_caps records why for the once-only route.cap_unavailable notice.
+        self.route_caps = {}
+        self.route_caps_loaded = False
+        self.route_caps_error = None
+        self.route_cap_reported = False
+        # Each value is the earliest monotonic time its route may next announce saturation - a due threshold,
+        # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
+        # route reports an episode rather than every poll it holds an item.
+        self.route_noted = {}
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
@@ -1252,10 +1274,14 @@ class Controller:
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
             if "improvement-review" not in (template.get("processes") or []):
                 return
-            # profile_name refuses a template that declares neither `profile` nor `planner`, so the silent
-            # mvp default is gone: it fired a scheduled review under Chufu's bindings. The guard below logs
-            # that refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
+            # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
+            # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
+            # rule. A template declaring neither `profile` nor `planner` is refused just below, so the silent
+            # mvp default cannot fire a scheduled review under Chufu's bindings; the guard logs that refusal
+            # as review.schedule_failed, so a broken workflow never pauses dispatch.
             name = profile_name(template)
+            if not name:
+                raise ValueError("workflow declares no profile or planner")
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
@@ -1530,6 +1556,48 @@ class Controller:
         return sum(1 for w in self.workers.values()
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
+    def load_route_caps(self):
+        """Read the catalogue's per-alias caps once, on the first pinned route the gate considers.
+
+        Lazy because a Controller build answers status and tests far more often than it dispatches, and a slow
+        or unreadable catalogue must not delay the instance claim serve() reports at launch. A catalogue that
+        raises, or answers in a shape that is not a mapping, leaves the empty cap map and records why, so
+        route_cap answers the gateway's serial default of 1 and no later poll re-reads the catalogue.
+        """
+        if getattr(self, "route_caps_loaded", False):
+            return
+        self.route_caps_loaded = True
+        caps: object
+        try:
+            caps = route_caps(self.repo)
+        except (*ERRORS, AttributeError) as exc:
+            # A guard case drives advance() on a partly built Controller with no repo, and a catalogue seam that
+            # answers in an unexpected shape is unreadable too: neither may abort dispatch, both take the
+            # serial-cap default route_cap already applies to an empty map.
+            self.route_caps_error = f"{type(exc).__name__}: {exc}"
+            return
+        if not isinstance(caps, dict):
+            self.route_caps_error = f"unexpected catalogue caps: {type(caps).__name__}"
+            return
+        self.route_caps = caps
+
+    def route_running(self, model):
+        """How many in-flight workers are pinned to one model alias - the count the admission gate compares
+        with route_cap. Counted per alias, not per provider: the contention this gate answers is on one gateway
+        alias, and a provider-level count would throttle unrelated routes."""
+        with self.lock:
+            return sum(1 for worker in self.workers.values() if worker.info.get("model") == model)
+
+    def route_cap(self, model):
+        """The catalogue cap for one alias, never below 1: an unknown alias, a non-integer value and a
+        non-positive one all fall back to the gateway's serial default of 1, so a bad catalogue entry throttles
+        its route instead of blocking it forever."""
+        caps = self.route_caps if isinstance(self.route_caps, dict) else {}
+        try:
+            return max(1, int(caps.get(model, 1)))
+        except (TypeError, ValueError):
+            return 1
+
     def keep_alive(self):
         """No heartbeat: reclaim is event-driven, not time-based. Launch releases every orphaned claim (no
         owner can still be running), and a killed step releases its own claim in finish(). Nothing keeps a
@@ -1725,6 +1793,9 @@ class Controller:
         self.budget_blocked = False
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
+        # CLASSIFIERS_SET is the set form of the same research.CLASSIFIERS vocabulary that classifiers_running
+        # reads by membership; both name one cursor set, so a new classifier cursor reaches the slot count and
+        # this gate's exemption together.
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
         # get their own budget inside it so delivery keeps its full per_project budget without the two being
@@ -1762,6 +1833,39 @@ class Controller:
             if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
+            # One predicate for both blocks below, so the outage report and the admission gate cannot drift apart.
+            # A classifier cursor is exempt: the local classifier is a pinned local route, not a gateway alias,
+            # and its concurrency is the profile's classifier slots counted above, so a catalogue cap must not
+            # throttle it to the serial default and undo the dedicated classifier slot.
+            pinned = bool(model) and spec.get("cursor") not in CLASSIFIERS_SET
+            if pinned:
+                # One read per launch, on the first pinned route: the gate below and the once-only outage
+                # report both consume that map, so neither re-reads the catalogue while it holds an item.
+                self.load_route_caps()
+            # getattr defaults: guard cases build a Controller via __new__ without __init__, so keep the gate
+            # from raising AttributeError there; __init__ sets all of them unconditionally, and load_route_caps
+            # returns at once after the single read.
+            if (pinned and getattr(self, "route_caps_error", None)
+                    and not getattr(self, "route_cap_reported", False)):
+                # The catalogue was unreadable at launch. Report that once, on the first pinned route the gate
+                # considers, so an unrelated construction (the trigger replay test) records no controller event.
+                self.route_cap_reported = True
+                activity("route.cap_unavailable", error=self.route_caps_error)
+            if pinned and (running := self.route_running(model)) >= self.route_cap(model):
+                # The pinned route already runs at its catalogue cap. Leave the item unclaimed: claiming it would
+                # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
+                # although nothing was generated. No claim, no step log, no worker, no deadline.
+                cap = self.route_cap(model)
+                windows = getattr(self, "route_noted", None)
+                if windows is None:
+                    windows = self.route_noted = {}
+                noted_at = time.monotonic()
+                if noted_at >= windows.get(model, 0):
+                    # One event per route per window: a saturated route gates its item on every poll, and a
+                    # per-poll event would bury the log this incident is diagnosed from.
+                    windows[model] = noted_at + ROUTE_SATURATED_SECONDS
+                    activity("route.saturated", step=name, model=model, cap=cap, running=running)
+                continue
             if "queue" in spec and not spec.get("delivery"):
                 # Planning steps are bound to the operator's planner inventory; a delivery step carries its own
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.

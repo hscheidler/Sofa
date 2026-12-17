@@ -74,8 +74,8 @@ def declared_profile(template):
     code base refuses is a declared name against the child env's recomputation of it.
 
     controller.py's concurrency_limits and scheduled-review branch apply this same Mapping check before calling
-    their local profile_name copy, so a malformed workflow is refused by name at every call site instead of
-    raising AttributeError into a silent default (dc-7).
+    sofa.profile.declared_profile_name, so a malformed workflow is refused or degraded by name at every call
+    site instead of raising AttributeError into a silent default (dc-7).
     """
     from .profile import profile_name
     if not isinstance(template, Mapping):
