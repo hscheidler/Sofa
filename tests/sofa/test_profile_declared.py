@@ -307,5 +307,39 @@ class DeclaredNameIsNotTheProfileProjectTest(unittest.TestCase):
             self.assertEqual(declared_profile({"planner": "sofa"}), "sofa")
 
 
+class ScheduledReviewProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/controller.py (scheduled-review branch): refused by name, never silently skipped.
+
+    Wrong change caught: normalizing a malformed or profile-less template to {} and returning before
+    profile_name, which disables scheduled reviews with no diagnostic - or firing the review under
+    Chufu's bindings from a silent mvp default. Pins the refusal reaching review.schedule_failed.
+    """
+
+    def _run_branch(self, template):
+        from sofa.controller import Controller
+        controller = object.__new__(Controller)
+        controller.repo = Path("repo")
+        events = []
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, template, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a template with no usable profile")
+                with patch("sofa.controller.activity",
+                           side_effect=lambda event, **fields: events.append((event, fields))):
+                    controller.maybe_fire_scheduled_reviews(None)
+        return events
+
+    def test_profile_less_template_is_logged_as_a_named_refusal(self):
+        events = self._run_branch({"processes": ["improvement-review"]})
+        self.assertEqual([event for event, _ in events], ["review.schedule_failed"])
+        self.assertIn("profile", events[0][1]["error"])
+
+    def test_non_mapping_template_is_logged_rather_than_skipped(self):
+        events = self._run_branch(["improvement-review"])
+        self.assertEqual([event for event, _ in events], ["review.schedule_failed"])
+        self.assertIn("profile", events[0][1]["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

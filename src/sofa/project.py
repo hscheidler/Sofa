@@ -71,6 +71,10 @@ def declared_profile(template):
     The returned name is never compared with the loaded profile's project name: a workflow may declare
     `mvp` while that profile's project is `chufu`, and that difference is legitimate. The only mismatch this
     code base refuses is a declared name against the child env's recomputation of it.
+
+    controller.py's concurrency_limits and scheduled-review branch apply this same Mapping check before calling
+    their local profile_name copy, so a malformed workflow is refused by name at every call site instead of
+    raising AttributeError into a silent default (dc-7).
     """
     from .profile import profile_name
     if not isinstance(template, Mapping):

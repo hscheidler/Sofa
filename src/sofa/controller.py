@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from contextlib import ExitStack, closing, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -203,9 +204,10 @@ def concurrency_limits(repo):
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
         # A non-mapping template is refused by profile_name the same way an undeclared one is, instead of
-        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap
-        # - the silent-default class this change removes, one call site further down.
-        name = profile_name(template if isinstance(template, dict) else {})
+        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap.
+        # The check is project.declared_profile's own (an Mapping, not a dict): a loader node wrapper keeps its
+        # declared name here exactly as it does there, so the two copies cannot disagree.
+        name = profile_name(template if isinstance(template, Mapping) else {})
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1043,15 +1045,17 @@ class Controller:
             from .profile import load_profile
             from .project_config import load_workflow
             _, template, _ = load_workflow(self.repo)
-            # Normalize before the first `.get`: a non-mapping template must reach profile_name's named
-            # refusal, not die as an AttributeError from reading `processes` on a list.
-            template = template if isinstance(template, dict) else {}
+            # A non-mapping template is a malformed workflow, not a workflow with nothing to schedule: refuse it
+            # by name here, ahead of the membership test, so the guard below logs review.schedule_failed instead
+            # of returning early and silently disabling scheduled reviews. A Mapping that is not a dict keeps
+            # its declared name, the same normalization project.declared_profile applies.
+            if not isinstance(template, Mapping):
+                raise ValueError("workflow document is not a mapping and declares no profile or planner")
             if "improvement-review" not in (template.get("processes") or []):
                 return
             # profile_name refuses a template that declares neither `profile` nor `planner`, so the silent
-            # mvp default is gone: it fired a scheduled review under Chufu's bindings. A non-mapping template
-            # is refused the same way, not left to raise AttributeError. The caller's guard logs
-            # the refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
+            # mvp default is gone: it fired a scheduled review under Chufu's bindings. The guard below logs
+            # that refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
             name = profile_name(template)
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
