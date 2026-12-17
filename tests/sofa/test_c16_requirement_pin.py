@@ -1,5 +1,5 @@
 """c16-requirement-pin: the requirements prose this task cites keeps its
-contract text. docs/design/requirements.md lines 456, 457, 458 and 467 are
+contract text. docs/design/requirements.md lines 208, 389 and 478 are
 the execution-checked anchors for the implemented failure causes, the waste
 rule, the provider backoff/failed-work split and operator visibility: the
 case asserts the contract text at each cited line, so a rewording, weakening,
@@ -33,31 +33,33 @@ NEEDLES = (
 class RequirementLinePinTests(unittest.TestCase):
     def test_pinned_requirement_lines_keep_their_contract_text(self):
         """Every cited contract sentence stays present verbatim in
-        docs/design/requirements.md, and the cited anchor lines 208, 231,
-        292 and 391 themselves carry the contract text: a reorganised
+        docs/design/requirements.md, and the cited anchor lines 208, 389
+        and 478 themselves carry the contract text: a reorganised
         document whose anchors drift fails here exactly like a reworded
-        sentence. Anchors measured against the base-revision file
+        sentence. Anchors recomputed against the head file
         (findings c16-anchor-lines-not-execution-checked,
         c16-anchor-numbers-unverified): 208 holds the provider-failure
-        causes bullet, 231 the waste rule, 292 the concurrency preamble
-        the waste rule cites, 391 the operator-visibility sentence.
+        causes bullet with the fail-fast split and the timeout
+        retirement clause on the same bullet, 389 the waste rule, 478
+        the operator-visibility sentence. The stale 231/292/391 numbers
+        failed the suite at head and are replaced by the verified lines.
         Red for a wrong change that rewords, weakens or deletes
         one of the pinned requirement sentences, or that moves the cited
         anchors off the contract text."""
         text = REQUIREMENTS.read_text(encoding="utf-8")
         lines = text.splitlines()
         self.assertGreaterEqual(
-            len(lines), 391,
-            "requirements.md shrank below the cited anchor line 391")
+            len(lines), 478,
+            "requirements.md shrank below the cited anchor line 478")
         for needle in NEEDLES:
             with self.subTest(needle=needle[:60]):
                 self.assertIn(needle, text)
         anchors = (
             (208, NEEDLES[0]),
             (208, NEEDLES[1]),
-            (231, NEEDLES[2]),
-            (292, NEEDLES[3]),
-            (391, NEEDLES[4]),
+            (389, NEEDLES[2]),
+            (208, NEEDLES[3]),
+            (478, NEEDLES[4]),
         )
         for number, needle in anchors:
             with self.subTest(anchor=number):
