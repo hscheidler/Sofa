@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
-  "rev": 28,
+  "rev": 31,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:21:41Z",
+  "updated": "2026-12-17T11:03:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -98,14 +98,14 @@
         "src/diwan/__init__.py:26-27 (encode)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
         "base": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
         "branch": "sofa/task-sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
-        "head": "f81d9a536cceeda383721f9966c7fb73eba38a78",
+        "head": "da3f741ffac8949dfaf25a471dd52eca4b90ed47",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -249,8 +249,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 880,
-                "passed": 880
+                "total": 881,
+                "passed": 881
               },
               "failures": [],
               "passed": true
@@ -294,7 +294,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: FAIL: test_identical_inputs_repeat_the_stamp (tests.sofa.test_stamp_bytes_value.StampSensitivityTest.test_identical_inputs_repeat_the_stamp) | AssertionError: '438e2253b970b18040df699d10790484ee38719b8203baa7d79cb99275bea80b' != '19577b6a5a159b05120b260000c2c519848e3ce6b5091b7ea23e6b3927b63f8f' | FAILED (failures=1)",
-        "protection_head": "7d5243d4a6a7cc5800cb15b4a92e221c5f201b29",
+        "protection_head": "da3f741ffac8949dfaf25a471dd52eca4b90ed47",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1128,6 +1128,7 @@
           "tests.sofa.test_shortlist_guards.ShortlistGuards.test_shortlist_keeps_calls_independent_in_one_process",
           "tests.sofa.test_shortlist_guards.ShortlistGuards.test_shortlist_survives_an_item_with_no_indexable_tokens",
           "tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap",
+          "tests.sofa.test_stamp_bytes_value.StampBytesSymbolTest.test_stamp_bytes_is_importable_from_project_planner",
           "tests.sofa.test_stamp_bytes_value.StampBytesValueTest.test_ascii_payload_encodes_utf8",
           "tests.sofa.test_stamp_bytes_value.StampBytesValueTest.test_non_ascii_payload_encodes_utf8",
           "tests.sofa.test_stamp_bytes_value.StampRecomputeTest.test_stamp_is_sha256_of_stamp_bytes_over_the_encoded_triple",
@@ -1177,57 +1178,81 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_fired_map_stays_bounded",
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
-        "test_inventory_revision": "f81d9a536cceeda383721f9966c7fb73eba38a78",
+        "test_inventory_revision": "da3f741ffac8949dfaf25a471dd52eca4b90ed47",
         "corrections": 2,
         "last_correction": "guard proof failed: C2 (tests.sofa.test_stamp_bytes_value.StampBytesValueTest.test_stamp_bytes_equals_payload_encode, src/sofa/project_planner.py): the suite failed, but not on the guard's own case | criterion C0 has no executed guard proof | criterion C6 has no executed guard proof",
         "guards": [
+          {
+            "criterion": "C0",
+            "path": "tests/sofa/test_stamp_bytes_value.py",
+            "case": "tests.sofa.test_stamp_bytes_value.StampBytesSymbolTest.test_stamp_bytes_is_importable_from_project_planner",
+            "wrong_change": "stamp_bytes removed or renamed in sofa.project_planner; the named digest input disappears",
+            "evidence": "new case added in edits; resolves the module via importlib and asserts callable(getattr(module,'stamp_bytes')) at method level, so the case fails on its own assertion when the symbol is absent; passes at head f81d9a5 where def stamp_bytes sits at src/sofa/project_planner.py:60; no supplied inventory case asserts the symbol itself",
+            "mutation": {
+              "path": "src/sofa/project_planner.py",
+              "old": "def stamp_bytes(payload):",
+              "new": "def stamp_bytes_legacy(payload):"
+            }
+          },
           {
             "criterion": "C1",
             "path": "tests/sofa/test_profile_declared.py",
             "case": "tests.sofa.test_profile_declared.BindingsDeclaredResolvedTest.test_stamp_is_digest_of_template_op_and_versions",
             "wrong_change": "bindings stamps a reordered triple encode([op, template, versions]); declared order no longer covered",
+            "evidence": "case already in inventory at base 2599ae3 and green (880/880 supplied checks); expected side recomputes sha256 over encode([template, op, versions]).encode(), list order survives encode, so reordered triple changes bytes and assertion fails; prior round proved this guard pass",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "digest(stamp_bytes(encode([template, op, versions])))",
               "new": "digest(stamp_bytes(encode([op, template, versions])))"
-            },
-            "evidence": "case already in inventory at base 2599ae3 and green (876/876); expected side recomputes sha256 over encode([template, op, versions]).encode(), list order survives encode, so reordered triple changes bytes and assertion fails"
+            }
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_stamp_bytes_value.py",
-            "case": "tests.sofa.test_stamp_bytes_value.StampBytesValueTest.test_stamp_bytes_equals_payload_encode",
+            "case": "tests.sofa.test_stamp_bytes_value.StampBytesValueTest.test_ascii_payload_encodes_utf8",
             "wrong_change": "stamp_bytes returns the str unchanged (no bytes) or a non-UTF-8 encoding; documented UTF-8-bytes contract broken",
+            "evidence": "case registered in inventory at f81d9a5; previous round named a case absent from the file (test_stamp_bytes_equals_payload_encode) so the proof was weak \u2014 fixed by naming the registered case; assertEqual(stamp_bytes(\"payload\"), b\"payload\") and assertEqual(stamp_bytes(\"\"), b\"\") fail when the str is returned; sibling test_non_ascii_payload_encodes_utf8 pins the ensure_ascii path (src/diwan/__init__.py:27)",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "    return payload.encode()",
               "new": "    return payload"
-            },
-            "evidence": "new case added in edits; assertEqual(stamp_bytes(\"payload\"), b\"payload\") fails when str returned; docstring at src/sofa/project_planner.py documents UTF-8 bytes, so guard pins contract not current output"
+            }
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_stamp_bytes_value.py",
             "case": "tests.sofa.test_stamp_bytes_value.StampRecomputeTest.test_stamp_is_sha256_of_stamp_bytes_over_the_encoded_triple",
-            "wrong_change": "bindings drops versions from the stamped triple; stamp no longer covers profile file digests",
+            "wrong_change": "bindings drops versions from the stamped triple; stamp no longer covers the profile file digests",
+            "evidence": "case registered in inventory at f81d9a5; recomputes digest(stamp_bytes(encode([template, op, versions]))) independently from the fixture, so a stamp over a versions-less triple differs and assertEqual fails; prior round proved this guard pass",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "stamp_bytes(encode([template, op, versions]))",
               "new": "stamp_bytes(encode([template, op]))"
-            },
-            "evidence": "new case added in edits; recomputes digest(stamp_bytes(encode([template, op, versions]))) independently, so dropped versions makes stamps differ and assertion fails; old preimage occurs exactly once in bindings return"
+            }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_stamp_bytes_value.py",
             "case": "tests.sofa.test_stamp_bytes_value.StampSensitivityTest.test_changing_one_versions_digest_changes_the_stamp",
-            "wrong_change": "stamp_bytes drops its input (constant bytes) so the stamp value no longer moves when a versions entry moves",
+            "wrong_change": "stamp_bytes ignores its input (constant bytes) so the stamp value no longer moves when a versions entry moves",
+            "evidence": "case registered in inventory at f81d9a5; with constant bytes the bindings stamp and the mutated-input recompute both collapse to digest(b\"\") so assertNotEqual fails; determinism half asserts identical inputs give one stamp; prior round proved this guard pass",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "    return payload.encode()",
               "new": "    return b\"\""
-            },
-            "evidence": "new case added in edits; with constant bytes bindings stamp and mutated-input recompute both collapse to digest(b\"\") so assertNotEqual fails; determinism half asserts identical inputs give one stamp"
+            }
+          },
+          {
+            "criterion": "C6",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "any touched file, the new guard file included, violates the pinned ruff rule set (unused import, F401), so the C6 lint command exits nonzero",
+            "evidence": "case registered in inventory at f81d9a5 and executes the repository-wide pinned ruff check (select E4,E9,F, pyproject.toml:20); sibling case test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors pins that F401 fails the check; tree passes lint at base 2599ae3 (supplied checks, exit 0)",
+            "mutation": {
+              "path": "tests/sofa/test_stamp_bytes_value.py",
+              "old": "import shutil\nimport tempfile",
+              "new": "import shutil\nimport tempfile\nimport os"
+            }
           }
         ],
         "implement_head": "f81d9a536cceeda383721f9966c7fb73eba38a78",

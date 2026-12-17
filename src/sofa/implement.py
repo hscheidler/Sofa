@@ -1384,6 +1384,10 @@ class Worker:
             status, path = parts[0].strip(), parts[-1].strip()
             if path.startswith("tests/") or path.startswith("test/"):
                 continue
+            # Store snapshots carried in by a main merge are not production code: reverting thousands of
+            # .sofa history/issue files one by one made differential guard proofs take tens of minutes.
+            if path == ".sofa" or path.startswith(".sofa/"):
+                continue
             if status.startswith("A"):
                 fp = Path(scratch) / path
                 if fp.is_file() and not fp.is_symlink():
@@ -2196,6 +2200,9 @@ class Worker:
                                          nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             impl["referee_directive"] = None
+            # The guard repair this protection turn answered is now addressed; the next implement
+            # turn must not be told the old guard failure is still unfixed.
+            impl["last_correction"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -2352,7 +2359,14 @@ class Worker:
         worktree and branch preserved instead of parking the task in failed-work.
         """
         impl = m.setdefault("impl", {})
-        signature = hashlib.sha256((str(nxt) + "\n" + str(reason)[:1500]).encode("utf-8")).hexdigest()
+        state = {
+            "head": impl.get("head"),
+            "protection_head": impl.get("protection_head"),
+            "guards": impl.get("guards") or [],
+            "guard_proofs": impl.get("guard_proofs") or [],
+        }
+        signature = hashlib.sha256(encode({
+            "next": str(nxt), "reason": str(reason)[:1500], "state": state}).encode("utf-8")).hexdigest()
         seen = list(impl.get("guard_repair_seen") or [])
         if signature in seen:
             question = ("Guard/test repair made no progress for %s; a human must decide. Resume cursor: %s. "

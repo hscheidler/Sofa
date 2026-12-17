@@ -55,7 +55,7 @@ def _headers(token: str) -> dict:
     return {"Authorization": "token " + token, "Accept": "application/json"}
 
 
-def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
+def _send(api: str, token: str, path: str, body: dict, timeout: int, *, method: str | None = None) -> None:
     """One forge request whose refusal is never swallowed.
 
     ``local_json`` raises on a non-2xx answer; a returned non-2xx status raises
@@ -63,7 +63,10 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
     raising cannot make a park, a reopen or a reason comment look applied. Both
     calls go through here so neither result is discarded unread.
     """
-    result = local_json(api + path, _headers(token), body, timeout)
+    if method is None:
+        result = local_json(api + path, _headers(token), body, timeout)
+    else:
+        result = local_json(api + path, _headers(token), body, timeout, method=method)
     status = result[1] if isinstance(result, tuple) and len(result) > 1 else None
     if isinstance(status, int) and not 200 <= status < 300:
         raise RuntimeError("forge refused %s: HTTP %s" % (path, status))
@@ -71,7 +74,7 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
 
 def _state(api: str, token: str, number: int, state: str) -> None:
     """Send one state change to the pull request itself; never to /merge."""
-    _send(api, token, "/pulls/%d" % number, {"state": state}, 30)
+    _send(api, token, "/pulls/%d" % number, {"state": state}, 60, method="PATCH")
 
 
 def close(api: str, token: str, number: int, reason: str = "") -> None:
@@ -89,7 +92,7 @@ def close(api: str, token: str, number: int, reason: str = "") -> None:
     # An empty reason drops the clause: substituting it into the template left
     # "Reason: " dangling at the end of the audit comment this module produces.
     body = CLOSE_TEMPLATE % text if text else CLOSE_BARE
-    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 30)
+    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 60)
 
 
 def reopen(api: str, token: str, number: int) -> None:

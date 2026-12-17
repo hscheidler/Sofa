@@ -544,10 +544,21 @@ scheduling:
   # gate-resolved-or-expired stay out of its scope (see UNPARSED_PROFILE_KINDS)
   # and reconciling both vocabularies is a prerequisite of wiring the parser to
   # this block.
+  # Named schedules below (monthly-heatmap, monthly-cross-cutting-scan,
+  # daily-quality-scan) each carry at plus a unique name, so parse_triggers
+  # reports inert False; a monthly cadence is a note because interval units
+  # are s/m/h/d only.
   triggers:
     - { kind: ready-work, processes: all, also_on_startup: true }
     - { kind: gate-resolved-or-expired, action: reevaluate-waiters }
     - { kind: schedule, processes: [ktlo-producer, refactoring-producer, self-improvement], note: not scheduled in this build }
+    # c3: each named schedule carries `at` plus a unique `name`, so parse_triggers
+    # (src/sofa/triggers.py:90-107) reports inert False and no trigger.unconfigured.
+    # c4: the monthly cadence is a note, never an interval expression, because the
+    # interval units are s/m/h/d only (src/sofa/triggers.py:139).
+    - { kind: schedule, at: '01:00', name: monthly-heatmap, processes: [code-quality-heatmap], note: monthly on first day }
+    - { kind: schedule, at: '02:00', name: monthly-cross-cutting-scan, processes: [cross-cutting-review-scan], note: monthly cross-cutting }
+    - { kind: schedule, at: '06:00', name: daily-quality-scan, processes: [quality-review-scan], note: daily until next heatmap }
     - { kind: interval, every: 30d, name: improvement-review, processes: [improvement-review], note: monthly by default; use 90d for quarterly }
     - { kind: event, name: cve-match, processes: [ktlo-producer], note: a matching CVE files a ktlo item labelled sofa:cve at once }
   pause: manual
