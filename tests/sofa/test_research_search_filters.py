@@ -211,13 +211,14 @@ class ArgumentGuards(unittest.TestCase):
     def test_the_search_schema_declares_the_closed_arguments(self):
         # C2 guard: SEARCH documents the closed contract to the model: query
         # is optional, closed is the {"only", "exclude"} enum and
-        # closed_within_seconds is a non-negative integer.
+        # closed_within_seconds is an integer (its non-negative range is enforced by
+        # the argument validator; some providers reject the JSON Schema "minimum" keyword).
         parameters = SEARCH["function"]["parameters"]
         self.assertEqual(parameters["required"], ["then_answer"])
         self.assertEqual(parameters["properties"]["closed"],
                          {"type": "string", "enum": ["only", "exclude"]})
         self.assertEqual(parameters["properties"]["closed_within_seconds"],
-                         {"type": "integer", "minimum": 0})
+                         {"type": "integer"})
 
 
 class ClosedWindow(unittest.TestCase):

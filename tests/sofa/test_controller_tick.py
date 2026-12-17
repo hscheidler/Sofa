@@ -7,10 +7,14 @@ the factory self-heals while a persistent fault still names what is wrong.
 
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 
 from diwan import Refused
 from sofa import controller
+from sofa.storage import Store
 
 
 def bare():
@@ -327,3 +331,101 @@ class ControllerTickTests(unittest.TestCase):
         self.assertEqual(c.tick(), ("controller.paused", "ValueError: same fault"))
         self.assertIsNone(c.tick())                # unchanged fault: no duplicate transition
         self.assertEqual(c.error, "ValueError: same fault")   # ...and it stays unhealthy
+
+
+def _retry_due(moment):
+    """The backoff stamp the filter reads: an ISO-8601 UTC timestamp, whole seconds."""
+    return moment.replace(microsecond=0).isoformat()
+
+
+class FutureRetryDueTests(unittest.TestCase):
+    """A durable claim backoff (criterion c6-retry-due-durable).
+
+    ``Store.ready`` and ``Store.claim_ready`` — and through them ``controller.ready`` — must skip an
+    open item whose ``metadata.sofa.retry_due`` is still in the future and must return one whose stamp
+    has elapsed. The stamp is stored metadata, so a second Store over the same workspace, which is
+    what a restarted controller builds, must keep the backoff instead of resetting it.
+    """
+
+    LABELS = ["sofa:step:impl"]
+
+    def _store(self, root):
+        return Store(Path(root))
+
+    def test_a_future_retry_due_hides_the_item_from_ready_and_claim(self):
+        with TemporaryDirectory() as root:
+            store = self._store(root)
+            now = datetime.now(timezone.utc)
+            elapsed = store.create(
+                title="elapsed backoff", type="task", labels=self.LABELS,
+                metadata={"sofa": {"retry_due": _retry_due(now - timedelta(minutes=1))}})
+            future = store.create(
+                title="future backoff", type="task", labels=self.LABELS,
+                metadata={"sofa": {"retry_due": _retry_due(now + timedelta(minutes=1))}})
+            rows = store.ready(labels=self.LABELS, type="task")
+            self.assertEqual([row["id"] for row in rows], [elapsed["id"]])
+            claimed = store.claim_ready("sofa", labels=self.LABELS, type="task")
+            self.assertEqual(claimed["id"], elapsed["id"])
+            self.assertEqual(store.issue(future["id"])["status"], "open")
+
+    def test_a_restarted_store_keeps_the_future_backoff(self):
+        with TemporaryDirectory() as root:
+            now = datetime.now(timezone.utc)
+            stamp = _retry_due(now + timedelta(minutes=1))
+            first = self._store(root)
+            item = first.create(
+                title="still backing off", type="task", labels=self.LABELS,
+                metadata={"sofa": {"retry_due": stamp}})
+            rows = first.ready(labels=self.LABELS, type="task")
+            self.assertEqual([row["id"] for row in rows], [])
+            restarted = self._store(root)  # a controller restart builds a fresh Store
+            later = restarted.ready(labels=self.LABELS, type="task")
+            self.assertEqual([row["id"] for row in later], [])
+            self.assertIsNone(restarted.claim_ready("sofa", labels=self.LABELS, type="task"))
+            record = restarted.issue(item["id"])
+            self.assertEqual(record["metadata"]["sofa"]["retry_due"], stamp)
+
+    def test_controller_ready_skips_a_future_retry_due(self):
+        with TemporaryDirectory() as root:
+            store = self._store(root)
+            now = datetime.now(timezone.utc)
+            elapsed = store.create(
+                title="elapsed", type="task", labels=self.LABELS,
+                metadata={"sofa": {"retry_due": _retry_due(now - timedelta(minutes=1))}})
+            store.create(title="future", type="task", labels=self.LABELS,
+                         metadata={"sofa": {"retry_due": _retry_due(now + timedelta(minutes=1))}})
+            steps = {"impl": {"type": "task", "command": ["/bin/true"],
+                              "timeout_seconds": 1, "next": None}}
+            rows = controller.ready(Path(root), {}, steps, "impl")
+            self.assertEqual([row["id"] for row in rows], [elapsed["id"]])
+
+    def test_an_unparseable_retry_due_is_claimable_and_reported(self):
+        # A hand-edited or truncated stamp must fail open: refusing to claim would hide the item forever,
+        # so the fallback reads it as no backoff and names the item and stamp once in the activity log.
+        with TemporaryDirectory() as root:
+            store = self._store(root)
+            item = store.create(title="broken stamp", type="task", labels=self.LABELS,
+                                metadata={"sofa": {"retry_due": "not-a-timestamp"}})
+            with mock.patch("sofa.activity.activity") as activity:
+                rows = store.ready(labels=self.LABELS, type="task")
+            self.assertEqual([row["id"] for row in rows], [item["id"]])
+            activity.assert_called_once()
+            self.assertEqual(activity.call_args.args[0], "retry_due.unreadable")
+            self.assertEqual(activity.call_args.kwargs["issue"], item["id"])
+            self.assertEqual(activity.call_args.kwargs["stamp"], "not-a-timestamp")
+            claimed = store.claim_ready("sofa", labels=self.LABELS, type="task")
+            self.assertEqual(claimed["id"], item["id"])
+
+    def test_a_naive_retry_due_is_read_as_utc(self):
+        with TemporaryDirectory() as root:
+            store = self._store(root)
+            now = datetime.now(timezone.utc)
+            future_stamp = (now + timedelta(minutes=1)).replace(tzinfo=None, microsecond=0).isoformat()
+            elapsed_stamp = (now - timedelta(minutes=1)).replace(tzinfo=None, microsecond=0).isoformat()
+            future = store.create(title="naive future", type="task", labels=self.LABELS,
+                                  metadata={"sofa": {"retry_due": future_stamp}})
+            elapsed = store.create(title="naive elapsed", type="task", labels=self.LABELS,
+                                   metadata={"sofa": {"retry_due": elapsed_stamp}})
+            rows = store.ready(labels=self.LABELS, type="task")
+            self.assertEqual([row["id"] for row in rows], [elapsed["id"]])
+            self.assertEqual(store.issue(future["id"])["status"], "open")
