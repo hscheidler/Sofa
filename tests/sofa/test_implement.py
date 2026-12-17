@@ -2388,5 +2388,130 @@ class NoopValidationTests(unittest.TestCase):
         self.assertNotIn("acknowledgement", m["impl"])
 
 
+class NoopEvidenceGuards(unittest.TestCase):
+    """Regression sensors for the runner-validated noop advance (criteria C1-C3).
+
+    Written before the branch rewrite exists: recording impl["noop"], the
+    recorded-implement_head requirement and the citation_gaps rejection are
+    contracts the base revision does not satisfy yet, so these cases are red
+    until the implement step lands the change.
+    """
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base"]):
+            subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+        return tree
+
+    def _head(self, tree):
+        return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_c1_noop_advance_with_a_recorded_implement_head_records_impl_noop(self):
+        # C1: a recorded implement_head plus valid per-criterion noop evidence advances
+        # to check-build, commits nothing, and the runner records the block on
+        # impl["noop"].
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            head = self._head(tree)
+            m["impl"] = {"implement_head": head}
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertIsNone(m["impl"].get("last_correction"))
+            self.assertEqual(m["impl"]["noop"], out["noop"])
+            self.assertEqual(self._head(tree), head)   # the noop advance commits nothing
+
+    def test_c1_the_first_turn_noop_reply_is_corrected(self):
+        # Design promise: the noop advance needs a recorded implement_head, so a first
+        # turn cannot claim the candidate head already satisfies the criteria.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        self.assertTrue(m["impl"]["last_correction"])
+
+    def test_c2_empty_edits_without_a_noop_block_correct_with_the_named_message(self):
+        # C2: an empty-edits reply with no noop block is corrected; the correction says
+        # the reply returned no edits and no longer advertises the removed legacy
+        # criteria-array acknowledgement.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, tree), "implement")
+        message = m["impl"]["last_correction"]
+        self.assertIn("implement returned no edits", message)
+        self.assertNotIn("criteria array", message)
+
+    def test_c3_the_validator_rejects_a_noop_citation_absent_from_the_head(self):
+        # C3: absent citations surface through citation_gaps, so a noop row citing a
+        # path the head does not hold is rejected naming the bad citation.
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        out = {"edits": [],
+               "noop": [{"id": "c1", "path": "src/absent.py", "line": 1, "excerpt": "x"}]}
+        context = {"citation_gaps": {"src/absent.py": "cited but absent at base revision"}}
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, t, context)
+        self.assertIn("src/absent.py", str(caught.exception))
+
+    def test_c3_the_refusal_names_the_base_revision_not_the_head(self):
+        # citation_gaps is a base-revision fact: the cited path may exist at the recorded implement_head, so a
+        # refusal claiming absence at head tells the next turn a fact the check never established.
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        out = {"edits": [],
+               "noop": [{"id": "c1", "path": "src/absent.py", "line": 1, "excerpt": "x"}]}
+        context = {"citation_gaps": {"src/absent.py": "cited but absent at base revision"}}
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, t, context)
+        message = str(caught.exception)
+        self.assertIn("src/absent.py", message)
+        self.assertIn("base revision", message)
+        self.assertNotIn("absent at head", message)
+
+    def test_head_of_degrades_to_empty_outside_version_control(self):
+        # head_of's documented fallback: a tree outside version control has no candidate revision to record, so
+        # a refused rev-parse degrades to the empty string instead of raising past its caller.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.head_of(Path(tmp)), "")
+
+    def test_head_of_reads_the_tree_head_inside_version_control(self):
+        # The other half of the same branch: on a real worktree head_of returns that tree's HEAD, so a fallback
+        # that widened to "always empty" would silently disable the implement_head requirement everywhere.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            self.assertEqual(w.head_of(tree), self._head(tree))
+
+    def test_a_first_turn_noop_on_a_non_git_tree_advances_on_citations_alone(self):
+        # The documented consequence of the '' fallback: with no head a candidate revision cannot exist, so the
+        # noop block is judged by its file citations alone and the advance is allowed.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+        self.assertEqual(m["impl"]["noop"], out["noop"])
+        self.assertIsNone(m["impl"].get("last_correction"))
+
+
 if __name__ == "__main__":
     unittest.main()
