@@ -788,10 +788,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                      max_output_tokens=cap, timeout=timeout)
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")
-                output = result(text, bundle)
-                if planning:
-                    from .planning import checked_output
-                    output = checked_output(pin, item, output, context)
+                # One policy copy: validate_step is result() + the separate-defects gate + checked_output,
+                # and it raises ValueError so a spent-budget final answer fails by name (Refused is not
+                # re-asked there) with the same text the corrective loop already surfaces.
+                output = validate_step(pin, item, bundle, context, text)
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:
