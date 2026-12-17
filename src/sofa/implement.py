@@ -69,10 +69,24 @@ def _graph_steps(process_name: str) -> tuple[str, ...]:
 
 
 def _model_steps(process_name: str) -> frozenset[str]:
-    """The steps of a process graph whose mechanism is a model turn."""
+    """The steps of a process graph whose mechanism is a model turn.
+
+    A graph step the profile never defines is refused by name: the bare
+    ``profile["steps"][step]`` lookup raised KeyError carrying only the step name, which named
+    neither the process nor the missing definition, so a renamed step surfaced as an unreadable
+    import failure instead of a diagnosable profile defect (conventions: a bad input is named).
+
+    A defined step that carries no mechanism is refused the same way: the ``["mechanism"]`` index ran
+    unchecked, so a profile edit that dropped that key passed the undefined-step need and then raised
+    bare KeyError('mechanism') at import, naming neither the process nor the step.
+    """
     profile = _profile()
-    return frozenset(step for step in _graph_steps(process_name)
-                     if profile["steps"][step]["mechanism"] == "model")
+    graph = _graph_steps(process_name)
+    missing = [step for step in graph if step not in profile["steps"]]
+    need(not missing, "process " + process_name + " declares undefined step(s): " + ", ".join(missing))
+    untyped = [step for step in graph if "mechanism" not in profile["steps"][step]]
+    need(not untyped, "process " + process_name + " declares step(s) with no mechanism: " + ", ".join(untyped))
+    return frozenset(step for step in graph if profile["steps"][step]["mechanism"] == "model")
 
 
 _IMPLEMENT_STEPS = _graph_steps("implement")
