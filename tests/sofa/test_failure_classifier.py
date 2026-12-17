@@ -241,6 +241,11 @@ class FailureContractTest(unittest.TestCase):
             "Forgejo: Internal Server Connection Error; Failed to update public key": "provider_pre_inference",
             "fatal: Could not read from remote repository.": "provider_pre_inference",
             "cited path absent at base revision: implement.py:1996": "output_contract",
+            "cited symbol not defined: src/sofa/promote.py:472-507:": "output_contract",
+            "cited range past EOF: f.py:9999": "output_contract",
+            "cited test case not found: tests/x.py:Missing.test_x": "output_contract",
+            "cited source unreadable at base revision: f.py": "output_contract",
+            "cited source unparseable at base revision: f.py": "output_contract",
             "citation gate needs the base-revision snapshot": "output_contract",
             "stopped before completion": "provider_timeout",
         }
