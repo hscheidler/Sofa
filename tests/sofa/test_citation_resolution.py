@@ -203,6 +203,13 @@ class ProseSlashTokenCase(unittest.TestCase):
         ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n"})
         self.addCleanup(shutil.rmtree, ambiguous, True)
         self.assertEqual(resolve(ambiguous, "see dup.py"), "cited path absent at base revision: dup.py")
+        memory = _make_tree({".sofa/memory/design-decisions.md": "x\n",
+                             "config/skills/process/verify-done/SKILL.md": "\n".join(
+                                 f"line {i}" for i in range(1, 65))})
+        self.addCleanup(shutil.rmtree, memory, True)
+        self.assertEqual(resolve(memory, "see design-decisions.md"), "")
+        self.assertEqual(resolve(memory, "verify-done/SKILL.md:41-50"), "")
+        self.assertEqual(resolve(memory, "other/absent.md"), "cited path absent at base revision: other/absent.md")
 
 
 class NullBytePathCase(unittest.TestCase):
