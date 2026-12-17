@@ -95,7 +95,8 @@ class NoAdrConventionGuard(unittest.TestCase):
             'docs/design/requirements.md must not introduce ADR terminology',
         )
 
-    def test_no_memories_adr_file_is_created_under_docs_design(self):
+    def test_the_c8_scope_carries_no_adr_convention(self):
+        # c8 grep scope: docs/design and .sofa/memory share one leg set.
         for path in sorted(_DESIGN.rglob('*')):
             if 'memories-ADRs' not in path.name:
                 continue
@@ -105,9 +106,6 @@ class NoAdrConventionGuard(unittest.TestCase):
                 f'{path} must not be a memories-ADRs document: the rules '
                 'live in requirements.md section 7',
             )
-
-    def test_no_adr_convention_leaks_into_sofa_memory_notes(self):
-        # c8 second grep leg: docs/design and .sofa/memory share one scope.
         memory = _ROOT / '.sofa' / 'memory'
         if not memory.is_dir():
             return
