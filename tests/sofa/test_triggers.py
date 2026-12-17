@@ -1925,3 +1925,121 @@ class RefusedRecordReplyTests(unittest.TestCase):
         self.assertEqual(controller.trigger_requests, [])
         self.assertEqual(events, ["trigger.state_unreadable"])
 
+
+class QualityScanScheduleGuardTests(unittest.TestCase):
+    """Done criteria c3, c4 and c8 (task sofa-c20a7eb6f04a5b7d74383a79e9bef34a).
+
+    Added before the change lands: the pre-implementation guard the implement
+    step is measured against, so it is red until scheduling.triggers gains
+    the three quality-scan schedule entries.
+
+    Pinned contract:
+
+    - scheduling.triggers gains monthly-heatmap (at '01:00', processes
+      [code-quality-heatmap]), monthly-cross-cutting-scan (at '02:00',
+      processes [cross-cutting-review-scan]) and daily-quality-scan (at
+      '06:00', processes [quality-review-scan]), each kind: schedule with a
+      unique name (c3)
+    - parse_triggers over the named schedule entries yields inert False with
+      `at` set, and the names stay unique (c3)
+    - monthly cadence is carried as a note, never as an `every` key or a new
+      key: the interval units are s/m/h/d only (src/sofa/triggers.py:139),
+      so a month has no interval expression (c4)
+    - the historical inert producer declaration (kind: schedule, processes
+      [ktlo-producer, refactoring-producer, self-improvement], note: not
+      scheduled in this build) stays present and inert (c8)
+    """
+
+    def test_named_schedule_entries_parse_non_inert_with_unique_names(self) -> None:
+        import yaml
+
+        from sofa.triggers import parse_triggers
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        schedule = [
+            entry
+            for entry in config["scheduling"]["triggers"]
+            if entry.get("kind") == "schedule"
+        ]
+        parsed, diagnostics = parse_triggers(schedule)
+        named = [trigger for trigger in parsed if trigger.name is not None]
+        self.assertEqual(
+            sorted(trigger.name for trigger in named),
+            ["daily-quality-scan", "monthly-cross-cutting-scan", "monthly-heatmap"],
+        )
+        # Four schedule declarations: the three named scans plus the kept
+        # historical inert producer entry.
+        self.assertEqual(len(parsed), 4)
+        # Every named schedule entry fires: inert False and `at` set.
+        self.assertTrue(all(not trigger.inert for trigger in named))
+        self.assertTrue(all(trigger.at is not None for trigger in named))
+        # The three names are unique across the schedule set.
+        self.assertEqual(len({trigger.name for trigger in named}), len(named))
+        by_name = {trigger.name: trigger for trigger in named}
+        self.assertEqual(by_name["monthly-heatmap"].at, "01:00")
+        self.assertEqual(
+            by_name["monthly-heatmap"].processes, ["code-quality-heatmap"]
+        )
+        self.assertEqual(by_name["monthly-cross-cutting-scan"].at, "02:00")
+        self.assertEqual(
+            by_name["monthly-cross-cutting-scan"].processes,
+            ["cross-cutting-review-scan"],
+        )
+        self.assertEqual(by_name["daily-quality-scan"].at, "06:00")
+        self.assertEqual(
+            by_name["daily-quality-scan"].processes, ["quality-review-scan"]
+        )
+        # c8: the historical inert producer declaration is kept unchanged.
+        producers = [
+            trigger
+            for trigger in parsed
+            if trigger.processes
+            == ["ktlo-producer", "refactoring-producer", "self-improvement"]
+        ]
+        self.assertEqual(len(producers), 1)
+        self.assertTrue(producers[0].inert)
+        self.assertIsNone(producers[0].name)
+        self.assertIsNone(producers[0].at)
+        # Its single inert entry is the only diagnostic the set emits.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
+    def test_monthly_cadence_is_a_note_not_an_interval_key(self) -> None:
+        import yaml
+
+        from sofa.triggers import _INTERVAL_UNITS
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        triggers = config["scheduling"]["triggers"]
+        schedule = [entry for entry in triggers if entry.get("kind") == "schedule"]
+        new_names = {
+            entry.get("name")
+            for entry in schedule
+            if entry.get("name")
+            in ("monthly-heatmap", "monthly-cross-cutting-scan", "daily-quality-scan")
+        }
+        self.assertEqual(
+            new_names,
+            {"monthly-heatmap", "monthly-cross-cutting-scan", "daily-quality-scan"},
+        )
+        for entry in schedule:
+            if entry.get("name") in new_names:
+                # The interval vocabulary has no month unit (s/m/h/d only,
+                # src/sofa/triggers.py:139), so the monthly cadence is a note
+                # beside `at`, never an `every` key and never a new key.
+                self.assertNotIn("every", entry)
+                self.assertIn("note", entry)
+                self.assertLessEqual(
+                    set(entry), {"kind", "at", "name", "processes", "note"}
+                )
+        # The interval unit map itself stays s/m/h/d.
+        self.assertEqual(set(_INTERVAL_UNITS), {"s", "m", "h", "d"})
+        self.assertEqual(_INTERVAL_UNITS["d"], 86400)
+        # The monthly interval trigger is untouched by the extension.
+        intervals = [entry for entry in triggers if entry.get("kind") == "interval"]
+        self.assertEqual(
+            [(entry.get("name"), entry.get("every")) for entry in intervals],
+            [("improvement-review", "30d")],
+        )
+
