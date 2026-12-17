@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-1032b0912605a994c699dbd7b7f0cdfd",
-  "rev": 42,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 51,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0569a5124ed00f25043d6bdd",
-    "expires": 1797520009.8360622
+    "token": "d933db000a945c5d7a33d3d1",
+    "expires": 1797523272.4931734
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1032b0912605a994c699dbd7b7f0cdfd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T14:06:49Z",
+  "updated": "2026-12-17T15:01:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +73,7 @@
         "src/sofa/profile.py (new declared_profile_name)",
         "tests/sofa/test_profile_declared.py (protected, read-only)"
       ],
-      "next_step": "check-build",
+      "next_step": "protect-tests",
       "released_by": "07c3abb935b746589b5b7e0ca6a0546e",
       "approval_required": false,
       "impl": {
@@ -322,9 +323,11 @@
           "dc7a75d984ed30a94e54de8d51b8ae88999793344143d4a1907e87e88f1abb7c",
           "33010b4728176daa39aa9db37207fd7f4a41aac56bcfc10d22558a9b129ec1ce",
           "b62c003efcc5643588ebe0fa84df11da217d20426bab09e1e4b8a6d93e35c524",
-          "1eb8bd753003e68aa310fd4a25fc637cc9eab5a041b9735a63506245380d955b"
+          "1eb8bd753003e68aa310fd4a25fc637cc9eab5a041b9735a63506245380d955b",
+          "f7512c80caf30717e04c1f9f4c61eb4edde945f518ca8533db7d4d4d799542a3",
+          "3fe0c0d204965fcae19a3783e55063ca6bfaa85e56a99a2da977f2954cb9ec52"
         ],
-        "protection_head": "145403390d8bef4fd8a8f17daf4254a4d80cadc8",
+        "protection_head": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1785,17 +1788,14 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "145403390d8bef4fd8a8f17daf4254a4d80cadc8",
+        "test_inventory_revision": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a",
         "guards": [
           {
             "criterion": "dc-1",
             "path": "tests/sofa/test_profile_declared.py",
             "case": "tests.sofa.test_profile_declared.ProfileNameDeclaredTest.test_missing_name_raises_value_error_naming_profile",
             "wrong_change": "profile_name rewrite drops the require and silently falls back to 'mvp' (or returns None) when nothing is declared, or the refusal message stops naming 'profile'",
-            "evidence": "Existing registered sensor, green at head. Inventory revision 145403390d8bef4fd8a8f17daf4254a4d80cadc8 holds four ProfileNameDeclaredTest cases pinning dc-1: profile key, planner fallback, ValueError naming profile on {} and {'profile': ''}. Referenced, not duplicated. Base refuses {} identically, so the differential leg stays green by design; the mutation fast path carries the proof.",
-            "method": "mutation",
-            "proof": "pass",
-            "detail": "case failed under the mutation: profile_name returned 'mvp' instead of raising",
+            "evidence": "Existing registered sensor; referenced, not duplicated (tests/sofa/test_profile_declared.py:45). Inventory revision 9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a holds four ProfileNameDeclaredTest cases pinning dc-1: profile key, planner fallback, ValueError naming 'profile' on {} and {'profile': ''}. Mutation fast path carries the proof: the require line at src/sofa/profile.py:525 replaced by 'return name or \"mvp\"'; guard case failed under mutation (proof pass). Differential leg green by design: base refuses {} identically.",
             "mutation": {
               "path": "src/sofa/profile.py",
               "old": "    require(isinstance(name, str) and name, \"template declares no profile or planner name\")",
@@ -1807,10 +1807,7 @@
             "path": "tests/sofa/test_profile_declared.py",
             "case": "tests.sofa.test_profile_declared.DeclaredProfileNameHelperTest.test_empty_mapping_resolves_to_none",
             "wrong_change": "declared_profile_name keeps the silent 'mvp' fallback, raises ValueError on a missing or empty declaration instead of resolving None, or prefers 'planner' over 'profile'",
-            "evidence": "Corrected this round. Prior guard refused: module-level getattr fallback routed reverted runs through profile_name, so the case stayed green when the implementation reverted. Helper symbol now imported inside the test body (DeclaredProfileNameHelperTest._declared): protection base 54322960e73d lacks declared_profile_name, so every case fails ImportError when reverted, and at head all six pass and pin the contract. Cases: profile precedence, planner fallback, profile-over-planner, {} -> None, '' -> None, None -> None. No mutation declared: no preimage exists while the helper is unimplemented at base; differential proof only.",
-            "method": "differential",
-            "proof": "pass",
-            "detail": "re-proved after correction: case failed with ImportError at reverted base, passed at head"
+            "evidence": "Corrected this round; prior guard refused. Old guard used module-level fallback; reverted runs routed through profile_name and the case stayed green. Fix: helper symbol imported inside the test body, DeclaredProfileNameHelperTest._declared (tests/sofa/test_profile_declared.py:233). Protection base 54322960e73d lacks declared_profile_name (src/sofa/profile.py:485 exists only at head 9b7d5876): every case fails ImportError when reverted; all six pass at head. Cases pin the contract, never the current output: profile precedence, planner fallback, profile-over-planner, {} -> None, '' -> None, None -> None. No mutation declared: no preimage exists while the helper is unimplemented at base; differential proof only."
           }
         ],
         "implement_head": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a",
@@ -1822,21 +1819,19 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "145403390d8bef4fd8a8f17daf4254a4d80cadc8"
+            "head": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a"
           },
           {
             "criterion": "dc-2",
             "case": "tests.sofa.test_profile_declared.DeclaredProfileNameHelperTest.test_empty_mapping_resolves_to_none",
             "path": null,
-            "head": "145403390d8bef4fd8a8f17daf4254a4d80cadc8",
             "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 90e62936feb1"
+            "detail": "the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
           }
         ],
         "guard_rejections": [],
         "guard_proof_carry": {
-          "head": "145403390d8bef4fd8a8f17daf4254a4d80cadc8",
+          "head": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a",
           "digest": "c73eb1b785cea5a85bf3f6ce2110b1f1f39d8acd4c95c980de1ca4d45e5a337f",
           "proofs": [
             {
@@ -1846,13 +1841,29 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "145403390d8bef4fd8a8f17daf4254a4d80cadc8"
+              "head": "9b7d5876d92e3ca1c55f0a20dd9c8ba61994011a"
             }
           ]
-        }
+        },
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "dc-1",
+              "verdict": "satisfied",
+              "evidence": "src/sofa/profile.py:485 defines declared_profile_name(template) beside profile_name; body line 494 coerces non-dict/None to {}; lines 502-508 return profile, else planner, else None \u2014 no 'mvp' fallback, no ValueError. src/sofa/profile.py:511 keeps profile_name; :524 delegates to the helper; :525 keeps require(isinstance(name, str) and name, 'template declares no profile or planner name') and the docstring semantics unchanged."
+            },
+            {
+              "id": "dc-2",
+              "verdict": "satisfied",
+              "evidence": "tests/sofa/test_profile_declared.py:220 DeclaredProfileNameHelperTest (added by protect-tests) pins profile=='x' at src/sofa/profile.py:502-503, planner fallback at :505-507, {} / {'profile': ''} / None -> None at :494 and :508. Test file untouched by this step."
+            }
+          ]
+        },
+        "last_correction": "guard proof failed: dc-2 (tests.sofa.test_profile_declared.DeclaredProfileNameHelperTest.test_empty_mapping_resolves_to_none, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v -> all ProfileNameDeclaredTest + BindingsDeclaredResolvedTest pass; profile_name still returns profile key, planner fallback, raises ValueError naming profile on {} and {'profile': ''}\nPYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v (new helper-contract case) -> helper({'profile':'x'})=='x'; helper({'planner':'y'})=='y'; helper({}) is None; helper({'profile':''}) is None; helper(None) is None",
-  "master_sha256": "81c50e1ee6225274dad9f8c0d64fec98f96bfbf1c33e38e359920582faa111e1"
+  "master_sha256": "81c50e1ee6225274dad9f8c0d64fec98f96bfbf1c33e38e359920582faa111e1",
+  "notes": "Planning paused: Refused: Your last reply was rejected: implement returned no edits; return the edits the criteria require. Return the whole answer again.; deferred 1; no retry charged"
 }

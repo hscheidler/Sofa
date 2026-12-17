@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-94bc57d81a86febe9a31d5be6e4e8238",
-  "rev": 63,
-  "status": "open",
-  "assignee": null,
+  "rev": 90,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2b5795fe820de60860e6336d",
-    "expires": 1797519572.2960587
+    "token": "eebf57109fdd361fc23463b3",
+    "expires": 1797523436.315349
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-94bc57d81a86febe9a31d5be6e4e8238",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.implement:3",
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-17T14:01:45Z",
+  "updated": "2026-12-17T15:07:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,14 +79,14 @@
         "src/sofa/delivery.py:655",
         "tests/sofa/delivery_conformance.py:124-183"
       ],
-      "next_step": "protect-tests",
+      "next_step": "adversarial-review",
       "released_by": "d53a5e98453c442cb333fa2c0d43fca3",
       "approval_required": false,
       "impl": {
         "base": "0498a627b250c0b627c661e29dc029f45e6ee5b8",
         "branch": "sofa/task-sofa-94bc57d81a86febe9a31d5be6e4e8238",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-94bc57d81a86febe9a31d5be6e4e8238",
-        "head": "207d687b8cd5d845c6e3b597f0e6b80da6d596c0",
+        "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -285,7 +285,7 @@
           ],
           "passed": true
         },
-        "protection_head": "a6c97af6b88f1fe2bc33ad59747c4317f2c6a9c7",
+        "protection_head": "2d0cd1e5371fe96f12536c3ca331525722b012d5",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2053,64 +2053,480 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "207d687b8cd5d845c6e3b597f0e6b80da6d596c0",
+        "test_inventory_revision": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
         "guards": [
           {
             "criterion": "c4-artifacts-carry-head",
             "path": "tests/sofa/test_c4_stored_head_labels.py",
             "case": "tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head",
-            "wrong_change": "Stored findings and guard proofs lose or rewrite their recorded head: open_findings rows relabelled with the current candidate head instead of their own (src/sofa/delivery.py:655), proofs.append dropping head=head (src/sofa/delivery.py:222-224, consumed at :596), or the UNKNOWN_HEAD/labelled helpers removed so pre-label findings read as new work at the current head.",
-            "evidence": "Differential proof, no mutation. Case imports UNKNOWN_HEAD and labelled from sofa.delivery and asserts: labelled row keeps its own head 'abc1234', unlabelled row reads 'unknown', the two never coincide, input rows left unmarked. Green at head a6c97af6 (checks: lint 0, types 0, unit-tests 1765/1765). With src/sofa/delivery.py reverted to task base 0498a627 the import raises ImportError, so the case fails at base and passes at head. Prior proof failure was revert-base staleness only: revert landed on 3298ab96df10/6386c8bc701b/80ce5031a362 which already carried labelling, so the guard stayed green; that defect item was filed last round. This round's revert target is the task base 0498a627, which has no labelling, so the differential discriminates. Companion cases registered, not duplicated: StoredHeadLabelContract.test_labelling_leaves_the_stored_rows_themselves_unmarked (stored rows not mutated), StoredHeadLabelContract.test_the_review_and_proof_write_sites_carry_the_label (pins d[\"open_findings\"] = labelled(d[\"open_findings\"]), dict(f, head=head), head=head), tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_proof_and_finding_write_sites_stay_wired, ArtifactsCarryHeadTests.test_an_unlabelled_finding_keeps_its_own_signature (promised boundary: review_result :231-245 unchanged, extra head key ignored), tests.sofa.test_c4_acceptance_needles_pin.ConformanceNeedlesPin.test_the_conformance_c4_acceptance_needles_stay_intact (conformance C4 executed needles at tests/sofa/delivery_conformance.py:124-183, which unit discovery does not collect)."
+            "wrong_change": "Prior findings and guard proofs lose their recorded head: proofs.append drops head=head (src/sofa/delivery.py:222-224), open_findings rows relabelled with the candidate head instead of their own (:655), or the labelled/UNKNOWN_HEAD helpers are removed so pre-label rows read as new work at the current head.",
+            "evidence": "Existing case, no edit. Registered in the supplied inventory at revision 2d0cd1e5.\nCase imports UNKNOWN_HEAD and labelled from sofa.delivery; asserts a labelled row keeps its own head, an unlabelled row reads 'unknown', the two never coincide, stored rows left unmarked.\nGreen at head 2d0cd1e5: lint exit 0, types exit 0, unit-tests 1765/1765.\nDifferential proof: src/sofa/delivery.py reverted to task base 0498a627 - that base has no labelled/UNKNOWN_HEAD (diff preimage adds them), so the import raises and the case fails at base, passes at head.\nPrevious attempt failed only because its revert landed on 207d687b8cd5 / a6c97af6b88f, revisions that already carry labelling; the valid revert target is the task base, so the differential discriminates.\nCompanions referenced, not duplicated:\n- StoredHeadLabelContract.test_labelling_leaves_the_stored_rows_themselves_unmarked (stored rows not mutated)\n- StoredHeadLabelContract.test_the_review_and_proof_write_sites_carry_the_label (pins d['open_findings'] = labelled(...) src/sofa/delivery.py:655, head=head in the proof append :222-224, dict(f, head=head) on aggregated findings)\n- tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_proof_and_finding_write_sites_stay_wired\n- ArtifactsCarryHeadTests.test_an_unlabelled_finding_keeps_its_own_signature (promised boundary: review_result validation tuple src/sofa/delivery.py:231-245 byte-unchanged, extra head key ignored)\n- tests.sofa.test_c4_acceptance_needles_pin.ConformanceNeedlesPin.test_the_conformance_c4_acceptance_needles_stay_intact (the conformance C4 acceptance needles at tests/sofa/delivery_conformance.py:124-183 are not unit-collected; pinned as executed file text).",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "    return head.strip() if isinstance(head, str) and head.strip() else UNKNOWN_HEAD",
+              "new": "    return UNKNOWN_HEAD"
+            }
           },
           {
             "criterion": "c6-build-and-full-suite",
             "path": "tests/sofa/test_c6_candidate_suite_integrity.py",
             "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
-            "wrong_change": "Candidate revision ships a unit module that fails to collect \u2014 breaking the full unfiltered discovery criterion c6 requires \u2014 or introduces a lint error; includes a protection guard file that cannot import on the candidate tree.",
-            "evidence": "Differential proof, no mutation. Case imports every tests/**/test_*.py module root-relative, then runs the pinned lint command python -m ruff check . from config/process/process.sofa.yaml project_checks.sofa. Green at head a6c97af6: all modules import, ruff exit 0. With src/sofa/delivery.py reverted to base 0498a627, tests/sofa/test_c4_stored_head_labels.py cannot import (no labelled/UNKNOWN_HEAD there), broken is non-empty, the case fails \u2014 a live differential sensor for c6's no-new-or-filtered-unit-failure leg. Command-text companion referenced, not duplicated: tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite; the c6 compound executable check itself runs at verify-done."
+            "wrong_change": "Candidate revision ships a unit module that fails to collect - breaking the full unfiltered discovery c6 requires - or introduces a lint error.",
+            "evidence": "Existing case, no edit. Registered in the supplied inventory at revision 2d0cd1e5.\nCase imports every tests/**/test_*.py module root-relative, then runs the pinned lint command python -m ruff check . from config/process/process.sofa.yaml project_checks.sofa.\nGreen at head 2d0cd1e5: all modules import, ruff exit 0.\nDifferential proof: with src/sofa/delivery.py reverted to task base 0498a627, tests/sofa/test_c4_stored_head_labels.py cannot import (no labelled/UNKNOWN_HEAD there), broken is non-empty, the case fails - a live sensor for c6's no-new-or-filtered-unit-failure leg.\nCompanion command-text pin referenced, not duplicated: tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite; the c6 compound executable check itself executes at verify-done.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "from collections.abc import Mapping\n",
+              "new": ""
+            }
           }
         ],
-        "implement_head": "207d687b8cd5d845c6e3b597f0e6b80da6d596c0",
+        "implement_head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
         "corrections": 3,
         "guard_proofs": [
           {
             "criterion": "c4-artifacts-carry-head",
             "case": "tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head",
-            "path": null,
-            "head": "207d687b8cd5d845c6e3b597f0e6b80da6d596c0",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to a6c97af6b88f"
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6"
           },
           {
             "criterion": "c6-build-and-full-suite",
             "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
-            "path": null,
-            "head": "207d687b8cd5d845c6e3b597f0e6b80da6d596c0",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to a6c97af6b88f"
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "63132f2f0ec1251c8a0f6ab94d7d5cff9c9999fa64a5b15ecfc414b609e40306",
-          "e4fcba91bc7349800af110b72fa7a1ff5a4c8f334af415c71e72aa3cff1aa43a",
-          "36f36bbaee74fc1bed09a7ec01aad614bbfa6ad7afed1d7c7b1744c131b59790",
-          "f7cf2aa4890c37a4afc1198a41147781372bab3cdc30b7b885e056c4350389e3",
-          "9952472888324a1fa0ac1a3e18730a0424da036eb1e37cd53cd441b400bd8b84",
-          "6d781d5fdf90ff30be51b608d72d2c99565da86dcecb112a0364dad4eadcd91d",
-          "813b5cb746ee9ec1e45028819edacf021bdc395d1838f571ba185e60476ffe80"
-        ],
         "guard_pending": "unit-tests: FAIL: test_every_unit_module_imports_and_the_tree_stays_lint_clean (tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean) | AssertionError: Lists differ: [\"/.home.vscode.devtools.state.sofa.projec[50140 chars]'/'\"] != [] | FAILED (failures=1)",
         "pending_guard_cases": [
           "test_every_unit_module_imports_and_the_tree_stays_lint_clean"
         ],
-        "last_correction": "guard proof failed: c4-artifacts-carry-head (tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head, None): the guard stayed green with the implementation reverted to a6c97af6b88f | and 1 more line(s)"
+        "guard_proof_carry": {
+          "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
+          "digest": "cbf6ff7e6928749970155966aade8f301ebb294ec2f49fe6998a43a28807df3c",
+          "proofs": [
+            {
+              "criterion": "c4-artifacts-carry-head",
+              "case": "tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6"
+            },
+            {
+              "criterion": "c6-build-and-full-suite",
+              "case": "tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c4-artifacts-carry-head",
+              "verdict": "pass",
+              "evidence": "Bound guard tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head in runner inventory at head 7df38ba0; full suite green (unit-tests exit 0, 1765/1765). Mutation proof pass at same head, method=mutation, src/sofa/delivery.py: stored_head body `return head.strip()...` -> `return UNKNOWN_HEAD`; detail 'the guard case failed under the mutation' \u2014 guard's own case killed, valid sensor. Differential fallback documented: revert to task base 0498a627 drops labelled/UNKNOWN_HEAD, import fails, case fails at base, passes at head. Diff wiring matches criterion: proofs.append carries head=head (src/sofa/delivery.py:222-224); d[\"open_findings\"] = labelled(d[\"open_findings\"]) (:655); d[\"review\"][\"findings\"] relabelled before any prompt; context[\"findings\"] and context[\"previous_findings\"] labelled at point of use, packet lines unchanged; aggregated findings carry dict(f, head=head). Unlabelled/blank rows read 'unknown', never the candidate head (stored_head/UNKNOWN_HEAD). Executed companions green: ArtifactsCarryHeadTests x3 (head label kept by review_result; unlabelled finding keeps own signature; write sites wired), ConformanceNeedlesPin pins conformance C4 acceptance assertions as executed file text. Coverage gap, not a failure: runner executed no conformance-sandbox run \u2014 CompiledDelivery C4 assertions (open_findings heads == rejected_head, proofs heads == {base}, rework previous_findings heads == {rejected_head}) pinned as text only."
+            },
+            {
+              "id": "c6-build-and-full-suite",
+              "verdict": "pass",
+              "evidence": "All three configured checks exit zero at head 7df38ba0: ruff exit 0 diagnostics [], mypy exit 0 diagnostics [], unit-tests exit 0 counts {passed:1765, total:1765} \u2014 full unfiltered suite, counts present, nothing filtered. Baseline at task base 0498a627: same three commands, 1757/1757, diagnostics []. Delta is +8 new guard cases only; no new ruff/mypy diagnostic, no new or filtered unit failure. Build configuration identical between compared runs (commands from config/process/process.sofa.yaml project_checks.sofa), so no diagnostic was suppressed by a flag or suppression change. Mutation proof pass at head 7df38ba0, method=mutation, src/sofa/delivery.py: removal of `from collections.abc import Mapping` fails the guard's own case tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean \u2014 live sensor for collection and lint legs."
+            }
+          ],
+          "scope": {
+            "verdict": "no file outside touchpoints",
+            "files": [
+              "src/sofa/delivery.py \u2014 touchpoints :222-224 :231-245 :596 :655",
+              "tests/sofa/delivery_conformance.py \u2014 touchpoint :124-183; pure additions of C4 needles, no existing assertion touched",
+              "tests/sofa/test_c4_acceptance_needles_pin.py, test_c4_artifacts_carry_head.py, test_c4_stored_head_labels.py, test_c6_candidate_suite_integrity.py \u2014 new test files, protection additions, intact"
+            ],
+            "note": "Final scope call belongs to review, not verify-done."
+          },
+          "reproduction": {
+            "before": "none",
+            "after": "none",
+            "note": "No reproduction criterion; enhancement task, none required."
+          },
+          "diagnostics": {
+            "before": "baseline 0498a627: lint 0 diag, mypy 0 diag, unit 1757/1757",
+            "after": "head 7df38ba0: lint 0 diag, mypy 0 diag, unit 1765/1765",
+            "config_compared": "same three commands in both records; no flag or suppression change"
+          },
+          "promises": [
+            {
+              "promise": "review_result validation tuple :231-245 unchanged, extra head key ignored",
+              "kept_by": "diff adds labelled/stored_head/UNKNOWN_HEAD before review_result, touches no validation line; executed test_an_unlabelled_finding_keeps_its_own_signature green"
+            },
+            {
+              "promise": "accept() proof tuple (repo, base, head, evidence) at :464 unchanged; old delivery rows readable",
+              "kept_by": "diff does not touch accept(); _advance relabels stored open_findings and review snapshot headlessly-safe; executed StoredHeadLabelContract green"
+            },
+            {
+              "promise": "old entries without head render as unknown head, never current head",
+              "kept_by": "stored_head returns UNKNOWN_HEAD for blank/non-text; executed guard green with valid mutation proof"
+            },
+            {
+              "promise": "review packet lines byte-identical to review-delta guards; label applied after, never inline",
+              "kept_by": "context.update lines unchanged in diff; labelled() applied to built packet"
+            },
+            {
+              "promise": "no public API signature change",
+              "kept_by": "review_result signature and 2-tuple return unchanged; labelled/stored_head/UNKNOWN_HEAD additive only"
+            }
+          ],
+          "not_verified": [],
+          "coverage": {
+            "read": "src/sofa/delivery.py full source, tests/sofa/delivery_conformance.py, four new test files, base->head diff, guard evidence, guard proof records, baseline and candidate check records, test inventory",
+            "runner_executed": "lint, mypy, full unfiltered unit discovery at baseline and head; two mutation guard proofs at head 7df38ba0",
+            "not_reached": "conformance-sandbox fixtures (delivery_conformance.py not unit-collected; needles pinned as text), beads_conformance.py and other extend_later sandboxes not configured in project checks"
+          },
+          "retrospective": {
+            "fit": "Right-sized. Two criteria, one module, executed records supplied.",
+            "missing": "No executed conformance-sandbox record for delivery_conformance.py; C4 end-to-end leg verified as pinned text only.",
+            "wanted": "Runner-supplied conformance-sandbox check record at candidate head would close the last C4 gap.",
+            "cost": "Reading dominated: diff, delivery.py, conformance fixture, guard records. No re-derivation needed.",
+            "friction": "Criterion check text names a conformance test the unit command cannot collect; resolved via guard companions and text pin.",
+            "cheaper": "unsure",
+            "notes": "Both guards valid sensors: mutation proofs failed own cases at head. Conformance fixture extension is pure addition at declared touchpoint, demanded by design."
+          },
+          "handover": {
+            "done": "Verified change 7df38ba0 against base 0498a627. c4-artifacts-carry-head pass, c6-build-and-full-suite pass. Integrity sensors-intact. Both mutation proofs valid.",
+            "remains": "verify-quality, review-prepare, referee per implement graph; next round's implementer only if a later sensor fails.",
+            "next": "Runner: read criteria verdicts here; all pass with integrity intact, so advance past verify-done.",
+            "decided": "c4 scored pass on executed bound guard plus mutation proof plus text pin; rejected fail/unverifiable because runner executed the bound check and suite is green. Conformance sandbox run absent \u2014 recorded as coverage gap, not criterion failure.",
+            "invariants": "Do not edit existing acceptance assertions in tests/sofa/delivery_conformance.py; ConformanceNeedlesPin pins them. Keep review_result :231-245 and accept() :464 unchanged. Check commands pinned in config/process/process.sofa.yaml.",
+            "verified": "Suite 1765/1765 at head vs 1757/1757 baseline; lint and mypy exit 0 with no diagnostics both revisions; both mutation proofs failed own cases; all bound cases present in inventory at 7df38ba0.",
+            "assumed": "New test files in diff are protection-commit additions; implement diff did not touch them. Conformance fixture extension authored by implementer as design demands. Purely additive edits weaken nothing."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "Head label additive only; no logic branches on its value. Stamp at src/sofa/delivery.py:847 runs after review_result call :844 \u2014 aggregate signatures stay label-free, restated findings keep original key. Labelling idempotent: stored_head strip is no-op on a clean head (:317-318). Dispatch-top labelling :657-662 precedes every step reader; re-labels at use sites :773, :818 harmless. d mutated before need (:663) but need failure aborts before persist. Old rows read UNKNOWN_HEAD (:307), never the candidate head. accept() proof tuple :464 not touched by any hunk. Restated rows carry executing round's head \u2014 matches documented 'head its reviewer executed at' semantics, not a mislabel.",
+            "review-test-evidence": "End-to-end: conformance asserts open_findings heads == rejected review head (tests/sofa/delivery_conformance.py:177-178), review-snapshot heads read from correction receipt (:181-182), proof heads == base (:186), second-round previous_findings heads (:210-211). Units: label survives aggregation, unlabelled finding keeps own signature, no head injected by review_result (test_c4_artifacts_carry_head.py:21-43); helper contract \u2014 unknown fallback for unlabelled/blank, input rows left unmarked (test_c4_stored_head_labels.py:17-28); write sites wired by text pins (:30-34); conformance acceptance needles pinned as text since the fixture lacks a test_ prefix (test_c4_acceptance_needles_pin.py:13-25); import sweep plus ruff (test_c6_candidate_suite_integrity.py:17-29). Untested branches: padded-head strip delivery.py:318, non-mapping-row fallback :332-333. Suite not executed by this review \u2014 no repo supplied here; c6 executable gates it at check-build.",
+            "review-readability": "Helpers documented: stored_head :310-316, labelled :321-326; borrowed-head hazard explained at every site; UNKNOWN_HEAD named constant :307. One overclaim in fallback comment :327-330 \u2014 finding f1. Import 'from collections.abc import Mapping' at delivery.py:13 placed after 'import xml.etree.ElementTree as ET' :12 \u2014 violates isort order iff ruff I rules are enabled; rule config not supplied, unverified, c6 would catch it loudly.",
+            "review-error-handling": "Non-mapping container refused by name via need (:331) \u2014 malformed persisted field cannot silently empty the prior-findings packet. Non-mapping inner row degrades to head-only placeholder :332-333, no crash; content dropped \u2014 f1 records the comment gap only. Blank or whitespace head reads UNKNOWN_HEAD (:317-318). Absent open_findings / review keys guarded by d.get (:657, :661). Empty containers pass through as empty. No new happy-path exception; head binding in stamp scope confirmed via context line :848."
+          },
+          "round": 1,
+          "converged": "Round 1; no previous_findings in input, so no prior open signatures to re-check; baseline round, divergence signal not applicable; convergence measurable from round 2.",
+          "findings": [
+            {
+              "id": "f1",
+              "cause": "labelled-fallback-comment-overclaim",
+              "signature": "introduced + src/sofa/delivery.py:327-330 + malformed-row-content-loss-unstated",
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:327-330",
+              "scenario": "Maintainer hand-edits or truncates a stored open_findings row so it stops being a mapping, then reads the labelled fallback comment to learn what the next reader receives.",
+              "expected": "Comment states the fallback replaces such a row with a head-only placeholder and the row's content (severity, cause, scenario) is dropped.",
+              "observed": "Comment claims 'the finding still reaches the reader', but dict(head=UNKNOWN_HEAD) at src/sofa/delivery.py:332-333 returns a row carrying only the head key \u2014 all content fields are lost.",
+              "evidence": "src/sofa/delivery.py:327-333, read from the supplied diff; not executed.",
+              "impact": "A maintainer builds on the placeholder expecting preserved content, or skips adding a refusal; costs a misread and a correction, no customer-facing damage.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "fix",
+              "status": "open",
+              "owner": "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+              "fix": "Reword the clause: a non-mapping row reads as an unknown-head placeholder and its content is dropped, mirroring the container refusal at src/sofa/delivery.py:331."
+            }
+          ],
+          "outcome_basis": "One open minor finding (f1); no open in-scope finding at major, critical or unknown severity, so no reject condition of the step-6 rule is met; the c6 build rule must still pass on head 7df38ba0 before merge. Gate token withheld per step instruction \u2014 prediction only.",
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks_run": [
+            "none executed \u2014 repository and toolchain not supplied to this review; evidence was the head diff, criteria and touchpoints only",
+            "static: all five diff hunks line-numbered against hunk headers; idempotence and signature-stability traced by reading"
+          ],
+          "missing_evidence": [
+            "c6 result on head 7df38ba0 (ruff, mypy, full unittest discovery) \u2014 implementer-run expected at check-build",
+            "file bodies outside hunks: delivery.py worsened/review_result/accept internals; delivery_conformance.py full scope, so bindings json, Path, rejected_head, base unverified \u2014 errors fail c6 loudly at collection",
+            "ruff rule config \u2014 isort (I) enforcement unknown; delivery.py:13 import order unverified"
+          ],
+          "unreviewed_areas": [
+            "base revision 0498a627 content \u2014 not supplied; head diff taken as the authoritative base-to-head boundary",
+            "src/ottoman, src/diwan \u2014 untouched by the diff",
+            "runtime behavior of labelled fallback paths \u2014 static reading only"
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One module diff plus four test files. One sitting.",
+            "missing": "Repository checkout and toolchain. Could not run ruff, mypy or unittest.",
+            "wanted": "Read-only worktrees at base 0498a62 and head 7df38ba. Would have executed c6 before judging.",
+            "cost": "Effort went to hunk line arithmetic and cross-hunk scope checks. No retries.",
+            "friction": "Description anchors (:655, :596, :222-224) do not match head-file hunk positions; re-derived every location from hunk headers.",
+            "cheaper": "unsure",
+            "notes": "Trailing step instruction overrides the skill verdict step: probability and checklist issued, no gate token. Executable criteria c4/c6 conditioned on the runner's check-build."
+          },
+          "handover": {
+            "done": "Static review of task sofa-94bc57d81a86febe9a31d5be6e4e8238 complete. Head 7df38ba0 vs base 0498a627. Four perspectives checked. One minor finding f1 filed.",
+            "remains": "Execute c6 on head 7df38ba0: ruff, mypy, unittest discovery. Reword f1 comment, one line, polish pass. Route merge decision.",
+            "next": "Run the command from criterion c6-build-and-full-suite on head 7df38ba0 and attach all three exit codes.",
+            "decided": "Stamp placed after review_result (:847) so aggregate signatures stay label-free; rejected alternative \u2014 stamping inside review_result \u2014 would pollute signatures. Labelling at dispatch top (:657-662) plus use sites (:773, :818): idempotent via stored_head strip. Non-mapping container refused (:331), inner row degraded to placeholder (:332-333): author's refuse-over-crash choice kept, comment reword demanded.",
+            "invariants": "accept() proof tuple :464 untouched. review_result validation tuple :231-245 untouched. Single d[\"open_findings\"] = findings write site \u2014 needle count 1 (test_c4_artifacts_carry_head.py:40-43). Old rows read unknown head, never candidate head (:307).",
+            "verified": "Hunk line numbers recomputed from diff headers for all five files. labelled idempotence derived from stored_head strip (:317-318). head binding in stamp scope confirmed via context line delivery.py:848.",
+            "assumed": "json, Path, rejected_head, base bound in tests/sofa/delivery_conformance.py \u2014 file body not supplied. ruff isort rules off. Implementer ran c6 before submission; suite green on head."
+          }
+        },
+        "review": {
+          "base": "0498a627b250c0b627c661e29dc029f45e6ee5b8",
+          "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
+          "stat": "src/sofa/delivery.py                            | 59 ++++++++++++++++++++++++-\n tests/sofa/delivery_conformance.py              | 12 +++++\n tests/sofa/test_c4_acceptance_needles_pin.py    | 25 +++++++++++\n tests/sofa/test_c4_artifacts_carry_head.py      | 44 ++++++++++++++++++\n tests/sofa/test_c4_stored_head_labels.py        | 34 ++++++++++++++\n tests/sofa/test_c6_candidate_suite_integrity.py | 29 ++++++++++++\n 6 files changed, 202 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1765,
+                  "passed": 1765
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c4-artifacts-carry-head",
+                "verdict": "pass",
+                "evidence": "Bound guard tests.sofa.test_c4_stored_head_labels.StoredHeadLabelContract.test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head in runner inventory at head 7df38ba0; full suite green (unit-tests exit 0, 1765/1765). Mutation proof pass at same head, method=mutation, src/sofa/delivery.py: stored_head body `return head.strip()...` -> `return UNKNOWN_HEAD`; detail 'the guard case failed under the mutation' \u2014 guard's own case killed, valid sensor. Differential fallback documented: revert to task base 0498a627 drops labelled/UNKNOWN_HEAD, import fails, case fails at base, passes at head. Diff wiring matches criterion: proofs.append carries head=head (src/sofa/delivery.py:222-224); d[\"open_findings\"] = labelled(d[\"open_findings\"]) (:655); d[\"review\"][\"findings\"] relabelled before any prompt; context[\"findings\"] and context[\"previous_findings\"] labelled at point of use, packet lines unchanged; aggregated findings carry dict(f, head=head). Unlabelled/blank rows read 'unknown', never the candidate head (stored_head/UNKNOWN_HEAD). Executed companions green: ArtifactsCarryHeadTests x3 (head label kept by review_result; unlabelled finding keeps own signature; write sites wired), ConformanceNeedlesPin pins conformance C4 acceptance assertions as executed file text. Coverage gap, not a failure: runner executed no conformance-sandbox run \u2014 CompiledDelivery C4 assertions (open_findings heads == rejected_head, proofs heads == {base}, rework previous_findings heads == {rejected_head}) pinned as text only."
+              },
+              {
+                "id": "c6-build-and-full-suite",
+                "verdict": "pass",
+                "evidence": "All three configured checks exit zero at head 7df38ba0: ruff exit 0 diagnostics [], mypy exit 0 diagnostics [], unit-tests exit 0 counts {passed:1765, total:1765} \u2014 full unfiltered suite, counts present, nothing filtered. Baseline at task base 0498a627: same three commands, 1757/1757, diagnostics []. Delta is +8 new guard cases only; no new ruff/mypy diagnostic, no new or filtered unit failure. Build configuration identical between compared runs (commands from config/process/process.sofa.yaml project_checks.sofa), so no diagnostic was suppressed by a flag or suppression change. Mutation proof pass at head 7df38ba0, method=mutation, src/sofa/delivery.py: removal of `from collections.abc import Mapping` fails the guard's own case tests.sofa.test_c6_candidate_suite_integrity.CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean \u2014 live sensor for collection and lint legs."
+              }
+            ],
+            "scope": {
+              "verdict": "no file outside touchpoints",
+              "files": [
+                "src/sofa/delivery.py \u2014 touchpoints :222-224 :231-245 :596 :655",
+                "tests/sofa/delivery_conformance.py \u2014 touchpoint :124-183; pure additions of C4 needles, no existing assertion touched",
+                "tests/sofa/test_c4_acceptance_needles_pin.py, test_c4_artifacts_carry_head.py, test_c4_stored_head_labels.py, test_c6_candidate_suite_integrity.py \u2014 new test files, protection additions, intact"
+              ],
+              "note": "Final scope call belongs to review, not verify-done."
+            },
+            "reproduction": {
+              "before": "none",
+              "after": "none",
+              "note": "No reproduction criterion; enhancement task, none required."
+            },
+            "diagnostics": {
+              "before": "baseline 0498a627: lint 0 diag, mypy 0 diag, unit 1757/1757",
+              "after": "head 7df38ba0: lint 0 diag, mypy 0 diag, unit 1765/1765",
+              "config_compared": "same three commands in both records; no flag or suppression change"
+            },
+            "promises": [
+              {
+                "promise": "review_result validation tuple :231-245 unchanged, extra head key ignored",
+                "kept_by": "diff adds labelled/stored_head/UNKNOWN_HEAD before review_result, touches no validation line; executed test_an_unlabelled_finding_keeps_its_own_signature green"
+              },
+              {
+                "promise": "accept() proof tuple (repo, base, head, evidence) at :464 unchanged; old delivery rows readable",
+                "kept_by": "diff does not touch accept(); _advance relabels stored open_findings and review snapshot headlessly-safe; executed StoredHeadLabelContract green"
+              },
+              {
+                "promise": "old entries without head render as unknown head, never current head",
+                "kept_by": "stored_head returns UNKNOWN_HEAD for blank/non-text; executed guard green with valid mutation proof"
+              },
+              {
+                "promise": "review packet lines byte-identical to review-delta guards; label applied after, never inline",
+                "kept_by": "context.update lines unchanged in diff; labelled() applied to built packet"
+              },
+              {
+                "promise": "no public API signature change",
+                "kept_by": "review_result signature and 2-tuple return unchanged; labelled/stored_head/UNKNOWN_HEAD additive only"
+              }
+            ],
+            "not_verified": [],
+            "coverage": {
+              "read": "src/sofa/delivery.py full source, tests/sofa/delivery_conformance.py, four new test files, base->head diff, guard evidence, guard proof records, baseline and candidate check records, test inventory",
+              "runner_executed": "lint, mypy, full unfiltered unit discovery at baseline and head; two mutation guard proofs at head 7df38ba0",
+              "not_reached": "conformance-sandbox fixtures (delivery_conformance.py not unit-collected; needles pinned as text), beads_conformance.py and other extend_later sandboxes not configured in project checks"
+            },
+            "retrospective": {
+              "fit": "Right-sized. Two criteria, one module, executed records supplied.",
+              "missing": "No executed conformance-sandbox record for delivery_conformance.py; C4 end-to-end leg verified as pinned text only.",
+              "wanted": "Runner-supplied conformance-sandbox check record at candidate head would close the last C4 gap.",
+              "cost": "Reading dominated: diff, delivery.py, conformance fixture, guard records. No re-derivation needed.",
+              "friction": "Criterion check text names a conformance test the unit command cannot collect; resolved via guard companions and text pin.",
+              "cheaper": "unsure",
+              "notes": "Both guards valid sensors: mutation proofs failed own cases at head. Conformance fixture extension is pure addition at declared touchpoint, demanded by design."
+            },
+            "handover": {
+              "done": "Verified change 7df38ba0 against base 0498a627. c4-artifacts-carry-head pass, c6-build-and-full-suite pass. Integrity sensors-intact. Both mutation proofs valid.",
+              "remains": "verify-quality, review-prepare, referee per implement graph; next round's implementer only if a later sensor fails.",
+              "next": "Runner: read criteria verdicts here; all pass with integrity intact, so advance past verify-done.",
+              "decided": "c4 scored pass on executed bound guard plus mutation proof plus text pin; rejected fail/unverifiable because runner executed the bound check and suite is green. Conformance sandbox run absent \u2014 recorded as coverage gap, not criterion failure.",
+              "invariants": "Do not edit existing acceptance assertions in tests/sofa/delivery_conformance.py; ConformanceNeedlesPin pins them. Keep review_result :231-245 and accept() :464 unchanged. Check commands pinned in config/process/process.sofa.yaml.",
+              "verified": "Suite 1765/1765 at head vs 1757/1757 baseline; lint and mypy exit 0 with no diagnostics both revisions; both mutation proofs failed own cases; all bound cases present in inventory at 7df38ba0.",
+              "assumed": "New test files in diff are protection-commit additions; implement diff did not touch them. Conformance fixture extension authored by implementer as design demands. Purely additive edits weaken nothing."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "Head label additive only; no logic branches on its value. Stamp at src/sofa/delivery.py:847 runs after review_result call :844 \u2014 aggregate signatures stay label-free, restated findings keep original key. Labelling idempotent: stored_head strip is no-op on a clean head (:317-318). Dispatch-top labelling :657-662 precedes every step reader; re-labels at use sites :773, :818 harmless. d mutated before need (:663) but need failure aborts before persist. Old rows read UNKNOWN_HEAD (:307), never the candidate head. accept() proof tuple :464 not touched by any hunk. Restated rows carry executing round's head \u2014 matches documented 'head its reviewer executed at' semantics, not a mislabel.",
+              "review-test-evidence": "End-to-end: conformance asserts open_findings heads == rejected review head (tests/sofa/delivery_conformance.py:177-178), review-snapshot heads read from correction receipt (:181-182), proof heads == base (:186), second-round previous_findings heads (:210-211). Units: label survives aggregation, unlabelled finding keeps own signature, no head injected by review_result (test_c4_artifacts_carry_head.py:21-43); helper contract \u2014 unknown fallback for unlabelled/blank, input rows left unmarked (test_c4_stored_head_labels.py:17-28); write sites wired by text pins (:30-34); conformance acceptance needles pinned as text since the fixture lacks a test_ prefix (test_c4_acceptance_needles_pin.py:13-25); import sweep plus ruff (test_c6_candidate_suite_integrity.py:17-29). Untested branches: padded-head strip delivery.py:318, non-mapping-row fallback :332-333. Suite not executed by this review \u2014 no repo supplied here; c6 executable gates it at check-build.",
+              "review-readability": "Helpers documented: stored_head :310-316, labelled :321-326; borrowed-head hazard explained at every site; UNKNOWN_HEAD named constant :307. One overclaim in fallback comment :327-330 \u2014 finding f1. Import 'from collections.abc import Mapping' at delivery.py:13 placed after 'import xml.etree.ElementTree as ET' :12 \u2014 violates isort order iff ruff I rules are enabled; rule config not supplied, unverified, c6 would catch it loudly.",
+              "review-error-handling": "Non-mapping container refused by name via need (:331) \u2014 malformed persisted field cannot silently empty the prior-findings packet. Non-mapping inner row degrades to head-only placeholder :332-333, no crash; content dropped \u2014 f1 records the comment gap only. Blank or whitespace head reads UNKNOWN_HEAD (:317-318). Absent open_findings / review keys guarded by d.get (:657, :661). Empty containers pass through as empty. No new happy-path exception; head binding in stamp scope confirmed via context line :848."
+            },
+            "round": 1,
+            "converged": "Round 1; no previous_findings in input, so no prior open signatures to re-check; baseline round, divergence signal not applicable; convergence measurable from round 2.",
+            "findings": [
+              {
+                "id": "f1",
+                "cause": "labelled-fallback-comment-overclaim",
+                "signature": "introduced + src/sofa/delivery.py:327-330 + malformed-row-content-loss-unstated",
+                "attribution": "introduced",
+                "location": "src/sofa/delivery.py:327-330",
+                "scenario": "Maintainer hand-edits or truncates a stored open_findings row so it stops being a mapping, then reads the labelled fallback comment to learn what the next reader receives.",
+                "expected": "Comment states the fallback replaces such a row with a head-only placeholder and the row's content (severity, cause, scenario) is dropped.",
+                "observed": "Comment claims 'the finding still reaches the reader', but dict(head=UNKNOWN_HEAD) at src/sofa/delivery.py:332-333 returns a row carrying only the head key \u2014 all content fields are lost.",
+                "evidence": "src/sofa/delivery.py:327-333, read from the supplied diff; not executed.",
+                "impact": "A maintainer builds on the placeholder expecting preserved content, or skips adding a refusal; costs a misread and a correction, no customer-facing damage.",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "fix",
+                "status": "open",
+                "owner": "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+                "fix": "Reword the clause: a non-mapping row reads as an unknown-head placeholder and its content is dropped, mirroring the container refusal at src/sofa/delivery.py:331."
+              }
+            ],
+            "outcome_basis": "One open minor finding (f1); no open in-scope finding at major, critical or unknown severity, so no reject condition of the step-6 rule is met; the c6 build rule must still pass on head 7df38ba0 before merge. Gate token withheld per step instruction \u2014 prediction only.",
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "checks_run": [
+              "none executed \u2014 repository and toolchain not supplied to this review; evidence was the head diff, criteria and touchpoints only",
+              "static: all five diff hunks line-numbered against hunk headers; idempotence and signature-stability traced by reading"
+            ],
+            "missing_evidence": [
+              "c6 result on head 7df38ba0 (ruff, mypy, full unittest discovery) \u2014 implementer-run expected at check-build",
+              "file bodies outside hunks: delivery.py worsened/review_result/accept internals; delivery_conformance.py full scope, so bindings json, Path, rejected_head, base unverified \u2014 errors fail c6 loudly at collection",
+              "ruff rule config \u2014 isort (I) enforcement unknown; delivery.py:13 import order unverified"
+            ],
+            "unreviewed_areas": [
+              "base revision 0498a627 content \u2014 not supplied; head diff taken as the authoritative base-to-head boundary",
+              "src/ottoman, src/diwan \u2014 untouched by the diff",
+              "runtime behavior of labelled fallback paths \u2014 static reading only"
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One module diff plus four test files. One sitting.",
+              "missing": "Repository checkout and toolchain. Could not run ruff, mypy or unittest.",
+              "wanted": "Read-only worktrees at base 0498a62 and head 7df38ba. Would have executed c6 before judging.",
+              "cost": "Effort went to hunk line arithmetic and cross-hunk scope checks. No retries.",
+              "friction": "Description anchors (:655, :596, :222-224) do not match head-file hunk positions; re-derived every location from hunk headers.",
+              "cheaper": "unsure",
+              "notes": "Trailing step instruction overrides the skill verdict step: probability and checklist issued, no gate token. Executable criteria c4/c6 conditioned on the runner's check-build."
+            },
+            "handover": {
+              "done": "Static review of task sofa-94bc57d81a86febe9a31d5be6e4e8238 complete. Head 7df38ba0 vs base 0498a627. Four perspectives checked. One minor finding f1 filed.",
+              "remains": "Execute c6 on head 7df38ba0: ruff, mypy, unittest discovery. Reword f1 comment, one line, polish pass. Route merge decision.",
+              "next": "Run the command from criterion c6-build-and-full-suite on head 7df38ba0 and attach all three exit codes.",
+              "decided": "Stamp placed after review_result (:847) so aggregate signatures stay label-free; rejected alternative \u2014 stamping inside review_result \u2014 would pollute signatures. Labelling at dispatch top (:657-662) plus use sites (:773, :818): idempotent via stored_head strip. Non-mapping container refused (:331), inner row degraded to placeholder (:332-333): author's refuse-over-crash choice kept, comment reword demanded.",
+              "invariants": "accept() proof tuple :464 untouched. review_result validation tuple :231-245 untouched. Single d[\"open_findings\"] = findings write site \u2014 needle count 1 (test_c4_artifacts_carry_head.py:40-43). Old rows read unknown head, never candidate head (:307).",
+              "verified": "Hunk line numbers recomputed from diff headers for all five files. labelled idempotence derived from stored_head strip (:317-318). head binding in stamp scope confirmed via context line delivery.py:848.",
+              "assumed": "json, Path, rejected_head, base bound in tests/sofa/delivery_conformance.py \u2014 file body not supplied. ruff isort rules off. Implementer ran c6 before submission; suite green on head."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/delivery.py:655",
+              "check": "Unit test reads delivery['open_findings'] after a rejecting review and delivery['proofs'] after protect-tests; asserts each finding and proof carries a head field equal to the head it executed at, and that the review context's previous_findings entries carry that same label.",
+              "expected": "Each prior finding and guard proof labelled with its recorded head; no entry from another head presented unlabelled.",
+              "id": "c4-artifacts-carry-head",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:335-345",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "All three exit zero on candidate revision; no new ruff/mypy diagnostic, no new or filtered unit failure.",
+              "id": "c6-build-and-full-suite",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-94bc57d81a86febe9a31d5be6e4e8238",
+          "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6",
+          "base": "0498a627b250c0b627c661e29dc029f45e6ee5b8",
+          "opened": true,
+          "number": 348,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/348"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Actual risk matches classified medium.\nOne component, several files.\nLabels additive; nothing removed.\nOld rows read unknown head.\nNo public API or wire change.\nNo migration or restore needed.\nRollback: revert fields, rows readable.\nTests extended, not rewritten.\nError-handling included deliberately.\nNew refusal paths on stored data.\nNon-mapping refusal path untested.\nBlank-head stripping lacks direct test.\nBehavior risk: mislabelled head breaks rework convergence.\nTest-evidence risk: pins must stay intact.",
+          "evidence": "Read diff 0498a62..7df38ba fully.\nsrc/sofa/delivery.py:277-279 proofs gain head=head.\nsrc/sofa/delivery.py:305-337 new UNKNOWN_HEAD, stored_head, labelled helpers.\nsrc/sofa/delivery.py:656-661 resume labels open_findings and review findings.\nsrc/sofa/delivery.py:770-773 implement context findings labelled.\nsrc/sofa/delivery.py:814-818 previous_findings packet labelled.\nsrc/sofa/delivery.py:845-846 persisted findings get head at review.\nreview_result validation :231-245 untouched; extra key ignored.\naccept() proof tuple :464 untouched.\ntests/sofa/delivery_conformance.py:177-186 C4 head assertions added.\ntests/sofa/delivery_conformance.py:210-211 rework previous_findings heads asserted.\ntests/sofa/test_c4_stored_head_labels.py covers labelled fallbacks.\ntests/sofa/test_c4_artifacts_carry_head.py pins signature without label.\ntests/sofa/test_c4_acceptance_needles_pin.py pins conformance text.\ntests/sofa/test_c6_candidate_suite_integrity.py sweeps imports, ruff.\nNo commands run; static audit only.",
+          "head": "7df38ba027dc0be8a6c9b028d550206ddb0ad5e6"
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "fb0b6312000189a711b923ec8544e9404cde1b6a0c19936f03f5a8f7aefc21cf",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Compared base 0498a627 against head 7df38ba0 (src/sofa/delivery.py plus the delivery_conformance.py extension and four new guard files). Purpose: prior findings and guard proofs carry the head they executed at; pre-label rows read 'unknown', never the current candidate head. Traced paths: (1) prove_guards appends head=head \\u2014 confirmed by the two supplied mutation-proof records at head 7df38ba0 which themselves carry head, so the wiring executes in production, not only in the fixture; (2) rejected-review findings are stamped dict(f, head=head) after review_result, and the aggregate signature is computed without the label, so a restated finding still lands on its original signature key; (3) _advance relabels d['open_findings'] and d['review']['findings'] before any prompt and labels the built implement/review packets after their unchanged context.update lines \\u2014 idempotent (strip twice), non-mutating to stored rows (executed test_labelling_leaves_the_stored_rows_themselves_unmarked), and placed where it cannot trip the done_criteria/assessment/parent/touchpoints inputs digest; (4) old, blank, whitespace, or non-text heads read 'unknown' via stored_head \\u2014 the declared mutation (stored_head body -> return UNKNOWN_HEAD) killed the bound case test_unlabelled_rows_read_unknown_and_labelled_rows_keep_their_own_head, a valid sensor; (5) review_result validation :231-245 and accept() :464 are untouched \\u2014 executed test_an_unlabelled_finding_keeps_its_own_signature green, extra head key ignored, no public signature change. Scenarios checked: rejected review to rework (previous_findings carry rejected_head, matching the criterion's 'same label' leg), blocked-resume (review snapshot relabeled), pre-label rows, blank and non-string heads, and non-mapping top-level open_findings \\u2014 the new need() refusal is a deliberate named refusal per the diff comment, preferred over silently hiding prior demands; the pre-existing promote path degrades the same malformed field to an empty set (test_a_non_dict_open_degrades_to_an_empty_set_instead_of_raising), a divergence I accept because an empty convergence operand is benign while hiding prior demands from reviewers is not; not filed as a defect. Checks run, judged against the supplied runner-executed records: ruff 0 diagnostics, mypy 0 diagnostics, full unfiltered discovery 1765/1765 at head vs 1757/1757 at base with identical commands in both records (delta is exactly the 8 new guard cases across the four files, nothing filtered); both mutation proofs failed their own cases at head 7df38ba0. Coverage gaps, not failures: the conformance-sandbox C4 leg is not runner-executed (delivery_conformance.py is not unit-collected and outside the test_*.py discovery pattern) and is pinned as executed file text by ConformanceNeedlesPin, whose targets' name resolution is transitively covered by the pinned ruff F821 rule set passing; the refusal branch of labelled() is unexercised by any test \\u2014 accepted as deliberate. Unreviewed: beads_conformance.py and other extend_later sandboxes not configured in project checks; no live systems touched.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one source module and its guards, with executed records, guard proofs and inventory supplied; nothing had to be re-derived from scratch.\", \"missing\": \"No executed conformance-sandbox record for tests/sofa/delivery_conformance.py, so the end-to-end CompiledDelivery C4 leg is verified only as pinned file text plus executed unit companions.\", \"wanted\": \"A runner-supplied conformance-sandbox check record at the candidate head would close the fixture leg instead of relying on the needle pin.\", \"cost\": \"Effort went to reading the diff against the delivery.py write sites, the conformance fixture insertion, and the supplied mutation-proof records; no re-running, guessing or retrying was needed.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Both guards are valid sensors: each mutation failed its own bound case at head 7df38ba0. previous_findings for this round is empty, so no restatement obligations or convergence duties carried into this report; no divergence to name.\"}, \"handover\": {\"done\": \"review-behavior verdict recorded for task sofa-94bc57d81a86febe9a31d5be6e4e8238 at head 7df38ba0: LGTM, change_risk medium, zero findings; base 0498a627 to head diff traced with no introduced, newly-exposed, or blocking defect in the head-labelling behavior.\", \"remains\": \"The other assigned review perspectives' reports, then the runner's aggregate review_result and decide step; merge routing follows the process graph.\", \"next\": \"Runner: feed this report into review_result alongside the other perspectives; the open set contributed by this perspective is empty, so the aggregate verdict contribution is a clean LGTM.\", \"decided\": \"Head stamping judged correct: dict(f, head=head) applies after signature computation, keeping restatement keys stable across rounds \\u2014 chosen over reading it as a signature input. labelled()'s non-mapping need() refusal judged a deliberate named refusal, not a defect, because the alternative would hide every prior finding from the next round; its divergence from the promote path's degrade-to-empty for the same malformed field is accepted. Comment's 'finding still reaches the reader' for non-mapping rows read as the keyed entry reaching the reader; no defect filed.\", \"invariants\": \"Keep review_result validation :231-245 and the accept() proof tuple :464 unchanged; keep the context.update packet lines byte-identical with labels applied to the built packet afterwards; the conformance C4 acceptance assertions in tests/sofa/delivery_conformance.py must stay intact (ConformanceNeedlesPin pins them as text).\", \"verified\": \"Judged the supplied executed records: lint and mypy exit 0 with zero diagnostics at both revisions, full unfiltered unit discovery 1765/1765 at head versus 1757/1757 at base with identical commands, both mutation proofs failed their own bound cases at head 7df38ba0, and all bound cases are present in the inventory stamped at that revision.\", \"assumed\": \"The conformance fixture's C4 assertions are consistent with the sandbox design as authored (rejected_head for findings, base for protect-tests proofs); that leg was not executed in this environment. Purely additive edits weaken nothing in the existing suite.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Scope: assigned perspective review-test-evidence on the head-labelling change (head 7df38ba0 vs base 0498a629... 0498a627); unit is the labelling surface: UNKNOWN_HEAD/stored_head/labelled helpers, the proof and finding write sites, aggregated-findings labelling, and the previous_findings/findings packets, plus the tests and evidence supporting them. Scenarios checked: labelled stored rows keep their own head; unlabelled, blank or non-text rows read unknown and never the candidate head; stored input rows stay unmarked; review_result passes reporter head labels through without fabricating them and keeps its 2-tuple contract; aggregated findings gain the reviewed head at the Delivery layer; proof dicts carry head at construction; packet lines stay byte-identical with labelling applied after the build; the review_result validation tuple and the accept() proof tuple are untouched by the diff; no existing assertion is removed or weakened (the diff is purely additive; the conformance extension adds assertions only). Checks run by the runner, records supplied: ruff exit 0 with no diagnostics, mypy exit 0 with no diagnostics, full unfiltered unit discovery 1765/1765 at head versus 1757/1757 at baseline, the +8 delta exactly matching the eight new unit cases, so nothing was filtered; two mutation guard proofs at head 7df38ba0 both failed their own guard cases (stored_head body replaced with return UNKNOWN_HEAD kills the c4 guard case; removing the Mapping import kills the c6 guard case), so both are live sensors; check configuration identical between the compared records. The helper semantics and the aggregation contract are therefore well evidenced. The end-to-end C4 acceptance leg lives in the conformance sandbox, which no configured check executes; this is a recorded coverage gap mitigated by the needle-text pin pattern the project already uses for other conformance fixtures. Missing evidence: no executed conformance-sandbox record at the candidate head; the test inventory supplies case names, not assertions, so execution of the two labelling lines inside the step flow is established by diff reading, text pins and guard records, not by an executed end-to-end run. Unreviewed areas: scopes of the other perspectives (behavior, error handling, architecture, etc.); live delivery-loop execution beyond the unit suite was not authorized. previous_findings is empty, so this is round 1: no prior open signatures to re-check, nothing divergent, no convergence conflict.\", \"findings\": [{\"cause\": \"c4-end-to-end-leg-not-executed\", \"attribution\": \"pre-existing-unrelated\", \"location\": \"config/process/process.sofa.yaml project_checks.sofa; tests/sofa/delivery_conformance.py:124-183\", \"scenario\": \"A reviewer or rework round wants the C4 end-to-end acceptance assertions run at a candidate head: after a rejecting review each open_findings entry carries the rejected head, each proof carries the protection base, and the rework context previous_findings entries carry the rejected head.\", \"expected\": \"The conformance-sandbox assertions that form the end-to-end leg of criterion c4-artifacts-carry-head execute green as part of the configured check plan at every candidate head.\", \"observed\": \"delivery_conformance.py is not unit-collected and no conformance-sandbox check is configured in project checks, so the runner executed no record of these assertions at the candidate head. Their existence is pinned as file text by ConformanceNeedlesPin, and their behavior is covered only indirectly by the executed unit helper guard plus its mutation proof; text presence proves the assertions exist, not that they pass.\", \"evidence\": \"verify-done coverage.not_reached names the conformance-sandbox fixtures as not configured in project checks; the c4 guard evidence states the conformance assertions are not unit-collected and pinned as executed file text; the two runner-executed commands (unit discovery, lint) cannot collect the fixture.\", \"impact\": \"A wrong integration label at a write site that static reading and text pins cannot distinguish would surface only as rework-loop mislabelling, where an old demand reads as new work or a met demand reads as unmet, delaying or breaking convergence of the delivery loop.\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"file\", \"status\": \"follow-up\", \"owner\": \"task\", \"fix\": \"File as its own work item: add an executed conformance-sandbox check record (or an equivalent executed runner check) for the delivery_conformance.py C4 assertions at candidate head to the project check plan, so the end-to-end leg is executed rather than only text-pinned.\"}, {\"cause\": \"stored-head-boundary-inputs-untested\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_c4_stored_head_labels.py StoredHeadLabelContract; src/sofa/delivery.py stored_head/labelled\", \"scenario\": \"A stored row carries a whitespace-only head, a padded head, a non-string head value, or an individual row that is not a Mapping (a truncated or hand-edited persisted record).\", \"expected\": \"Executed unit cases pin the promised behavior: blank and non-string heads read as UNKNOWN_HEAD, a whitespace-padded head reads stripped as the revision it names, and a non-Mapping row becomes an unknown-head entry without raising and without mutating the stored input.\", \"observed\": \"The three executed cases cover a labelled row (abc1234) and a row with no head only. The blank-head, padded-head, non-string-head and non-Mapping-row paths execute nowhere in the unit suite; their behavior is established by reading the helper body, and the c4 mutation proof kills the guard on the strip logic, not on these input classes.\", \"evidence\": \"StoredHeadLabelContract cases assert labelled versus unlabelled rows, unmarked stored rows and write-site text; no case feeds a blank or non-string head or a non-Mapping row; the runner inventory contains no other executed case for these paths.\", \"impact\": \"A regression in one of these untested input classes, for example a blank or padded head later read as a revision, would not be caught by any executed check before it reaches a rework round.\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"fix\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add boundary cases to StoredHeadLabelContract: head set to a whitespace-only string, a padded revision string, and a non-string value each read as UNKNOWN_HEAD (padded reads stripped); a non-Mapping row through labelled() becomes an unknown-head entry without raising; the stored input mapping stays unmarked in every case.\"}], \"retrospective\": {\"fit\": \"Right-sized: one module, two executed criteria, two valid mutation proofs and eight new unit cases reviewed in one sitting.\", \"missing\": \"An executed conformance-sandbox check record for the C4 end-to-end leg at the candidate head; the test inventory lists case names but not assertions, so Delivery-step execution of the labelling lines had to be established from the diff and guard records.\", \"wanted\": \"Runner-supplied conformance-sandbox execution at candidate head plus assertion-level inventory entries; pairs with the named lack above.\", \"cost\": \"Effort went almost entirely to reading: the diff, delivery.py, the conformance fixture hunk, guard evidence and the check records; no re-derivation or retry was needed.\", \"friction\": \"Criterion c4 names a conformance check the configured unit command cannot collect, so the evidence chain had to be re-derived through the needle-pin pattern; that cost one extra read of the guard records.\", \"cheaper\": \"unsure\", \"notes\": \"Both guards are valid sensors: each mutation proof failed its own case at head. Baseline delta of +8 exactly matches the eight new unit cases, confirming nothing was filtered or replaced.\"}, \"handover\": {\"done\": \"Perspective review of change 7df38ba0 against base 0498a627 completed for review-test-evidence: verdict LGTM, change_risk medium, two minor findings recorded (c4-end-to-end-leg-not-executed follow-up, pre-existing-unrelated; stored-head-boundary-inputs-untested open, introduced).\", \"remains\": \"Runner: aggregate the other perspectives reports and route on the verdicts; bounded polish pass adds the two boundary unit cases from the open finding; the follow-up item for an executed conformance-sandbox check is filed separately and must not hold this candidate.\", \"next\": \"Runner reads this verdict and merges reports; the polish implementer opens tests/sofa/test_c4_stored_head_labels.py and adds the boundary cases named in the finding fix field.\", \"decided\": \"LGTM despite the unexecuted conformance leg: the labelling helpers are unit-proven with a valid mutation proof, every write site is text-pinned per the project-established needle pattern, all configured checks are green at both revisions with no new diagnostics, and the sandbox is outside the configured check plan by design; the rejected alternative was rejecting on the unexecuted end-to-end leg, dropped because removal risk is already sensorized and the gap is recorded as evidence infrastructure work.\", \"invariants\": \"Keep the review_result validation tuple and the accept() proof tuple untouched; keep the review packet lines byte-identical with labelling applied only to built packets; keep the ConformanceNeedlesPin needles intact; keep the three check commands pinned in process.sofa.yaml unmodified.\", \"verified\": \"No check was executed by this reviewer, a read-only perspective; relied on runner records: lint 0 diagnostics, mypy 0 diagnostics, unit discovery 1765/1765 at head versus 1757/1757 at baseline, and two mutation proofs that failed their own guard cases at head 7df38ba0.\", \"assumed\": \"That the write-site labelling inside the step flow is effective as read from the diff, since no executed end-to-end record exists; that the conformance fixture extension is authored at its declared touchpoint and weakens nothing; that the +8 case delta means no existing unit case changed behavior.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "Unit test reads delivery['open_findings'] after a rejecting review and delivery['proofs'] after protect-tests; asserts each finding and proof carries a head field equal to the head it executed at, and that the review context's previous_findings entries carry that same label. -> Each prior finding and guard proof labelled with its recorded head; no entry from another head presented unlabelled.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All three exit zero on candidate revision; no new ruff/mypy diagnostic, no new or filtered unit failure.",
   "master_sha256": "d30898bd6bf1312b2e250ef6947e25bf22d78f8d70de89c146bd6e454c8424a5",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits; return the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits; return the edits the criteria require. Return the whole answer again.; deferred 3; no retry charged"
 }

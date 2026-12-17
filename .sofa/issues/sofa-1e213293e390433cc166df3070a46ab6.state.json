@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-1e213293e390433cc166df3070a46ab6",
-  "rev": 461,
-  "status": "open",
-  "assignee": null,
+  "rev": 482,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bdfc742760e198e7e1f89b40",
-    "expires": 1797519602.1733692
+    "token": "0fae45b67be244ecb2bf4562",
+    "expires": 1797523216.9420576
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-1e213293e390433cc166df3070a46ab6",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T14:05:46Z",
+  "updated": "2026-12-17T15:00:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +73,7 @@
         "tests/ottoman/test_reconcile_unreadable_state.py",
         "tests/sofa/test_launch_reconcile.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "928354b669ef488d9b766600a52c41dc",
       "approval_required": false,
       "remediation": {
@@ -1725,81 +1726,133 @@
         "test_inventory_revision": "a6c846733efb103638dc56b71678e6a62740ad2e",
         "guards": [
           {
+            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
             "criterion": "C1",
             "path": "tests/ottoman/test_reconcile_unreadable_state.py",
-            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
             "wrong_change": "reconcile else-branch bare-parses the state half: one corrupt issues/<id>.state.json raises JSONDecodeError out of reconcile and aborts the sweep instead of appending one 'unreadable state: <file>' entry per corrupt pair and continuing",
-            "evidence": "Case registered in head a6c84673 inventory; referenced, not duplicated. Recorded differential proof at head a6c84673: green at head, red with implementation reverted to a5a0a57e (base b3cda375 else-branch shape is bare json.loads). Oracle module imports Tracker (store exposes Tracker, not Store), so the C1 body executes."
+            "evidence": "Case registered in head a6c84673 inventory; referenced, not duplicated. Oracle module imports Tracker from ottoman.store, so the C1 body executes. Recorded differential proof at head a6c84673: guard failed with the implementation reverted, green at head. C2 rides the same case: len(problems)==2, one entry per corrupt pair, corrupt bytes byte-identical.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            else:\n                # One damaged file must not hide every problem behind it, and its bytes stay on disk as the\n                # evidence a person repairs; _state_or_problem owns the parse and the exception-tuple rationale.\n                state = self._state_or_problem(iid, problems)\n                if state is None:\n                    continue\n",
+              "new": "            else:\n                state = json.loads(self._state_path(iid).read_text(encoding=\"utf-8\"))\n"
+            }
           },
           {
+            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
             "criterion": "C2",
             "path": "tests/ottoman/test_reconcile_unreadable_state.py",
-            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
-            "wrong_change": "the per-pair isinstance/non-object naming arm is dropped (base shape: bare json.loads succeeds on b'7' then state.get raises AttributeError out of the else-branch), so valid-JSON non-object halves abort the sweep instead of one 'unreadable state:' entry per pair",
-            "evidence": "Case in head a6c84673 inventory; differential proof on record (red at reverted a5a0a57e, green at head). Companions carry the same contract: test_reconcile_names_unreadable_state_and_continues (literal C2 scenario plus byte-identical check), test_reconcile_names_invalid_utf8_state (UnicodeDecodeError half), test_reconcile_names_unreadable_state_under_duplicate_id, test_reconcile_continues_past_a_corrupt_state_to_a_later_problem."
+            "wrong_change": "the per-pair non-object naming arm is dropped: bare json.loads succeeds on b'7' then state.get raises AttributeError out of the sweep, aborting instead of one 'unreadable state:' entry per pair",
+            "evidence": "Case in head inventory; recorded differential proof at head a6c84673: red against the original task base b3cda375 (bare parse), green at head. Two corrupt pairs yield exactly two entries, each naming its own id. Companion cases pin invalid UTF-8, duplicate-id path, and continuation past the corrupt file.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            else:\n                # One damaged file must not hide every problem behind it, and its bytes stay on disk as the\n                # evidence a person repairs; _state_or_problem owns the parse and the exception-tuple rationale.\n                state = self._state_or_problem(iid, problems)\n                if state is None:\n                    continue\n",
+              "new": "            else:\n                state = json.loads(self._state_path(iid).read_text(encoding=\"utf-8\"))\n"
+            }
           },
           {
-            "criterion": "launch-seam-named-finding",
-            "path": "tests/sofa/test_launch_reconcile.py",
-            "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises",
-            "wrong_change": "the launch seam swallows the sweep back into one 'Reconcile: failed:' message or re-raises, instead of reporting exactly one 'Reconcile: unreadable state: <file>' finding naming the damaged half",
-            "evidence": "Head case (declared touchpoint) pins len(messages)==1, prefix 'Reconcile: unreadable state:', file named, no 'Reconcile: failed:'. At reverted base reconcile raises UnicodeDecodeError on b'\\xff\\xfe not utf-8', so the case fails differentially. Assertion strengthened, never weakened."
-          },
-          {
-            "criterion": "launch-seam-exception-branch",
-            "path": "tests/sofa/test_launch_reconcile_failure_path.py",
-            "case": "tests.sofa.test_launch_reconcile_failure_path.LaunchReconcileFailurePath.test_a_raising_reconcile_is_reported_once_and_never_raises",
-            "wrong_change": "the seam drops its catch so a genuinely raising sweep aborts startup, or emits zero or multiple messages",
-            "evidence": "Case in head a6c84673 inventory. Mocked RuntimeError input passes at base and head by construction \u2014 a branch-execution sensor keeping the 'Reconcile: failed:' catch executed now that the corrupt-state scenario returns a named finding."
-          },
-          {
-            "criterion": "adopt-history-append-fault-named",
-            "path": "tests/ottoman/test_reconcile_write_faults.py",
-            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_adopt_history_append_fault_is_named_and_the_report_survives",
-            "wrong_change": "_adopt history append unwrapped (operator major 1): a faulted log append raises OSError out of reconcile and the report loses every problem behind the pair while the imported state rewrite lands without its audit line",
-            "evidence": "Operator major closed at head: store.py wraps the append in try/except OSError returning f\"could not write {iid}.jsonl: {error}\" (verified in head sources). Case in head inventory: history unlinked, master edited, Path.open patched for .jsonl only; asserts the named entry beside the earlier dangling-memory entry, master_sha256 refreshed on disk. Sibling cases cover _adopt state write, _park update fault, _park_state state write and history append \u2014 all five arms the operator named."
-          },
-          {
-            "criterion": "adopt-refusal-park-fault-dropped",
-            "path": "tests/ottoman/test_reconcile_write_faults.py",
-            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_refusal_park_write_fault_is_named_and_no_imported_line_lands",
-            "wrong_change": "_adopt drops its guarded _park_state write or never consumes the refused return (base bare _atomic_write in _park_state): a faulted refusal park raises out of reconcile, or an 'imported' audit line lands over bytes never parked",
-            "evidence": "Case in head a6c84673 inventory: invalid status 'draft', no history line, _atomic_write patched; asserts 'cannot adopt {iid}: could not write {iid}.state.json: no write', the later dangling-memory entry, no history file. Recorded differential proof: red at reverted a5a0a57e, green at head."
-          },
-          {
-            "criterion": "parked-bump-history-line-unasserted",
-            "path": "tests/ottoman/test_reconcile_guards.py",
-            "case": "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_parked_bump_records_a_parked_history_event",
-            "wrong_change": "_park_state drops or mis-revs the 'parked' history append: a revived pair reads as drift and the next sweep reports a spurious reconcile conflict",
-            "evidence": "Case in head a6c84673 inventory. Recorded differential proof: base _park_state writes no 'parked' line, events end at 'created', case red at reverted base; head records the line at the bumped rev and the second sweep reports no conflict."
-          },
-          {
+            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_rev_fix_write_fault_is_named_and_the_report_survives",
             "criterion": "adopt-rev-fix-write-fault-branch-unexecuted",
             "path": "tests/ottoman/test_reconcile_write_faults.py",
-            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_rev_fix_write_fault_is_named_and_the_report_survives",
             "wrong_change": "_adopt's invalid-rev arm drops its guarded rev-fix write: a faulted _atomic_write raises OSError out of reconcile and the sweep loses every problem collected behind the pair",
-            "evidence": "Review minor 1 fix, executing in head a6c84673 inventory: rev 'not-a-number', no history line, _atomic_write patched; asserts the per-pair 'could not write' entry, later dangling-memory entry, no history file, on-disk rev unchanged. Recorded mutation proof at head a6c84673: guard failed under the mutation. Mutation preimage omitted; the runner's differential proof is deterministic."
+            "evidence": "Rework minor finding, addressed at head. Case in head inventory: rev 'not-a-number', no history line, _atomic_write patched; asserts per-pair 'could not write' entry, later dangling-memory entry, no history file, on-disk rev unchanged. Recorded mutation proof pass at head a6c84673. File is protected; implement may not edit.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                state[\"rev\"] = 1\n                _atomic_write(state_path, json.dumps(state, indent=2) + \"\\n\")\n",
+              "new": "                state[\"rev\"] = 1\n                try:\n                    _atomic_write(state_path, json.dumps(state, indent=2) + \"\\n\")\n                except OSError as error:\n                    return f\"could not write {state_path.name}: {error}\"\n"
+            }
           },
           {
+            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_claim_over_the_listing_claims_a_healthy_record_and_skips_the_held_one",
             "criterion": "claim-listing-damage-hold-unexecuted",
             "path": "tests/ottoman/test_reconcile_damage_callers.py",
-            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_claim_over_the_listing_claims_a_healthy_record_and_skips_the_held_one",
-            "wrong_change": "the _records() damage hold is reverted (base bare parse): a claim with no attribute aborts on one damaged state half instead of skipping the held record, claiming the healthy one, leaving corrupt bytes untouched",
-            "evidence": "Review minor 2 fix, executing case in head a6c84673 inventory: held pair b'{', healthy open pair, claim('worker', ttl=60) with no attribute; asserts the healthy id claimed, held bytes unchanged, no 'claimed' event on the held log. Recorded mutation proof at head a6c84673: guard failed under the mutation."
+            "wrong_change": "the _records() damage hold is reverted: a claim with no attribute aborts on one damaged state half instead of skipping the held record, claiming the healthy one, leaving corrupt bytes untouched",
+            "evidence": "Rework minor finding, addressed at head. Case in head inventory: held pair b'{', healthy open pair, claim with no attribute; asserts healthy id claimed, held bytes b'{' unchanged, held log ends at 'created'. Recorded mutation proof pass at head a6c84673.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            try:\n                state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\"))\n            except (OSError, ValueError):\n                state = None\n            if not isinstance(state, dict):\n                state = {\"id\": front.get(\"id\"), \"labels\": [PARK]}\n            yield self._record(front, state, body)\n",
+              "new": "            state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\"))\n            yield self._record(front, state, body)\n"
+            }
           },
           {
+            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_duplicate_over_a_non_object_state_is_named_and_reported",
             "criterion": "duplicate-arm-nonobject-state-park-unexecuted",
             "path": "tests/ottoman/test_reconcile_damage_callers.py",
-            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_duplicate_over_a_non_object_state_is_named_and_reported",
-            "wrong_change": "_park_state drops its isinstance arm (or the duplicate arm loses the _state_or_problem guard): a duplicate over a canonical non-object half (b'7') raises out of the park path instead of naming 'duplicate id ...' and 'unreadable state: ...' with bytes unchanged",
-            "evidence": "Review minor 3 fix, executing case in head a6c84673 inventory: duplicate master over b'7'; asserts both entries reach the report and bytes stay b'7'. Recorded mutation proof at head a6c84673: guard failed under the mutation. Base shape also fails differentially (AttributeError out of _adopt_defect)."
+            "wrong_change": "the park path loses its non-object guard in _park_state: a duplicate over a canonical non-object half (b'7') raises AttributeError out of reconcile instead of naming 'duplicate id ...' and 'unreadable state: ...' with bytes unchanged",
+            "evidence": "Rework minor finding, addressed at head. Case in head inventory: duplicate master over canonical b'7'; asserts both entries reach the report, bytes stay b'7'. Recorded mutation proof pass at head a6c84673. Declared wrong change is the _park_state read: reverting _state_or_problem alone leaves the case green because _park_state backstops.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        try:\n            state = json.loads(path.read_text(encoding=\"utf-8\"))\n            if not isinstance(state, dict):\n                raise ValueError(\"state is not an object\")\n            rev = int(state.get(\"rev\", 1))\n        except (OSError, ValueError, TypeError):\n            return f\"unreadable state: {path.name}\"\n",
+              "new": "        state = json.loads(path.read_text(encoding=\"utf-8\"))\n        rev = int(state.get(\"rev\", 1))\n"
+            }
           },
           {
+            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_adopt_history_append_fault_is_named_and_the_report_survives",
+            "criterion": "adopt-history-append-fault-named",
+            "path": "tests/ottoman/test_reconcile_write_faults.py",
+            "wrong_change": "_adopt's history append is unwrapped: a faulted log append raises OSError out of reconcile and the report loses every problem behind the pair while the imported state rewrite lands without its audit line",
+            "evidence": "Operator major 1, addressed at head: head sources wrap the append in try/except OSError returning 'could not write {iid}.jsonl' (src/ottoman/store.py _adopt). Case faults Path.open for .jsonl only, independent of _atomic_write; asserts the named entry beside the earlier dangling-memory entry and master_sha256 refreshed on disk. Sibling cases pin the other four guarded arms.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        try:\n            with (self.history_dir / f\"{iid}.jsonl\").open(\"a\", encoding=\"utf-8\") as log:\n                log.write(json.dumps(line) + \"\\n\")\n        except OSError as error:\n            return f\"could not write {iid}.jsonl: {error}\"\n        return None\n",
+              "new": "        with (self.history_dir / f\"{iid}.jsonl\").open(\"a\", encoding=\"utf-8\") as log:\n            log.write(json.dumps(line) + \"\\n\")\n        return None\n"
+            }
+          },
+          {
+            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_refusal_park_write_fault_is_named_and_no_imported_line_lands",
+            "criterion": "adopt-refusal-park-fault-dropped",
+            "path": "tests/ottoman/test_reconcile_write_faults.py",
+            "wrong_change": "_adopt drops its guarded _park_state write or never consumes the refused return: a faulted refusal park raises out of reconcile, or an 'imported' audit line lands over bytes never parked",
+            "evidence": "Case in head inventory: invalid status 'draft', no history line, _atomic_write patched; asserts 'cannot adopt {iid}: could not write {iid}.state.json: no write', later dangling-memory entry, no history file. Recorded differential proof at head a6c84673: red against the reverted implementation, green at head.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        # Named, not raised: the sweep reports the pair it could not label and keeps the rest of the report.\n        try:\n            _atomic_write(path, json.dumps(state, indent=2) + \"\\n\")\n        except OSError as error:\n            return f\"could not write {path.name}: {error}\"\n",
+              "new": "        _atomic_write(path, json.dumps(state, indent=2) + \"\\n\")\n"
+            }
+          },
+          {
+            "case": "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_parked_bump_records_a_parked_history_event",
+            "criterion": "parked-bump-history-line-unasserted",
+            "path": "tests/ottoman/test_reconcile_guards.py",
+            "wrong_change": "_park_state drops or mis-revs the 'parked' history append: a revived pair reads as drift and the next sweep reports a spurious reconcile conflict",
+            "evidence": "Case in head inventory. Original base b3cda375 _park_state writes no 'parked' line, events end at 'created'; head records the line at the bumped rev and the second sweep is clean. Recorded differential proof at head a6c84673.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        # Record the bump in the log when it is writable: a revived pair must not read as drift, because\n        # _drift compares the state rev with the last history rev. A log that cannot be written is not\n        # allowed to abort the health sweep; the label is already on disk.\n        try:\n            with (self.history_dir / f\"{iid}.jsonl\").open(\"a\", encoding=\"utf-8\") as log:\n                log.write(json.dumps({\"at\": _now(), \"rev\": state[\"rev\"], \"event\": \"parked\"}) + \"\\n\")\n        except OSError as error:\n            return f\"could not write {iid}.jsonl: {error}\"\n        return None\n",
+              "new": "        return None\n"
+            }
+          },
+          {
+            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_park_update_fault_is_named_and_the_duplicate_problem_survives",
+            "criterion": "executing-write-fault-arms",
+            "path": "tests/ottoman/test_reconcile_write_faults.py",
+            "wrong_change": "_park's label write loses its OSError guard: a faulted update raises OSError out of reconcile and the duplicate problem is lost with the report",
+            "evidence": "Operator major 2, addressed at head. Head inventory holds executing cases for all five guarded arms: _adopt state write, _adopt history append, _park update, _park_state state write, _park_state history append. Each faults exactly one write, independently of _atomic_write where the log is faulted, and asserts the per-pair 'could not write' entry plus survival of earlier problems in the report.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        try:\n            self.update(iid, set={\"notes\": (current + \"\\n\" + note).strip(\"\\n\") if current else note},\n                        add_labels=[PARK])\n        except OSError as error:\n            return f\"could not write {self._state_path(iid).name}: {error}\"\n",
+              "new": "        self.update(iid, set={\"notes\": (current + \"\\n\" + note).strip(\"\\n\") if current else note},\n                    add_labels=[PARK])\n"
+            }
+          },
+          {
+            "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises",
+            "criterion": "launch-seam-named-finding",
+            "path": "tests/sofa/test_launch_reconcile.py",
+            "wrong_change": "the launch seam swallows the sweep back into one 'Reconcile: failed:' message or re-raises, instead of reporting exactly one 'Reconcile: unreadable state: <file>' finding naming the damaged half",
+            "evidence": "Declared-touchpoint case in head inventory. Pins len(messages)==1, prefix 'Reconcile: unreadable state:', the .state.json name inside, no 'Reconcile: failed:'. Original base b3cda375 raises UnicodeDecodeError on b'\\xff\\xfe not utf-8', so the case is red against the reverted implementation. Assertion strengthened in the rework, never weakened."
+          },
+          {
+            "case": "tests.sofa.test_launch_reconcile_failure_path.LaunchReconcileFailurePath.test_a_raising_reconcile_is_reported_once_and_never_raises",
+            "criterion": "launch-seam-exception-branch",
+            "path": "tests/sofa/test_launch_reconcile_failure_path.py",
+            "wrong_change": "the seam drops its catch so a genuinely raising sweep aborts startup, or emits zero or multiple messages",
+            "evidence": "Case in head inventory (new-test allowance file). Mocked RuntimeError drives the 'Reconcile: failed:' catch, keeping the branch executed now that the corrupt-state scenario returns a named finding instead. Branch-execution sensor for the promised boundary: a broken store never aborts startup."
+          },
+          {
+            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
             "criterion": "done-boundary-existing-sensors",
             "path": "tests/ottoman/test_store.py",
-            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
             "wrong_change": "reconcile returning a non-list or raising on a healthy store; together with test_reconcile_reports_a_missing_state these pin the promised boundary 'existing missing-state and list-of-strings tests stay green'",
-            "evidence": "Pre-existing untouched cases, green in the baseline checks (1320/1320) and in the head inventory. Must-stay-green protected-set sensors; implement may not edit them. verify-done reads them per boundary."
+            "evidence": "Pre-existing untouched cases, green in the baseline checks (1320/1320). Must-stay-green protected-set sensors; implement may not edit them; verify-done reads them per boundary."
           }
         ],
         "implement_head": "a6c846733efb103638dc56b71678e6a62740ad2e",
@@ -2612,9 +2665,12 @@
           "5bc26009b3f73646d8c0dea9da1c05cf6c1022bc23c38cf41e19ba3f8eae37df",
           "cd6b7e3a300b114e4020698e63d7fba5bf843ddf5455ef66f045977577ad3e8e",
           "95323b4a182aad39199108dc50407443013dd0afbdd91f86c9590decc659c95b",
-          "94aaa0016837ffea2b6d1d2b61d387947b429fd4e0a996cd62cf0e9e9dca59f3"
-        ],
-        "last_correction": "the guard test(s) tests/ottoman/test_reconcile_damage_callers.py, tests/ottoman/test_reconcile_write_faults.py are protected and outside this task's permitted files (src/ottoman/store.py, tests/ottoman/test_reconcile_unreadable_state.py, tests/sofa/test_launch_reconcile.py); protect-tests must extend them"
+          "94aaa0016837ffea2b6d1d2b61d387947b429fd4e0a996cd62cf0e9e9dca59f3",
+          "5e0036473de4ba51801822a73e6a4373dea712d044b764aa2cda0b886f5831d3",
+          "0a3bc4a220dc3d1447ece3ce931435509f57b55ea285b4fce08a04a0b2d4b809",
+          "e4eebd1273b27b44b027f309353baeb0594b6cc92a070b5b2c81911fa78ec13e",
+          "4a8e476c76600820912c39e9a5820880d50074727c7eec79ac7706a7a27e5e04"
+        ]
       },
       "park_reason": "Keep reworking. Fix the two major findings: (1) wrap _adopt history append in src/ottoman/store.py in try/except OSError returning f\"could not write {iid}.jsonl: {error}\" like the sibling repair arms; (2) add executing write-fault tests for each guarded repair-write arm: _adopt state write and history append, _park update fault, and _park_state state write and history append (fault log open/write independently of _atomic_write), each asserting the per-pair could not write entry and that earlier problems survive in the report. Address remaining minor findings where small; do not weaken any guard.",
       "step_carry": {
@@ -2637,5 +2693,5 @@
   },
   "acceptance_criteria": "Run original reproduction test tests.ottoman.test_reconcile_unreadable_state.py::ReconcileUnreadableStateTest::test_reconcile_names_unreadable_state_and_continues (reproduce-step oracle). -> Green after fix: reconcile() returns and names each corrupt state. Currently ERROR, not clean red: ImportError 'cannot import name Store from ottoman.store' at module import, so the assertion body never runs. The oracle module must import Tracker, not Store, before this check measures anything.\nIn tmpdir: Tracker(...); put a,b; overwrite both issues/<id>.state.json with b'{'; call reconcile(); assert two returned entries, each containing 'unreadable state:' and its own id. -> Exactly 2 strings; one per corrupt pair; scan not aborted; source: item reproduction scenario (2 corrupt pairs -> 2 entries).",
   "master_sha256": "a121061b458f101cce40d061075352ca9c6a3afc611c2aa88739b26e0e78df02",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 3; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 5; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 6; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 7; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 8; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 9; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 3; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 5; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 6; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 7; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 8; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 9; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection\nPlanning paused: Refused: Your last reply was rejected: implement returned no edits; return the edits the criteria require. Return the whole answer again.; deferred 1; no retry charged"
 }
