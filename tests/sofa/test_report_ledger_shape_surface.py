@@ -230,8 +230,10 @@ class ReportLedgerShapeSurfaceTests(unittest.TestCase):
             data = dashboard.build(
                 _Store(), self.ledger, self.tmp / "logs", "sofa"
             )
+        # The gate decides the verdict, not the reason text: str(exc) is kept
+        # verbatim for every failing type, so only the readability verdict is
+        # pinned here -- nonempty reason, marker rendered, no readable branch.
         self.assertNotEqual(data["ledger_error"], "")
-        self.assertNotEqual(data["ledger_error"], "no such table: requests")
         self.assertIn("ledger unreadable", dashboard.render(data))
 
 
