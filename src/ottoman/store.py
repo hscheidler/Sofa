@@ -547,7 +547,9 @@ class Tracker:
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
-                    self._park(iid, path.name)
+                    problem = self._park(iid, path.name)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
