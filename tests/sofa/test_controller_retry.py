@@ -121,5 +121,60 @@ class StaticDiagnosticsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
+class DispositionVisibilityTest(unittest.TestCase):
+    """Requirement 467: the operator can see why the run failed and what limited it.
+
+    The operator-visible facts given to failed_issue must surface on the
+    issue.disposition event and in the held-for-inspection note; a disposition
+    that drops them hides the limiting resource from the operator.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def release_with(self, row, **fields):
+        calls, stream = [], io.StringIO()
+
+        class FakeStore:
+            def __init__(self, _repo):
+                pass
+
+            def update(self, item, *, add=(), remove=(), guard=None, set=None,
+                       metadata=None, priority=None):
+                calls.append({"item": item, "add": sorted(add), "remove": sorted(remove),
+                              "set": set or {}})
+                return dict(row)
+
+        def fake_activity(event, **event_fields):
+            stream.write(json.dumps(dict(event=event, **event_fields)) + "\n")
+
+        forced = fields.pop("forced", False)
+        legacy = fields.pop("legacy", False)
+        with patch.object(controller, "_store", lambda r: FakeStore(r)), \
+                patch.object(controller, "activity", fake_activity):
+            controller.failed_issue(Path(self.tmp.name), {}, dict(row), "step-a", "boom",
+                                    forced=forced, legacy=legacy, **fields)
+        return calls, [json.loads(text) for text in stream.getvalue().splitlines()]
+
+    def test_disposition_event_and_park_note_expose_the_operator_visible_fields(self):
+        row = {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+               "labels": ["sofa:retry:step-a:2"]}
+        calls, events = self.release_with(
+            row, cause="provider timeout", progress="2026-07-14T10:04:05Z",
+            limiting_resource="classifier slot", delay=120, model="strata",
+            budget_boost=1.5, pause_reason="awaiting inspection")
+        event, = [e for e in events if e["event"] == "issue.disposition"]
+        self.assertEqual(event["cause"], "provider timeout")
+        self.assertEqual(event["progress"], "2026-07-14T10:04:05Z")
+        self.assertEqual(event["delay"], 120)
+        self.assertEqual(event["model"], "strata")
+        self.assertEqual(event["budget_boost"], 1.5)
+        note = calls[0]["set"]["notes"]
+        for clause in ("provider timeout", "2026-07-14T10:04:05Z", "classifier slot",
+                       "awaiting inspection"):
+            self.assertIn(clause, note)
+
+
 if __name__ == "__main__":
     unittest.main()
