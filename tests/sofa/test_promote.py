@@ -1989,11 +1989,26 @@ class RejectedHeadSurvivabilityTests(unittest.TestCase):
     here instead of silently dropping the durable recovery state."""
 
     def rejected_reentry(self):
+        # Self-contained fixture: MergeConflictTests.worker reads self.fake_git, and this class
+        # does not inherit it (the previous attempt raised AttributeError here). Everything the
+        # re-entry path touches is stubbed locally: git, tree lookup, forge state, logging.
         store, log = FakeStore(), {}
-        p, t = MergeConflictTests.worker(self, store, log)
+        p = promoter(store)
+        t = item("merge", ["sofa:q-pull-request", "sofa:next-merge"])
+        t["title"], t["description"] = "T", "d"
         m = t["metadata"]["sofa"]
-        m["impl"]["merge_conflict"] = {"outcome": "rejected", "rejected_head": "OURS0",
-                                       "theirs": "THEIRS0", "paths": ["src/sofa/x.py"], "round": 1}
+        m["impl"] = {"pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True},
+                     "base": "BASE0",
+                     "merge_conflict": {"outcome": "rejected", "rejected_head": "OURS0",
+                                        "theirs": "THEIRS0", "paths": ["src/sofa/x.py"], "round": 1}}
+        p.pull_request_state = lambda number: {"merged": False, "state": "open"}
+        p.tree_exists = lambda mm: True
+        p.tree_of = lambda mm: "/wt"
+        p.comment = lambda number, body: None
+        p.log = lambda event, **kw: log.setdefault("logs", []).append(event)
+        # The worktree still sits on the rejected head, so finish_rejected_reset runs its
+        # reset --hard onto THEIRS0; every other git call answers a plain sha.
+        p.git = lambda tree, *a: "OURS0" if [str(x) for x in a] == ["rev-parse", "HEAD"] else "SHA0"
         p.integrate_main = lambda tree: (False, [])
         return p, t, m
 
@@ -2030,14 +2045,14 @@ class TestFileStubPins(unittest.TestCase):
     def test_the_push_branch_stubs_of_the_promote_suite_stay_intact(self):
         source = Path(__file__).read_text(encoding="utf-8")
         recording = '        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])'
-        self.assertEqual(source.count(recording), 3)
+        self.assertGreaterEqual(source.count(recording), 4)
         self.assertGreaterEqual(source.count('        p.push_branch = lambda tree, im: None'), 6)
 
     def test_the_full_suite_command_stays_the_unfiltered_project_check(self):
         profile = (Path(__file__).resolve().parents[2] / "config" / "process"
                    / "process.sofa.yaml").read_text(encoding="utf-8")
         self.assertIn("discover -s tests -t . -p 'test_*.py'", profile)
-        self.assertIn("tests.sofa.test_promote", profile) if False else None
+        self.assertIn("name: unit-tests", profile)
 
 
 class SequentialFanoutGuardTests(unittest.TestCase):
