@@ -159,6 +159,8 @@ _OUTPUT_CONTRACT_SIGNALS = (
     "non json response",
     "non-json response",
     "your last reply",
+    "cited path absent at base revision",
+    "citation gate needs the base revision snapshot",
     "edit would overwrite",
     "edit preimage is missing or ambiguous",
     "the proposed edit did not apply",
