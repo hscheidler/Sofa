@@ -44,6 +44,23 @@ class ReconcileWriteFaultTest(unittest.TestCase):
         master.write_text(master.read_text(encoding="utf-8") + "\nextra\n", encoding="utf-8")
         return master
 
+    def test_adopt_read_fault_is_named_and_the_report_survives(self):
+        """A master unreadable between the sweep's listing and the adoption is named for its pair."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker, iid = self._seeded(root)
+            (Path(root) / "history" / f"{iid}.jsonl").unlink()
+            real_read_bytes = Path.read_bytes
+
+            def unreadable_master(path):
+                if path.name.endswith(".md"):
+                    raise OSError("master unreadable")
+                return real_read_bytes(path)
+
+            with mock.patch.object(Path, "read_bytes", unreadable_master):
+                problems = tracker.reconcile()
+            self.assertIn(f"could not read {iid}: master unreadable", problems)
+            self.assertIn(DANGLING, problems)
+
     def test_adopt_state_write_fault_is_named_and_the_report_survives(self):
         with tempfile.TemporaryDirectory() as root:
             tracker, iid = self._seeded(root)
