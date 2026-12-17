@@ -487,8 +487,12 @@ class StatusSelfDeployTests(unittest.TestCase):
         root = str(Path(sofa.__file__).resolve().parents[1])
         env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
         with tempfile.TemporaryDirectory() as tmp:
-            run = subprocess.run([sys.executable, "-m", "sofa", "project", "status"],
-                                 cwd=tmp, env=env, stdout=subprocess.PIPE,
+            # project_root requires a Git working tree, so the execute surface
+            # is a git repo. `status` may exit 1 on an unhealthy project but
+            # still prints exactly one JSON document: assert the keys, not rc.
+            git(tmp, "init", "-q")
+            argv = [sys.executable, "-m", "sofa.project", "status", tmp]
+            run = subprocess.run(argv, cwd=tmp, env=env, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, timeout=300)
             payload = json.loads(run.stdout)
         block = payload.get("self_deploy")
