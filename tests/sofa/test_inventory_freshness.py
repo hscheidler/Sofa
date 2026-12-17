@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 from sofa.implement import Worker
+from sofa.promote import Promoter
 
 
 class VerifyDoneFreshInventoryTests(unittest.TestCase):
@@ -122,3 +123,84 @@ class FailingCheckRoutingTests(unittest.TestCase):
         self.assertEqual(worker.advance(task), "protect-tests",
                          "a failing case in a changed test module belongs to protect-tests")
         self.assertEqual(worker.routed_to, ["protect-tests"])
+
+
+class _ReviewContextCaptured(Exception):
+    """Raised by the stub reviewer turn once the review context is captured."""
+
+
+class _ReviewContextWorker(Promoter):
+    """A Promoter whose first reviewer turn captures the prompt context, then stops."""
+
+    def __init__(self, tree):
+        self._tree = tree
+        # perspectives() reads the risk and severity tables off the instance; this sensor
+        # needs only the default perspectives, so empty tables keep it off the run config.
+        self.risk, self.severity = {}, {}
+        self.context = None
+
+    def tree_of(self, m):
+        return self._tree
+
+    def diff_base(self, tree, base, head):
+        return "base"
+
+    def git(self, tree, *args):
+        return "0" * 40 if "rev-parse" in args else ""
+
+    def model_turn(self, task, step, context, **kwargs):
+        self.context = context
+        raise _ReviewContextCaptured()
+
+
+class ReviewContextFreshInventoryTests(unittest.TestCase):
+    """Sensor for c4: the reviewer context answers with a fresh collection.
+
+    ``Promoter.review`` answered the reviewer prompt with the snapshot recorded at
+    protection time. A case collected after that snapshot was then judged against a
+    stale list. This case pins the promised contract: the review context equals
+    ``Worker.test_inventory(tree)`` for the same tree and holds no loader
+    placeholder.
+    """
+
+    @staticmethod
+    def _git(root, *args):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+    def _fixture_tree(self):
+        root = Path(tempfile.mkdtemp(prefix="inventory-fresh-review-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        identity = ["-c", "user.name=sensor", "-c", "user.email=sensor@localhost"]
+        self._git(root, "init", "-q")
+        self._git(root, *identity, "commit", "--allow-empty", "-m", "base")
+        tests = root / "tests"
+        tests.mkdir()
+        (tests / "__init__.py").write_text("", encoding="utf-8")
+        (tests / "test_ok.py").write_text(
+            "import unittest\n\n\nclass OkTests(unittest.TestCase):\n"
+            "    def test_ok(self):\n        pass\n", encoding="utf-8")
+        self._git(root, "add", "-A")
+        self._git(root, *identity, "commit", "-m", "cases")
+        return root
+
+    def test_review_context_answers_with_a_fresh_collection_without_placeholders(self):
+        tree = self._fixture_tree()
+        # The protection-time snapshot: a loader placeholder plus a stale id. Forwarding
+        # this list to the reviewers is the wrong change the guard names.
+        cached = ["unittest.loader._FailedTest.stale", "tests.gone.GoneTests.test_gone"]
+        task = {"id": "sensor", "title": "sensor", "description": ""}
+        m = {"impl": {"tree": str(tree), "base": "base-sha", "test_inventory": cached}}
+        worker = _ReviewContextWorker(tree)
+        with self.assertRaises(_ReviewContextCaptured):
+            worker.review(task, m)
+        fresh = worker.test_inventory(tree)
+        self.assertTrue(fresh, "fixture must collect at least one real case")
+        self.assertFalse(
+            any(row.startswith("unittest.loader._FailedTest.")
+                for row in worker.context["test_inventory"]),
+            "the reviewer context must not carry placeholder rows: "
+            + repr(worker.context["test_inventory"]))
+        self.assertEqual(
+            worker.context["test_inventory"], fresh,
+            "review must answer with the freshly collected inventory for the same tree, "
+            "not the cached impl snapshot")
