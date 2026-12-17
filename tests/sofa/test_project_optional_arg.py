@@ -1,13 +1,9 @@
 """Guards for the optional project argument (task sofa-9b3a28c8).
 
-Added by protect-tests before the change exists. The required-site pins are
-updated protection-owned by this protect-tests step (task sofa-54b8ee63,
-criterion C4) under this run's referee authorization (restore blob
-52a3f3a4, then re-apply the required-site pins): required sites keep
-[project] but print no default sentence; optional sites
-file/report/dashboard keep it. The file belongs to the protected set the
-implementing step may not edit. Each case names the done criterion it
-carries in its comment.
+Added by protect-tests before the change exists. Every case below is red on
+the current tree and turns green only when the implementing step lands; the
+file belongs to the protected set that step may not edit. Each case names
+the done criterion it carries in its comment.
 """
 import io
 import os
@@ -48,12 +44,8 @@ class ReproSubprocessTests(unittest.TestCase):
 class ChangedCommandHelpTests(unittest.TestCase):
     """C1/C2: every changed command's help offers the optional argument."""
 
-    def test_launch_help_keeps_the_optional_project_argument_and_omits_the_default_sentence(self):
+    def test_launch_help_offers_the_optional_project_argument(self):
         # C1-launch-help: the verify-done command itself, run as a subprocess.
-        # Protection-owned pin update, sofa-54b8ee63 criterion C4: the root
-        # sentence lives once on _PROJECT_HELP (src/sofa/project.py:184) and
-        # only optional sites print it, so a required site such as launch
-        # keeps [project] but no sentence.
         with tempfile.TemporaryDirectory() as tmp:
             probe = subprocess.run(
                 [sys.executable, "-m", "sofa.project", "launch", "--help"],
@@ -61,15 +53,12 @@ class ChangedCommandHelpTests(unittest.TestCase):
                 env=dict(os.environ, PYTHONPATH=str(_SRC), COLUMNS="200"))
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertRegex(probe.stdout, r"\[project\]")
-        self.assertNotIn(_DEFAULT_HELP, probe.stdout)
+        self.assertIn(_DEFAULT_HELP, probe.stdout)
 
-    def test_every_other_changed_command_help_omits_the_default_sentence(self):
+    def test_every_other_changed_command_help_offers_the_default(self):
         # C2-all-commands-help: status, shutdown, init and import-chufu-todo
         # parsed through sofa.project with sys.argv patched; each exits 0 and
-        # its help offers [project]. Protection-owned pin update,
-        # sofa-54b8ee63 criterion C4: these are required sites, so the shared
-        # default sentence is not printed; optional sites
-        # file/report/dashboard keep it.
+        # its help offers [project] and the current-directory default.
         for command in ("status", "shutdown", "init", "import-chufu-todo"):
             with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
                 with self.subTest(command=command):
@@ -80,10 +69,7 @@ class ChangedCommandHelpTests(unittest.TestCase):
                                 project.main()
                     self.assertEqual(stopped.exception.code, 0)
                     self.assertRegex(out.getvalue(), r"\[project\]")
-                    # Required site: the argument is still declared once
-                    # through _add_project_argument, but its help text is
-                    # terse (src/sofa/project.py:184-195).
-                    self.assertNotIn(_DEFAULT_HELP, out.getvalue())
+                    self.assertIn(_DEFAULT_HELP, out.getvalue())
 
 
 class OmissionDispatchTests(unittest.TestCase):
