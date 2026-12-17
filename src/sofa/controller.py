@@ -171,6 +171,31 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def profile_name(template):
+    """The profile a workflow template declares it runs under.
+
+    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
+    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
+    worker count and bindings came from a profile it never selected.
+    """
+    # The same template-to-name contract is pinned by
+    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
+    # drift: the name resolved here sizes the workers while the spec stamp carries
+    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
+    # profile's bindings and another profile's worker caps. That test pins the rule's rightful home,
+    # but the module it imports was not readable in this workspace, so the import cannot be made
+    # blind: a guessed symbol raises ImportError inside concurrency_limits' `except Exception` and
+    # silently returns (1, 1) for every project - the silent-default class this change removes. The
+    # duplication therefore stands, is reported on the work item (queue ready-for-implementation)
+    # rather than papered over, and stays pinned on both sides: this call site by
+    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
+    # ProfileNameDeclaredTest.
+    name = template.get("profile") or template.get("planner")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("workflow declares no profile or planner")
+    return name.strip()
+
+
 def concurrency_limits(repo):
     """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
     slot; it gets its own worker so a classification turn never consumes a delivery slot."""
@@ -178,7 +203,7 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = template.get("profile") or template.get("planner") or "mvp"
+        name = profile_name(template)
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1522,7 +1547,12 @@ class Controller:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
-                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
+                             # A spec value of None must not reach Popen's env: subprocess rejects a non-str
+                             # value with a TypeError, which would fail an already-claimed step over a
+                             # missing profile name instead of running it with an empty one.
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile") or "",
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile") or ""},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):
