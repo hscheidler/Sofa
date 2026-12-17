@@ -175,6 +175,25 @@ class ReviewResumeGuards(unittest.TestCase):
         self.assertEqual(_run(refreshed, m), "merge")
         self.assertEqual(refreshed.turns, NAMES)
 
+    def test_a_checks_only_change_reruns_every_perspective(self):
+        store = _CarryStore()
+        m = _meta()
+        first = _Harness(HEAD_A, store)
+        self.assertEqual(_run(first, m), "merge")
+        self.assertEqual(first.turns, NAMES)
+        replayed = _Harness(HEAD_A, store)
+        self.assertEqual(_run(replayed, m), "merge")
+        self.assertEqual(replayed.turns, [])
+        m["impl"]["last_check"] = {"checks": {"unit-tests": "fail"}}
+        rerun = _Harness(HEAD_A, store)
+        self.assertEqual(_run(rerun, m), "merge")
+        self.assertEqual(rerun.turns, NAMES)
+        m["impl"]["last_check"] = None
+        m["impl"]["test_inventory"] = ["tests/sofa/test_promote_resume.py::x"]
+        refreshed = _Harness(HEAD_A, store)
+        self.assertEqual(_run(refreshed, m), "merge")
+        self.assertEqual(refreshed.turns, NAMES)
+
     def test_a_partial_pass_never_writes_a_verdict(self):
         store = _CarryStore()
         m = _meta()
