@@ -255,6 +255,17 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
         return d
 
 
+def _repaired(store, item, gate_id, reason, now):
+    """Supersede a stale decision and report the repair under the waiter's own id.
+
+    ``supersede_decision`` returns the decision block, whose ``id`` is the native gate, while every other record
+    this sweep reports names the waiter it settled. One helper keeps a sweep's results keyed by waiter id, so a
+    consumer resolving ``r["id"]`` reads the repaired item rather than the gate that lived behind it.
+    """
+    supersede_decision(store, item["id"], reason=reason, now=now)
+    return {"id": item["id"], "state": "superseded", "gates": [gate_id]}
+
+
 def _decidable(d):
     """The state of a decision block this sweep can act on, or ``None`` when the block was damaged.
 
@@ -483,14 +494,13 @@ def tick(store, now=None):
             # A close path that did not unwind (promote, delivery, alarm, recovery) leaves the question live on a
             # closed item, and nobody can answer a closed waiter: supersede it here rather than ask. The unwind is
             # idempotent, so a waiter ``Store.close`` already unwound costs one read and no write.
-            results.append(supersede_decision(store, item["id"], reason="waiter closed", now=now))
+            results.append(_repaired(store, item, d["id"], "waiter closed", now))
         elif state == "superseded":
             # ``decide`` replays only approved, denied or expired; the superseded terminal belongs to
             # ``supersede_decision``, which also finishes its history entry and its gate close. Reported by the
             # waiter's own id -- the shape ``_repair_damaged_decision`` reports -- so one sweep's results name the
             # items it repaired instead of each item's gate, whose id lives only in the decision block.
-            supersede_decision(store, item["id"], reason="waiter left human-gate", now=now)
-            results.append({"id": item["id"], "state": state, "gates": [d["id"]]})
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
         elif state != "waiting":
             # A decision already made but not yet published -- the answer written, the native gate still open --
             # is completed by replaying it through ``decide``.
@@ -499,7 +509,7 @@ def tick(store, now=None):
             # An advanced waiter is repaired before the deadline and the reminder pass: a live question on a
             # waiter that moved on must not be reminded or escalated, and superseding closes its gate and drops
             # the label just as an expiry would.
-            results.append(supersede_decision(store, item["id"], reason="waiter left human-gate", now=now))
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
         else:
             # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
             # deadline records both instead of letting the later one hide the earlier.

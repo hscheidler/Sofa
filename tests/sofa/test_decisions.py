@@ -104,8 +104,11 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(stale["metadata"]["sofa"]["decision"]["state"], "waiting")
         self.assertEqual(self.store.issue(gate_id)["status"], "open")
 
-        tick(self.store)
+        results = tick(self.store)
 
+        # The repair record names the repaired waiter, not the gate it closed (review finding 167a42d3), so one
+        # sweep's results are keyed the same way for every branch: waiter id, terminal state, closed gate ids.
+        self.assertEqual(results, [{"id": w["id"], "state": "superseded", "gates": [gate_id]}])
         d = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]
         self.assertEqual(d["state"], "superseded")
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
@@ -129,8 +132,10 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(
             [r["id"] for r in self.store.ready(labels=["sofa:q-internal-issues"])], [])
 
-        tick(self.store)
+        results = tick(self.store)
 
+        # Same waiter-id record shape as every other repair branch (review finding 167a42d3).
+        self.assertEqual(results, [{"id": w["id"], "state": "superseded", "gates": [gate_id]}])
         d = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]
         self.assertEqual(d["state"], "superseded")
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
@@ -296,6 +301,7 @@ class ManualGateTests(unittest.TestCase):
 
         self.assertEqual([r["id"] for r in results], [w["id"]])
         self.assertEqual([r["state"] for r in results], ["superseded"])
+        self.assertEqual([r["gates"] for r in results], [[gate_id]])
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
         after = self.store.issue(w["id"])
         self.assertNotIn("sofa:waiting", after["labels"])
