@@ -3169,5 +3169,104 @@ class StricterOutcomeTests(unittest.TestCase):
         self.assertEqual(w.stricter("polish", "polish"), "polish")
 
 
+class ParkAbandonTests(unittest.TestCase):
+    """Done criteria c4/c5: the shared park points abandon the task's open pull request
+    with the park reason before the store update, and never touch the forge when nothing
+    was opened. Written from the documented contract, red until implement lands."""
+
+    @staticmethod
+    def with_forge(store):
+        p = promoter(store)
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        return p
+
+    def test_parking_closes_the_open_pull_request_and_comments_the_reason(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        reason = "review needs a human decision"
+        events = []
+
+        class ParkStore(FakeStore):
+            def __init__(self, tag):
+                super().__init__()
+                self.tag = tag
+
+            def update(self, *args, **kwargs):
+                events.append(("store", self.tag))
+                return super().update(*args, **kwargs)
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0], args[2] if len(args) > 2 else None))
+            return {}, None
+
+        p = self.with_forge(ParkStore("promoter"))
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = reason
+        m["impl"] = {"pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}}
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        w.store = ParkStore("worker")
+        w.log = lambda *a, **k: None
+        task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                "metadata": {"sofa": {"next_step": "implement", "park_reason": reason,
+                                      "impl": {"pull_request": {"number": 8, "opened": True}}}}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        comment = next((e for e in events if e[0] == "forge" and str(e[1]).endswith("/issues/9/comments")
+                        and isinstance(e[2], dict) and reason in str(e[2].get("body"))), None)
+        close = next((e for e in events if e[0] == "forge" and "/pulls/9" in str(e[1])
+                      and isinstance(e[2], dict) and e[2] == {"state": "closed"}), None)
+        self.assertIsNotNone(comment, "the park must comment the park_reason on the pull request")
+        self.assertIsNotNone(close, "the park must close the pull request with state=closed")
+        self.assertLess(events.index(comment), events.index(close),
+                        "the reason comment goes first, then the close PATCH")
+        self.assertTrue(m["impl"]["pull_request"].get("abandoned"),
+                        "the park must record impl.pull_request.abandoned")
+        self.assertTrue(task["metadata"]["sofa"]["impl"]["pull_request"].get("abandoned"),
+                        "the worker park records the same abandoned marker")
+        self.assertNotIn("pr_reconcile", m["impl"], "a parked task keeps no pr_reconcile marker")
+        for number, tag in ((9, "promoter"), (8, "worker")):
+            pr_forges = [i for i, e in enumerate(events)
+                         if e[0] == "forge" and ("/pulls/%d" % number in str(e[1])
+                                                 or "/issues/%d" % number in str(e[1]))]
+            self.assertTrue(pr_forges, "park with pull request #%d must reach the forge" % number)
+            self.assertLess(max(pr_forges), events.index(("store", tag)),
+                            "pull request #%d is abandoned before the %s store update" % (number, tag))
+
+    def test_park_without_a_pull_request_is_a_noop(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        events = []
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0]))
+            return {}, None
+
+        store = FakeStore()
+        p = self.with_forge(store)
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = "planning parked"
+        m["impl"] = {}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                    "metadata": {"sofa": {"next_step": "implement", "park_reason": "planning parked"}}}
+            w = Worker.__new__(Worker)
+            w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+            w.forge_token = lambda: "t"
+            w.store = FakeStore()
+            w.log = lambda *a, **k: None
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        self.assertEqual(events, [], "a park without an opened pull request must make no forge call")
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+        self.assertNotIn("pr_reconcile", m["impl"])
+
+
 if __name__ == "__main__":
     unittest.main()
