@@ -2070,7 +2070,8 @@ class ScopeCheckBundleGuard(unittest.TestCase):
         self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
 
     def test_classify_step_keeps_the_classify_work_items_skill(self):
-        bundle = _bundle(_planning_settings(131072), "internal-defect", "classify", profile="sofa")
+        bundle = _bundle(_planning_settings(131072), profile="sofa",
+                         process="internal-defect", step="classify")
         self.assertEqual(bundle["skill"], "classify-work-items")
 
     def test_the_sofa_profile_binds_the_scope_check_skill(self):
@@ -2142,8 +2143,8 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # C2/C6 sensor: classify-indirect keeps classify's full vocabulary. A sweep that adds
         # only classify-indirect to the empty-vocabulary branch of src/sofa/runner.py drops
         # this heading while the dedupe and classify assertions above stay green.
-        indirect = _bundle(_planning_settings(131072), "imported-refactoring", "classify-indirect",
-                           profile="sofa")
+        indirect = _bundle(_planning_settings(131072), profile="sofa",
+                           process="imported-refactoring", step="classify-indirect")
         self.assertIn("Project vocabulary:", indirect["prompt"])
         self.assertIn("dispositions", indirect["prompt"])
         self.assertIn("report_ranks", indirect["prompt"])
@@ -2549,6 +2550,57 @@ def _bundle(settings, process, step, gate_owner="owner", profile=None):
     return bundle_for_step(settings, p, versions, "fixture",
                            lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                            process=process, step=step, gate_owner=gate_owner)
+
+
+class BundleSiteGuard(unittest.TestCase):
+    """protect-tests guard for C1: the converted sites keep one shared pinned-loader lambda.
+
+    Wrong change caught: a site reverts to an inline bundle_for_step(...) carrying its own
+    pinned-loader lambda, or the helper disappears, so the lambda count rises above 1 and the
+    six sites no longer share the one pinned loader.
+    """
+
+    def test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper(self):
+        text = Path(__file__).read_text(encoding="utf-8")
+        # Needles are concatenated so this guard's own source never matches them.
+        needle_lambda = ("lambda name: resource(ROOT, name)" + ".read_bytes()"
+                         + ".decode(\"utf-8-sig\")")
+        self.assertEqual(text.count(needle_lambda), 1)
+        self.assertEqual(text.count("def _bundle" + "("), 1)
+        self.assertGreaterEqual(text.count("_bundle" + "("), 12)
+
+
+class BundleFreshnessGuard(unittest.TestCase):
+    """protect-tests guard for C7: the helper reloads the profile and returns a fresh bundle per
+    call, with no module-level cache or shared mutable state.
+
+    Wrong change caught: a cache in _bundle, so every caller receives the same dict and one
+    case's mutation leaks into every later case.
+    """
+
+    def test_the_bundle_helper_returns_a_fresh_bundle_on_every_call(self):
+        first = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        first["skill"] = "mutated-marker"
+        second = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        self.assertIsNot(second, first)
+        self.assertEqual(second["skill"], "plan-and-tasks")
+        self.assertIsNot(second["routes"][0], first["routes"][0])
+
+
+class BundleSignatureGuard(unittest.TestCase):
+    """protect-tests guard for C8: the change touches tests/sofa/test_runner.py only, so the
+    runner helper keeps its exact signature.
+
+    Wrong change caught: bundle_for_step's parameter list is edited, breaking the helper's
+    positional call contract and the promised unchanged runner boundary.
+    """
+
+    def test_bundle_for_step_keeps_its_runner_signature(self):
+        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "def bundle_for_step(settings, p, versions, version, pinned, process, step, "
+            "gate_owner):", source)
 
 
 class TestPlanning(unittest.TestCase):
