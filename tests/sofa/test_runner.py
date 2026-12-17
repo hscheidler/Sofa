@@ -2468,3 +2468,86 @@ class ProjectBriefTests(unittest.TestCase):
 
 
 
+class CitationRefusalReaskGuard(unittest.TestCase):
+    """protect-tests guard for C5 (sofa-f44b89ce2598384625e339e0b6c3669d): the runner step binds
+    the research snapshot as tree exactly the way dispatch does -- a holder read at call time,
+    set after entering the with snapshot block -- and validate_step forwards it to
+    checked_output, so a citing answer is re-asked with the citation refusal and the citing
+    reply never becomes the settled output. Wrong changes caught: the binding is dropped
+    (validate_step resolves without the tree, or dispatch passes None), so this case sees one
+    round instead of two; or the sparse worktree is bound instead of the snapshot root, so the
+    README.md:1 citation that resolves at the snapshot root is wrongly refused and the step
+    never settles.
+    """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "ledger.sqlite"
+        self.ledger = Ledger.create(self.path, .11, .22)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
+
+    def test_a_citing_answer_is_reasked_with_the_citation_refusal(self):
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        from sofa.research import snapshot
+
+        route = {**FREE, "max_output_tokens": 10000}
+        unverified = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
+        verified = json.dumps({**answer(), "design": "cite README.md:1 for the layout"})
+        replies = [("stop", {"content": unverified}), ("stop", {"content": verified})]
+        rounds = []
+
+        def infer(request, route, messages, cap, **kwargs):
+            rounds.append([m.get("content") or "" for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        pin_ = {"step": "design", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "design"}
+        context = {}
+        holder = {"tree": None}
+
+        def validate(text):
+            # Dispatch's own wiring: the holder is read at call time, inside the snapshot block.
+            return validate_step(pin_, item, bundle, context, text, tree=holder["tree"])
+
+        run = self.ledger.admit([{**pin("design", routes=[route], iterations=4), "tokens": 20000}])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "fixture")
+            revision = git("rev-parse", "HEAD")
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "d" * 32))
+            with snapshot(tree, revision) as source:
+                holder["tree"] = str(source)
+                _, _, _, reply = _completion(
+                    self.ledger, run, route, Mock(infer=infer),
+                    [{"role": "user", "content": "Define done."}], None, None, None, {},
+                    time.monotonic() + 30, 0, None, None, None, validate)
+
+        self.assertEqual(reply["content"], verified)
+        self.assertEqual(len(rounds), 2)                     # exactly one corrective re-ask
+        self.assertTrue(any("src/absent.py" in text for text in rounds[1]))
+        self.assertEqual(self.ledger.get(run)["state"], "reserved")  # citing answer never advanced
+        self.ledger.cancel(run, "end fixture")
+
+
+
