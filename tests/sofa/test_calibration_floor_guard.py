@@ -37,3 +37,9 @@ class CalibrationFloorGuardTests(unittest.TestCase):
         self.assertIn("c8-calibration", above)
         self.assertIn("SELECT max_input,input FROM requests WHERE state='settled'", above)
         self.assertIn("confirmed max_input >= input", above)
+        # Head-only waiver wording: the reverted implementation still carries 'c8-calibration', the
+        # settled-row query and the max_input >= input result, so these older assertions stayed green
+        # on revert (previous guard proof). The strings below exist only in the accepted-waiver
+        # comment, so reverting src/sofa/gateway.py fails this own case instead of passing it.
+        self.assertIn("UNMET in this unit suite", above)
+        self.assertIn("operator waiver of 2026-12-17", above)
