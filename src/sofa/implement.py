@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
@@ -42,10 +43,56 @@ PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
 VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
                     "referee", "risk-audit"})
-ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
-         "verify-done", "verify-quality", "review-prepare")
-CURSORS = ORDER + ("referee",)
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+@lru_cache(maxsize=None)
+def _profile():
+    """The loaded project profile, read once on first use.
+
+    The local import keeps this module importable while the profile module is
+    initialising, and the cache makes each graph lookup the same read.
+    """
+    from .profile import load_profile
+    loaded, _versions = load_profile(ROOT, "sofa")
+    return loaded
+
+
+def _graph_steps(process_name: str) -> tuple[str, ...]:
+    """The ordered step names a profile process graph declares.
+
+    A profile that declares no such process (or two) is refused by name: the bare
+    unpack raised a ValueError that named neither the process nor the profile, so a
+    reader could not tell a renamed graph from a missing one.
+    """
+    profile = _profile()
+    matches = [p for p in profile["processes"] if p["name"] == process_name]
+    need(len(matches) == 1, "profile declares no single process named " + process_name)
+    return tuple(step.strip() for step in matches[0]["graph"].split("->"))
+
+
+def _model_steps(process_name: str) -> frozenset[str]:
+    """The steps of a process graph whose mechanism is a model turn.
+
+    A graph step the profile never defines is refused by name: the bare
+    ``profile["steps"][step]`` lookup raised KeyError carrying only the step name, which named
+    neither the process nor the missing definition, so a renamed step surfaced as an unreadable
+    import failure instead of a diagnosable profile defect (conventions: a bad input is named).
+
+    A defined step that carries no mechanism is refused the same way: the ``["mechanism"]`` index ran
+    unchecked, so a profile edit that dropped that key passed the undefined-step need and then raised
+    bare KeyError('mechanism') at import, naming neither the process nor the step.
+    """
+    profile = _profile()
+    graph = _graph_steps(process_name)
+    missing = [step for step in graph if step not in profile["steps"]]
+    need(not missing, "process " + process_name + " declares undefined step(s): " + ", ".join(missing))
+    untyped = [step for step in graph if "mechanism" not in profile["steps"][step]]
+    need(not untyped, "process " + process_name + " declares step(s) with no mechanism: " + ", ".join(untyped))
+    return frozenset(step for step in graph if profile["steps"][step]["mechanism"] == "model")
+
+
+_IMPLEMENT_STEPS = _graph_steps("implement")
+ORDER = _IMPLEMENT_STEPS[:-1]
+CURSORS = _IMPLEMENT_STEPS
+MODEL = _model_steps("implement")
 REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
@@ -61,11 +108,10 @@ STEP_KEYS = {
     "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
     "risk-audit": ["change_risk", "perspectives", "reviewers", "rationale", "evidence"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict", "risk-audit"})
-# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
-# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
-# validation step" even after the profile declares it.
-VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
+VALIDATE_MODEL = _model_steps("validate-and-merge")
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the complete graph, so a step the
+# profile declares is dispatchable instead of stranding with "unknown validation step".
+VALIDATE_STEPS = frozenset(_graph_steps("validate-and-merge"))
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -91,7 +137,8 @@ _READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
-    return ORDER[ORDER.index(step) + 1]
+    at = ORDER.index(step)
+    return ORDER[at + 1] if at + 1 < len(ORDER) else OUT_QUEUE
 
 
 def normalized_verdict(verdict, edits):
@@ -118,7 +165,8 @@ def safe_path(path):
     text(path, "edit path")
     parts = PurePosixPath(path).parts
     need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
-         and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) for p in parts), "unsafe edit path: " + path)
+         and all(p not in (".", "..", ".git") and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_. -]*", p)
+                 for p in parts), "unsafe edit path: " + path)
     return path
 
 
@@ -258,11 +306,15 @@ def merge_patch_removed(old, new):
 
 
 def edit_in_scope(path, allowed, tree):
-    """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
-    existing file is not, so an implementer cannot revert a main fix to make a check pass."""
+    """A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope.
+    Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass."""
     normalized = touchpoint_path(path)
     if not allowed or normalized in allowed:
         return True
+    for declared in allowed:
+        base = touchpoint_path(declared).rstrip("/")
+        if base and base != "." and normalized.startswith(base + "/"):
+            return True
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
 
 
@@ -315,6 +367,24 @@ def dedupe_guards(guards):
     return out
 
 
+def canonical_guard_criterion(criterion, done_criteria):
+    """Map a guard's criterion label to its declared done-criterion id when it prefixes one.
+
+    Protect-tests sometimes writes the criterion id followed by prose ("c11 rule present: ..."); the proof
+    gate compares against exact done-criterion ids, so the stored guard/proof must carry the bare id.
+    """
+    value = str(criterion or "").strip()
+    ids = [str(c.get("id")).strip() for c in done_criteria or []
+           if isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("id").strip()]
+    if value in ids:
+        return value
+    for ident in sorted(ids, key=len, reverse=True):
+        if (value.startswith(ident) and len(value) > len(ident)
+                and not (value[len(ident)].isalnum() or value[len(ident)] in "_-")):
+            return ident
+    return value
+
+
 def guard_gaps(m, proofs, rejections=(), include_rejections=True):
     """Name every done criterion without an executed guard proof, plus every stale guard rejection.
 
@@ -355,9 +425,10 @@ def guard_gaps(m, proofs, rejections=(), include_rejections=True):
 
 
 # Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
-# the remaining cases in a tail instead of letting the join be cut mid-entry.
-STALE_SHOWN = 2
-STALE_EXCERPT = 300
+# the remaining cases in a tail instead of letting the join be cut mid-entry. Each shown entry now keeps
+# only the occurrence count and the file (no excerpt), so three fit inside the bound and name more guards in
+# full before the bare-name tail takes over.
+STALE_SHOWN = 3
 STALE_NAMES = 400
 # The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
 # next turn re-declares from is never the part the store cuts off.
@@ -393,24 +464,28 @@ def stale_guard_message(stale):
     """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
     each one.
 
-    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names
-    and head excerpts, so a multi-guard declaration arrived with nothing to copy for most of its guards. The
-    first ``STALE_SHOWN`` entries keep their numbered excerpt, every remaining case is named in a bounded tail,
-    and the whole message stays inside the bound.
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names,
+    so a multi-guard declaration arrived with nothing to re-declare for most of its guards. The first
+    ``STALE_SHOWN`` entries keep their occurrence count and file, every remaining case is named in a bounded
+    tail, and the whole message stays inside the bound.
+
+    The repair is a re-declaration, never a preimage copy: the mutation is an optional fast path and the runner
+    proves a re-declared guard differentially, so echoing the stored excerpt back only pushed real case names
+    out of the stored reason. The head_excerpt record field stays for the proof; it is not repeated here.
     """
     parts = []
     for item in stale[:STALE_SHOWN]:
-        case, count, hint = item[0], item[1], item[2]
-        # The file the preimage must come from, when the caller supplies it: a multi-guard refusal that names
-        # only the case leaves the next turn guessing which of several files to copy the head lines out of.
+        case, count = item[0], item[1]
+        # The file the mutation was declared against, when the caller supplies it: a multi-guard refusal that
+        # names only the case leaves the next turn guessing which of several files to re-declare against.
         where = item[3] if len(item) > 3 and item[3] else ""
-        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
-            case, " (" + str(where) + ")" if where else "", count)
-        if hint:
-            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        entry = ("%s%s: the mutation's old occurs %d time(s) at head, not exactly once; re-declare case and "
+                 "wrong_change; proof reruns differentially"
+                 % (case, " (" + str(where) + ")" if where else "", count))
         parts.append(entry)
     # A tail entry keeps its file too: with several stale guards across files the case name alone does not
-    # say where the preimage lives, and the next turn has to copy the head lines out of that file.
+    # say which file the mutation was declared against, and the next turn must re-declare the case and its
+    # wrong_change there while the proof reruns differentially. No preimage is copied from the file.
     rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             for item in stale[STALE_SHOWN:]]
     if rest:
@@ -428,16 +503,17 @@ def stale_guard_message(stale):
         parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
     message = "\n".join(parts)
     if len(message) > STALE_TOTAL:
-        # Long case ids plus excerpts can still overflow the bound, so fall back to one name line per refused
-        # guard: the next turn can re-read a file it is told to re-read, but it cannot re-declare a case whose
-        # name the store cut off, so names outrank excerpts here. Each line is added whole and trailing lines
-        # are dropped once the budget is spent: slicing the joined text ended the message in the middle of a
-        # case id, which is the same unnameable refusal in another shape. A single line longer than the whole
-        # budget is kept intact rather than trimmed, for the same reason.
+        # Long case ids can still overflow the bound, so fall back to one name line per refused guard: the next
+        # turn can re-read a file it is told to re-read, but it cannot re-declare a case whose name the store cut
+        # off, so names outrank every other detail here. Each line is added whole and trailing lines are dropped
+        # once the budget is spent: slicing the joined text ended the message in the middle of a case id, which
+        # is the same unnameable refusal in another shape. A single line longer than the whole budget is kept
+        # intact rather than trimmed, for the same reason.
         lines, used = [], 0
         for item in stale:
-            line = "%s%s: the mutation's old does not occur exactly once at head" % (
-                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            line = ("%s%s: the mutation's old does not occur exactly once at head; re-declare case and "
+                    "wrong_change" % (str(item[0]),
+                                      " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             if lines and used + len(line) + 1 > STALE_TOTAL:
                 break
             lines.append(line)
@@ -538,6 +614,125 @@ def reproduction_verdict(new_cases, report, edited_paths=()):
     return "green", "the new test passes on the current revision"
 
 
+_ACK_PATH = re.compile(
+    r"(?<![\w/.-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+(?::[^\s,;]+)?"
+    r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
+
+
+def _validate_noop_block(m, out, tree=None, gaps=None):
+    """A no-edit reply may advance only with a noop row for every linked criterion, cited at head.
+
+    A citation the base revision cannot present (``citation_gaps``) is refused by name: its line cannot be
+    checked at head, so accepting it would record evidence nothing verified.
+    """
+    noop = out.get("noop")
+    if not isinstance(noop, list) or not noop:
+        return ("implement returned a noop block that is not a nonempty array; name each linked "
+                "criterion with id, path, line and excerpt")
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    seen = set()
+    for entry in noop:
+        if not isinstance(entry, dict):
+            return "each noop entry must be an object with id, path, line and excerpt"
+        ident = entry.get("id")
+        path = entry.get("path")
+        line = entry.get("line")
+        excerpt = entry.get("excerpt")
+        if not isinstance(ident, str) or not ident.strip():
+            return "each noop entry needs a done criterion id"
+        ident = ident.strip()
+        if ident not in defined:
+            return "noop names an unknown done criterion: " + ident
+        if not isinstance(path, str) or not path.strip():
+            return "each noop entry needs a nonempty path"
+        if type(line) is not int or line < 1:
+            return "each noop entry needs a positive integer line"
+        if not isinstance(excerpt, str) or not excerpt.strip():
+            return "each noop entry needs nonempty excerpt evidence"
+        path = path.strip()
+        parts = PurePosixPath(path).parts
+        if not parts or PurePosixPath(path).is_absolute() or ".." in parts or ".git" in parts:
+            return "noop entry cites an unsafe path: " + path
+        if gaps and path in gaps:
+            # citation_gaps is a base-revision fact, so the refusal names that: the path may exist at the
+            # recorded implement_head, and claiming absence at head sends the next turn after a fact this
+            # check never established.
+            return ("noop entry cites a path absent at the checked base revision: " + path
+                    + "; its excerpt cannot be verified")
+        if tree is not None:
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                return "noop entry cites no existing file: " + path
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except _READ_ERRORS:
+                return "noop entry cites an unreadable file: " + path
+            lines = content.splitlines()
+            if line > len(lines):
+                return "noop entry cites no head line: %s:%d" % (path, line)
+            if excerpt.strip() not in lines[line - 1]:
+                return "noop entry excerpt does not match head line %s:%d" % (path, line)
+        seen.add(ident)
+    missing = sorted(defined - seen)
+    if missing:
+        return "noop acknowledgement is missing done criteria: " + ", ".join(missing)
+    return None
+
+
+def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
+    """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
+
+    Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
+    """
+    edits = out.get("edits")
+    if not isinstance(edits, list):
+        return "edits must be an array"
+    if edits:
+        return None
+    if "noop" in out:
+        if "criteria" in out:
+            # Both forms in one reply stored whatever the criteria array held: the noop branch returned before the
+            # legacy citability checks, so the Worker wrote unverified rows beside the verified block. Refuse the
+            # combination instead of storing evidence nothing checked (fail closed, one re-ask).
+            return ("implement returned both a noop block and a criteria array; return the checked noop block "
+                    "alone, or the edits the criteria require")
+        return _validate_noop_block(m, out, tree, gaps)
+    rows = out.get("criteria")
+    if not isinstance(rows, list) or not rows:
+        return ("implement returned no edits and no noop block; either return edits or a nonempty noop "
+                "list naming each linked criterion id with its path, line and excerpt at head")
+    ids, texts = set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            return "each no-op criterion row must be an object with id and evidence"
+        ident, evidence = row.get("id"), row.get("evidence")
+        if isinstance(evidence, list):
+            evidence = " ".join(str(part) for part in evidence if isinstance(part, str))
+        if not isinstance(ident, str) or not ident.strip() or not isinstance(evidence, str) or not evidence.strip():
+            return "each no-op criterion row needs an id and nonempty evidence"
+        ids.add(ident.strip())
+        texts.append(evidence)
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    missing = sorted(defined - ids)
+    if missing:
+        return "no-op acknowledgement is missing done criteria: " + ", ".join(missing)
+    cited = []
+    for match in _ACK_PATH.finditer("\n".join(texts)):
+        path = match.group(1).rstrip(".,;:)]}\"'`").split(":", 1)[0]
+        if path and ".." not in path.split("/") and path not in cited:
+            cited.append(path)
+    if not cited:
+        return "no-op acknowledgement evidence cites no concrete file path"
+    if tree is not None:
+        root = Path(tree)
+        if not any((root / path).exists() for path in cited):
+            return ("no-op acknowledgement evidence cites no existing file: "
+                    + ", ".join(sorted(cited)[:5]))
+    return None
+
+
 def validate_model_output(step, out, task, context):
     """Semantic answer contract checked inside the same-session repair loop.
 
@@ -568,9 +763,14 @@ def validate_model_output(step, out, task, context):
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
     elif step == "implement":
         edits = out.get("edits")
-        if not isinstance(edits, list) or not edits:
-            raise ValueError("implement returned no edits; return the edits the criteria require")
-        _validate_edit_preimages(edits, context.get("sources") or {})
+        if not isinstance(edits, list):
+            raise ValueError("edits must be an array")
+        if not edits:
+            problem = implement_acknowledgement_problem(m, out, None, (context or {}).get("citation_gaps"))
+            if problem:
+                raise ValueError(problem)
+        else:
+            _validate_edit_preimages(edits, context.get("sources") or {})
         raw_drive = out.get("drive_by")
         if raw_drive is not None:
             offered = {o.get("id") for o in context.get("drive_by_observations") or [] if isinstance(o, dict)}
@@ -802,6 +1002,11 @@ class Worker:
                                  "the implementation reverted to the protection base and pass at head. Do not spend "
                                  "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
                                  "fast path, and a stale one falls back to differential proof automatically.")
+        if step == "implement":
+            bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
+                                 "return edits as [] with a nonempty criteria array where each row names the "
+                                 "criterion id and cites the existing file and lines as evidence; the runner validates "
+                                 "the citations and check-build, verify-done and review still run.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
                                  "evidence the exact change that would make it pass. Use unverifiable only "
@@ -1194,6 +1399,17 @@ class Worker:
         tree = (m.get("impl") or {}).get("tree")
         return bool(tree) and self.worktree_ok(tree)
 
+    def head_of(self, tree):
+        """The tree's HEAD sha, or '' when the tree is not a git worktree.
+
+        The noop advance needs a recorded implement_head where a head can exist. A tree outside version control
+        has no candidate revision to record, so its noop block is judged by the file citations alone.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
+
     def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
         for edit in edits:
@@ -1384,6 +1600,10 @@ class Worker:
             status, path = parts[0].strip(), parts[-1].strip()
             if path.startswith("tests/") or path.startswith("test/"):
                 continue
+            # Store snapshots carried in by a main merge are not production code: reverting thousands of
+            # .sofa history/issue files one by one made differential guard proofs take tens of minutes.
+            if path == ".sofa" or path.startswith(".sofa/"):
+                continue
             if status.startswith("A"):
                 fp = Path(scratch) / path
                 if fp.is_file() and not fp.is_symlink():
@@ -1413,7 +1633,9 @@ class Worker:
                 return {"proof": "pass", "method": "differential",
                         "detail": "the guard case failed with the implementation reverted to " + label}
             return {"proof": "weak", "method": "differential",
-                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case"}
+                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case; "
+                              "check the guard reaches its assertion for the declared wrong_change; the guard "
+                              "test itself may be broken"}
         finally:
             try:
                 self.git(self.repo, "worktree", "remove", "--force", str(scratch))
@@ -1442,6 +1664,13 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
+        if boundary and head and boundary == head:
+            # A protection commit recorded at the implementation head leaves no production diff to revert,
+            # so the differential proof would have nothing to run. Fall back to the task base: the guard
+            # then fails against the pre-change code instead of reporting no executable proof.
+            base = impl.get("base")
+            if base and base != head:
+                boundary = base
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
@@ -1464,8 +1693,8 @@ class Worker:
             return dict(entry, proof="rejected", reason="stale-old",
                         head_excerpt=self.mutation_hint(tree, guard, mutation))
         return dict(entry, proof="fail",
-                    detail="the guard has no executable proof: no implementation diff to revert and no "
-                           "{path,old,new} mutation fallback")
+                    detail="the guard has no executable proof: declare wrong_change for the criterion; "
+                           "differential proof needs an implementation diff to revert")
 
     @staticmethod
     def proof_needs_protection(proof):
@@ -1483,9 +1712,10 @@ class Worker:
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
     def stale_guard_failures(self, tree, rejections, limit=1400):
-        """Name each stale guard rejection with its criterion, case, path, the HEAD sha the preimage must match
-        and the head lines to copy, inside the ``limit`` the caller budgets from correct()'s stored reason bound;
-        entries stay whole and a tail note counts the rest."""
+        """Name each stale guard rejection with its criterion, case, path and the HEAD sha it was refused at, and
+        ask for the case and wrong_change to be re-declared so the proof reruns differentially, inside the
+        ``limit`` the caller budgets from correct()'s stored reason bound; entries stay whole and a tail note
+        counts the rest. The stored head excerpt is not echoed back: copying a preimage is not the repair."""
         records = [r for r in rejections or [] if isinstance(r, dict)]
         if not records:
             return ""
@@ -1495,9 +1725,10 @@ class Worker:
             head = "unknown"
         parts, used = [], 0
         for record in records:
-            entry = "%s (%s, %s) at head %s: mutation %s rejected; copy the head lines exactly:\n%s" % (
-                record.get("criterion"), record.get("case"), record.get("path"), head,
-                record.get("reason") or "rejected", str(record.get("head_excerpt") or "")[:300])
+            entry = ("%s (%s, %s) at head %s: mutation %s rejected; re-declare case and wrong_change; proof "
+                     "reruns differentially"
+                     % (record.get("criterion"), record.get("case"), record.get("path"), head,
+                        record.get("reason") or "rejected"))
             if parts and used + len(entry) + 3 > limit:
                 parts.append("and %d more stale guard(s)" % (len(records) - len(parts)))
                 break
@@ -1991,7 +2222,7 @@ class Worker:
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
                     # guess at a test it is not allowed to touch. A stale rejection names the criterion, case,
-                    # path, HEAD sha and head excerpt, so the next turn can re-declare the exact preimage.
+                    # path and HEAD sha, so the next turn can re-declare the case and its wrong_change.
                     # One budget governs the whole message: each part is measured before the next is built and
                     # the parts are joined whole, so correct()'s reason[:1500] store never cuts an entry and no
                     # empty segment is joined when the rejections hold no readable record.
@@ -2129,6 +2360,9 @@ class Worker:
                             % (task["id"], evidence[:700]))
                 return self.open_guard_gate(task, m, question, "protect-tests")
             edits, guards = out.get("edits") or [], out.get("guards") or []
+            done = m.get("done_criteria") or []
+            guards = [dict(g, criterion=canonical_guard_criterion(g.get("criterion"), done))
+                      if isinstance(g, dict) else g for g in guards]
             verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
@@ -2188,7 +2422,7 @@ class Worker:
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
-                       and not self.pending_guard(g, inventory)]
+                       and not self.pending_guard(g, inventory, tree)]
             if unknown:
                 permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
                              or "none declared")
@@ -2196,13 +2430,34 @@ class Worker:
                                          nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             impl["referee_directive"] = None
+            # The guard repair this protection turn answered is now addressed; the next implement
+            # turn must not be told the old guard failure is still unfixed.
+            impl["last_correction"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
             if not edits:
-                return self.correct(task, m, "implement returned no edits; make the change the criteria require "
-                                             "(a new test file counts) or say in the JSON why the criterion is "
-                                             "already satisfied and which file carries it")
+                problem = implement_acknowledgement_problem(m, out, tree)
+                if problem:
+                    return self.correct(task, m, problem)
+                noop = out.get("noop")
+                if noop and not impl.get("implement_head") and self.head_of(tree):
+                    # The noop advance claims the candidate head already satisfies the criteria, so the claim
+                    # needs the commit it is about: a first turn that committed nothing cannot skip the edits
+                    # and cite a head it never produced.
+                    return self.correct(task, m, "a noop advance needs a recorded implement_head: the candidate "
+                                                 "head must already be a commit this task produced; return the "
+                                                 "edits the criteria require")
+                impl["acknowledgement"] = {"criteria": out.get("criteria"), "noop": noop}
+                if noop:
+                    impl["noop"] = noop
+                if isinstance(out.get("resolved"), dict):
+                    impl["review_responses"] = out["resolved"]
+                impl["referee_directive"] = None
+                impl["last_correction"] = None
+                self.log("implement.acknowledged", issue=task.get("id"),
+                         criteria=[row.get("id") for row in out.get("criteria") or [] if isinstance(row, dict)])
+                return "check-build"
             from .improvements import (drive_by_candidates, drive_by_within_bounds,
                                        remove_file_observation_ids)
             drive_ids, drive_edits = [], []
@@ -2352,7 +2607,14 @@ class Worker:
         worktree and branch preserved instead of parking the task in failed-work.
         """
         impl = m.setdefault("impl", {})
-        signature = hashlib.sha256((str(nxt) + "\n" + str(reason)[:1500]).encode("utf-8")).hexdigest()
+        state = {
+            "head": impl.get("head"),
+            "protection_head": impl.get("protection_head"),
+            "guards": impl.get("guards") or [],
+            "guard_proofs": impl.get("guard_proofs") or [],
+        }
+        signature = hashlib.sha256(encode({
+            "next": str(nxt), "reason": str(reason)[:1500], "state": state}).encode("utf-8")).hexdigest()
         seen = list(impl.get("guard_repair_seen") or [])
         if signature in seen:
             question = ("Guard/test repair made no progress for %s; a human must decide. Resume cursor: %s. "
@@ -2389,12 +2651,13 @@ class Worker:
         return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
 
     @staticmethod
-    def pending_guard(guard, inventory):
-        """A guard that names a case in a module which does not collect yet — its own new test imports production
-        code the implement step has not written. The case cannot be in the inventory until implement lands, so
-        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder).
-        Match by the case's module or the guard's own test path, so a guard naming the production path is still
-        recognised."""
+    def pending_guard(guard, inventory, tree=None):
+        """A guard that names a case in a module which does not collect yet - its own new test imports production
+        code the implement step has not written, or defines the case class conditionally on the new symbol. The
+        case cannot be in the inventory until implement lands, so the unknown-case check must not refuse it
+        (unittest reports an entirely unimportable module as a ``_FailedTest`` placeholder). A partially
+        collected module is still pending when the named class and method are literally defined in the test file.
+        """
         case = str((guard or {}).get("case") or "")
         module = case.rsplit(".", 2)[0] if case.count(".") >= 2 else ""
         path = str((guard or {}).get("path") or "")
@@ -2403,6 +2666,16 @@ class Worker:
             if not entry.startswith("unittest.loader._FailedTest."):
                 continue
             if (module and entry.endswith("." + module)) or (stem and entry.rsplit(".", 1)[-1] == stem):
+                return True
+        if tree is not None and path.endswith(".py") and case.count(".") >= 2:
+            fp = Path(tree) / touchpoint_path(path)
+            class_name, method_name = case.split(".")[-2:]
+            try:
+                source = fp.read_text(encoding="utf-8", errors="replace") if fp.is_file() else ""
+            except _READ_ERRORS:
+                source = ""
+            if (re.search(r"\bclass\s+" + re.escape(class_name) + r"\b", source)
+                    and re.search(r"\bdef\s+" + re.escape(method_name) + r"\b", source)):
                 return True
         return False
 

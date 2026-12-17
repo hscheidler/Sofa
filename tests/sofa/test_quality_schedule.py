@@ -56,7 +56,8 @@ class QualityScheduleTests(unittest.TestCase):
 
     def test_planning_order_still_equals_the_served_reversal(self):
         groups = ["internal-intake", "improvement-review", "internal-defect", "unreproducible",
-                  "enhancement", "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
+                  "enhancement", "imported-refactoring", "imported-ktlo", "self-improvement",
+                  "implement", "validate-and-merge"]
         profile, _ = load_profile(name="sofa")
         by_name = {process["name"]: process for process in profile["processes"]}
         emitted = []
@@ -64,6 +65,9 @@ class QualityScheduleTests(unittest.TestCase):
             graph = [step.strip() for step in by_name[process_name]["graph"].split("->")]
             for step in graph:
                 if process_name == "internal-defect" and step == "reproduce":
+                    continue
+                if (process_name == "self-improvement"
+                        and profile["steps"][step].get("mechanism") != "compute"):
                     continue
                 emitted.append(f"{process_name}.{step}")
         emitted.append("internal-defect.reproduce")

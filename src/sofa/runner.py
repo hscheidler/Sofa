@@ -196,8 +196,10 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "severity": {v["name"]: v["effect"] for v in load_yaml(vocab["severity"])["levels"]},
                        "class_queues": next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake"),
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
-                                       if q["name"] in PLANNING_PROCESSES},
+                                       if q["name"] in PLANNING_PROCESSES
+                                       and isinstance(q.get("in"), str)},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
@@ -389,8 +391,7 @@ def result(text, bundle):
 
 
 def _tree_checked_output(checked, pin, item, value, context, tree):
-    """The one call shape both tree-forwarding sites use (`validate_step`, `dispatch`): hand the snapshot
-    tree to `checked_output`.
+    """The one call shape `validate_step` uses: hand the snapshot tree to `checked_output`.
 
     Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
     does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
@@ -409,6 +410,33 @@ def _tree_checked_output(checked, pin, item, value, context, tree):
     return checked(pin, item, value, context)
 
 
+def citation_refusal(value, tree):
+    """The first citation the base-revision snapshot refutes, or "" when every one resolves.
+
+    Both production call sites arm this one gate, so the snapshot binding has a single shape: only the
+    step's own keys are scanned, and the retrospective and hand-over blocks are skipped because they are
+    bookkeeping and may cite lines this very change adds.
+    """
+    from .citations import resolve
+    return resolve(tree, encode({key: field for key, field in value.items()
+                                 if key not in REPORT_CONTRACT}))
+
+
+# Steps whose declared answer surface is a list of edits: the implement step and the merge-conflict resolver.
+# An answer here describes the change, not the base revision, so its new files are named by the change itself
+# and the citation scan belongs to its own contract. Naming the step is what keeps a planning reply that
+# happens to carry an `edits` field on the scanned side: only a step in this set is ever exempt.
+EDIT_SURFACE = frozenset({"implement", "merge-conflict"})
+
+
+def _edit_surface(value):
+    """True when the answer carries the declared edits surface: path/old/new string mappings."""
+    edits = value.get("edits")
+    return isinstance(edits, list) and all(
+        isinstance(edit, dict) and all(isinstance(edit.get(key), str) for key in ("path", "old", "new"))
+        for edit in edits)
+
+
 def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
@@ -425,6 +453,17 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
+        # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
+        # contract does not scan citations would otherwise settle a claim the base revision refutes.
+        # Only a step whose declared surface is edits is exempt: its paths name the files the change adds,
+        # so scanning them would refuse every new file and re-ask until the allowance ran out. The
+        # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
+        # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
+        # base-revision fact and is scanned.
+        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+            refusal = citation_refusal(value, tree)
+            if refusal:
+                raise ValueError(refusal)
         try:
             return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
@@ -555,6 +594,80 @@ def search_row(row):
             "status": row.get("status"), "closed_at": row.get("closed_at"),
             "type": row.get("type"),
             "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
+
+
+def issue_detail_suppliers(store, ledger, item, run, step_log=None):
+    """Read-only suppliers behind the read_issue tool, so the model names ids and never holds a store or a row.
+
+    Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
+    the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
+    step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
+    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
+    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
+    reporting a real issue as absent with empty gates.
+    """
+    from .research import READ_STEP_LOG_CAP
+    # One read serves the issue and its links, so one tool result never mixes two record versions.
+    cache = {}
+
+    def read(issue_id):
+        if issue_id not in cache:
+            cache[issue_id] = store.issue(issue_id)
+        return cache[issue_id]
+
+    def gates(issue_id):
+        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        reader = getattr(store, "gates_for", None)
+        return list(reader(issue_id)) if reader is not None else []
+
+    def links(issue_id):
+        issue = read(issue_id)
+        found = issue.get("links") if isinstance(issue, dict) else None
+        return found if isinstance(found, list) else []
+
+    def steps(issue_id):
+        if issue_id != item.get("id"):
+            return []
+        sofa = (item.get("metadata") or {}).get("sofa")
+        recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
+        rows = []
+        for entry in (recorded if isinstance(recorded, list) else []):
+            run_id = entry.get("run") if isinstance(entry, dict) else entry
+            if not isinstance(run_id, str) or not run_id:
+                continue
+            try:
+                row = ledger.get(run_id)
+            except Exception:
+                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
+                row = None
+            pin = {}
+            if isinstance(row, dict) and isinstance(row.get("pin"), str):
+                try:
+                    pin = json.loads(row["pin"])
+                except ValueError:
+                    pin = {}
+            rows.append({"run": run_id, "step": pin.get("step") if isinstance(pin, dict) else None,
+                         "state": row.get("state") if isinstance(row, dict) else None})
+        return rows
+
+    def step_log_tail(run_id):
+        """(tail, cut) for this attempt's own log: the last READ_STEP_LOG_CAP characters and whether the head
+        was dropped. Only the tail is read from disk, so one call costs the cap, not the whole transcript."""
+        if step_log is None or run_id != run:
+            return None
+        try:
+            with Path(step_log).open("rb") as handle:
+                size = handle.seek(0, 2) or handle.tell()
+                handle.seek(max(0, size - READ_STEP_LOG_CAP))
+                data = handle.read(READ_STEP_LOG_CAP)
+        except FileNotFoundError:
+            # Only a log not written yet reads as absent. Any other fault (permission, EISDIR, EIO) propagates so
+            # research.read_issue answers "step log read failed": a fault must not tell the model its own
+            # transcript does not exist, the same rule the id path already keeps for a store fault.
+            return None
+        return data.decode("utf-8", errors="replace"), size > READ_STEP_LOG_CAP
+
+    return {"issue": read, "gates": gates, "links": links, "steps": steps, "step_log": step_log_tail}
 
 
 def tracker_for(context):
@@ -723,6 +836,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
     planning = bundle["step"] != "separate-defects"
     selector = {"step": bundle["step"]} if planning else {}
@@ -738,7 +854,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             raise Refused("insufficient host capacity; work remains queued")
     candidates = []
     for item in ready:
-        meta = item["metadata"]["sofa"]
+        meta = (item.get("metadata") or {}).get("sofa")
+        if not isinstance(meta, dict):
+            raise Refused("invalid trusted intake record: " + item["id"])
         source = meta.get("source") if isinstance(meta.get("source"), dict) else {}
         if owned and (item["status"] != "in_progress" or item.get("assignee") != owned[1]
                       or "sofa:q-" + queue not in item["labels"]):
@@ -831,6 +949,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
         refs = (referenced_branches(checkout, referenced_branch_text(
             data["title"], data["description"], data["metadata"])) if research else [])
+        # read_issue answers with the issue, its gates and its recorded step runs through read-only suppliers: the
+        # model names ids and never receives a store object or a ledger row it could act through.
+        read_issue = issue_detail_suppliers(store, ledger, item, run, step_log) if research else None
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.
@@ -876,6 +997,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             route's or an exited one."""
             return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
+            # Cleared per attempt, then bound by the with-block's `as`: when `research` is false the
+            # nullcontext branch binds None, and a route that mounts no snapshot must not leave an
+            # earlier route's exited tree bound for the gate to resolve against.
+            answer_tree = None
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
                 timeout = int(deadline - time.monotonic())
@@ -883,33 +1008,52 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree, \
-                        bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=answer_tree, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree:
                     resumed = _prior_model_session(ledger, state, pin, run, index)
-                    if resumed:
-                        session, home_dir, prior = resumed
-                        if record:
-                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                    attempts = [resumed, None] if resumed else [None]
+                    context_error = None
+                    for candidate in attempts:
+                        try:
+                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                        memory=memory, schema=schema, validate=validate, read_issue=read_issue,
+                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                if candidate:
+                                    session, home_dir, prior = candidate
+                                    if record:
+                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                else:
+                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                text = transport(cwd=tree, home=home_dir,
+                                                 session=session, model=alias, base_url=url, prompt=prompt,
+                                                 max_output_tokens=cap, timeout=timeout)
+                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                # reply must be classified by its own refusal, never by a shape or contract slip it
+                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                # keeps base's error precedence.
+                                if not turn["charged"]:
+                                    raise Refused("assistant output without a settled request")
+                                # One policy copy: validate_step is result() + the separate-defects gate + the
+                                # planning contract, and it raises ValueError so a spent-budget final answer
+                                # fails by name (Refused is not re-asked there) with the same text the
+                                # corrective loop already surfaces. Resolved while the snapshot is still
+                                # mounted, so the citation gate reads the live tree, never an exited one.
+                                output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
+                            context_error = None
+                            break
+                        except Refused as exc:
+                            # A resumed OpenCode session whose persisted conversation is already over the
+                            # route window cannot be compacted; discard that resume and start a fresh
+                            # session rather than deferring the item forever on the same oversized context.
+                            if candidate is not None and str(exc) == "context threshold reached":
+                                if record:
+                                    record("opencode.resume_dropped", run=run, session=candidate[0],
+                                           prior_run=candidate[2], reason=str(exc))
+                                context_error = exc
+                                continue
+                            raise
                     else:
-                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
-                    text = transport(cwd=tree, home=home_dir,
-                                     session=session, model=alias, base_url=url, prompt=prompt,
-                                     max_output_tokens=cap, timeout=timeout)
-                    # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
-                    # reply must be classified by its own refusal, never by a shape or contract slip it
-                    # happens to carry. The check reads no tree, so moving it inside the snapshot block
-                    # keeps base's error precedence.
-                    if not turn["charged"]:
-                        raise Refused("assistant output without a settled request")
-                    # Resolve the answer while the snapshot is still mounted: the tree exists only
-                    # inside this block, so a check after the exit reads every cited path as absent.
-                    output = result(text, bundle)
-                    if planning:
-                        from .planning import checked_output
-                        output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
+                        raise context_error or Refused("context threshold reached")
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:

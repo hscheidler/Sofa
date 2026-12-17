@@ -306,6 +306,36 @@ class TrackerTests(unittest.TestCase):
         path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
 
+    def test_reconcile_names_a_non_object_state_per_file(self):
+        # C3: a state half that parses to a non-object (valid JSON: [] or null) must
+        # not reach state.get("id"), which needs a mapping: the sweep names each file
+        # unreadable, one entry per file, and keeps the rest of the report.
+        first = self.tracker.create(title="first")
+        second = self.tracker.create(title="second")
+        (self.tracker.issues / f"{first['id']}.state.json").write_bytes(b"[]")
+        (self.tracker.issues / f"{second['id']}.state.json").write_bytes(b"null")
+        problems = self.tracker.reconcile()
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn(f"unreadable state: {first['id']}.state.json", problems)
+        self.assertIn(f"unreadable state: {second['id']}.state.json", problems)
+
+    def test_reconcile_leaves_a_corrupt_state_half_byte_for_byte(self):
+        # C4: the fix writes nothing to a state half it cannot read: the corrupt
+        # bytes stay on disk as the evidence a person repairs, and the half is named.
+        issue = self.tracker.create(title="t")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state_path.write_bytes(b"{not json")
+        before = state_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertEqual(state_path.read_bytes(), before)
+        self.assertIn(f"unreadable state: {state_path.name}", problems)
+
+    def test_reconcile_reports_no_drift_for_a_healthy_pair(self):
+        # C7: a readable canonical pair invents no drift: the unreadable-state
+        # branch must not be entered on valid files.
+        self.tracker.create(title="healthy")
+        self.assertEqual(self.tracker.reconcile(), [])
+
 
     def test_reconcile_is_clean_after_a_write(self):
         # c6: the hash checks reconcile() is gaining must not manufacture a problem

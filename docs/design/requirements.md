@@ -1,6 +1,6 @@
 # Sofa - Software Factory
 
-Sofa is a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through spec-driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
+Sofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
 
 ## Goals
 
@@ -540,6 +540,14 @@ The project memory is a repository that lets agents navigate quickly to relevant
 - The memory is versioned together with the code base and changed through the same review process. Each entry records its source (task, step run) and date.
 - A scheduled step checks the memory against the code and corrects or removes entries that are out of date. It can also consolidate entries or rephrase them to reduce their context impact. File-scoped improvement observations are memory entries consumed by that scheduled review: it removes stale entries and promotes or ignores them, so observation locations need not be kept current between runs.
 - Old closed work items are summarized, so that history stays searchable without filling an agent's context.
+
+The five rules below decide what becomes a memory entry or a decision record, and how it is written, read and kept current: the admission test, the decision-record trigger, the writer, the reader and the staleness rules. Each rule is a promise a reviewer can check against a diff.
+
+- **Admission test.** A fact enters the memory only when both hold: a fresh agent would have to re-derive the fact from the code, and that re-derivation costs more than reading the note. A fact a fresh agent re-derives faster than it reads the note stays in the code.
+- **Decision-record trigger.** A decision earns a record when it is easy to re-litigate, when it constrained an interface, or when it corrects an earlier decision. The record is a row in the `design-decisions` note and the argument behind it lives in `docs/design`; there is no separate record directory and no second file to keep in sync.
+- **Writer.** The agent that found the fact writes the entry, in the step that found it, committed with the code it describes and reviewed like code.
+- **Reader.** Agents read the memory directly; humans read the generated human-readable representation. The memory itself is not written for humans.
+- **Staleness.** Each entry records its source, its date and when it expires. Expired entries are filtered on read. A wrong entry is corrected by a new entry that `supersedes` it rather than by rewriting history in place, and a task that changes the fact updates the note in the same change.
 
 ## 8. Interfaces
 

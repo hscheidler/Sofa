@@ -67,6 +67,10 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
                   remind_at=None, escalate_to=None):
     """Open, or re-open, the native gate that carries a waiting decision.
 
+    The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
+    instead of building a second gate, so an answered question is never asked again. tests/sofa/test_gates.py
+    pins both halves of that rule.
+
     The computed deadline runs from the gate row's own ``created_at``, as it always has: a fresh gate gets
     the full configured window even when the item behind it is old, which a second decision on a long-lived
     item depends on. A caller that already holds a deadline passes it in and the computed one is not used.
@@ -111,6 +115,7 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
                   remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
+                  design_revision_limit=policy.get("design_revision_limit"),
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
     # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
@@ -140,6 +145,54 @@ def release_task(store, task, run, policy, queue):
         persist(store, task, add=["sofa:q-" + queue])
 
 
+def _revisit(d):
+    """The step a gate's ``revisit`` names, or None for a gate that never asked for one.
+
+    A gate opened before the revise action carries no ``revisit``, so it keeps refusing ``revise`` as a
+    wrong action instead of resuming somewhere arbitrary. The name becomes a ``sofa:next-`` label, so a
+    value that is not a plain lower-case step name refuses by name: an unvalidated label built from
+    stored text can steer the runner to a step the operator never chose.
+    """
+    value = d.get("revisit")
+    if value is None:
+        return None
+    name = text(value, "revisit step")
+    need(len(name) <= 64 and name.isascii() and name[:1].islower()
+         and all(c.islower() or c.isdigit() or c == "-" for c in name),
+         "revisit step is not a step name")
+    return name
+
+
+def _revisions(m):
+    """Design revisions already spent on this item; a missing or damaged count reads as none.
+
+    The runner may rewrite ``design_revisions`` with its step-to-digest planning input, so the
+    spent count is mirrored in ``design_revision_count``; reading that first keeps the cap binding
+    across a runner write between two revises.
+    """
+    value = m.get("design_revision_count")
+    if type(value) is int and value >= 0:
+        return value
+    value = m.get("design_revisions")
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _revision_limit(m, d):
+    """The resolved operator.design_revision_limit for this gate, or None when no cap is configured.
+
+    The cap arrives either on the decision record or on the waiter's metadata, so both are read before
+    deciding none was configured. A value that is present and not a positive integer refuses by name
+    rather than silently lifting the cap, because a mistyped cap would re-run design for ever.
+    """
+    for source in (d, m):
+        value = source.get("design_revision_limit")
+        if value is None:
+            continue
+        need(type(value) is int and value > 0, "invalid design revision limit")
+        return value
+    return None
+
+
 def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
     """Operator entry point, not an agent tool. Serialize expiry and manual decisions."""
     now = now or utcnow()
@@ -148,7 +201,12 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         item = store.issue(waiter)
         m = item["metadata"]["sofa"]
         d = m["decision"]
-        need(d["id"] == gate_id and action in ("approved", "denied", "expired"), "wrong gate or action")
+        need(d["id"] == gate_id, "wrong gate or action")
+        # A gate carrying `revisit` accepts "revise" on top of the original three actions; an old waiting
+        # gate without it keeps refusing "revise" as a wrong action, so it cannot be sent back to re-run
+        # work it never asked to re-run.
+        revisit = _revisit(d) if action == "revise" else None
+        need(action in ("approved", "denied", "expired") or revisit, "wrong gate or action")
         gate = store.issue(gate_id)
         need(gate["type"] == "gate" and (gate_id, "blocks") in edges(store, waiter),
              "missing native manual gate")
@@ -176,6 +234,28 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # cursor: adding one would make it unclaimable.
                 if d["resume"] not in FIRST_STEPS:
                     labels.append("sofa:next-" + d["resume"])
+            elif action == "revise":
+                step = revisit or ""
+                need(step, "revise needs a revisit step")
+                limit = _revision_limit(m, d)
+                if limit is not None and _revisions(m) >= limit:
+                    # At the cap the item parks instead of re-running design: a design that comes back
+                    # unanswered after the configured revisions is work an operator must see, and one
+                    # more revision would spend the same budget on the same loop.
+                    m.update(next_step="parked",
+                             park_reason=f"design revision limit {limit} reached: {d['answer']}")
+                    labels.append("sofa:q-failed-work")
+                else:
+                    m["next_step"] = step
+                    # The answer must reach the re-run design step, exactly as it reaches a resumed step
+                    # after an approval; without it the design asks the operator the same question again.
+                    m["operator_answer"] = d["answer"]
+                    revisions = _revisions(m) + 1
+                    m["design_revision_count"] = revisions
+                    m["design_revisions"] = revisions
+                    labels.append("sofa:q-" + d["queue"])
+                    if step not in FIRST_STEPS:
+                        labels.append("sofa:next-" + step)
             else:
                 m.update(next_step="parked", park_reason=answer)
                 labels.append("sofa:q-failed-work")
@@ -634,7 +714,8 @@ def freeze_planner(settings, capacity, *, owner):
     p, _ = load_profile()
     return {proc["in"]: {step: freeze(settings, capacity, process=proc["name"], step=step, gate_owner=owner)
                          for step in map(str.strip, proc["graph"].split("->"))}
-            for proc in p["processes"] if proc["name"] in PLANNING_PROCESSES}
+            for proc in p["processes"]
+            if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
 
 
 def adopt_pending(ledger, store, policy):
@@ -728,7 +809,9 @@ def main():
     s = subs.add_parser("decide")
     for k in ("item", "gate", "actor", "answer"):
         s.add_argument("--" + k, required=True)
-    s.add_argument("action", choices=["approved", "denied"])
+    # "revise" is offered here so a design gate can be answered from the command line; the gate itself
+    # decides whether it accepts the action (decide refuses it on a gate carrying no `revisit`).
+    s.add_argument("action", choices=["approved", "denied", "revise"])
     # Two channels, one answer path: the CLI lists the same rows the web page renders and answers
     # through `inbox.Channel`, which delegates to `decide` above, so the CLI adds no decision rule.
     s = subs.add_parser("inbox")
