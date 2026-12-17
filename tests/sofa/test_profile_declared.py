@@ -17,7 +17,7 @@ from unittest.mock import DEFAULT, patch
 from diwan import Refused, encode
 from sofa.implement import plan as implement_plan
 from sofa.profile import digest, profile_name
-from sofa.project import declared_profile, file_issue
+from sofa.project import file_issue
 from sofa.project_config import ledger_path, state_dir
 from sofa.project_planner import bindings, plan as planner_plan
 from sofa.promote import Promoter
@@ -296,6 +296,10 @@ class DeclaredNameIsNotTheProfileProjectTest(unittest.TestCase):
     """
 
     def test_declared_name_is_returned_without_loading_a_profile(self):
+        # Imported inside the case, not at module scope: at the protection base the helper does not
+        # exist yet, so the case itself must fail (red) instead of the module failing to import and
+        # the differential reading as no sensor.
+        from sofa.project import declared_profile
         with patch("sofa.profile.load_profile") as load_profile:
             load_profile.side_effect = AssertionError(
                 "profile project must not decide the declared name")
