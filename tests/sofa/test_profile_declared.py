@@ -17,8 +17,10 @@ from unittest.mock import DEFAULT, patch
 from diwan import Refused, encode
 from sofa.implement import plan as implement_plan
 from sofa.profile import digest, profile_name
+from sofa.project import file_issue
 from sofa.project_config import ledger_path, state_dir
 from sofa.project_planner import bindings, plan as planner_plan
+from sofa.promote import Promoter
 
 
 def _bindings_fixture(test):
@@ -215,6 +217,72 @@ class BindingsDeclaredResolvedTest(unittest.TestCase):
         op, _p, _f, versions, stamp, _d, _r = bindings(repo, cfg, template)
         expected = digest(encode([template, op, versions]).encode())
         self.assertEqual(stamp, expected)
+
+
+class FileIssueProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/project.py:77 (file_issue): no silent mvp default.
+
+    Wrong change caught: a template declaring neither `profile` nor `planner`
+    silently resolving to "mvp" instead of being refused. Pins the documented
+    contract -- ValueError naming `profile`, before any profile is loaded --
+    not the output the code happens to produce today.
+    """
+
+    def test_file_issue_refuses_a_profile_less_template_naming_profile(self):
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, {"processes": []}, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a profile-less workflow")
+                with self.assertRaises(ValueError) as raised:
+                    file_issue(Path("repo"), {}, "title", "body")
+        self.assertIn("profile", str(raised.exception))
+
+
+class FileFollowupProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/promote.py:225 (file_followup): no silent mvp default.
+
+    Wrong change caught: the follow-up's trusted source path resolved from
+    "mvp" when the workflow declares no profile. Pins the ValueError refusal
+    naming `profile`, raised before any profile is loaded.
+    """
+
+    def test_file_followup_refuses_a_profile_less_template_naming_profile(self):
+        finding = {"severity": "minor", "location": "a.py:1", "scenario": "s"}
+
+        class _Self:
+            repo = Path("repo")
+
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, {"processes": []}, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a profile-less workflow")
+                with self.assertRaises(ValueError) as raised:
+                    Promoter.file_followup(_Self(), {"id": "t"}, {"impl": {}}, "k", finding)
+        self.assertIn("profile", str(raised.exception))
+
+
+class NoSilentMvpDefaultTest(unittest.TestCase):
+    """dc-7: the silent `or "mvp"` default is gone from the touched modules.
+
+    Wrong change caught: re-adding the fallback in controller.py, project.py
+    or promote.py, so an undeclared profile resolves to "mvp" silently. This
+    is the executable form of the criterion's grep over the same three files;
+    the report branch at src/sofa/project.py:172 has no callable seam, so
+    this scan is its sensor.
+    """
+
+    _PACKAGES = Path(__file__).resolve().parents[2] / "src" / "sofa"
+
+    def test_no_silent_mvp_default_remains_in_the_touched_modules(self):
+        offenders = []
+        for name in ("controller.py", "project.py", "promote.py"):
+            text = (self._PACKAGES / name).read_text(encoding="utf-8")
+            if 'or "mvp"' in text:
+                offenders.append(name)
+        self.assertEqual(offenders, [],
+                         "silent mvp default remains in: " + ", ".join(offenders))
 
 
 if __name__ == "__main__":
