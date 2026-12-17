@@ -154,6 +154,7 @@ class CorrectionBranches(unittest.TestCase):
         self.assertEqual(len(m["delivery"]["history"]), 1)
         self.assertEqual(persist.call_count, 1)
         self.assertEqual(persist.call_args.kwargs.get("add"), None)
+        self.assertEqual(m["delivery"]["history"][-1]["cap_source"], "ledger")
         self.assertEqual(rows, [("sofa-test-loop", "1", 2)])
 
     def test_accepted_correction_updates_task_state(self):
