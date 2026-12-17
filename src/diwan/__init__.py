@@ -627,11 +627,10 @@ class Ledger:
         The controller retires these when their worker is gone, so the ledger's unreconciled-request pause
         clears instead of wedging the factory: a delivery step that dies between begin_request and settle
         otherwise leaves its run reserved forever, and ``clear_reconciled_pause`` refuses while it is pending.
+        One reader under the older name: ``reserved_with_pending`` is the same read-only query, and the pin it
+        returns is what lets the controller tell a live worker from a dead one.
         """
-        with self.transaction() as db:
-            return [dict(row) for row in db.execute(
-                "SELECT DISTINCT runs.id, runs.item FROM runs JOIN requests ON requests.run = runs.id "
-                "WHERE runs.state='reserved' AND requests.state='pending'")]
+        return self.reserved_with_pending()
 
     def remaining(self):
         """(soft_usd, hard_usd) left in the period after settled spend."""

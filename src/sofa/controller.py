@@ -1029,9 +1029,9 @@ class Controller:
         worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
         pause."""
         retired = False
-        reservations = (ledger.reserved_with_pending() if hasattr(ledger, "reserved_with_pending")
-                        else ledger.unsettled_reservations())
-        for run in reservations:
+        # One reader for both ledger shapes: `unsettled_reservations` returns the pin too, so no attribute
+        # probe lets a stubbed or partly mocked ledger pick the code path the sweep runs.
+        for run in ledger.unsettled_reservations():
             # `advance` keys the worker map by issue id; a caller may key it by run id. The pin's item and
             # family name the same worker, and a live run must never be retired out from under it.
             try:
@@ -1047,9 +1047,10 @@ class Controller:
                 continue
             try:
                 ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
-            except Refused as exc:
-                # A foreign or priced reservation is not this controller's to retire: name the run and leave
-                # the pause for the operator instead of swallowing the refusal.
+            except (Refused, AttributeError, KeyError, TypeError) as exc:
+                # A foreign or priced reservation is not this controller's to retire, and one malformed ledger
+                # row must not abort dispatch: name the run and leave the pause for the operator instead of
+                # swallowing either refusal.
                 activity("ledger.blocked", reason=str(exc), run=run["id"], issue=run.get("item"))
                 continue
             retired = True
@@ -1077,16 +1078,17 @@ class Controller:
         try:
             store = _store(self.repo)
             row = store.issue(item)
-            if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
+            if not isinstance(row, dict) or row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
                 return False
             note = "Orphaned controller step; inspect partial effects before retrying"
             current = row.get("notes") or ""
             store.update(item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
                          set={"assignee": None, "status": "open",
                               "notes": (current + "\n" + note).strip("\n") if current else note})
-        except ERRORS as exc:
+        except (ERRORS, AttributeError, KeyError, TypeError) as exc:
             # No readable store here is not a reason to keep the factory paused: the run is already retired,
-            # but name the failed release so the operator can find the item still claimed.
+            # but name the failed release so the operator can find the item still claimed. A store seam that
+            # answers in an unexpected shape lands here too, instead of aborting the sweep that frees the pool.
             activity("issue.release_blocked", issue=item, reason=str(exc))
             return False
         activity("issue.released", issue=item, reason="reserved run retired; no live worker")
