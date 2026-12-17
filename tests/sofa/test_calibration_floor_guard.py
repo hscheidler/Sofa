@@ -43,3 +43,6 @@ class CalibrationFloorGuardTests(unittest.TestCase):
         # comment, so reverting src/sofa/gateway.py fails this own case instead of passing it.
         self.assertIn("UNMET in this unit suite", above)
         self.assertIn("operator waiver of 2026-12-17", above)
+        # A token that exists only in this record: reverting src/sofa/gateway.py removes it even when the
+        # older waiver wording survives the revert, so the guard is red before the change and green after.
+        self.assertIn("c8-calibration-waiver-2026-12-17-approved", above)

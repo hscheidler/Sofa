@@ -299,6 +299,8 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # SELECT max_input,input FROM requests WHERE state='settled' confirmed max_input >= input on every
 # sampled row when run against the live ledger; the operator waiver of 2026-12-17 accepts that recorded
 # fallback and waives live-data execution. The divisor stays at 2 until a sample proves it too low.
+# Guard pin c8-calibration-waiver-2026-12-17-approved: this token lives only in this accepted-waiver record,
+# so a revert of this record above the divisor turns the calibration guard's own case red, never green.
 BYTES_PER_TOKEN_FLOOR = 2
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
