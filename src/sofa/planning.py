@@ -43,6 +43,25 @@ CONTRACTS = {
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
                             "check), its cost band, and the cost removed with the measurement window it rests on.",
+    # §1j heatmap and §1g review scans. Declared here so a model step in the profile always has a registered
+    # contract; the scans themselves are not dispatched in this build (no trigger engine, no compute-heatmap).
+    "rank-quality-areas": "Return areas: array in rank order; each has the area (module or path the heatmap "
+                         "scored), its score, the evidence behind it (defect fixes, open defects, change history, "
+                         "smell maps) and why a review of it is worth the scan now. An area with no evidence is a "
+                         "gap to report, not a rank.",
+    "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
+                           "and the evidence that picks it over the other perspectives. A perspective name that "
+                           "the profile does not bind is a gap to report.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
+                           "that shows it, its severity and the check that would decide whether it is real. A "
+                           "finding with no deciding check is not reported.",
+    "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
+                                   "duplicated rule, a drifting contract), the areas it touches, the evidence and "
+                                   "the check that would decide it. An issue confined to one area belongs to the "
+                                   "area scan, not here.",
+    "file-quality-issue": "Return issues: array; each has a title, a description, the work class (refactoring, "
+                          "defect or operations), the evidence and the checks that would make it done. When the "
+                          "problem is already filed, return no issue and name the item that covers it.",
     "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
                                "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
