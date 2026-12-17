@@ -1230,17 +1230,86 @@ class Controller:
         worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
         pause."""
         retired = False
+        # One reader for both ledger shapes: `unsettled_reservations` returns the pin too, so no attribute
+        # probe lets a stubbed or partly mocked ledger pick the code path the sweep runs.
         for run in ledger.unsettled_reservations():
-            if run["item"] in self.workers:
+            # `advance` keys the worker map by issue id; a caller may key it by run id. The pin's item and
+            # family name the same worker, and a live run must never be retired out from under it.
+            try:
+                pin = json.loads(run.get("pin") or "{}")
+            except (TypeError, ValueError):
+                pin = {}
+            if not isinstance(pin, dict):
+                pin = {}
+            member, family = pin.get("item"), pin.get("family")
+            if (run["id"] in self.workers or run.get("item") in self.workers
+                    or (isinstance(member, str) and member in self.workers)
+                    or (isinstance(family, str) and family in self.workers)):
                 continue
             try:
-                ledger.retire_local_attempt(run["id"], "worker gone; reconciling an unsettled request")
-            except Refused:
+                ledger.retire_local_attempt(run["id"], "reserved run has no live worker")
+            except (Refused, AttributeError, KeyError, TypeError) as exc:
+                # A foreign or priced reservation is not this controller's to retire, and one malformed ledger
+                # row must not abort dispatch: name the run and leave the pause for the operator instead of
+                # swallowing either refusal.
+                activity("ledger.blocked", reason=str(exc), run=run["id"], issue=run.get("item"))
                 continue
             retired = True
-            activity("step.reservation_reconciled", issue=run["item"], run=run["id"])
-        if retired and ledger.clear_reconciled_pause():
-            activity("ledger.recovered", reason="retired a worker-less reservation")
+            activity("step.reservation_reconciled", issue=run.get("item"), run=run["id"])
+            # C9: freeing the ledger slot is not enough; a dead worker's Store claim must also be released
+            # or the item is never offered again and no later delivery claim can admit it.
+            self.release_orphaned_claim(run.get("item"))
+        if retired:
+            # Retiring the run's own request usually lifts the pause inside the ledger itself, so report the
+            # recovery here: a sweep that cleared the pause must still log exactly one `ledger.recovered`.
+            # A pause held by another live run's pending request is left alone.
+            if ledger.paused_reason() is None or ledger.clear_reconciled_pause():
+                activity("ledger.recovered", reason="retired a worker-less reservation")
+
+    def release_orphaned_claim(self, item):
+        """Hand a dead worker's item back to its queue after the sweep retired its run.
+
+        A delivery worker that dies mid-request leaves the item `in_progress` under this controller's actor.
+        Retiring the run frees the ledger slot but not the Store claim, so the item cannot be claimed again
+        without an operator or a relaunch. Release it exactly the way launch does for an orphaned claim, and
+        only when this actor still owns it: a foreign or already-released item is left untouched.
+        """
+        if not item:
+            return False
+        try:
+            store = _store(self.repo)
+            row = store.issue(item)
+            if not hasattr(row, "get"):
+                # A seam that answers in a shape nothing here can read is a failed release, not a no-op:
+                # name it below instead of leaving the item claimed with no trace in the controller log.
+                raise ValueError("unreadable issue record for " + str(item))
+            if row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
+                return False
+            note = "Orphaned controller step; inspect partial effects before retrying"
+            current = row.get("notes") or ""
+            store.update(
+                item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
+                set={"assignee": None, "status": "open",
+                     "notes": (current + "\n" + note).strip("\n") if current else note})
+            # Verify the write against the stored state, not against whatever the update call returned: a store
+            # refuses a stale compare-and-set by raising, by returning a marker, or by a silent no-op, and each
+            # of those must reach issue.release_blocked instead of being logged as a release. A re-read needs
+            # no contract on the update's return shape and is the same check the claim read above performs.
+            after = store.issue(item)
+            if not hasattr(after, "get"):
+                raise ValueError("unreadable issue record after release for " + str(item))
+            if after.get("status") == "in_progress" and after.get("assignee") == ACTOR:
+                # A guarded update that still reports the claim held did not free the item, so the C9 promise
+                # (offered again with no operator call) is unmet: name it instead of logging a release.
+                raise ValueError("claim release did not take effect for " + str(item))
+        except (*ERRORS, AttributeError, KeyError, TypeError) as exc:
+            # No readable store here is not a reason to keep the factory paused: the run is already retired,
+            # but name the failed release so the operator can find the item still claimed. A store seam that
+            # answers in an unexpected shape lands here too, instead of aborting the sweep that frees the pool.
+            activity("issue.release_blocked", issue=item, reason=str(exc), error_class=type(exc).__name__)
+            return False
+        activity("issue.released", issue=item, reason="reserved run retired; no live worker")
+        return True
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only

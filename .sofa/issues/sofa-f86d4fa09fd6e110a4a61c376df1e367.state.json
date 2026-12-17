@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f86d4fa09fd6e110a4a61c376df1e367",
-  "rev": 43,
+  "rev": 45,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "bc591bb78e534ada6dbf3523",
+    "expires": 1797503707.6728997
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-f86d4fa09fd6e110a4a61c376df1e367",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:21:46Z",
+  "updated": "2026-12-17T09:36:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,7 +87,7 @@
       "touchpoints": [
         "src/sofa/research.py:43-49"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "f37853d2c4bf494f8ee7d08c0b4f8bdc",
       "approval_required": false,
       "impl": {
@@ -295,7 +299,7 @@
           ],
           "passed": true
         },
-        "protection_head": "9648054593d88094156e20e97d54e35ac4944dd4",
+        "protection_head": "59fa96143848d7b873af5b13d4f1bfb7dbe7402d",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1233,51 +1237,51 @@
         "guards": [
           {
             "criterion": "c1",
-            "path": "src/sofa/research.py:43-49",
+            "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
             "wrong_change": "description reverts to the historical open-only claim ('Search the other open issues in this tracker'), hiding the recently closed half of the dedupe pool from callers",
+            "evidence": "- Differential: red at base (description 'Search the other open issues in this tracker' \u2014 no 'closed'), green at head.\n- Scratch fast path: mutation applied, guard module red on assertNotIn('other open issues'); sibling case still green, so red = named wrong change, not collateral.\n- Reverted, git diff empty, tree byte-identical.\n- Case already in head inventory \u2014 referenced, not duplicated.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "    \"description\": \"Search this tracker's dedupe pool, which covers open issues plus issues closed within the recent window reported by window_seconds; return {matches, total, truncated, window_seconds}. \"",
-              "new": "    \"description\": \"Search the other open issues in this tracker; return {matches, total, truncated, window_seconds}. \""
-            },
-            "evidence": "Scratch copy: applied mutation, ran PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard -> test_the_search_description_carries_no_open_only_claim red on assertNotIn('other open issues') (SEARCH description claims an open-only pool). Sibling green: tail lines still carry closed/window wording, so the red is the named wrong change, not collateral. Reverted, git diff empty, tree byte-identical. Case already in head inventory at tests/sofa/test_research_search_description_guard.py:29-36 \u2014 referenced, not duplicated. Old preimage re-derived from merged head wording 'open issues plus issues closed'; matches exactly once (previous attempt failed stale-old on 'and')."
+              "old": "    \"description\": \"Search this tracker's dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. \"",
+              "new": "    \"description\": \"Search the other open issues in this tracker and return {matches, total, truncated, window_seconds}. \""
+            }
           },
           {
             "criterion": "c2",
-            "path": "src/sofa/research.py:43-49",
+            "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
-            "wrong_change": "description loses the closed-within-window naming: both window_seconds occurrences and the recent-window sentence vanish, so callers are not told recently closed rows are searchable",
+            "wrong_change": "description loses the closed-within-window naming: every window_seconds occurrence and the recent/recency wording vanish, so callers are not told recently closed rows are searchable",
+            "evidence": "- Differential: red at base (no 'closed' at all), green at head.\n- Scratch fast path: mutation keeps 'closed' but drops window_seconds/recent, so the first assert passes and failure lands exactly on the window assert ('SEARCH description omits the closed-window wording').\n- Reverted byte-identical.\n- Case registered in head inventory. Old preimage re-derived from merged head wording; copied byte-exact from head lines 46-53 \u2014 fixes previous stale-old rejection.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "    \"description\": \"Search this tracker's dedupe pool, which covers open issues plus issues closed within the recent window reported by window_seconds; return {matches, total, truncated, window_seconds}. \"\n                   \"Without path, labels or closed, matches are ranked by shared wording and limited to the 8 \"\n                   \"closest. With path, every issue whose source path equals it is returned; with labels, every \"\n                   \"issue holding all of them; with closed=only every closed issue inside the recent window; \"\n                   \"with closed=exclude every open issue. closed_within_seconds narrows the window only for \"\n                   \"closed=only and never widens it beyond the project policy; with closed=exclude or without \"\n                   \"closed it is ignored, and window_seconds reports the window actually used (the policy \"\n                   \"window whenever no recency filter ran). \"",
-              "new": "    \"description\": \"Search this tracker's dedupe pool, which covers open issues plus issues closed inside a bounded span; return {matches, total, truncated}. \"\n                   \"Without path, labels or closed, matches are ranked by shared wording and limited to the 8 \"\n                   \"closest. With path, every issue whose source path equals it is returned; with labels, every \"\n                   \"issue holding all of them; with closed=only every closed issue is returned; \"\n                   \"with closed=exclude every open issue. closed_within_seconds is ignored. \""
-            },
-            "evidence": "Scratch copy: applied mutation, ran the guard module -> test_the_search_description_names_the_recently_closed_pool red. Mutation keeps 'closed', so the first assert passes and the failure lands exactly on the window assert: 'SEARCH description omits the closed-window wording' (neither 'window_seconds' nor 'recent' survives in the description or the tail lines). Reverted byte-identical. Case registered at tests/sofa/test_research_search_description_guard.py:38-43. Old is the full 8-line description head from merged head text ('plus' wording), matching exactly once \u2014 replaces previous stale single-line preimage."
+              "old": "    \"description\": \"Search this tracker's dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. \"\n                   \"Without path, labels or closed, matches are ranked by shared wording and limited to the 8 \"\n                   \"closest. With path, every issue whose source path equals it is returned; with labels, every \"\n                   \"issue holding all of them; with closed=only every closed issue inside the recent window; \"\n                   \"with closed=exclude every open issue. closed_within_seconds narrows the window only for \"\n                   \"closed=only and never widens it beyond the project policy; with closed=exclude or without \"\n                   \"closed it is ignored, and window_seconds reports the window actually used (the policy \"\n                   \"window whenever no recency filter ran). \"",
+              "new": "    \"description\": \"Search this tracker's dedupe pool (open issues plus closed rows) and return {matches, total, truncated}. \"\n                   \"Without path, labels or closed, matches are ranked by shared wording and limited to the 8 \"\n                   \"closest. With path, every issue whose source path equals it is returned; with labels, every \"\n                   \"issue holding all of them; with closed=only every closed issue; \"\n                   \"with closed=exclude every open issue. closed_within_seconds narrows the pool only for \"\n                   \"closed=only and never widens it beyond the project policy; with closed=exclude or without \"\n                   \"closed it is ignored. \""
+            }
           },
           {
             "criterion": "c6",
-            "path": "src/sofa/research.py:43-49",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "wrong_change": "a description edit introduces a new diagnostic: prefixing the string with f turns the literal {matches, ...} braces into live expression placeholders (F821 undefined names) \u2014 a plausible slip because the text itself carries braces",
+            "evidence": "- Scratch fast path: f-prefix applied, python -m ruff check . exits nonzero (F821 undefined names 'matches', 'total', 'truncated', 'window_seconds'), mypy flags the same, guard case red \u2014 c6 no-new-diagnostic rule proven live.\n- Reverted byte-identical.\n- ruff select E4,E9,F pinned at pyproject.toml:16. Old preimage copied byte-exact from merged head ('plus' wording) \u2014 fixes previous stale-old rejection.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "    \"description\": \"Search this tracker's dedupe pool, which covers open issues plus issues closed within the recent window reported by window_seconds; return {matches, total, truncated, window_seconds}. \"",
-              "new": "    \"description\": f\"Search this tracker's dedupe pool, which covers open issues plus issues closed within the recent window reported by window_seconds; return {matches, total, truncated, window_seconds}. \""
-            },
-            "evidence": "Scratch copy: applied mutation, python -m ruff check . exits nonzero (F821 undefined names 'matches', 'total', 'truncated', 'window_seconds' from the f-string braces) and test_the_repository_passes_the_pinned_ruff_check fails, matching c6's no-new-diagnostic rule; mypy flags the same undefined names. Reverted byte-identical. Case registered in tests/sofa/test_lint_rule_set_guard.py; ruff select E4,E9,F pinned in pyproject.toml:16. Old preimage corrected to merged head 'plus' wording."
+              "old": "    \"description\": \"Search this tracker's dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. \"",
+              "new": "    \"description\": f\"Search this tracker's dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. \""
+            }
           },
           {
             "criterion": "c7",
-            "path": "src/sofa/research.py",
+            "path": "tests/sofa/test_research.py",
             "case": "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
             "wrong_change": "a regression anywhere in research.py that only the full unfiltered suite can catch: research_carry stops recording tool results, so the suite goes red through this case \u2014 proves the c7 suite run is a live sensor, not a formality",
+            "evidence": "- Scratch fast path: digest = '' applied, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' fails; test_it_records_each_command_and_its_output_in_order among failures (research_carry returns '' so no command recorded). Module imports cleanly \u2014 failure is the case itself, not a loader error.\n- Reverted byte-identical.\n- Mutation carried over unchanged: preimage matched head in the previous attempt and was not among the stale-old rejections.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "    digest = \"\\n\".join(lines)",
               "new": "    digest = \"\""
-            },
-            "evidence": "Scratch copy: applied mutation, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' fails and test_it_records_each_command_and_its_output_in_order is among the failures (research_carry returns '' so no command is recorded); module imports cleanly, so the failure is the case itself, not a loader error. Reverted byte-identical. Mutation carried over unchanged from the previous attempt \u2014 its preimage matched head there and now, and was not among the stale-old rejections."
+            }
           }
         ],
         "implement_head": "59fa96143848d7b873af5b13d4f1bfb7dbe7402d",
