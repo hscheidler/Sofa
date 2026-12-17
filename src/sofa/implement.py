@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
@@ -42,10 +43,42 @@ PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
 VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
                     "referee", "risk-audit"})
-ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
-         "verify-done", "verify-quality", "review-prepare")
-CURSORS = ORDER + ("referee",)
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+@lru_cache(maxsize=None)
+def _profile():
+    """The loaded project profile, read once on first use.
+
+    The local import keeps this module importable while the profile module is
+    initialising, and the cache makes each graph lookup the same read.
+    """
+    from .profile import load_profile
+    loaded, _versions = load_profile(ROOT, "sofa")
+    return loaded
+
+
+def _graph_steps(process_name: str) -> tuple[str, ...]:
+    """The ordered step names a profile process graph declares.
+
+    A profile that declares no such process (or two) is refused by name: the bare
+    unpack raised a ValueError that named neither the process nor the profile, so a
+    reader could not tell a renamed graph from a missing one.
+    """
+    profile = _profile()
+    matches = [p for p in profile["processes"] if p["name"] == process_name]
+    need(len(matches) == 1, "profile declares no single process named " + process_name)
+    return tuple(step.strip() for step in matches[0]["graph"].split("->"))
+
+
+def _model_steps(process_name: str) -> frozenset[str]:
+    """The steps of a process graph whose mechanism is a model turn."""
+    profile = _profile()
+    return frozenset(step for step in _graph_steps(process_name)
+                     if profile["steps"][step]["mechanism"] == "model")
+
+
+_IMPLEMENT_STEPS = _graph_steps("implement")
+ORDER = _IMPLEMENT_STEPS[:-1]
+CURSORS = _IMPLEMENT_STEPS
+MODEL = _model_steps("implement")
 REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
@@ -61,11 +94,10 @@ STEP_KEYS = {
     "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
     "risk-audit": ["change_risk", "perspectives", "reviewers", "rationale", "evidence"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict", "risk-audit"})
-# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
-# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
-# validation step" even after the profile declares it.
-VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
+VALIDATE_MODEL = _model_steps("validate-and-merge")
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the complete graph, so a step the
+# profile declares is dispatchable instead of stranding with "unknown validation step".
+VALIDATE_STEPS = frozenset(_graph_steps("validate-and-merge"))
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -91,7 +123,8 @@ _READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
-    return ORDER[ORDER.index(step) + 1]
+    at = ORDER.index(step)
+    return ORDER[at + 1] if at + 1 < len(ORDER) else OUT_QUEUE
 
 
 def normalized_verdict(verdict, edits):

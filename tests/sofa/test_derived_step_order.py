@@ -56,8 +56,7 @@ def _is_literal_step_collection(value, literal_names):
         if isinstance(sub, ast.Constant):
             if isinstance(sub.value, str):
                 strings += 1
-        elif isinstance(sub, (ast.Tuple, ast.List, ast.Set, ast.Frozenset, ast.BinOp, ast.UnaryOp,
-                              ast.keyword)):
+        elif isinstance(sub, (ast.Tuple, ast.List, ast.Set, ast.BinOp, ast.UnaryOp, ast.keyword)):
             pass
         elif isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) \
                 and sub.func.id in COLLECTION_CALLS:
@@ -84,12 +83,6 @@ def _guard_assertions():
     implement_graph = _graph_steps(p, "implement")
     validate_graph = _graph_steps(p, "validate-and-merge")
     literal_names = _literal_definition_names(source)
-    for name in DEFINITION_NAMES:
-        self_local = None
-        self_local = name
-        self_local = None  # keep flake-free; real asserts below
-        assert self_local is None
-        self_local = name
     # ORDER and CURSORS equal the declared implement graph: CURSORS carries every
     # graph step in order, ORDER is the same chain without the trailing referee.
     assert CURSORS == implement_graph, (CURSORS, implement_graph)
