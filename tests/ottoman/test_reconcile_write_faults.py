@@ -114,6 +114,23 @@ class ReconcileWriteFaultTest(unittest.TestCase):
             self.assertIn(DANGLING, problems)
             self.assertFalse((Path(root) / "history" / f"{iid}.jsonl").exists())
 
+    def test_rev_fix_write_fault_is_named_and_the_report_survives(self):
+        """A faulted rev-normalisation write inside the invalid-rev refusal arm reaches the report."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker, iid = self._seeded(root)
+            (Path(root) / "history" / f"{iid}.jsonl").unlink()
+            state_path = Path(root) / "issues" / f"{iid}.state.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["rev"] = "not-a-number"
+            state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+            with mock.patch("ottoman.store._atomic_write", side_effect=OSError("no write")):
+                problems = tracker.reconcile()
+            self.assertIn(f"could not write {iid}.state.json: no write", problems)
+            self.assertIn(DANGLING, problems)
+            self.assertFalse((Path(root) / "history" / f"{iid}.jsonl").exists())
+            on_disk = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(on_disk["rev"], "not-a-number")
+
 
 if __name__ == "__main__":
     unittest.main()

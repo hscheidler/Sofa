@@ -106,6 +106,36 @@ class DamageCallerSurvivalTest(unittest.TestCase):
             self.assertIn(f"reconcile: {iid}.state.json has no {iid}.md; deleted nothing", state["notes"])
             self.assertTrue(stray.is_file())
 
+    def test_claim_over_the_listing_claims_a_healthy_record_and_skips_the_held_one(self):
+        """A claim with no attribute walks the listing: the held record is skipped, its bytes untouched."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            held = tracker.create(title="a")["id"]
+            healthy = tracker.create(title="b")["id"]
+            path = Path(root) / "issues" / f"{held}.state.json"
+            path.write_bytes(b"{")
+            claimed = tracker.claim("worker", ttl=60)
+            self.assertIsNotNone(claimed)
+            self.assertEqual(claimed["id"], healthy)
+            self.assertEqual(path.read_bytes(), b"{")
+            log = Path(root) / "history" / f"{held}.jsonl"
+            events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+            self.assertEqual([event["event"] for event in events], ["created"])
+
+    def test_a_duplicate_over_a_non_object_state_is_named_and_reported(self):
+        """A duplicate master over a canonical non-object state half names both problems and keeps the bytes."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            state_path = Path(root) / "issues" / f"{iid}.state.json"
+            state_path.write_bytes(b"7")
+            duplicate = Path(root) / "issues" / "dup-copy.md"
+            duplicate.write_text(f"---\nid: {iid}\ntitle: copy\n---\n\ncopy\n", encoding="utf-8")
+            problems = tracker.reconcile()
+            self.assertIn(f"duplicate id {iid}: dup-copy.md claims it; kept {iid}.md", problems)
+            self.assertIn(f"unreadable state: {iid}.state.json", problems)
+            self.assertEqual(state_path.read_bytes(), b"7")
+
 
 if __name__ == "__main__":
     unittest.main()
