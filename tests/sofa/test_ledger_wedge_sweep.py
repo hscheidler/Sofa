@@ -174,7 +174,8 @@ class WedgeSweepTests(unittest.TestCase):
         with patch.object(controller, "_store", lambda repo: RefusingStore()):
             _allowed, events = self.gate(c)
         blocked = [fields for event, fields in events if event == "issue.release_blocked"]
-        self.assertTrue(any("unreadable-item" in json.dumps(fields, default=str) for fields in blocked))
+        self.assertTrue(any(fields.get("issue") == "unreadable-item" for fields in blocked))
+        self.assertTrue(any("unreadable-item" in str(fields.get("reason")) for fields in blocked))
 
     def test_the_claim_release_guards_the_notes_baseline(self):
         class RacingStore:
