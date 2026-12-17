@@ -874,6 +874,49 @@ class AccountingTests(unittest.TestCase):
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
 
+    def test_a_near_done_planning_failure_routes_through_the_failure_policy(self):
+        # C9 sensor: a late-stage planning attempt that fails on work evidence is not held
+        # flat. recover_planning_attempt must compute the attempt's progress and hand the
+        # failure reason to the failure policy decide; the policy's near-done decision
+        # releases the item without sofa:needs-inspection and without a sofa:retry label,
+        # so the boosted rerun replaces the MAX_ATTEMPTS hold. The spy delegates to the
+        # real policy, so the case pins both the wiring (the reason reaching decide) and
+        # the not-held-flat outcome; disabling the call or re-failing the near-done
+        # attempt through failed_issue reds this case.
+        from sofa import failure
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        run = ledger.admit([{**pin("plan-tasks", item="near-done", ceiling=0, routes=[extra]),
+                             "claim_actor": PROJECT_ACTOR, "classifier_slot": extra["model"],
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, extra, 4, 4)
+        reason = "check-build failed: the merged sensor reported a gap"
+        real_decide = failure.decide
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append((args, kwargs))
+            return real_decide(*args, **kwargs)
+
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure, "decide", spy),
+              patch("sofa.controller.decide", spy, create=True)):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("near-done", name), reason=reason)
+        self.assertTrue(seen, "the planning failure reason never reached the failure policy")
+        self.assertIn(reason, str(seen[0]))
+        self.assertFalse(any("sofa:needs-inspection" in update["add"] or
+                             any(label.startswith("sofa:retry:") for label in update["add"])
+                             for update in fake.updates),
+                         "a near-done planning attempt was held flat")
+
     def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
         # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
         # deferral marker and the pause is usually already cleared by recovery time. The controller reads the
