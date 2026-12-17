@@ -407,9 +407,10 @@ def guard_gaps(m, proofs, rejections=(), include_rejections=True):
 
 
 # Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
-# the remaining cases in a tail instead of letting the join be cut mid-entry.
-STALE_SHOWN = 2
-STALE_EXCERPT = 300
+# the remaining cases in a tail instead of letting the join be cut mid-entry. Each shown entry now keeps
+# only the occurrence count and the file (no excerpt), so three fit inside the bound and name more guards in
+# full before the bare-name tail takes over.
+STALE_SHOWN = 3
 STALE_NAMES = 400
 # The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
 # next turn re-declares from is never the part the store cuts off.
@@ -445,24 +446,28 @@ def stale_guard_message(stale):
     """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
     each one.
 
-    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names
-    and head excerpts, so a multi-guard declaration arrived with nothing to copy for most of its guards. The
-    first ``STALE_SHOWN`` entries keep their numbered excerpt, every remaining case is named in a bounded tail,
-    and the whole message stays inside the bound.
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names,
+    so a multi-guard declaration arrived with nothing to re-declare for most of its guards. The first
+    ``STALE_SHOWN`` entries keep their occurrence count and file, every remaining case is named in a bounded
+    tail, and the whole message stays inside the bound.
+
+    The repair is a re-declaration, never a preimage copy: the mutation is an optional fast path and the runner
+    proves a re-declared guard differentially, so echoing the stored excerpt back only pushed real case names
+    out of the stored reason. The head_excerpt record field stays for the proof; it is not repeated here.
     """
     parts = []
     for item in stale[:STALE_SHOWN]:
-        case, count, hint = item[0], item[1], item[2]
-        # The file the preimage must come from, when the caller supplies it: a multi-guard refusal that names
-        # only the case leaves the next turn guessing which of several files to copy the head lines out of.
+        case, count = item[0], item[1]
+        # The file the mutation was declared against, when the caller supplies it: a multi-guard refusal that
+        # names only the case leaves the next turn guessing which of several files to re-declare against.
         where = item[3] if len(item) > 3 and item[3] else ""
-        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
-            case, " (" + str(where) + ")" if where else "", count)
-        if hint:
-            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        entry = ("%s%s: the mutation's old occurs %d time(s) at head, not exactly once; re-declare case and "
+                 "wrong_change; proof reruns differentially"
+                 % (case, " (" + str(where) + ")" if where else "", count))
         parts.append(entry)
     # A tail entry keeps its file too: with several stale guards across files the case name alone does not
-    # say where the preimage lives, and the next turn has to copy the head lines out of that file.
+    # say which file the mutation was declared against, and the next turn must re-declare the case and its
+    # wrong_change there while the proof reruns differentially. No preimage is copied from the file.
     rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             for item in stale[STALE_SHOWN:]]
     if rest:
@@ -480,16 +485,17 @@ def stale_guard_message(stale):
         parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
     message = "\n".join(parts)
     if len(message) > STALE_TOTAL:
-        # Long case ids plus excerpts can still overflow the bound, so fall back to one name line per refused
-        # guard: the next turn can re-read a file it is told to re-read, but it cannot re-declare a case whose
-        # name the store cut off, so names outrank excerpts here. Each line is added whole and trailing lines
-        # are dropped once the budget is spent: slicing the joined text ended the message in the middle of a
-        # case id, which is the same unnameable refusal in another shape. A single line longer than the whole
-        # budget is kept intact rather than trimmed, for the same reason.
+        # Long case ids can still overflow the bound, so fall back to one name line per refused guard: the next
+        # turn can re-read a file it is told to re-read, but it cannot re-declare a case whose name the store cut
+        # off, so names outrank every other detail here. Each line is added whole and trailing lines are dropped
+        # once the budget is spent: slicing the joined text ended the message in the middle of a case id, which
+        # is the same unnameable refusal in another shape. A single line longer than the whole budget is kept
+        # intact rather than trimmed, for the same reason.
         lines, used = [], 0
         for item in stale:
-            line = "%s%s: the mutation's old does not occur exactly once at head" % (
-                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            line = ("%s%s: the mutation's old does not occur exactly once at head; re-declare case and "
+                    "wrong_change" % (str(item[0]),
+                                      " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             if lines and used + len(line) + 1 > STALE_TOTAL:
                 break
             lines.append(line)
@@ -1665,9 +1671,10 @@ class Worker:
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
     def stale_guard_failures(self, tree, rejections, limit=1400):
-        """Name each stale guard rejection with its criterion, case, path, the HEAD sha the preimage must match
-        and the head lines to copy, inside the ``limit`` the caller budgets from correct()'s stored reason bound;
-        entries stay whole and a tail note counts the rest."""
+        """Name each stale guard rejection with its criterion, case, path and the HEAD sha it was refused at, and
+        ask for the case and wrong_change to be re-declared so the proof reruns differentially, inside the
+        ``limit`` the caller budgets from correct()'s stored reason bound; entries stay whole and a tail note
+        counts the rest. The stored head excerpt is not echoed back: copying a preimage is not the repair."""
         records = [r for r in rejections or [] if isinstance(r, dict)]
         if not records:
             return ""
@@ -1677,9 +1684,10 @@ class Worker:
             head = "unknown"
         parts, used = [], 0
         for record in records:
-            entry = "%s (%s, %s) at head %s: mutation %s rejected; copy the head lines exactly:\n%s" % (
-                record.get("criterion"), record.get("case"), record.get("path"), head,
-                record.get("reason") or "rejected", str(record.get("head_excerpt") or "")[:300])
+            entry = ("%s (%s, %s) at head %s: mutation %s rejected; re-declare case and wrong_change; proof "
+                     "reruns differentially"
+                     % (record.get("criterion"), record.get("case"), record.get("path"), head,
+                        record.get("reason") or "rejected"))
             if parts and used + len(entry) + 3 > limit:
                 parts.append("and %d more stale guard(s)" % (len(records) - len(parts)))
                 break
@@ -2173,7 +2181,7 @@ class Worker:
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
                     # guess at a test it is not allowed to touch. A stale rejection names the criterion, case,
-                    # path, HEAD sha and head excerpt, so the next turn can re-declare the exact preimage.
+                    # path and HEAD sha, so the next turn can re-declare the case and its wrong_change.
                     # One budget governs the whole message: each part is measured before the next is built and
                     # the parts are joined whole, so correct()'s reason[:1500] store never cuts an entry and no
                     # empty segment is joined when the rejections hold no readable record.
