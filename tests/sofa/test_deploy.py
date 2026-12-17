@@ -387,14 +387,14 @@ class SafePointTests(unittest.TestCase):
     already deploying makes no second request.
     """
 
-    def _patched(self, read_state_value):
+    def _patched(self, read_state_value, pending=5, settings=1):
         from unittest import mock
         deploy_mod, controller_mod = _self_deploy_armed()
         calls = {"write": [], "request": []}
         stub = _DeployStub(read_state_value, calls)
         plain = {
-            "pending": lambda repo: 5,
-            "settings": lambda doc: 1,
+            "pending": lambda repo: pending,
+            "settings": lambda doc: settings,
             "read_state": lambda repo: dict(read_state_value),
             "write_state": lambda repo, payload: calls["write"].append((repo, dict(payload))),
             "head": lambda repo: "t" * 40,
@@ -417,12 +417,12 @@ class SafePointTests(unittest.TestCase):
         patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore(), create=True))
         return patchers, calls
 
-    def _advance(self, workers, read_state_value):
+    def _advance(self, workers, read_state_value, pending=5, settings=1):
         deploy_mod, controller_mod = _self_deploy_armed()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         fake = _fake_controller(controller_mod, tmp.name, workers)
-        patchers, calls = self._patched(read_state_value)
+        patchers, calls = self._patched(read_state_value, pending, settings)
         try:
             for patcher in patchers:
                 patcher.start()
@@ -435,8 +435,8 @@ class SafePointTests(unittest.TestCase):
     def test_worker_present_makes_no_deploy_request(self):
         """C5: a worker in flight requests no deploy and begins no drain."""
         deploy_mod, controller_mod = _self_deploy_armed()
-        if deploy_mod is None:
-            return
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
         import time
         workers = {"i1": controller_mod.Worker({"step": "forge-merge", "issue": "i1"},
                                                time.monotonic() + 1e9, [])}
@@ -448,8 +448,8 @@ class SafePointTests(unittest.TestCase):
     def test_empty_workers_begin_the_drain_and_request_deploy(self):
         """C5: empty workers set draining, record deploying state, request."""
         deploy_mod, _controller_mod = _self_deploy_armed()
-        if deploy_mod is None:
-            return
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
         fake, calls, tmp = self._advance({}, {})
         self.assertTrue(fake.draining, "empty workers must set draining=True")
         if calls["write"]:
@@ -465,10 +465,25 @@ class SafePointTests(unittest.TestCase):
     def test_state_deploying_makes_no_second_request(self):
         """C5: deploy.json already deploying must not re-fire the safe-point."""
         deploy_mod, _controller_mod = _self_deploy_armed()
-        if deploy_mod is None:
-            return
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
         fake, calls, _tmp = self._advance({}, {"state": "deploying"})
         self.assertFalse(fake.draining)
+        self.assertEqual(calls["write"], [])
+        self.assertEqual(calls["request"], [])
+
+    def test_below_threshold_makes_no_deploy_request(self):
+        """C5: pending below the after_merges threshold requests no deploy.
+
+        Fails on a tree without the safe point (the wiring assertion comes
+        first) and under the wrong change that fires regardless of the
+        threshold the profile sets.
+        """
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        fake, calls, _tmp = self._advance({}, {}, pending=0, settings=1)
+        self.assertFalse(fake.draining, "below the threshold no drain may begin")
         self.assertEqual(calls["write"], [])
         self.assertEqual(calls["request"], [])
 
@@ -481,8 +496,8 @@ class StatusSelfDeployTests(unittest.TestCase):
         """C4 execute surface: run the project CLI status, parse the JSON."""
         import sys
         deploy_mod, _controller_mod = _self_deploy_armed()
-        if deploy_mod is None:
-            return
+        self.assertIsNotNone(deploy_mod,
+                             "the C4 self_deploy status surface must exist")
         import sofa
         root = str(Path(sofa.__file__).resolve().parents[1])
         env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
@@ -504,8 +519,8 @@ class StatusSelfDeployTests(unittest.TestCase):
     def test_controller_status_carries_self_deploy_keys(self):
         """C4 unit leg: Controller.status() itself carries the block."""
         deploy_mod, controller_mod = _self_deploy_armed()
-        if deploy_mod is None:
-            return
+        self.assertIsNotNone(controller_mod,
+                             "Controller.status must carry the self_deploy block")
         with tempfile.TemporaryDirectory() as tmp:
             fake = _fake_controller(controller_mod, tmp, {})
             payload = fake.status()
@@ -519,6 +534,9 @@ class StatusSelfDeployTests(unittest.TestCase):
         """C4 boundary: the feature must add no new subcommand."""
         import re
         import sys
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(deploy_mod,
+                             "the C4 self-deploy surface must exist to bound it")
         run = subprocess.run([sys.executable, "-m", "sofa", "--help"],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         usage = "\n".join(line for line in run.stdout.decode().splitlines()
