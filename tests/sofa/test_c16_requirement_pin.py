@@ -33,25 +33,31 @@ NEEDLES = (
 class RequirementLinePinTests(unittest.TestCase):
     def test_pinned_requirement_lines_keep_their_contract_text(self):
         """Every cited contract sentence stays present verbatim in
-        docs/design/requirements.md, and the cited anchor lines 456, 457,
-        458 and 467 themselves carry the contract text: a reorganised
+        docs/design/requirements.md, and the cited anchor lines 208, 231,
+        292 and 391 themselves carry the contract text: a reorganised
         document whose anchors drift fails here exactly like a reworded
-        sentence. Red for a wrong change that rewords, weakens or deletes
+        sentence. Anchors measured against the base-revision file
+        (findings c16-anchor-lines-not-execution-checked,
+        c16-anchor-numbers-unverified): 208 holds the provider-failure
+        causes bullet, 231 the waste rule, 292 the concurrency preamble
+        the waste rule cites, 391 the operator-visibility sentence.
+        Red for a wrong change that rewords, weakens or deletes
         one of the pinned requirement sentences, or that moves the cited
         anchors off the contract text."""
         text = REQUIREMENTS.read_text(encoding="utf-8")
         lines = text.splitlines()
         self.assertGreaterEqual(
-            len(lines), 467,
-            "requirements.md shrank below the cited anchor line 467")
+            len(lines), 391,
+            "requirements.md shrank below the cited anchor line 391")
         for needle in NEEDLES:
             with self.subTest(needle=needle[:60]):
                 self.assertIn(needle, text)
         anchors = (
-            (456, NEEDLES[0]),
-            (457, NEEDLES[1]),
-            (458, NEEDLES[2]),
-            (467, NEEDLES[3]),
+            (208, NEEDLES[0]),
+            (208, NEEDLES[1]),
+            (231, NEEDLES[2]),
+            (292, NEEDLES[3]),
+            (391, NEEDLES[4]),
         )
         for number, needle in anchors:
             with self.subTest(anchor=number):
