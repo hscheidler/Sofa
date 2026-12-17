@@ -23,10 +23,11 @@ C13_FILES = (
 )
 
 # C15: Store's public surface on the candidate revision; the change adds none.
+# Improvement observations deliberately extend the memory surface with memory_put and forget_memory.
 PUBLIC_METHODS = (
     "append_notes", "claim_next", "claim_ready", "claim_ready_from", "close",
-    "create", "gates_for", "history", "issue", "link", "links", "list",
-    "manual_gate", "memory", "memory_keys", "memory_linked", "project_step",
+    "create", "forget_memory", "gates_for", "history", "issue", "link", "links", "list",
+    "manual_gate", "memory", "memory_keys", "memory_linked", "memory_put", "project_step",
     "ready", "ready_from", "recall", "records", "release", "remember",
     "removal_available", "resolve_gate", "step_ready", "unlink", "update",
 )
