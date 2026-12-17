@@ -43,6 +43,38 @@ def package_files(source=SOURCE):
     return files
 
 
+def _revision(source):
+    """Return the commit install() is copying, or "unknown" for a plain directory.
+
+    Recording a parent repository's HEAD would name a revision that does not hold
+    the copied code, so the checkout's toplevel must be source itself. A missing
+    git or a non-repository source records "unknown"; neither fails the install.
+    """
+    source = Path(source).resolve()
+    git = shutil.which("git")
+    if git is None:
+        return "unknown"
+
+    def probe(*argv):
+        # text=True decodes strict: an undecodable path raises UnicodeDecodeError,
+        # a ValueError, so it must degrade to "unknown" like any other bad probe
+        # instead of aborting an install that already copied part of the prefix.
+        try:
+            result = subprocess.run([git, "-C", str(source), *argv],
+                                    capture_output=True, text=True, check=False)
+        except (OSError, ValueError):
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout.strip() or None
+
+    revision = probe("rev-parse", "HEAD")
+    toplevel = probe("rev-parse", "--show-toplevel")
+    if revision is None or toplevel is None or Path(toplevel).resolve() != source:
+        return "unknown"
+    return revision
+
+
 def install(source, prefix, gateway=False):
     """Write the CLI and its data under prefix.
 
@@ -118,6 +150,17 @@ def install(source, prefix, gateway=False):
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
         install_gateway(prefix)
+    # Written last: a self-deploy compares this marker with the wanted revision
+    # and skips the reinstall on a match, so the marker must not exist until every
+    # artifact above is on disk; an interrupted install then leaves no marker (or
+    # an old one) and the mismatch still forces the repair. write_text also keeps
+    # the marker out of the put() layout contract.
+    marker = lib / ".revision"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    if marker.is_symlink():
+        raise ValueError(f"refusing to overwrite symlink {marker}")
+    marker.write_text(_revision(source) + "\n", encoding="utf-8")
+    marker.chmod(0o644)
 
 
 def _log(message):

@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-390a1de79aaf2434f891b2afa41197f0",
-  "rev": 69,
-  "status": "open",
+  "rev": 111,
+  "status": "closed",
   "assignee": null,
   "lease": null,
-  "priority": 1,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-390a1de79aaf2434f891b2afa41197f0",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:3",
+    "sofa:deferred:implement.review-prepare:1"
   ],
-  "updated": "2026-12-16T03:10:29Z",
-  "closed": null,
+  "updated": "2026-12-16T10:05:44Z",
+  "closed": {
+    "at": "2026-12-16T10:05:44Z",
+    "reason": "Merged pull request #266: Gateway token-estimate seam"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,7 +93,7 @@
         "tests/sofa/test_gateway_context.py:181,188,218,225,247,358",
         "tests/sofa/planning_conformance.py:34-45"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "5f235c44fd994581946ec3cfd39ee40a",
       "approval_required": true,
       "decision": {
@@ -125,8 +128,7 @@
       "impl": {
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-390a1de79aaf2434f891b2afa41197f0",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-390a1de79aaf2434f891b2afa41197f0",
-        "head": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088",
+        "head": "fb5de5b01a9bf1a880201fd8fbbd7b37cea7bfda",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -265,8 +267,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 865,
-                "passed": 865
+                "total": 866,
+                "passed": 866
               },
               "failures": [],
               "passed": true
@@ -314,7 +316,7 @@
           "test_begin_request_books_the_token_estimate_not_raw_bytes",
           "test_token_estimate_is_the_documented_ceil_seam"
         ],
-        "protection_head": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088",
+        "protection_head": "e396b01c65bf9a7e3c302ff72d6f92ff8ec1c19e",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -597,6 +599,7 @@
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_post_compaction_over_threshold_shrinks_the_retained_round",
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_protected_prompt_over_threshold_refuses_before_request",
+          "tests.sofa.test_gateway_context.GatewayContextContractTests.test_provider_usage_above_the_booked_maximum_is_refused_not_resettled",
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward",
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_request_admission_refusal_opens_no_request",
           "tests.sofa.test_gateway_context.GatewayContextContractTests.test_requests_that_fit_are_sent_verbatim",
@@ -1184,45 +1187,44 @@
         ],
         "guards": [
           {
-            "criterion": "c1-token-estimate-seam",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam",
-            "wrong_change": "the seam is bypassed or altered: _window_size converts with bytes // BYTES_PER_TOKEN (floor, old preimage) instead of calling token_estimate, so callers disagree with the ledger booking and the divisor can drift",
+            "criterion": "c1-token-estimate-seam",
+            "evidence": "case pins ceil at FLOOR=3 (est(4)=2, est(7)=3, est(13)=5), int, monotonic, b//4<=est<=b, and seam use via _window_size(7,9)==token_estimate(7)+9==12. Mutation makes _window_size(7,9)==10, assertEqual fails. Also est(0)==_window_size(0,0) fails (1!=0). Green at head: est(4)=2, est(7)=3, est(13)=5 verified from the merged text; est(0)=0. Wrong change named: seam reverts to bytes//4 or floor division. Floor 4 makes est(4)=1!=2, est(7)=2!=3, est(13)=4!=5: same case red. New class appended at end of tests/sofa/test_gateway_context.py: does not duplicate any inventory case (inventory holds no token seam case). Green at head and after.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
+              "new": "    return size_bytes // BYTES_PER_TOKEN + (output or 0)",
               "old": "    return token_estimate(size_bytes) + (output or 0)",
-              "new": "    return size_bytes // BYTES_PER_TOKEN + (output or 0)"
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "case pins ceil at FLOOR=3 (est(4)=2, est(7)=3, est(13)=5), int, monotonic, b//4<=est<=b, and seam use via _window_size(7,9)==token_estimate(7)+9==12. Mutation makes _window_size(7,9)==10, assertEqual fails. Also est(0)==_window_size(0,0) fails (1!=0). Green at head: est(4)=2, est(7)=3, est(13)=5 verified from the merged text; est(0)=0. Wrong change named: seam reverts to bytes//4 or floor division. Floor 4 makes est(4)=1!=2, est(7)=2!=3, est(13)=4!=5: same case red. New class appended at end of tests/sofa/test_gateway_context.py: does not duplicate any inventory case (inventory holds no token seam case). Green at head and after."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "the seam is bypassed or altered: _window_size converts with bytes // BYTES_PER_TOKEN (floor, old preimage) instead of calling token_estimate, so callers disagree with the ledger booking and the divisor can drift"
           },
           {
-            "criterion": "c2-gateway-books-tokens",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
-            "wrong_change": "_completion books the raw serialized byte bound instead of the token estimate, so the ledger's max_input is bytes while the window compare is tokens",
+            "criterion": "c2-gateway-books-tokens",
+            "evidence": "case recomputes the raw bound of gateway.calls[0].messages plus json([INSPECT]) and asserts ledger.requests[0]['bound']==token_estimate(raw) and < raw//2; booking the raw byte count (or floor //4) makes assertEqual red. Also pins output 256. Green at head: _completion line 598 is `request = ledger.begin_request(run, route, token_estimate(bound), output)`. Under the mutation the first request's bound is ~2900 bytes versus a booked estimate of ~970 (raw//2 assertion also fails). Green at head and after.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
+              "new": "        request = ledger.begin_request(run, route, bound, output)",
               "old": "        request = ledger.begin_request(run, route, token_estimate(bound), output)",
-              "new": "        request = ledger.begin_request(run, route, bound, output)"
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "case recomputes the raw bound of gateway.calls[0].messages plus json([INSPECT]) and asserts ledger.requests[0]['bound']==token_estimate(raw) and < raw//2; booking the raw byte count (or floor //4) makes assertEqual red. Also pins output 256. Green at head: _completion line 598 is `request = ledger.begin_request(run, route, token_estimate(bound), output)`. Under the mutation the first request's bound is ~2900 bytes versus a booked estimate of ~970 (raw//2 assertion also fails). Green at head and after."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "_completion books the raw serialized byte bound instead of the token estimate, so the ledger's max_input is bytes while the window compare is tokens"
           },
           {
-            "criterion": "c3-window-guard-preserved",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
-            "wrong_change": "compaction stops one token short of the window bound (off-by-one on the loop condition), so a fitting request is refused when the compacted size lands exactly on the threshold",
+            "criterion": "c3-window-guard-preserved",
+            "evidence": "existing case, referenced not duplicated, now pinned green. Previous mutation (loop condition <= 1+threshold) stayed green: compact_research alone drops the request far under the threshold, so the trim loop never iterates and the off-by-one never fires; that proof was wrong, this mutation replaces it. New mutation widens the undercount to divisor 4: request 3 (~4000 bytes) gets a window of ~1006+256=1262 <= context 1423, so it is sent uncompacted, but the booked token estimate (~1342)+256=1598 > context fails assertLessEqual(request[\"bound\"] + 256, context) \u2014 the exact no-request-exceeds-context promise. Margins: sent-uncompacted needs (B2+\u0394)/4 <= ceil(B2/3)+100, i.e. B2 >= ~1270 bytes (actual ~3200); failure needs \u0394/3 > 100, i.e. one round bigger than ~300 bytes (actual ~830). Both robust. c3's other five over-threshold cases keep their own slack (>=1 blurb line, shrink markers, refusal) and stay green. Head green: recorded full-suite run 865 passed on merged text. Green after: change only swaps the booked unit to tokens, so compaction volume shrinks and dropped counts rise.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
-              "old": "                if _window_size(bound, output) <= threshold:",
-              "new": "                if _window_size(bound, output) <= 1 + threshold:"
+              "new": "    return size_bytes // 4 + (output or 0)",
+              "old": "    return token_estimate(size_bytes) + (output or 0)",
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "existing case, referenced not duplicated, now pinned green. Context = token bound of request 1 + 256 + 100 (fixture reads tokens). Mutation swaps loop condition to `<=`: request 2's compacted blurb message (one summary line, compaction happened: before ~3810 > after ~2900, dropped 1) matches `<= 1`, assertion fails while all 4 requests still fit and settle (compaction ran to completion). Only this case is red: fixture is self-relative (context from the same run), so other over-threshold cases keep >= 1 line (test_compacted_run... drops 3) or refuse via drop_oldest exhaustion (test_protected_prompt...: no blurb lines ever). C5, shrink and instructions cases untouched. Head green: recorded full-suite run 864 passed on merged text. Green after: change only swaps the booked unit to tokens, so compaction volume shrinks and dropped counts rise. Checks c3's no-refusal promise and the c2 invariant (window and booking same unit)."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "the window compare undercounts by raising the divisor above the named floor (the exact failure mode the seam comment warns about), so an over-window request looks admissible and is sent over context_tokens"
           }
         ],
-        "implement_head": "5c9d1838851355ea9c986dfd666e5c82451a907b",
-        "corrections": 1,
-        "last_correction": "the guard case(s) are not registered tests in the inventory; GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes did not collect: the test module failed to import or was never discovered; the task's permitted files are src/sofa/gateway.py, tests/sofa/planning_conformance.py, tests/sofa/test_gateway_context.py; use a supplied case name or add the test in edits",
+        "implement_head": "fdc65d597dac5a4a8c88ce578e226e828012b1b7",
+        "corrections": 4,
         "guard_proofs": [
           {
             "criterion": "c1-token-estimate-seam",
@@ -1235,18 +1237,18 @@
             "criterion": "c2-gateway-books-tokens",
             "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
             "path": "src/sofa/gateway.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c3-window-guard-preserved",
             "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
             "path": "src/sofa/gateway.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
-        "guard_failure": "lint: F821 Undefined name `compacted` | --> tests/sofa/test_gateway_context.py:358:24 | |",
+        "guard_failure": "lint: F401 [*] `sofa.gateway.token_estimate` imported but unused | --> tests/sofa/test_gateway_context.py:22:57 | |",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1260,7 +1262,672 @@
             "at": "2026-12-15T22:06:47Z"
           }
         ],
-        "test_inventory_revision": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088"
+        "test_inventory_revision": "fdc65d597dac5a4a8c88ce578e226e828012b1b7",
+        "guard_proof_carry": {
+          "head": "fdc65d597dac5a4a8c88ce578e226e828012b1b7",
+          "digest": "964ac0ba200eb4f6fd9586c1b86800733eec0596a11f1ac7c4b1a65d700a23d1",
+          "proofs": [
+            {
+              "criterion": "c1-token-estimate-seam",
+              "case": "TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c2-gateway-books-tokens",
+              "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c3-window-guard-preserved",
+              "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1-token-estimate-seam",
+              "verdict": "pass",
+              "evidence": "Case in head inventory: tests.sofa.test_gateway_context.TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam; full suite green at head (866/866, head fdc65d59). Guard proof pass: mutation src/sofa/gateway.py token_estimate(size_bytes) -> size_bytes // BYTES_PER_TOKEN in _window_size failed that case. Source: src/sofa/gateway.py defines BYTES_PER_TOKEN_FLOOR=3 and token_estimate=-(-b//FLOOR); _window_size returns token_estimate(size_bytes)+(output or 0); _completion books token_estimate(bound). No second bytes/token division in callers; BYTES_PER_TOKEN kept as alias equal to floor, pinned by the same case. Test asserts int, monotonic, b//4<=est<=b, seam use via _window_size(7,9)==12."
+            },
+            {
+              "id": "c2-gateway-books-tokens",
+              "verdict": "pass",
+              "evidence": "Case in head inventory: tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; full suite green (866/866). Guard proof pass: mutation src/sofa/gateway.py begin_request(run, route, token_estimate(bound), output) -> begin_request(run, route, bound, output) failed that case. Test recomputes raw from gateway.calls[0] messages + json([INSPECT]) + 64-byte slack, asserts ledger.requests[0]['bound']==token_estimate(raw) and booked < raw//2 and output 256. Head source line: request = ledger.begin_request(run, route, token_estimate(bound), output) at src/sofa/gateway.py:598 region."
+            },
+            {
+              "id": "c3-window-guard-preserved",
+              "verdict": "pass",
+              "evidence": "Baseline at base 0777bf7f: full suite 862/862 green (module included, 14 cases). Head: full suite 866/866 green; head inventory lists all 18 module cases and every one of the 14 pre-existing names unchanged; delta +4 equals the 4 added cases, so nothing deleted. Fixtures now read token value: context = ledger.requests[1]['bound'] + 256 + slack (no // BYTES_PER_TOKEN), assertions assertLessEqual(request['bound'] + 256, context) per request - same invariant, unit moved to tokens as the task planned for lines 181,188,218,225,247,358. Guard proof pass: divisor-4 mutation in _window_size failed test_over_threshold_research_is_compacted_before_the_request via booked+256 > context. No request exceeds context_tokens asserted green in over-threshold cases."
+            }
+          ],
+          "reproduction": {
+            "note": "No defect reproduction test bound in this task's criteria; none supplied. Criterion tests absent at base (862) present and green at head (866); guard proofs show red under mutation."
+          },
+          "diagnostics": {
+            "baseline": "0777bf7f: ruff 0 diagnostics, mypy 0 diagnostics, unittest 862/862 pass",
+            "head": "fdc65d59: ruff 0, mypy 0, unittest 866/866 pass",
+            "config": "Same three commands both sides; diff touches no flag or suppression; no new diagnostic"
+          },
+          "design_promises": [
+            {
+              "promise": "no second bytes/token constant in callers",
+              "kept_by": "_window_size and _completion both call token_estimate; BYTES_PER_TOKEN alias equals floor, asserted in seam case"
+            },
+            {
+              "promise": "window refuses nothing that fits",
+              "kept_by": "compaction loop breaks at _window_size <= threshold; test_compaction_stops_at_the_window_threshold pins exact-threshold admission green"
+            },
+            {
+              "promise": "pre-seam name stays importable at seam floor",
+              "kept_by": "diff keeps BYTES_PER_TOKEN = BYTES_PER_TOKEN_FLOOR; alias equality pinned"
+            }
+          ],
+          "coverage": {
+            "read": [
+              "implement diff base..head",
+              "src/sofa/gateway.py",
+              "tests/sofa/test_gateway_context.py",
+              "tests/sofa/planning_conformance.py",
+              "criteria, guards, guard_proofs, inventory"
+            ],
+            "not_reached": [
+              "rest of src/ tree beyond supplied sources - covered only via green full suite",
+              "exact per-module c3 command not run separately; inventory + full suite covers it per rule"
+            ],
+            "runner_executed": [
+              "ruff check . exit 0 head",
+              "mypy src/sofa src/ottoman src/diwan exit 0 head",
+              "unittest discover full suite 866/866 head",
+              "baseline suite 862/862 at base",
+              "3 mutation proofs, each failed its guard case"
+            ]
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, three criteria, evidence complete.",
+            "missing": "c3 check says 14 tests; head module holds 18. c1 guard evidence footnote arithmetic (est(0) vs mutated _window_size) not reproducible from stated mutation.",
+            "wanted": "criterion case counts recomputed at head. guard proofs carry raw assertion output, not prose.",
+            "cost": "Most effort re-deriving the 14-vs-18 count and cross-checking suite delta +4 against added cases.",
+            "friction": "Stale count inside a bound check forced re-derivation; no other friction.",
+            "cheaper": "unsure",
+            "notes": "Suite delta 862->866 exactly equals added cases: independent proof no test deleted anywhere."
+          },
+          "handover": {
+            "done": "Verified sofa-390a1de79aaf2434f891b2afa41197f0 at head fdc65d59. All three criteria pass. Integrity sensors-intact.",
+            "remains": "Nothing for verify. Review and merge gates follow per profile.",
+            "next": "Runner reads this verdict; no further action on c1-c3 this round.",
+            "decided": "c3 scored pass despite 14-vs-18 count: count names pre-existing set, all 14 names intact in head inventory, suite green. Rejected: fail on stale count.",
+            "invariants": "Do not edit tests/sofa/test_gateway_context.py guard cases. BYTES_PER_TOKEN stays alias of BYTES_PER_TOKEN_FLOOR. token_estimate is the only bytes-to-tokens conversion.",
+            "verified": "Full suite 866/866 at head, 862/862 baseline. Three mutation proofs each failed own case. Diff read line by line.",
+            "assumed": "Protection-commit diff equals supplied base diff for test files; runner owns final integrity verdict."
+          },
+          "scope": {
+            "files": [
+              "src/sofa/gateway.py",
+              "tests/sofa/test_gateway_context.py",
+              "tests/sofa/planning_conformance.py"
+            ],
+            "note": "All three changed files are declared touchpoints. planning_conformance.py import/BOUND_SLACK lines sit outside cited range 34-45; line-only drift, review owns scope."
+          },
+          "unverified": []
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Single seam: token_estimate defined gateway.py:299-305; _window_size returns seam+output gateway.py:338; begin_request books token_estimate(bound) gateway.py:617. Alias BYTES_PER_TOKEN=floor gateway.py:296 keeps old import sites on same divisor. Ceil/3 vs old floor/4 raises estimate up to ~4/3x \u2014 conservative direction, refusal safe side, matches fix comment gateway.py:291-292. Fixtures moved to token domain: context=bound+256+slack test_gateway_context.py:188,237,266,377. planning_conformance infer reports token_estimate(bound), not hard 91 planning_conformance.py:46-52. Compare and booking same number by construction.",
+            "review-test-evidence": "c1: TokenEstimateSeamTests table matches ceil(x/3): (1,1),(4,2),(10,4),(13,5); int, monotonic over range(64); asserts _window_size==seam and alias equal test_gateway_context.py:522-543. c2: test_begin_request_books_the_token_estimate_not_raw_bytes asserts booked==token_estimate(raw), booked<raw//2 test_gateway_context.py:454-468; boundary fails only raw<=7 \u2014 real prompt far larger. c3: four fixture sites read token value back test_gateway_context.py:188,237,266,377; suite not run here \u2014 execution not granted, static match only. Off-by-one guard: test_compaction_stops_at_the_window_threshold exact-threshold case test_gateway_context.py:470-495. Refusal direction pinned: test_provider_usage_above_the_booked_maximum_is_refused_not_resettled test_gateway_context.py:497-520.",
+            "review-readability": "Floor named BYTES_PER_TOKEN_FLOOR, comment gives 3=floor for code/JSON gateway.py:290-292. token_estimate docstring states ceil and one-seam intent gateway.py:300-304. Bare 64 literals named MESSAGE_SLACK/BOUND_SLACK with formula rationale test_gateway_context.py:28-31, planning_conformance.py:20-22. Criterion ids cited in test comments test_gateway_context.py:452-453,522-526. Pinned literal -(-raw//3) commented as deliberate mutation guard test_gateway_context.py:202-209. One class per contract noted test_gateway_context.py:547-549 region.",
+            "review-error-handling": "token_estimate total for non-negative ints, no new raise path gateway.py:305. Ceiling booking: provider prompt_tokens fits booked max \u2014 claimed gateway.py:614-616. New test pins settlement refusing tin>booked: Refused propagates, one call, no resend, no silent settle test_gateway_context.py:497-520. Window refusal safe side: ceil undercounts nothing gateway.py:291-292. Alias stops recovery-guard module reading stale second divisor test_gateway_context.py:540-543."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, static check, four items.",
+            "missing": "No run grant. Head gateway.py:570 formula not supplied.",
+            "wanted": "gateway.py:570-598 head text. One unittest output.",
+            "cost": "Diff reading. Re-derived ceil twice. Cross-checked 64-slack formulas.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "Fixture-vs-gateway bound equality assumed from criterion authorship, not executed."
+          },
+          "handover": {
+            "done": "Reviewed fdc65d5 vs 0777bf7f. Criteria c1-c3 mapped to diff evidence. No open in-scope finding.",
+            "remains": "Execute c1-c3: unittest tests.sofa.test_gateway_context -v and tests.sofa.planning_conformance, PYTHONPATH=src.",
+            "next": "Runner resolves reviewers from risk effect, runs the two suites above, applies normal merge gates.",
+            "decided": "Pinned -(-raw//3) and duplicated 64-slack names judged deliberate guards, not second constants \u2014 comments state intent, rejected as findings. Operator rollback: coordinated, revert patch restores paths; alias keeps import sites safe.",
+            "invariants": "One bytes/token seam in callers. Window refuses nothing that fits. 14 tests, same names.",
+            "verified": "Ceil table values, monotonicity, alias equality, raw//2 edge raw<=7 \u2014 arithmetic on diff text.",
+            "assumed": "Gateway :570 formula matches MESSAGE_SLACK recomputation. json and INSPECT imports resolve in test files. planning_conformance has no pinned usage asserts."
+          }
+        },
+        "review": {
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+          "head": "fdc65d597dac5a4a8c88ce578e226e828012b1b7",
+          "stat": "src/sofa/gateway.py                |  31 ++++++---\n tests/sofa/planning_conformance.py |  17 ++++-\n tests/sofa/test_gateway_context.py | 137 +++++++++++++++++++++++++++++++++++--\n 3 files changed, 168 insertions(+), 17 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 866,
+                  "passed": 866
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1-token-estimate-seam",
+                "verdict": "pass",
+                "evidence": "Case in head inventory: tests.sofa.test_gateway_context.TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam; full suite green at head (866/866, head fdc65d59). Guard proof pass: mutation src/sofa/gateway.py token_estimate(size_bytes) -> size_bytes // BYTES_PER_TOKEN in _window_size failed that case. Source: src/sofa/gateway.py defines BYTES_PER_TOKEN_FLOOR=3 and token_estimate=-(-b//FLOOR); _window_size returns token_estimate(size_bytes)+(output or 0); _completion books token_estimate(bound). No second bytes/token division in callers; BYTES_PER_TOKEN kept as alias equal to floor, pinned by the same case. Test asserts int, monotonic, b//4<=est<=b, seam use via _window_size(7,9)==12."
+              },
+              {
+                "id": "c2-gateway-books-tokens",
+                "verdict": "pass",
+                "evidence": "Case in head inventory: tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; full suite green (866/866). Guard proof pass: mutation src/sofa/gateway.py begin_request(run, route, token_estimate(bound), output) -> begin_request(run, route, bound, output) failed that case. Test recomputes raw from gateway.calls[0] messages + json([INSPECT]) + 64-byte slack, asserts ledger.requests[0]['bound']==token_estimate(raw) and booked < raw//2 and output 256. Head source line: request = ledger.begin_request(run, route, token_estimate(bound), output) at src/sofa/gateway.py:598 region."
+              },
+              {
+                "id": "c3-window-guard-preserved",
+                "verdict": "pass",
+                "evidence": "Baseline at base 0777bf7f: full suite 862/862 green (module included, 14 cases). Head: full suite 866/866 green; head inventory lists all 18 module cases and every one of the 14 pre-existing names unchanged; delta +4 equals the 4 added cases, so nothing deleted. Fixtures now read token value: context = ledger.requests[1]['bound'] + 256 + slack (no // BYTES_PER_TOKEN), assertions assertLessEqual(request['bound'] + 256, context) per request - same invariant, unit moved to tokens as the task planned for lines 181,188,218,225,247,358. Guard proof pass: divisor-4 mutation in _window_size failed test_over_threshold_research_is_compacted_before_the_request via booked+256 > context. No request exceeds context_tokens asserted green in over-threshold cases."
+              }
+            ],
+            "reproduction": {
+              "note": "No defect reproduction test bound in this task's criteria; none supplied. Criterion tests absent at base (862) present and green at head (866); guard proofs show red under mutation."
+            },
+            "diagnostics": {
+              "baseline": "0777bf7f: ruff 0 diagnostics, mypy 0 diagnostics, unittest 862/862 pass",
+              "head": "fdc65d59: ruff 0, mypy 0, unittest 866/866 pass",
+              "config": "Same three commands both sides; diff touches no flag or suppression; no new diagnostic"
+            },
+            "design_promises": [
+              {
+                "promise": "no second bytes/token constant in callers",
+                "kept_by": "_window_size and _completion both call token_estimate; BYTES_PER_TOKEN alias equals floor, asserted in seam case"
+              },
+              {
+                "promise": "window refuses nothing that fits",
+                "kept_by": "compaction loop breaks at _window_size <= threshold; test_compaction_stops_at_the_window_threshold pins exact-threshold admission green"
+              },
+              {
+                "promise": "pre-seam name stays importable at seam floor",
+                "kept_by": "diff keeps BYTES_PER_TOKEN = BYTES_PER_TOKEN_FLOOR; alias equality pinned"
+              }
+            ],
+            "coverage": {
+              "read": [
+                "implement diff base..head",
+                "src/sofa/gateway.py",
+                "tests/sofa/test_gateway_context.py",
+                "tests/sofa/planning_conformance.py",
+                "criteria, guards, guard_proofs, inventory"
+              ],
+              "not_reached": [
+                "rest of src/ tree beyond supplied sources - covered only via green full suite",
+                "exact per-module c3 command not run separately; inventory + full suite covers it per rule"
+              ],
+              "runner_executed": [
+                "ruff check . exit 0 head",
+                "mypy src/sofa src/ottoman src/diwan exit 0 head",
+                "unittest discover full suite 866/866 head",
+                "baseline suite 862/862 at base",
+                "3 mutation proofs, each failed its guard case"
+              ]
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, three criteria, evidence complete.",
+              "missing": "c3 check says 14 tests; head module holds 18. c1 guard evidence footnote arithmetic (est(0) vs mutated _window_size) not reproducible from stated mutation.",
+              "wanted": "criterion case counts recomputed at head. guard proofs carry raw assertion output, not prose.",
+              "cost": "Most effort re-deriving the 14-vs-18 count and cross-checking suite delta +4 against added cases.",
+              "friction": "Stale count inside a bound check forced re-derivation; no other friction.",
+              "cheaper": "unsure",
+              "notes": "Suite delta 862->866 exactly equals added cases: independent proof no test deleted anywhere."
+            },
+            "handover": {
+              "done": "Verified sofa-390a1de79aaf2434f891b2afa41197f0 at head fdc65d59. All three criteria pass. Integrity sensors-intact.",
+              "remains": "Nothing for verify. Review and merge gates follow per profile.",
+              "next": "Runner reads this verdict; no further action on c1-c3 this round.",
+              "decided": "c3 scored pass despite 14-vs-18 count: count names pre-existing set, all 14 names intact in head inventory, suite green. Rejected: fail on stale count.",
+              "invariants": "Do not edit tests/sofa/test_gateway_context.py guard cases. BYTES_PER_TOKEN stays alias of BYTES_PER_TOKEN_FLOOR. token_estimate is the only bytes-to-tokens conversion.",
+              "verified": "Full suite 866/866 at head, 862/862 baseline. Three mutation proofs each failed own case. Diff read line by line.",
+              "assumed": "Protection-commit diff equals supplied base diff for test files; runner owns final integrity verdict."
+            },
+            "scope": {
+              "files": [
+                "src/sofa/gateway.py",
+                "tests/sofa/test_gateway_context.py",
+                "tests/sofa/planning_conformance.py"
+              ],
+              "note": "All three changed files are declared touchpoints. planning_conformance.py import/BOUND_SLACK lines sit outside cited range 34-45; line-only drift, review owns scope."
+            },
+            "unverified": []
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Single seam: token_estimate defined gateway.py:299-305; _window_size returns seam+output gateway.py:338; begin_request books token_estimate(bound) gateway.py:617. Alias BYTES_PER_TOKEN=floor gateway.py:296 keeps old import sites on same divisor. Ceil/3 vs old floor/4 raises estimate up to ~4/3x \u2014 conservative direction, refusal safe side, matches fix comment gateway.py:291-292. Fixtures moved to token domain: context=bound+256+slack test_gateway_context.py:188,237,266,377. planning_conformance infer reports token_estimate(bound), not hard 91 planning_conformance.py:46-52. Compare and booking same number by construction.",
+              "review-test-evidence": "c1: TokenEstimateSeamTests table matches ceil(x/3): (1,1),(4,2),(10,4),(13,5); int, monotonic over range(64); asserts _window_size==seam and alias equal test_gateway_context.py:522-543. c2: test_begin_request_books_the_token_estimate_not_raw_bytes asserts booked==token_estimate(raw), booked<raw//2 test_gateway_context.py:454-468; boundary fails only raw<=7 \u2014 real prompt far larger. c3: four fixture sites read token value back test_gateway_context.py:188,237,266,377; suite not run here \u2014 execution not granted, static match only. Off-by-one guard: test_compaction_stops_at_the_window_threshold exact-threshold case test_gateway_context.py:470-495. Refusal direction pinned: test_provider_usage_above_the_booked_maximum_is_refused_not_resettled test_gateway_context.py:497-520.",
+              "review-readability": "Floor named BYTES_PER_TOKEN_FLOOR, comment gives 3=floor for code/JSON gateway.py:290-292. token_estimate docstring states ceil and one-seam intent gateway.py:300-304. Bare 64 literals named MESSAGE_SLACK/BOUND_SLACK with formula rationale test_gateway_context.py:28-31, planning_conformance.py:20-22. Criterion ids cited in test comments test_gateway_context.py:452-453,522-526. Pinned literal -(-raw//3) commented as deliberate mutation guard test_gateway_context.py:202-209. One class per contract noted test_gateway_context.py:547-549 region.",
+              "review-error-handling": "token_estimate total for non-negative ints, no new raise path gateway.py:305. Ceiling booking: provider prompt_tokens fits booked max \u2014 claimed gateway.py:614-616. New test pins settlement refusing tin>booked: Refused propagates, one call, no resend, no silent settle test_gateway_context.py:497-520. Window refusal safe side: ceil undercounts nothing gateway.py:291-292. Alias stops recovery-guard module reading stale second divisor test_gateway_context.py:540-543."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, static check, four items.",
+              "missing": "No run grant. Head gateway.py:570 formula not supplied.",
+              "wanted": "gateway.py:570-598 head text. One unittest output.",
+              "cost": "Diff reading. Re-derived ceil twice. Cross-checked 64-slack formulas.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "Fixture-vs-gateway bound equality assumed from criterion authorship, not executed."
+            },
+            "handover": {
+              "done": "Reviewed fdc65d5 vs 0777bf7f. Criteria c1-c3 mapped to diff evidence. No open in-scope finding.",
+              "remains": "Execute c1-c3: unittest tests.sofa.test_gateway_context -v and tests.sofa.planning_conformance, PYTHONPATH=src.",
+              "next": "Runner resolves reviewers from risk effect, runs the two suites above, applies normal merge gates.",
+              "decided": "Pinned -(-raw//3) and duplicated 64-slack names judged deliberate guards, not second constants \u2014 comments state intent, rejected as findings. Operator rollback: coordinated, revert patch restores paths; alias keeps import sites safe.",
+              "invariants": "One bytes/token seam in callers. Window refuses nothing that fits. 14 tests, same names.",
+              "verified": "Ceil table values, monotonicity, alias equality, raw//2 edge raw<=7 \u2014 arithmetic on diff text.",
+              "assumed": "Gateway :570 formula matches MESSAGE_SLACK recomputation. json and INSPECT imports resolve in test files. planning_conformance has no pinned usage asserts."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/gateway.py:290-293,322",
+              "check": "new test: token_estimate(b) returns int, monotonic, b//4 <= est(b) <= b; single seam used by window compare and begin_request",
+              "expected": "one helper, no second bytes/token constant in callers",
+              "id": "c1-token-estimate-seam",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/gateway.py:598",
+              "check": "new test in tests/sofa/test_gateway_context.py: LedgerStub records begin_request max_input == token_estimate(raw bound) and < raw bound // 2",
+              "expected": "gateway books token estimate, not bytes",
+              "id": "c2-gateway-books-tokens",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_context.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_context -v (14 tests, fixtures read token value back, same names)",
+              "expected": "all green before and after; no request exceeds context_tokens",
+              "id": "c3-window-guard-preserved",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-390a1de79aaf2434f891b2afa41197f0",
+          "head": "fdc65d597dac5a4a8c88ce578e226e828012b1b7",
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+          "opened": true,
+          "number": 266,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/266",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "f9543d8d6aff0d8f8db01bee4545fa758a005929",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f": {
+              "attribution": "introduced",
+              "location": "src/sofa/gateway.py _completion begin_request booking (cited :598, drifted to ~:613 at head) with provider doubles in tests/sofa/planning_conformance.py StepResults.infer and tests/sofa/test_gateway_context.py",
+              "scenario": "A provider tokenizes an admitted request denser than the documented 3-bytes-per-token floor (for example base64 or otherwise dense tool output echoed into research results) and reports prompt_tokens above the booked token_estimate max_input, so settlement refuses a request the gateway already admitted and the research/planning run fails.",
+              "expected": "Either the booked maximum is evidenced to upper-bound provider-reported tokens (the floor-3 domain claim measured on representative content), or the failure direction is pinned: a provider reporting above the booked maximum produces a named, tested settlement refusal that marks the run failed cleanly.",
+              "observed": "The only support for the fit claim is the code comment's domain assertion. The sole usage-reporting double now derives its report from the same token_estimate seam as the booking, so it cannot exceed the booked maximum by construction, and no case in the supplied head inventory exercises a provider reporting above the booked maximum; before this change booking was raw bytes, which could not be under-booked.",
+              "evidence": "Diff of the booking line and of the planning_conformance stub (hard-coded 91 replaced by token_estimate of a locally computed bound that is smaller than the gateway's serialized bound by construction); c2 guard pins only booked == token_estimate(raw) and booked < raw//2; full suite 865/865 green shows no case covers this direction; runner checks ruff/mypy/unittest recorded with exit statuses.",
+              "impact": "Degraded: an otherwise-admissible run intermittently fails with a settlement refusal when the floor-3 assumption does not hold for its content.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add one gateway-context case whose fake gateway reports usage above the booked max_input and pin the resulting named refusal outcome (run marked failed/refused, no crash, no duplicate request), so the failure direction of the floor-3 claim is observable when it fires.",
+              "cause": "provider-usage-exceeds-booked-max-untested",
+              "signature": "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f"
+            },
+            "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd": {
+              "attribution": "introduced",
+              "location": "tests/sofa/planning_conformance.py:41-45; tests/sofa/test_gateway_context.py:191-201 (guard block in test_over_threshold_research_is_compacted_before_the_request) and :448-456 (test_begin_request_books_the_token_estimate_not_raw_bytes)",
+              "scenario": "A maintainer adjusting the gateway's serialized-bound overhead or debugging a settlement refusal reads `+ 64` in three recomputed-bound formulas with no name or provenance and must reverse-engineer whether 64 is the gateway's own per-message overhead, fixture slack, or a constant that must move when the gateway formula changes.",
+              "expected": "Every constant in a recomputed bound is either a named module constant or introduced by one comment clause stating what it represents and the invariant it must keep (the fixture bound stays below the gateway's own serialized bound).",
+              "observed": "The surrounding comments explain the token-unit contract and the must-stay-under-gateway-bound invariant, but the 64 literals themselves are bare and unexplained in both fixtures.",
+              "evidence": "Diff text: planning_conformance.py `bound = sum(len(str(m.get(\"content\") or \"\").encode()) + 64 for m in messages) + 64`; test_gateway_context.py `raw = (sum(len(json.dumps(m).encode()) + 64 for m in gateway.calls[...][\"messages\"]) + 64 + len(json.dumps([INSPECT]).encode()) + 64)` twice. Static reading; no execution.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In both fixtures, replace the bare 64s with a named constant (e.g. PER_MESSAGE_SLACK = 64) or add one clause to the existing comment: '64 is per-message plus base serialization slack, chosen so the fixture bound stays below the gateway's own serialized bound'.",
+              "cause": "unexplained-64-slack-in-fixture-bounds",
+              "signature": "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd"
+            },
+            "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gateway_context.py:191-193, :449-451 and :516-518 (local `from sofa.gateway import token_estimate` / `from sofa.research import INSPECT` inside three test methods; top-level import block at :22 is the existing home for sofa.gateway names)",
+              "scenario": "A reader scanning the assertions of test_over_threshold_research_is_compacted_before_the_request meets two import statements between assertion blocks and pauses to decide whether they are setup, a conditional guard, or a side effect, instead of finding the names where _completion and compact_research are already imported.",
+              "expected": "Names used by the new cases appear in the module's top-level import block (they all exist at head), or the local placement is explained where it is deliberate.",
+              "observed": "Three methods import locally; only the TokenEstimateSeamTests docstring hints at the red-until-the-seam-exists rationale, and even there the import locality itself is not stated.",
+              "evidence": "Diff hunks of the added guard block and the two new test methods; static reading, cross-checked against the module-level import line removed from :22.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Hoist the imports to the module's top-level import block (safe at head, where the seam exists), or keep them local and add one clause stating the local import keeps the module collectable while the seam is absent during development.",
+              "cause": "mid-method-imports-in-new-tests",
+              "signature": "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee"
+            },
+            "68bc9da0899389125451dac482658a4e947fff6394dee832750b9c5c9b37d706": {
+              "attribution": "newly-exposed",
+              "location": "src/sofa/gateway.py:610-613 (begin_request booking) with the ledger contract documented at tests/sofa/planning_conformance.py:41-45",
+              "scenario": "A research request whose serialized content tokenizes denser than the documented 3 bytes-per-token floor (e.g. numeric or heavily symbolic tool output), or whose provider chat-template overhead exceeds the +64-byte per-message pads, is served by the provider; the provider reports prompt_tokens above token_estimate(bound); the ledger's settlement check refuses a request the gateway already admitted.",
+              "expected": "Either the booked max_input is a verified ceiling for real provider usage, or the refusal of an already-served request has an explicitly designed recovery.",
+              "observed": "The booking is the same unmeasured heuristic estimate the window compare uses; the comment asserts 'token_estimate is a ceiling, so a provider's reported prompt_tokens for this request fits the booked maximum' without any measurement of real bytes-per-token against the floor, and the c2 guard pins the booking to that exact estimate, so no in-code slack exists.",
+              "evidence": "diff comment at the begin_request call site asserting the ceiling property; diff comment in tests/sofa/planning_conformance.py stating settlement 'refuses a request the gateway already admitted' and that a hard-coded 91-token report tripped it for a small prompt; guard proofs cover only the seam arithmetic (est(4)=2, est(7)=3, est(13)=5) and the booking identity, none measure real usage; no test in the head inventory exercises provider-reported usage against the floor; diwan settlement body not supplied or read.",
+              "impact": "A completed provider round is discarded: the model's answer exists but the run surfaces a settlement refusal, retries, and can park for a human after repeated identical failures, costing paid tokens and delay.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "runner",
+              "fix": "File a separate measurement work item: on real routes, compare provider-reported prompt_tokens against token_estimate(bound) per request and against the 3-byte floor, then confirm the floor or adjust the single documented BYTES_PER_TOKEN_FLOOR constant (the seam test already pins the constant as a literal, so a recalibration is a one-line, guard-pinned change). No implementer action in this change: the seam arithmetic, the refusal-before-request path, and the booking identity are correct within the documented contract.",
+              "cause": "settlement-refusal-on-token-density-below-floor",
+              "signature": "68bc9da0899389125451dac482658a4e947fff6394dee832750b9c5c9b37d706"
+            }
+          },
+          "open": {
+            "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f": {
+              "attribution": "introduced",
+              "location": "src/sofa/gateway.py _completion begin_request booking (cited :598, drifted to ~:613 at head) with provider doubles in tests/sofa/planning_conformance.py StepResults.infer and tests/sofa/test_gateway_context.py",
+              "scenario": "A provider tokenizes an admitted request denser than the documented 3-bytes-per-token floor (for example base64 or otherwise dense tool output echoed into research results) and reports prompt_tokens above the booked token_estimate max_input, so settlement refuses a request the gateway already admitted and the research/planning run fails.",
+              "expected": "Either the booked maximum is evidenced to upper-bound provider-reported tokens (the floor-3 domain claim measured on representative content), or the failure direction is pinned: a provider reporting above the booked maximum produces a named, tested settlement refusal that marks the run failed cleanly.",
+              "observed": "The only support for the fit claim is the code comment's domain assertion. The sole usage-reporting double now derives its report from the same token_estimate seam as the booking, so it cannot exceed the booked maximum by construction, and no case in the supplied head inventory exercises a provider reporting above the booked maximum; before this change booking was raw bytes, which could not be under-booked.",
+              "evidence": "Diff of the booking line and of the planning_conformance stub (hard-coded 91 replaced by token_estimate of a locally computed bound that is smaller than the gateway's serialized bound by construction); c2 guard pins only booked == token_estimate(raw) and booked < raw//2; full suite 865/865 green shows no case covers this direction; runner checks ruff/mypy/unittest recorded with exit statuses.",
+              "impact": "Degraded: an otherwise-admissible run intermittently fails with a settlement refusal when the floor-3 assumption does not hold for its content.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add one gateway-context case whose fake gateway reports usage above the booked max_input and pin the resulting named refusal outcome (run marked failed/refused, no crash, no duplicate request), so the failure direction of the floor-3 claim is observable when it fires.",
+              "cause": "provider-usage-exceeds-booked-max-untested",
+              "signature": "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f"
+            },
+            "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd": {
+              "attribution": "introduced",
+              "location": "tests/sofa/planning_conformance.py:41-45; tests/sofa/test_gateway_context.py:191-201 (guard block in test_over_threshold_research_is_compacted_before_the_request) and :448-456 (test_begin_request_books_the_token_estimate_not_raw_bytes)",
+              "scenario": "A maintainer adjusting the gateway's serialized-bound overhead or debugging a settlement refusal reads `+ 64` in three recomputed-bound formulas with no name or provenance and must reverse-engineer whether 64 is the gateway's own per-message overhead, fixture slack, or a constant that must move when the gateway formula changes.",
+              "expected": "Every constant in a recomputed bound is either a named module constant or introduced by one comment clause stating what it represents and the invariant it must keep (the fixture bound stays below the gateway's own serialized bound).",
+              "observed": "The surrounding comments explain the token-unit contract and the must-stay-under-gateway-bound invariant, but the 64 literals themselves are bare and unexplained in both fixtures.",
+              "evidence": "Diff text: planning_conformance.py `bound = sum(len(str(m.get(\"content\") or \"\").encode()) + 64 for m in messages) + 64`; test_gateway_context.py `raw = (sum(len(json.dumps(m).encode()) + 64 for m in gateway.calls[...][\"messages\"]) + 64 + len(json.dumps([INSPECT]).encode()) + 64)` twice. Static reading; no execution.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In both fixtures, replace the bare 64s with a named constant (e.g. PER_MESSAGE_SLACK = 64) or add one clause to the existing comment: '64 is per-message plus base serialization slack, chosen so the fixture bound stays below the gateway's own serialized bound'.",
+              "cause": "unexplained-64-slack-in-fixture-bounds",
+              "signature": "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd"
+            },
+            "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gateway_context.py:191-193, :449-451 and :516-518 (local `from sofa.gateway import token_estimate` / `from sofa.research import INSPECT` inside three test methods; top-level import block at :22 is the existing home for sofa.gateway names)",
+              "scenario": "A reader scanning the assertions of test_over_threshold_research_is_compacted_before_the_request meets two import statements between assertion blocks and pauses to decide whether they are setup, a conditional guard, or a side effect, instead of finding the names where _completion and compact_research are already imported.",
+              "expected": "Names used by the new cases appear in the module's top-level import block (they all exist at head), or the local placement is explained where it is deliberate.",
+              "observed": "Three methods import locally; only the TokenEstimateSeamTests docstring hints at the red-until-the-seam-exists rationale, and even there the import locality itself is not stated.",
+              "evidence": "Diff hunks of the added guard block and the two new test methods; static reading, cross-checked against the module-level import line removed from :22.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Hoist the imports to the module's top-level import block (safe at head, where the seam exists), or keep them local and add one clause stating the local import keeps the module collectable while the seam is absent during development.",
+              "cause": "mid-method-imports-in-new-tests",
+              "signature": "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee"
+            }
+          },
+          "out_of_scope": {
+            "1a8d42a44bef430f0d953a5cfa8fe979d058df4c5debe2e671e7076405c277e3": {
+              "attribution": "pre-existing-unrelated",
+              "location": "diwan ledger requests rows (max_input value) written by src/sofa/gateway.py begin_request call (~:613 at head, :598 cited pre-change)",
+              "scenario": "a consumer of the persistent ledger (report, dashboard or budget audit) reads max_input of a run recorded before head f9543d8d and interprets it as tokens per the documented contract",
+              "expected": "max_input carries one unit across history, or the unit switch is marked/migrated when the writer changes",
+              "observed": "rows written at base carry the raw serialized byte count in max_input (old call: begin_request(run, route, bound, output) with bound the raw byte bound); rows written at head carry ceil(bytes/3); no schema change, version marker or migration distinguishes them",
+              "evidence": "base-versus-head diff of the begin_request call; unchanged module comment stating 'the ledger books max_input as tokens too' (so base rows contradicted the documented contract); diwan persistence established by the repo's own store/ledger tests; no migration in the diff; diwan begin_request body not read (noted unavailable in verification coverage)",
+              "impact": "historical token accounting or window audits misstate usage by roughly 3-4x for pre-change runs \u2014 degraded diagnostics on old data, no wrong live decision evidenced",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "none \u2014 filed as its own work item, must not hold this pull request",
+              "fix": "file a work item: audit ledger max_input consumers and either add a version marker/migration for the unit switch or record the boundary revision in the ledger documentation",
+              "cause": "ledger-max-input-unit-not-versioned",
+              "signature": "1a8d42a44bef430f0d953a5cfa8fe979d058df4c5debe2e671e7076405c277e3"
+            },
+            "8f2e775ccb8926e408e87fac90240e9555d56f1577d3847768f7aefaf3f85ea1": {
+              "attribution": "pre-existing-unrelated",
+              "location": "diwan ledger rows written by sofa.gateway._completion begin_request call (src/sofa/gateway.py:613 area; historical rows in existing project ledgers)",
+              "scenario": "An operator or future consumer reads max_input from a ledger containing rows booked before this change (denominated in raw serialized bytes) together with rows booked after it (denominated in token estimates) and compares or aggregates them against context_tokens as if one unit.",
+              "expected": "A reader of max_input can tell which unit a row carries, or the column holds one unit throughout.",
+              "observed": "Rows written before head f9543d8d carry raw byte counts (the base code booked `bound` despite its own comment claiming tokens); rows written after carry token estimates. No migration marker or unit annotation exists. Settlement compares per-request reported tokens only against that request's booked value, so no evidenced current consumer misreads; the exposure is to future aggregation/reporting code.",
+              "evidence": "Diff hunks: base `ledger.begin_request(run, route, bound, output)` vs head `ledger.begin_request(run, route, token_estimate(bound), output)`; base comment 'the ledger books max_input as tokens too' contradicted base code (comment from diff context at src/sofa/gateway.py:289-293). tests/sofa/planning_conformance.py fixture comment documents live settlement enforcement of the booked bound. No report/dashboard case in the head inventory aggregates max_input across rows (report cases read cost figures and migration of error columns). Evidence gap: diwan begin_request/settlement source not supplied, so absence of any cross-row max_input consumer is reasoned from the supplied test inventory, not read in source.",
+              "impact": "Indirect: a future consumer of historical rows could misstate input sizes by the bytes-vs-tokens factor (~3x on old rows); no current workflow is evidenced to break.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "sofa maintainers (diwan/ledger schema owner)",
+              "fix": "File a separate work item: add a unit-boundary note or migration stamp for ledger max_input (rows before sofa-390a1de79aaf2434f891b2afa41197f0 are bytes; from head f9543d8d they are token estimates), and record the check that confirms no current consumer aggregates max_input across the boundary (read diwan and sofa.report for max_input reads).",
+              "cause": "ledger-max-input-unit-history",
+              "signature": "8f2e775ccb8926e408e87fac90240e9555d56f1577d3847768f7aefaf3f85ea1"
+            },
+            "de046558927ebcd8d2e4b1ee92a777c7b9a883563c52f253e6280c4fd4001625": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/gateway.py:294-306 (BYTES_PER_TOKEN_FLOOR = 3 and token_estimate docstring claim '3 is the floor for code/JSON')",
+              "scenario": "A provider on a served route tokenizes a research payload denser than 3 bytes per token (punctuation-heavy JSON/code can approach 2-3); the provider call succeeds but its reported prompt_tokens exceeds the booked token_estimate(bound), so settlement refuses a request the gateway already admitted and the run's spend is wasted into the retry path.",
+              "expected": "The booked maximum bounds every provider-reported prompt_tokens for requests the gateway admits, per the head comment 'token_estimate is a ceiling, so a provider's reported prompt_tokens for this request fits the booked maximum'.",
+              "observed": "The claim rests on 3 being a true bytes-per-token floor for the ASCII/JSON these prompts carry. It is a static assertion: no measurement of any served route's actual tokenization density is supplied. Enforcement itself is proven live (planning_conformance fixture: hard-coded 91 input tokens was refused for a small prompt), so if the floor is ever breached the refusal fires on a completed, paid-for call. At base this refusal was unreachable because raw bytes were booked; the tighter, contract-correct bound makes the band reachable. No occurrence is evidenced and the pinned c2 equality (booked == token_estimate(raw)) intentionally forbids ad-hoc headroom, so any remedy belongs in a measurement-backed follow-up, not in this PR.",
+              "evidence": "src/sofa/gateway.py head comment claiming the ceiling property; tests/sofa/planning_conformance.py:41-45 comment documenting settlement refusal on usage above the booked bound (runtime evidence the enforcement is active); guard proof for c2 showing booking is exactly token_estimate(bound). Gap: no tokenizer measurement for the routes in the model catalog; diwan settlement source not supplied.",
+              "impact": "Degraded, bounded: a successful provider call fails settlement and the step retries or parks through the existing failure/retry machinery; no data loss or wrong result.",
+              "likelihood": "unknown",
+              "evidence-strength": "hypothesis",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "sofa maintainers (gateway/ledger budget owner)",
+              "fix": "File a separate diagnostic work item (evidence-needed, not a speculative rating): measure actual bytes-per-token of provider-reported prompt_tokens against the gateway's serialized bound on real research payloads for each served route; if any route can dip below the 3-byte floor, a follow-up change should add measured headroom at the token_estimate seam or relax the input-token settlement refusal, updating the c2 pin in the same change.",
+              "cause": "token-floor-tokenizer-assumption",
+              "signature": "de046558927ebcd8d2e4b1ee92a777c7b9a883563c52f253e6280c4fd4001625"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-62a4wmnu46lbpkt7",
+              "title": "file a work item: audit ledger max_input consumers and either add a version\u2026"
+            },
+            {
+              "id": "sofa-qwkinrecy7koyvhg",
+              "title": "File a separate work item: add a unit-boundary note or migration stamp for\u2026"
+            },
+            {
+              "id": "sofa-czjwej6zrpkemxvz",
+              "title": "File a separate diagnostic work item (evidence-needed, not a speculative\u2026"
+            }
+          ]
+        },
+        "review_findings_to_address": {
+          "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f": {
+            "attribution": "introduced",
+            "location": "src/sofa/gateway.py _completion begin_request booking (cited :598, drifted to ~:613 at head) with provider doubles in tests/sofa/planning_conformance.py StepResults.infer and tests/sofa/test_gateway_context.py",
+            "scenario": "A provider tokenizes an admitted request denser than the documented 3-bytes-per-token floor (for example base64 or otherwise dense tool output echoed into research results) and reports prompt_tokens above the booked token_estimate max_input, so settlement refuses a request the gateway already admitted and the research/planning run fails.",
+            "expected": "Either the booked maximum is evidenced to upper-bound provider-reported tokens (the floor-3 domain claim measured on representative content), or the failure direction is pinned: a provider reporting above the booked maximum produces a named, tested settlement refusal that marks the run failed cleanly.",
+            "observed": "The only support for the fit claim is the code comment's domain assertion. The sole usage-reporting double now derives its report from the same token_estimate seam as the booking, so it cannot exceed the booked maximum by construction, and no case in the supplied head inventory exercises a provider reporting above the booked maximum; before this change booking was raw bytes, which could not be under-booked.",
+            "evidence": "Diff of the booking line and of the planning_conformance stub (hard-coded 91 replaced by token_estimate of a locally computed bound that is smaller than the gateway's serialized bound by construction); c2 guard pins only booked == token_estimate(raw) and booked < raw//2; full suite 865/865 green shows no case covers this direction; runner checks ruff/mypy/unittest recorded with exit statuses.",
+            "impact": "Degraded: an otherwise-admissible run intermittently fails with a settlement refusal when the floor-3 assumption does not hold for its content.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add one gateway-context case whose fake gateway reports usage above the booked max_input and pin the resulting named refusal outcome (run marked failed/refused, no crash, no duplicate request), so the failure direction of the floor-3 claim is observable when it fires.",
+            "cause": "provider-usage-exceeds-booked-max-untested",
+            "signature": "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f"
+          },
+          "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd": {
+            "attribution": "introduced",
+            "location": "tests/sofa/planning_conformance.py:41-45; tests/sofa/test_gateway_context.py:191-201 (guard block in test_over_threshold_research_is_compacted_before_the_request) and :448-456 (test_begin_request_books_the_token_estimate_not_raw_bytes)",
+            "scenario": "A maintainer adjusting the gateway's serialized-bound overhead or debugging a settlement refusal reads `+ 64` in three recomputed-bound formulas with no name or provenance and must reverse-engineer whether 64 is the gateway's own per-message overhead, fixture slack, or a constant that must move when the gateway formula changes.",
+            "expected": "Every constant in a recomputed bound is either a named module constant or introduced by one comment clause stating what it represents and the invariant it must keep (the fixture bound stays below the gateway's own serialized bound).",
+            "observed": "The surrounding comments explain the token-unit contract and the must-stay-under-gateway-bound invariant, but the 64 literals themselves are bare and unexplained in both fixtures.",
+            "evidence": "Diff text: planning_conformance.py `bound = sum(len(str(m.get(\"content\") or \"\").encode()) + 64 for m in messages) + 64`; test_gateway_context.py `raw = (sum(len(json.dumps(m).encode()) + 64 for m in gateway.calls[...][\"messages\"]) + 64 + len(json.dumps([INSPECT]).encode()) + 64)` twice. Static reading; no execution.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In both fixtures, replace the bare 64s with a named constant (e.g. PER_MESSAGE_SLACK = 64) or add one clause to the existing comment: '64 is per-message plus base serialization slack, chosen so the fixture bound stays below the gateway's own serialized bound'.",
+            "cause": "unexplained-64-slack-in-fixture-bounds",
+            "signature": "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd"
+          },
+          "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_gateway_context.py:191-193, :449-451 and :516-518 (local `from sofa.gateway import token_estimate` / `from sofa.research import INSPECT` inside three test methods; top-level import block at :22 is the existing home for sofa.gateway names)",
+            "scenario": "A reader scanning the assertions of test_over_threshold_research_is_compacted_before_the_request meets two import statements between assertion blocks and pauses to decide whether they are setup, a conditional guard, or a side effect, instead of finding the names where _completion and compact_research are already imported.",
+            "expected": "Names used by the new cases appear in the module's top-level import block (they all exist at head), or the local placement is explained where it is deliberate.",
+            "observed": "Three methods import locally; only the TokenEstimateSeamTests docstring hints at the red-until-the-seam-exists rationale, and even there the import locality itself is not stated.",
+            "evidence": "Diff hunks of the added guard block and the two new test methods; static reading, cross-checked against the module-level import line removed from :22.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Hoist the imports to the module's top-level import block (safe at head, where the seam exists), or keep them local and add one clause stating the local import keeps the module collectable while the seam is absent during development.",
+            "cause": "mid-method-imports-in-new-tests",
+            "signature": "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee"
+          }
+        },
+        "review_responses": {
+          "2e1259fe25b1460e65caa268792e6ebf92d5a402c8a2428f71c2101847b5e67f": "Pinned failure direction: new case test_provider_usage_above_the_booked_maximum_is_refused_not_resettled (tests/sofa/test_gateway_context.py) has the fake provider report 10**6 input tokens over a booked bound it also asserts is smaller, and pins one request, one inference, Refused('exceeds booked maximum'), empty settled and empty not_sent.",
+          "a696a4a70c0229231d24b83e6f962f651b130f858725d01c4356bd890469cfcd": "Named the slack: BOUND_SLACK=64 in tests/sofa/planning_conformance.py and MESSAGE_SLACK=64 in tests/sofa/test_gateway_context.py, each with one comment clause stating what the 64 covers (per message plus envelope) and the must-stay-below-gateway-bound invariant; all three recomputed bounds now use the name.",
+          "adcb9ba9d3322882e89c57afa1e93eed202f2aa43e77240c6205a911179002ee": "Hoisted: BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, _window_size, token_estimate and sofa.research.INSPECT now come from the module-level import block in tests/sofa/test_gateway_context.py; the three local import statements inside test methods are removed."
+        },
+        "guard_rejections": [],
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1296,
+                "passed": 1296
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
       "park_reason": "Correction limit 4 reached: guard proof failed: c2-gateway-books-tokens (GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes, src/sofa/gateway.py): the suite failed, but not on the guard's own case | c3-window-guard-preserved (GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request, src/sofa/gateway.py): the guard stayed green under the mutation",
       "remediation": {
@@ -1273,5 +1940,5 @@
   },
   "acceptance_criteria": "new test: token_estimate(b) returns int, monotonic, b//4 <= est(b) <= b; single seam used by window compare and begin_request -> one helper, no second bytes/token constant in callers\nnew test in tests/sofa/test_gateway_context.py: LedgerStub records begin_request max_input == token_estimate(raw bound) and < raw bound // 2 -> gateway books token estimate, not bytes\nPYTHONPATH=src python -m unittest tests.sofa.test_gateway_context -v (14 tests, fixtures read token value back, same names) -> all green before and after; no request exceeds context_tokens",
   "master_sha256": "81576cf7ad65e09300047d9327a23acd8b19a229d73b7cc87c9f4fabef661619",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged"
 }
