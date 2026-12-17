@@ -100,5 +100,13 @@ class StampSensitivityTest(unittest.TestCase):
         self.assertEqual(stamp, bindings(repo, cfg, template)[4])
 
 
+class StampBytesSymbolTest(unittest.TestCase):
+    """C0: tests/sofa refers to the stamp_bytes symbol the item names."""
+
+    def test_stamp_bytes_is_importable_from_project_planner(self):
+        module = importlib.import_module("sofa.project_planner")
+        self.assertTrue(callable(getattr(module, "stamp_bytes")))
+
+
 if __name__ == "__main__":
     unittest.main()
