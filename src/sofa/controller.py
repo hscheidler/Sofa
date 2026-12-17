@@ -51,9 +51,28 @@ def deferral_reason(model, reason):
 
 
 def _deploy_module():
-    """Load the optional deploy module without making controller import depend on it."""
+    """Load the optional deploy module without making controller import depend on it.
+
+    The request action is this controller's to ask for, and a shipped module that names neither
+    request entry left the safe point's gate silently shut with pending commits waiting
+    (unverified-real-request-wiring). Attach the controller's named refusal in that one case, so
+    the seam always resolves to a callable and the failure is recorded instead of staying mute.
+    """
     import importlib
-    return importlib.import_module(".deploy", __package__)
+    module = importlib.import_module(".deploy", __package__)
+    if getattr(module, "request_deploy", None) is None and getattr(module, "request", None) is None:
+        setattr(module, "request_deploy", _deploy_request_fallback)
+    return module
+
+
+def _deploy_request_fallback(repo):
+    """The request action a deploy module that names none is asked through.
+
+    The controller cannot invent a launcher re-exec the install does not ship, and answering None
+    left the safe point shut forever with no reason on record. A named refusal reaches the
+    activity log and marks the deploy state failed, which is what an operator can act on.
+    """
+    raise Refused("deploy module has no request entry point")
 
 
 def _deploy_entry(name):
@@ -1417,12 +1436,18 @@ class Controller:
                         except ERRORS as exc:
                             # A request that did not go out must not stay recorded as deploying: the gate
                             # above suppresses every later fire on that word, so the deploy would never be
-                            # asked again until an operator deleted deploy.json by hand. Name the fault,
-                            # mark the intent failed and clear the drain so the next probe re-issues it.
-                            activity("deploy.request_failed", reason=str(exc), target=target)
+                            # asked again until an operator deleted deploy.json by hand.
+                            # Recover first, record last, and guard the record: the activity write can fault
+                            # on its own (a project whose log directory is gone - the same condition
+                            # _self_deploy_status guards for), and an unguarded record ahead of the recovery
+                            # skipped it, latching the drain and leaving the state at 'deploying' forever.
                             self.draining = False
                             try:
                                 write_state(self.repo, {**recorded, "state": "failed", "target": target})
+                            except ERRORS:
+                                pass
+                            try:
+                                activity("deploy.request_failed", reason=str(exc), target=target)
                             except ERRORS:
                                 pass
             except ERRORS:
