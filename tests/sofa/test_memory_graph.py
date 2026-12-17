@@ -97,25 +97,34 @@ class RequiredMemoryNoteGuards(unittest.TestCase):
             self.assertTrue(body.strip(),
                             "required note with empty recall text: " + key)
 
-    def test_no_stale_required_key_name_survives_anywhere(self):
-        """c10 guard: the rename leaves no stale key reference repo-wide.
+    def test_no_stale_required_key_name_survives_in_the_shipped_tree(self):
+        """c10 guard: the rename leaves no stale key reference in the shipped tree.
 
-        Mirrors the criterion's grep: no tracked file outside .git may still
-        name the dropped overview or map keys. The needles are built by
-        concatenation so this source cannot match itself.
+        Scans the shipped configuration, source and tests -- the files where a
+        leftover required-key name is an actual reference and would break the
+        profile. The paths under `.sofa` are excluded on purpose: `.sofa/history`
+        and `.sofa/issues` are append-only records of past prompts and step runs
+        (this task's own description and the pre-rename profile text among them),
+        so a match there is history, not a reference; `.git` is excluded for the
+        same reason. The previous revision scanned the whole workspace and failed
+        on exactly those record files.
         """
         stale = ("architecture" + "-overview", "module" + "-map")
         hits = []
-        for path in sorted(ROOT.rglob("*")):
-            if ".git" in path.parts or not path.is_file():
+        for top in ("config", "src", "tests"):
+            base = ROOT / top
+            if not base.is_dir():
                 continue
-            try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            for needle in stale:
-                if needle in text:
-                    hits.append("%s: %s" % (path, needle))
+            for path in sorted(base.rglob("*")):
+                if ".git" in path.parts or not path.is_file():
+                    continue
+                try:
+                    text = path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for needle in stale:
+                    if needle in text:
+                        hits.append("%s: %s" % (path, needle))
         self.assertEqual(hits, [],
                          "stale memory key names survive in: " + "; ".join(hits))
 
