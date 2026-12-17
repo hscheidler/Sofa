@@ -295,10 +295,57 @@ is never read as a pass.
 
 **Decision G2 — one corrective-round counter per task.** Failed pre-review checks return to
 `implement` in place. Failed review or merge checks return the same task to `rework` with its
-workspace and evidence. Each correction, including tests only, counts once against the risk
-level's `verify_rounds_max`; the initial implementation is not a correction. If another
-correction would exceed the cap, park in `failed-work` for operator review. Restarts and queue
-moves do not refresh it. An infrastructure retry is not a correction to the candidate.
+workspace and evidence. Each candidate (`work_contract`) correction counts once against the risk
+level's `verify_rounds_max`; the initial implementation is not a correction. Guard/test-only
+failures are owned by `protect-tests` and use its budget-free repair path, not this counter. If
+another candidate correction would exceed the cap, the referee decides, then the item parks in
+`failed-work` for operator review. Restarts and queue moves do not refresh it. An infrastructure,
+timeout, output-contract or guard/test-repair failure is not a correction to the candidate.
+
+**Decision — failure taxonomy and retry ownership.** Every failed attempt has one recorded cause:
+`provider_pre_inference` (429/5xx/connection or paused pool), `provider_configuration` (401/403/404,
+model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `provider_timeout`
+(provider/step deadline), `output_contract` (malformed or incomplete model reply), or `work_contract`
+(the candidate failed checks, criteria, review or integration). Only `work_contract` consumes the
+task's correction/retry budget. Retryable provider/timeout/output-contract failures release the item
+with no retry charged, keep the model backoff exponential, and never hold the item. Provider
+configuration and budget failures fail fast at the controller/provider level: dispatch pauses and an
+alarm names the provider fault instead of retrying every queued item against the same broken route
+or exhausted key.
+
+**Decision — output contracts are soft where non-load-bearing and repaired in-session.** The shared
+`retrospective` and `handover` blocks are bookkeeping, not the step's load-bearing answer: missing,
+blank, wrong-typed or nested fields normalize to `none`, and an off-contract enum normalizes to its
+unknown-safe member rather than failing a step. Load-bearing step keys (edits, guards, criterion
+verdicts, findings) stay required. When one is missing or semantically incomplete, the runner makes
+one more request in the already-open model session with the concrete complaint, keeping the same
+messages and worktree context; only a second violation is an `output_contract` failure, which defers
+without charging the item rather than discarding otherwise-good work.
+
+**Decision — timeouts recover, never fail the item.** A step or provider timeout is
+`provider_timeout`, not a work-item failure. The controller kills the worker, retires the pending
+request as interrupted (cost zero), clears any unreconciled-request pause, and returns the item to
+its queue with no retry charged and its worktree, branch and recorded progress intact. The retry
+resumes the same task and reuses the existing durable/logged context (OpenCode session, research
+carry, guard-proof carry, completed review perspectives) instead of starting blind.
+
+**Decision — deterministic differential guard proofs and test ownership.** `protect-tests` owns the
+acceptance tests and guards it adds or edits; the implementer owns production code and any new test
+file it adds after protection. Ownership is derived from guard declarations, the protection commit
+and the diff the review already sees, so no separate ownership metadata is stored. Each guard is
+proven deterministically: its case must pass at head and fail on a disposable tree with the
+implementation reverted to the protection base while the guard tests stay at head. A model-supplied
+`{path,old,new}` textual mutation is an optional fast path only; when it is stale or does not apply,
+the runner re-anchors or falls back to the differential proof instead of returning a preimage
+correction. The deterministic differential proof is authoritative.
+
+**Decision — guard/test repair has no fixed budget and never parks in `failed-work`.** Guard/test-only
+failures — a broken guard definition, a weak/failed/missing guard proof, a stale or unknown guard, an
+added test that breaks checks, or a protected-test edit routed to protection — go to the
+`protect-tests` owner path. No fixed repair count is configured. The runner judges progress by failure
+state: a new state continues repair, while a repeated or oscillating state with no progress opens a
+human gate with the worktree, branch and evidence preserved. Guard/test-only failures never park in
+`failed-work`.
 
 **Decision — `verify-quality` predicts the review, it does not repeat it.** Repeating the whole
 adversarial review inside the loop costs more than the loop saves: a loop-back at review level is
@@ -653,7 +700,7 @@ The effective concurrency and agent pools.** Limits per project, queue, model pr
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap including test-only corrections |
+| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget and escalates to a human gate instead of `failed-work` |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Settled: the runner owns deadlines, watches and on passing closes the gate and opens the alternate branch |

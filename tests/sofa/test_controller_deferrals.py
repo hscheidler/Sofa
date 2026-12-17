@@ -128,7 +128,9 @@ class DeferralCapTests(unittest.TestCase):
                 run = ledger.admit([_pin()])
                 ledger.defer_local_attempt(run, 'gateway refused the request before inference: HTTP 404')
                 outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME))
-                self.assertEqual(outcome, 'step.deferred')
+                # A 404 is a provider configuration fault: fail fast at the controller with an alarm,
+                # release the item without charging a retry.
+                self.assertEqual(outcome, 'step.provider_fault')
                 self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
         self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
         self.assertEqual([l for l in fake.row['labels'] if l.startswith('sofa:deferred:')],

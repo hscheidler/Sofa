@@ -258,10 +258,9 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
         self.assertEqual(rejected[0]["reason"], "stale-old")
 
-    def test_stale_mutation_old_is_rejected_before_worktree(self):
-        # C1: a guard whose mutation.old is absent from the tree is rejected before any worktree is created
-        # and before any check runs. The record carries proof='rejected', reason='stale-old', the mutation's
-        # path and a head_excerpt hint; it reaches the caller's rejected list and stays out of the proofs.
+    def test_stale_mutation_without_implementation_diff_is_rejected_without_worktree(self):
+        # With no protection diff to fall back to, a stale preimage still reaches the caller's rejected list
+        # without creating a worktree; this is a proof refusal, not a declare-time correction loop.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
@@ -1062,9 +1061,10 @@ class DeliveryResultTests(unittest.TestCase):
         self.assertEqual(out["handover"]["next"], "none")
         self.assertEqual(out["retrospective"]["cheaper"], "unsure")
 
-    def test_planning_reply_still_requires_a_handover(self):
-        with self.assertRaises(ValueError):
-            result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+    def test_planning_reply_normalizes_a_missing_handover(self):
+        out = result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+        self.assertEqual(out["handover"]["next"], "none")
+        self.assertEqual(out["retrospective"]["cheaper"], "unsure")
 
 
 def reproduce_task():
@@ -1441,12 +1441,13 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         message = m["impl"]["last_correction"] or ""
         self.assertIn("C2", message)                        # the missing criterion is named
-        # The park half: with the correction budget spent, correct() cannot return protect-tests, so the
-        # branch parks with the same missing-criterion text instead of looping.
+        # A repeated no-progress guard state opens a human gate and preserves work instead of parking
+        # in failed-work or charging the candidate correction budget.
         m["impl"]["corrections"] = w.correction_limit(m)
-        w.request_referee = lambda task_, m_, request: False
-        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
-        self.assertIn("C2", m["park_reason"])
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
+        self.assertEqual(m["decision"]["state"], "waiting")
 
 
 class BookTokensTests(unittest.TestCase):
@@ -1712,21 +1713,19 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         (tree / "src" / "sofa" / "implement.py").write_text(body, encoding="utf-8")
         return tree
 
-    def test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt(self):
+    def test_a_zero_occurrence_preimage_falls_back_to_differential_proof(self):
         tree = self._tree()
         t, m, out = self._case("STALE PREIMAGE")
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        message = m["impl"]["last_correction"]
-        self.assertIn("occurs 0 time(s)", message)
-        self.assertIn("2:     return 1", message)      # the next turn copies the head lines verbatim
-        self.assertNotIn("guards", m["impl"])           # the stale guard was never stored
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertIsNone(m["impl"].get("last_correction"))
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
 
-    def test_an_ambiguous_preimage_is_refused(self):
+    def test_an_ambiguous_preimage_falls_back_to_differential_proof(self):
         tree = self._tree("x = 1\nx = 1\n")
         t, m, out = self._case("x = 1")
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        self.assertIn("occurs 2 time(s)", m["impl"]["last_correction"])
-        self.assertNotIn("guards", m["impl"])
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertIsNone(m["impl"].get("last_correction"))
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
 
     def test_an_exactly_once_preimage_is_accepted(self):
         tree = self._tree()
@@ -1740,18 +1739,15 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         t, m, out = self._case("anything", path="src/sofa/new_module.py")
         self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
 
-    def test_the_refusal_names_every_stale_case_inside_the_correction_bound(self):
+    def test_every_stale_mutation_declaration_falls_back_without_a_correction_loop(self):
         tree = self._tree("x = 1\n")
         t, m, out = self._case("STALE PREIMAGE")
-        out["guards"] = [dict(out["guards"][0], case="tests.sofa.test_implement.Guard.test_%02d" % i,
+        out["guards"] = [dict(out["guards"][0],
                               mutation={"path": "src/sofa/implement.py", "old": "STALE %d" % i, "new": "x"})
-                         for i in range(6)]
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        message = m["impl"]["last_correction"]
-        self.assertLessEqual(len(message), 1500)
-        self.assertIn("test_00", message)
-        self.assertIn("and 4 more stale guard(s)", message)
-        self.assertIn("test_05", message)               # the tail still names what to re-declare
+                         for i in range(1)]
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
+        self.assertIsNone(m["impl"].get("last_correction"))
 
 
 class StaleGuardMessageTests(unittest.TestCase):

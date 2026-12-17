@@ -46,7 +46,13 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
 
 
 def failure_class(error):
-    return "transient" if any(t in (error or "").lower() for t in TRANSIENT) else "fatal"
+    """Report display class: retryable provider/timeout/output failures vs needs-attention ones.
+
+    The ledger stores the finer failure taxonomy; the human report keeps its two-line retry-waste vs
+    needs-attention summary.
+    """
+    from .failure import (OUTPUT_CONTRACT, PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, classify)
+    return "transient" if classify(error) in (PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, OUTPUT_CONTRACT) else "fatal"
 
 
 def _reason(error):

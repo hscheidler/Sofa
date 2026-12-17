@@ -266,16 +266,15 @@ class Promoter(Worker):
                      actual=audit["change_risk"], reason=audit["rationale"][:300])
         return self.project_validate(task, m, REVIEW)
 
-    def stale_guards_at_head(self, guards, tree, head):
-        """Mark each guard whose declared mutation preimage is absent at head.
+    def stale_guards_at_head(self, guards, tree, head, proofs=()):
+        """Mark each guard whose declared optional mutation preimage is absent at head.
 
-        A guard is a regression sensor, and its ``mutation`` declares the wrong change that must make the
-        guard's case fail. The preimage is a literal of the file that mutation edits, so a change which already
-        rewrote that literal leaves the declared wrong change unapplicable: the guard is stale against this head
-        and a reader must be told which head it was declared at, plus the head text to copy, instead of reading
-        the guard as a live sensor. An absent or unreadable file cannot hold the preimage either, so it is stale
-        too with its own note. A guard with no executable {path,old,new} mutation carries nothing to check here.
+        A guard whose deterministic differential proof passed is live regardless of an optional textual
+        mutation; a stale fast path is ignored, not presented as a stale sensor. Without a passing proof
+        an absent/unreadable preimage is still annotated with the head text for a reader.
         """
+        proven = {(str(p.get("case") or ""), str(p.get("criterion") or ""))
+                  for p in (proofs or []) if isinstance(p, dict) and p.get("proof") == "pass"}
         annotated = []
         for guard in guards or []:
             if not isinstance(guard, dict):
@@ -284,6 +283,9 @@ class Promoter(Worker):
             guard = dict(guard)
             for key in ("stale", "head_excerpt", "stale_against"):
                 guard.pop(key, None)
+            if (str(guard.get("case") or ""), str(guard.get("criterion") or "")) in proven:
+                annotated.append(guard)
+                continue
             mutation = guard.get("mutation")
             raw = mutation.get("path") if isinstance(mutation, dict) else None
             old = mutation.get("old") if isinstance(mutation, dict) else None
@@ -320,7 +322,8 @@ class Promoter(Worker):
         names, _reviewers = self.perspectives(m)
         if impl.get("guards"):
             # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
-            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head)
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
+                                                       impl.get("guard_proofs") or [])
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -353,12 +356,34 @@ class Promoter(Worker):
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
                        previous_findings=reanchor(previous_open, tree, head))
+        # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
+        # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
+        # at the first unfinished perspective instead of paying for the finished ones again.
+        from . import carry
+        review_key = carry.input_key(
+            REVIEW, head=head, base=base, names=list(names),
+            checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True))
+        carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
+            raw = carried.get(name)
+            if isinstance(raw, str):
+                try:
+                    reports[name] = json.loads(raw)
+                    continue
+                except (TypeError, ValueError):
+                    pass
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
+            if hasattr(self.store, "update"):
+                try:
+                    carry.put(self.store, task, REVIEW, review_key, name, json.dumps(out), cap=200000)
+                except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
+                    self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
+                             error=str(exc)[:200])
         decision, in_scope, out_of_scope = self.decide(reports, names)
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the

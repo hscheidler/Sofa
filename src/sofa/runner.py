@@ -55,29 +55,14 @@ def _enum_sentinel(allowed):
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+    """Normalize the non-load-bearing retrospective and hand-over blocks.
 
-    A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
-    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
-    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
+    These blocks are bookkeeping, not the step's load-bearing answer: a missing, malformed, nested or
+    blank field must never fail a step and discard otherwise-good work. Free text is flattened to one
+    string or replaced with 'none'; an off-contract enum is coerced to its unknown-safe member.
+    """
     for name, fields in REPORT_CONTRACT.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            raise ValueError(f"incomplete {name}: expected an object")
-        for key, allowed in fields.items():
-            field = block.get(key)
-            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
-                try:
-                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
-                    # a missing or non-container value stay strict.
-                    block[key] = field = structured_text(field, f"{name}.{key}")
-                except Refused:
-                    field = None
-            if not isinstance(field, str):
-                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and field not in allowed:
-                block[key] = _enum_sentinel(allowed)
+        value[name] = _report_block(value.get(name), fields)
 
 
 def _report_note():
@@ -339,7 +324,11 @@ def answer_schema(bundle):
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
-    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    # The common report blocks are wanted but non-load-bearing, so they are properties rather than
+    # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
+    reports = tuple(fields)
+    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
+                 optional=reports)
     if bundle.get("step") == "implement":
         # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
         # the runner before they count. Omit it when none are fixed.
@@ -414,9 +403,27 @@ def validate_step(pin, item, bundle, context, text):
 
 
 def _report_block(block, fields):
-    """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
+    """The single per-field shape rule for the common blocks: soft and never refusing.
+
+    Blank or non-string free text becomes 'none' (a nested list/object is flattened when it can be);
+    an off-contract enum becomes its unknown-safe member instead of failing the step.
+    """
     block = block if isinstance(block, dict) else {}
-    return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+    out = {}
+    for key, allowed in fields.items():
+        value = block.get(key)
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                value = "unsure" if "unsure" in allowed else _enum_sentinel(allowed)
+            out[key] = value
+            continue
+        if isinstance(value, (list, dict)):
+            try:
+                value = structured_text(value, key)
+            except Refused:
+                value = None
+        out[key] = value if isinstance(value, str) and value.strip() else "none"
+    return out
 
 
 def _delivery_result(value, step=""):
@@ -474,13 +481,7 @@ def _delivery_result(value, step=""):
         if verdict == "LGTM" and blocking:
             raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
                              "naming them")
-    for name, fields in REPORT_CONTRACT.items():
-        value[name] = _report_block(value.get(name), fields)
-    allowed = REPORT_ENUM["retrospective.cheaper"]
-    if value["retrospective"]["cheaper"] not in allowed:
-        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
-        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
-        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
+    validate_report(value)
     return value
 
 
@@ -644,6 +645,39 @@ def _remember_research(store, item_id, step_log):
         store.update(item_id, metadata=item["metadata"])
     except Exception:
         return
+
+
+def _prior_model_session(ledger, state, pin, run, index):
+    """Reuse the logged OpenCode session of an earlier interrupted attempt of this item/step.
+
+    OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
+    reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
+    prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+    """
+    from .failure import NON_WORK_CLASSES
+    try:
+        with ledger.transaction() as db:
+            rows = db.execute(
+                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
+                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
+                (pin.get("item"), pin.get("step"), run)).fetchall()
+    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
+        return None
+    resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
+    for row in rows:
+        if row["error_class"] not in resumable:
+            continue
+        try:
+            old = json.loads(row["pin"])
+        except (TypeError, ValueError):
+            continue
+        session = old.get("session") if isinstance(old, dict) else None
+        if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
+            continue
+        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        if home.is_dir():
+            return session, home, str(row["id"])
+    return None
 
 
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
@@ -816,8 +850,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                source=source, deadline=deadline, tracker=tracker_for(context),
                                memory=memory, schema=schema, validate=validate,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
-                    text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
-                                     session=pin["session"], model=alias, base_url=url, prompt=prompt,
+                    resumed = _prior_model_session(ledger, state, pin, run, index)
+                    if resumed:
+                        session, home_dir, prior = resumed
+                        if record:
+                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                    else:
+                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                    text = transport(cwd=tree, home=home_dir,
+                                     session=session, model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")

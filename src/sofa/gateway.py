@@ -530,7 +530,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
-    corrective_left = 2   # re-ask a leaked tool call or a wrong-shaped/typed final answer before failing
+    corrective_left = 1   # one more request in the open session for a leaked/shape-invalid/missing answer
     if researching:
         # A research step must keep a window to write the final answer; floor a binding that declares none.
         budget = max(0, deadline - time.monotonic())
