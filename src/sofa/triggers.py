@@ -112,6 +112,32 @@ def parse_triggers(
     return parsed, diagnostics
 
 
+def named_schedules(
+    entries: Iterable[Mapping[str, Any]],
+) -> tuple[list[Trigger], list[str]]:
+    """The named schedule entries of a profile, refusing a duplicated name.
+
+    ``fire_key`` folds the trigger's name into its fire window, so two schedule
+    entries sharing one name mint the same id per window and the second entry
+    can never fire. Refusing the duplicate keeps that silent loss out of a
+    profile; an unnamed entry is not returned here, because it carries no
+    cadence identity for the caller to read.
+    """
+    parsed, diagnostics = parse_triggers(entries)
+    named: list[Trigger] = []
+    seen: set[str] = set()
+    for trigger in parsed:
+        if trigger.kind != "schedule" or trigger.name is None:
+            continue
+        if trigger.name in seen:
+            raise TriggerConfigError(
+                f"duplicate schedule name: {trigger.name!r}"
+            )
+        seen.add(trigger.name)
+        named.append(trigger)
+    return named, diagnostics
+
+
 def _optional_text(value: object, field_name: str, index: int) -> str | None:
     if value is None:
         return None
