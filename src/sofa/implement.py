@@ -367,6 +367,24 @@ def dedupe_guards(guards):
     return out
 
 
+def canonical_guard_criterion(criterion, done_criteria):
+    """Map a guard's criterion label to its declared done-criterion id when it prefixes one.
+
+    Protect-tests sometimes writes the criterion id followed by prose ("c11 rule present: ..."); the proof
+    gate compares against exact done-criterion ids, so the stored guard/proof must carry the bare id.
+    """
+    value = str(criterion or "").strip()
+    ids = [str(c.get("id")).strip() for c in done_criteria or []
+           if isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("id").strip()]
+    if value in ids:
+        return value
+    for ident in sorted(ids, key=len, reverse=True):
+        if (value.startswith(ident) and len(value) > len(ident)
+                and not (value[len(ident)].isalnum() or value[len(ident)] in "_-")):
+            return ident
+    return value
+
+
 def guard_gaps(m, proofs, rejections=(), include_rejections=True):
     """Name every done criterion without an executed guard proof, plus every stale guard rejection.
 
@@ -601,8 +619,12 @@ _ACK_PATH = re.compile(
     r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
 
 
-def _validate_noop_block(m, out, tree=None):
-    """A no-edit reply may advance only with a noop row for every linked criterion, cited at head."""
+def _validate_noop_block(m, out, tree=None, gaps=None):
+    """A no-edit reply may advance only with a noop row for every linked criterion, cited at head.
+
+    A citation the base revision cannot present (``citation_gaps``) is refused by name: its line cannot be
+    checked at head, so accepting it would record evidence nothing verified.
+    """
     noop = out.get("noop")
     if not isinstance(noop, list) or not noop:
         return ("implement returned a noop block that is not a nonempty array; name each linked "
@@ -632,6 +654,12 @@ def _validate_noop_block(m, out, tree=None):
         parts = PurePosixPath(path).parts
         if not parts or PurePosixPath(path).is_absolute() or ".." in parts or ".git" in parts:
             return "noop entry cites an unsafe path: " + path
+        if gaps and path in gaps:
+            # citation_gaps is a base-revision fact, so the refusal names that: the path may exist at the
+            # recorded implement_head, and claiming absence at head sends the next turn after a fact this
+            # check never established.
+            return ("noop entry cites a path absent at the checked base revision: " + path
+                    + "; its excerpt cannot be verified")
         if tree is not None:
             fp = Path(tree) / path
             if fp.is_symlink() or not fp.is_file():
@@ -652,7 +680,7 @@ def _validate_noop_block(m, out, tree=None):
     return None
 
 
-def implement_acknowledgement_problem(m, out, tree=None):
+def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
     """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
 
     Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
@@ -669,11 +697,11 @@ def implement_acknowledgement_problem(m, out, tree=None):
             # combination instead of storing evidence nothing checked (fail closed, one re-ask).
             return ("implement returned both a noop block and a criteria array; return the checked noop block "
                     "alone, or the edits the criteria require")
-        return _validate_noop_block(m, out, tree)
+        return _validate_noop_block(m, out, tree, gaps)
     rows = out.get("criteria")
     if not isinstance(rows, list) or not rows:
-        return ("implement returned no edits and no criteria evidence; either return edits or a nonempty "
-                "criteria array naming each done criterion id with file/line evidence")
+        return ("implement returned no edits and no noop block; either return edits or a nonempty noop "
+                "list naming each linked criterion id with its path, line and excerpt at head")
     ids, texts = set(), []
     for row in rows:
         if not isinstance(row, dict):
@@ -738,7 +766,7 @@ def validate_model_output(step, out, task, context):
         if not isinstance(edits, list):
             raise ValueError("edits must be an array")
         if not edits:
-            problem = implement_acknowledgement_problem(m, out)
+            problem = implement_acknowledgement_problem(m, out, None, (context or {}).get("citation_gaps"))
             if problem:
                 raise ValueError(problem)
         else:
@@ -1371,6 +1399,17 @@ class Worker:
         tree = (m.get("impl") or {}).get("tree")
         return bool(tree) and self.worktree_ok(tree)
 
+    def head_of(self, tree):
+        """The tree's HEAD sha, or '' when the tree is not a git worktree.
+
+        The noop advance needs a recorded implement_head where a head can exist. A tree outside version control
+        has no candidate revision to record, so its noop block is judged by the file citations alone.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
+
     def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
         for edit in edits:
@@ -1594,7 +1633,9 @@ class Worker:
                 return {"proof": "pass", "method": "differential",
                         "detail": "the guard case failed with the implementation reverted to " + label}
             return {"proof": "weak", "method": "differential",
-                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case"}
+                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case; "
+                              "check the guard reaches its assertion for the declared wrong_change; the guard "
+                              "test itself may be broken"}
         finally:
             try:
                 self.git(self.repo, "worktree", "remove", "--force", str(scratch))
@@ -1652,8 +1693,8 @@ class Worker:
             return dict(entry, proof="rejected", reason="stale-old",
                         head_excerpt=self.mutation_hint(tree, guard, mutation))
         return dict(entry, proof="fail",
-                    detail="the guard has no executable proof: no implementation diff to revert and no "
-                           "{path,old,new} mutation fallback")
+                    detail="the guard has no executable proof: declare wrong_change for the criterion; "
+                           "differential proof needs an implementation diff to revert")
 
     @staticmethod
     def proof_needs_protection(proof):
@@ -2319,6 +2360,9 @@ class Worker:
                             % (task["id"], evidence[:700]))
                 return self.open_guard_gate(task, m, question, "protect-tests")
             edits, guards = out.get("edits") or [], out.get("guards") or []
+            done = m.get("done_criteria") or []
+            guards = [dict(g, criterion=canonical_guard_criterion(g.get("criterion"), done))
+                      if isinstance(g, dict) else g for g in guards]
             verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
@@ -2396,7 +2440,17 @@ class Worker:
                 problem = implement_acknowledgement_problem(m, out, tree)
                 if problem:
                     return self.correct(task, m, problem)
-                impl["acknowledgement"] = {"criteria": out.get("criteria"), "noop": out.get("noop")}
+                noop = out.get("noop")
+                if noop and not impl.get("implement_head") and self.head_of(tree):
+                    # The noop advance claims the candidate head already satisfies the criteria, so the claim
+                    # needs the commit it is about: a first turn that committed nothing cannot skip the edits
+                    # and cite a head it never produced.
+                    return self.correct(task, m, "a noop advance needs a recorded implement_head: the candidate "
+                                                 "head must already be a commit this task produced; return the "
+                                                 "edits the criteria require")
+                impl["acknowledgement"] = {"criteria": out.get("criteria"), "noop": noop}
+                if noop:
+                    impl["noop"] = noop
                 if isinstance(out.get("resolved"), dict):
                     impl["review_responses"] = out["resolved"]
                 impl["referee_directive"] = None

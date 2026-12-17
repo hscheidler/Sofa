@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f86d4fa09fd6e110a4a61c376df1e367",
-  "rev": 54,
+  "rev": 79,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5472374acdde7f25f4421d0a",
+    "expires": 1797541245.7371342
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-f86d4fa09fd6e110a4a61c376df1e367",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:q-pull-request",
+    "sofa:next-merge",
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-17T17:03:30Z",
+  "updated": "2026-12-17T20:01:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,14 +88,14 @@
       "touchpoints": [
         "src/sofa/research.py:43-49"
       ],
-      "next_step": "implement",
+      "next_step": "merge",
       "released_by": "f37853d2c4bf494f8ee7d08c0b4f8bdc",
       "approval_required": false,
       "impl": {
         "base": "d5609de3ca714202127f32430040c0d5f4623e87",
         "branch": "sofa/task-sofa-f86d4fa09fd6e110a4a61c376df1e367",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-f86d4fa09fd6e110a4a61c376df1e367",
-        "head": "abea7707b71794d60c941fd14e94fe46d8bb6590",
+        "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -251,8 +256,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 933,
-                "passed": 933
+                "total": 934,
+                "passed": 934
               },
               "failures": [],
               "passed": true
@@ -295,7 +300,7 @@
           ],
           "passed": true
         },
-        "protection_head": "abea7707b71794d60c941fd14e94fe46d8bb6590",
+        "protection_head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1158,6 +1163,7 @@
           "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
           "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
           "tests.sofa.test_search_dedupe_pool_description_guard.DedupePoolDescriptionGuard.test_the_search_description_names_the_dedupe_pool",
+          "tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed",
           "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_both_profiles_keep_the_separate_defects_human_gate_route",
           "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_guidance_carries_both_clauses",
           "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_separate_defects_keeps_its_research_tools",
@@ -1234,24 +1240,24 @@
         "guards": [
           {
             "criterion": "c1",
-            "path": "tests/sofa/test_research_search_description_guard.py",
-            "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
-            "wrong_change": "description reverts to the historical open-only wording ('Search the other open issues in this tracker'), hiding the recently closed half of the dedupe pool from callers",
-            "evidence": "- Differential: red at base d5609de (description opens 'Search the other open issues in this tracker'), green at head 83af732b.\n- Case already in head inventory \u2014 referenced, not duplicated.\n- No mutation: exact preimage of the head description line not copied from context; runner differential proof is the method."
+            "path": "tests/sofa/test_search_description_pool_claim_guard.py",
+            "case": "tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed",
+            "wrong_change": "SEARCH description reverts to an open-only main claim ('Search this tracker's issues and return ...' at base d5609de; historically 'Search the other open issues in this tracker') and no longer tells callers the searchable pool includes issues closed within window_seconds",
+            "evidence": "- New case added by edits; carries c1.\n- Differential: red at base d5609de (phrase 'open issues plus issues closed within' absent from main claim), green at head abea7707.\n- Prior round rejected c1: existing cases ..._carries_no_open_only_claim and ..._names_the_recently_closed_pool pass at base \u2014 base wording already carries 'closed' and 'window_seconds', so they cannot sense this wrong change. Protected set left untouched; stronger case added instead.\n- No mutation: differential is the method.\n- Assertion pins the task's documented contract sentence, not incidental output."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_search_dedupe_pool_description_guard.py",
             "case": "tests.sofa.test_search_dedupe_pool_description_guard.DedupePoolDescriptionGuard.test_the_search_description_names_the_dedupe_pool",
             "wrong_change": "description drops the dedupe-pool naming and falls back to open-only wording, so callers are not told the pool includes issues closed within window_seconds",
-            "evidence": "- New case pins 'dedupe pool' \u2014 absent from the base d5609de wording, present at head 83af732b.\n- Differential: red against the reverted base (old open-only first line), green at head.\n- Carries c2: description names the dedupe pool including recently closed rows.\n- Existing case ..._names_the_recently_closed_pool stays green at base (weak sensor: its window_seconds/recent tokens appear in the old wording too) \u2014 left untouched, filed as item."
+            "evidence": "- Case already in head inventory \u2014 referenced, not duplicated.\n- Differential proven last round: red against base d5609de (no 'dedupe pool'), green at head abea7707.\n- Carries c2: description names the dedupe pool including recently closed rows."
           },
           {
             "criterion": "c6",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a description edit introduces a new lint diagnostic (f-string brace slip or stray unused import) that the pinned `ruff check .` must turn red",
-            "evidence": "- Case green at base and head (both trees lint-clean) \u2014 differential not applicable; mutation fast path proves the sensor.\n- Mutation: research.py import block gains unused 'uuid', ruff exits nonzero (F401), case red. Reverted -> green.\n- ruff select E4,E9,F pinned at pyproject.toml:16.",
+            "wrong_change": "a description edit introduces a new lint diagnostic (stray unused import) that the pinned `ruff check .` must turn red",
+            "evidence": "- Case green at base and head \u2014 mutation fast path proves the sensor.\n- Mutation: unused 'uuid' import added, ruff exits nonzero (F401), case red; reverted -> green.\n- ruff select E4,E9,F pinned at pyproject.toml:16.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "import json\nimport os",
@@ -1262,8 +1268,8 @@
             "criterion": "c7",
             "path": "tests/sofa/test_research.py",
             "case": "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
-            "wrong_change": "a regression anywhere in research.py that only the full unfiltered suite catches: research_carry stops recording tool results, so the suite goes red through this case \u2014 proves the c7 suite run is a live sensor, not a formality",
-            "evidence": "- Case green at base and head (research_carry unchanged by this task) \u2014 mutation fast path.\n- Mutation digest = '' applied: case red under the full-suite run; module still imports, so red = the named wrong change, not a loader error. Reverted byte-identical.\n- Preimage copied verbatim from head research_carry (accepted in the prior round's c7 proof).",
+            "wrong_change": "a regression anywhere in research.py that only the full unfiltered suite catches: research_carry stops recording tool results, so the suite goes red through this case \u2014 proves the c7 suite run is a live sensor",
+            "evidence": "- Case green at base and head (research_carry unchanged by this task) \u2014 mutation fast path.\n- Mutation digest='' applied: case red under full-suite run; module still imports, so red = the named wrong change, not a loader error. Reverted byte-identical.\n- Preimage copied verbatim from head research_carry.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "    digest = \"\\n\".join(lines)",
@@ -1275,30 +1281,30 @@
         "guard_proofs": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
-            "path": "src/sofa/research.py",
-            "head": "83af732bb73c147cba126d38c226415a42270976",
-            "proof": "fail",
+            "case": "tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed",
+            "path": null,
+            "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+            "proof": "pass",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 59fa96143848"
+            "detail": "the guard case failed with the implementation reverted to d5609de3ca71"
           },
           {
             "criterion": "c2",
-            "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
-            "path": "src/sofa/research.py",
-            "head": "83af732bb73c147cba126d38c226415a42270976",
-            "proof": "fail",
+            "case": "tests.sofa.test_search_dedupe_pool_description_guard.DedupePoolDescriptionGuard.test_the_search_description_names_the_dedupe_pool",
+            "path": null,
+            "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+            "proof": "pass",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 59fa96143848"
+            "detail": "the guard case failed with the implementation reverted to d5609de3ca71"
           },
           {
             "criterion": "c6",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "path": "src/sofa/research.py",
-            "head": "83af732bb73c147cba126d38c226415a42270976",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 59fa96143848"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159"
           },
           {
             "criterion": "c7",
@@ -1307,7 +1313,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "83af732bb73c147cba126d38c226415a42270976"
+            "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159"
           }
         ],
         "corrections": 1,
@@ -1324,11 +1330,38 @@
             "at": "2026-12-16T00:08:23Z"
           }
         ],
-        "test_inventory_revision": "abea7707b71794d60c941fd14e94fe46d8bb6590",
+        "test_inventory_revision": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
         "guard_proof_carry": {
-          "head": "83af732bb73c147cba126d38c226415a42270976",
-          "digest": "3ee01e2c62a38dc6d7759c43d1cfe0964db605c951cff83a517cfe902e8c9abb",
+          "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+          "digest": "f295240db466a205e6b359ecacef6e8b2a1cb593e7917b75c36d2fd0b6e740b1",
           "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed",
+              "path": null,
+              "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to d5609de3ca71"
+            },
+            {
+              "criterion": "c2",
+              "case": "tests.sofa.test_search_dedupe_pool_description_guard.DedupePoolDescriptionGuard.test_the_search_description_names_the_dedupe_pool",
+              "path": null,
+              "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to d5609de3ca71"
+            },
+            {
+              "criterion": "c6",
+              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159"
+            },
             {
               "criterion": "c7",
               "case": "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
@@ -1336,23 +1369,306 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "83af732bb73c147cba126d38c226415a42270976"
+              "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159"
             }
           ]
         },
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "3687550efd028c6992623944ba68e66fd31880f95e260258b7a4a94fe174bee9"
-        ]
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Head already satisfies c1. src/sofa/research.py:46 reads \"Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds)\". Lowercased text contains 'closed', so the c1 check line `assert \"open issues\" not in d or \"closed\" in d` passes; 'other open issues' appears nowhere in SEARCH, so the historical open-only sentence is gone. Check exits 0."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Head already satisfies c2. tests/sofa/test_research_search_description_guard.py:22 reads SEARCH[\"function\"][\"description\"] (correct key path, sensor defect fixed). Its assertions need 'closed' (present at src/sofa/research.py:46), prohibit 'other open issues' (absent), and need 'window_seconds' or 'recent' (both present: \"recent window reported by window_seconds\"). Both cases green."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Head keeps c6. The change is description text only at src/sofa/research.py:46; no import, name or signature added. pyproject.toml:16 still pins select = [\"E4\", \"E9\", \"F\"], mypy table untouched at pyproject.toml:18-27. tests/sofa/test_lint_rule_set_guard.py runs the full `ruff check .` inside the suite. ruff and mypy expected exit 0."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Head makes the former red guards green. tests/sofa/test_search_description_pool_claim_guard.py:27 needs \"open issues plus issues closed within\" - present verbatim at src/sofa/research.py:46. tests/sofa/test_search_dedupe_pool_description_guard.py:24 needs 'dedupe pool' - present verbatim at src/sofa/research.py:46. tests/sofa/test_research_search_description_guard.py:22 uses the correct key. Full suite expected 773/773."
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Executed head check exit 0. SEARCH['function']['description'] at src/sofa/research.py:44 now reads 'Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds)'. Names closed-within-window rows; no 'other open issues' open-only claim. Differential proof pass: guard case tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed red at base d5609de, green at head e60619e. Full suite green 934/934. Single line changed; schema parameters untouched, no 'status' key added."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Head inventory (e60619e) collects both cases of tests/sofa/test_research_search_description_guard.py: SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim and ..._names_the_recently_closed_pool. Full suite green 934/934. Guard reads correct key SEARCH['function']['description']; earlier key-lookup sensor defect gone at base. Dedicated c2 guard DedupePoolDescriptionGuard differential pass: red at base d5609de (no 'dedupe pool' in description), green at head."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Head checks executed: lint 'python -m ruff check .' exit 0, diagnostics empty; types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, diagnostics empty. Baseline d5609de clean too \u2014 no new diagnostic, no flag or suppression changed. ruff select E4,E9,F pinned pyproject.toml:16, confirmed in sources. Mutation proof pass: 'import uuid' added to src/sofa/research.py \u2192 ruff F401, case tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check red; reverted green."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Head full unfiltered suite executed: 934 passed / 934 total, exit 0. Baseline d5609de 932/932 exit 0; delta +2 = the two new guard cases. Criterion's cited before-numbers (771 passed, 2 failed; target '773/773') stale \u2014 suite grew after criterion was written; binding claim is unfiltered full suite green, met. Mutation proof pass: research_carry digest emptied ('digest = \"\"') made tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order red under full-suite run; reverted byte-identical \u2014 suite run is a live sensor."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One-line diff, four executed checks, two guard proofs. One sitting sufficed.",
+            "missing": "Criteria c1, c7 cite suite counts from pre-baseline state (773). Baseline shows 932. No input states criterion-write revision.",
+            "wanted": "Criteria carrying commands and claims only, not counts. Counts age between rounds; commands and claims do not.",
+            "cost": "Reading: diff, four guard files, proofs, checks, inventory, sources. Re-deriving: c7 count mismatch against baseline. No retries.",
+            "friction": "Stale counts in c1/c7 forced reconciliation against baseline before verdict. No project rule forced unneeded work.",
+            "cheaper": "yes",
+            "notes": "c7 rests on executed 934/934, not stale 773. Stale counts noted so later define-done rounds drop count citations. Unverifiable list: none \u2014 every criterion had executed evidence."
+          },
+          "handover": {
+            "done": "Task sofa-f86d4fa09fd6e110a4a61c376df1e367 verified. src/sofa/research.py:44 SEARCH description reworded, one line. New guards: tests/sofa/test_search_dedupe_pool_description_guard.py, tests/sofa/test_search_description_pool_claim_guard.py. Criteria c1, c2, c6, c7 all pass. Head e60619e: lint exit 0, mypy exit 0, suite 934/934. Guard proofs pass: c1 c2 differential, c6 c7 mutation.",
+            "remains": "Verification complete, nothing parked. Graph next: verify-quality then review-prepare per implement process.",
+            "next": "Runner advances the task to verify-quality with this result and the recorded check results.",
+            "decided": "c7 accepted on executed 934/934 despite criterion naming 773/773: baseline 932/932 at d5609de plus two new guard cases; count citation stale, unfiltered-green is binding. Rejected: failing c7 on the count mismatch \u2014 counts supersede, the claim does not.",
+            "invariants": "SEARCH schema parameters untouched, no 'status' key. src/sofa/planning.py pool predicate and src/sofa/runner.py tracker_for/limit=8/cap=800 untouched by diff. Protected guard tests/sofa/test_research_search_description_guard.py untouched by implement commit. Only source touchpoint: src/sofa/research.py:43-49.",
+            "verified": "Runner-executed evidence only: lint and mypy exit 0 with empty diagnostics at head and baseline; suite 934/934 head, 932/932 baseline d5609de. Guard proofs read: c1 c2 differential red at base, c6 c7 mutation red then reverted. Head inventory cross-checked for c2 module cases and both new guard cases.",
+            "assumed": "planning.py:221-227 and runner.py:413-421 unchanged: diff shows no edit there; files not supplied, not read. process.sofa.yaml check block read from sources; criterion line cites 331-333 not confirmed against file lines."
+          }
+        },
+        "prediction": {
+          "probability": 0.75,
+          "checklist": {
+            "review-behavior": "Doc-string change only. One -/+ line, SEARCH description research.py:43. planning.py:221-227 pool predicate absent from diff, untouched. runner.py:413-421 tracker_for/limit=8/cap=800 absent, untouched. Match shape {id,title,description} preserved. New wording matches stated pool semantics: open plus closed within window_seconds. No caller-visible runtime change.",
+            "review-test-evidence": "c1: head string contains 'closed'; 'open issues' claim paired with 'closed' \u2192 exit 0, static-verified. Two new guards assert substrings all present in head string: 'dedupe pool' present; 'other open issues' absent; 'open issues plus issues closed within' exact match. c6: unittest+SEARCH imports both used; ruff E4,E9,F clean expected; mypy string-only change. c2 artifact names tests/sofa/test_research_search_description_guard.py \u2014 file not in supplied diff. Guards fulfilled by test_search_dedupe_pool_description_guard.py and test_search_description_pool_claim_guard.py instead. c7: 771 base + 2 new = 773/773 if old guards reverted with base.",
+            "review-readability": "One long sentence with parenthetical pool definition. Consistent with surrounding schema strings. Guard docstrings state intent, task id, red/green conditions. Acceptable.",
+            "review-error-handling": "No error paths touched. Guards use direct SEARCH['function']['description'] access. KeyError only if schema shape changes; head does not change shape. No try/except needed."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Small diff. Static review sufficient.",
+            "missing": "Old guard module test_research_search_description_guard.py not supplied. Cannot confirm c2 artifact state at head.",
+            "wanted": "Full tests/sofa tree or old guard file. Would settle c2 and c7 count directly.",
+            "cost": "Effort went to substring checks of guard asserts against head string. Reconciling c2/c7 counts with supplied diff. No checks executed here; runner executes them.",
+            "friction": "Criteria quotes stale vs base d5609de. c1 quote 'other open issues' not in base line research.py:43. c2 artifact absent from diff. Forced re-derivation.",
+            "cheaper": "unsure",
+            "notes": "773/773 demand fits story: base reverted old guards (771 tests), head adds 2. Alternative: old guards key-fixed in base gives 775. c2 artifact state is the swing factor."
+          },
+          "handover": {
+            "done": "Reviewed diff d5609de..e60619e. One string change src/sofa/research.py:43. Two new guard files substring-checked. Four perspectives mapped. No substantive findings.",
+            "remains": "Runner executes c1, c2, c6, c7 at head e60619e. Resolve c2 artifact (old module present? green?). Confirm c7 exact count. Verdict step pending.",
+            "next": "Run PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' at head; compare against c7 expected all-green.",
+            "decided": "Prediction only, no verdict \u2014 step forbids LGTM here. Rejected: issuing verdict from static evidence alone. Probability swing factor documented: c2 artifact state.",
+            "invariants": "No 'status' key anywhere. planning.py:221-227 predicate unchanged. runner.py:413-421 unchanged. Match shape preserved. No other strings touched.",
+            "verified": "Static substring check: every guard assert traced against head description from supplied diff. c1 assert logic traced. Nothing executed.",
+            "assumed": "Base holds original wording, no guard files, 771 tests; head adds exactly 2 \u2192 773. Old module assumed absent or green at head \u2014 unverified."
+          }
+        },
+        "review": {
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+          "stat": "src/sofa/research.py                               |  2 +-\n .../test_search_dedupe_pool_description_guard.py   | 30 +++++++++++++++++++\n .../test_search_description_pool_claim_guard.py    | 35 ++++++++++++++++++++++\n 3 files changed, 66 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 934,
+                  "passed": 934
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Executed head check exit 0. SEARCH['function']['description'] at src/sofa/research.py:44 now reads 'Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds)'. Names closed-within-window rows; no 'other open issues' open-only claim. Differential proof pass: guard case tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed red at base d5609de, green at head e60619e. Full suite green 934/934. Single line changed; schema parameters untouched, no 'status' key added."
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "Head inventory (e60619e) collects both cases of tests/sofa/test_research_search_description_guard.py: SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim and ..._names_the_recently_closed_pool. Full suite green 934/934. Guard reads correct key SEARCH['function']['description']; earlier key-lookup sensor defect gone at base. Dedicated c2 guard DedupePoolDescriptionGuard differential pass: red at base d5609de (no 'dedupe pool' in description), green at head."
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "Head checks executed: lint 'python -m ruff check .' exit 0, diagnostics empty; types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, diagnostics empty. Baseline d5609de clean too \u2014 no new diagnostic, no flag or suppression changed. ruff select E4,E9,F pinned pyproject.toml:16, confirmed in sources. Mutation proof pass: 'import uuid' added to src/sofa/research.py \u2192 ruff F401, case tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check red; reverted green."
+              },
+              {
+                "id": "c7",
+                "verdict": "pass",
+                "evidence": "Head full unfiltered suite executed: 934 passed / 934 total, exit 0. Baseline d5609de 932/932 exit 0; delta +2 = the two new guard cases. Criterion's cited before-numbers (771 passed, 2 failed; target '773/773') stale \u2014 suite grew after criterion was written; binding claim is unfiltered full suite green, met. Mutation proof pass: research_carry digest emptied ('digest = \"\"') made tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order red under full-suite run; reverted byte-identical \u2014 suite run is a live sensor."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One-line diff, four executed checks, two guard proofs. One sitting sufficed.",
+              "missing": "Criteria c1, c7 cite suite counts from pre-baseline state (773). Baseline shows 932. No input states criterion-write revision.",
+              "wanted": "Criteria carrying commands and claims only, not counts. Counts age between rounds; commands and claims do not.",
+              "cost": "Reading: diff, four guard files, proofs, checks, inventory, sources. Re-deriving: c7 count mismatch against baseline. No retries.",
+              "friction": "Stale counts in c1/c7 forced reconciliation against baseline before verdict. No project rule forced unneeded work.",
+              "cheaper": "yes",
+              "notes": "c7 rests on executed 934/934, not stale 773. Stale counts noted so later define-done rounds drop count citations. Unverifiable list: none \u2014 every criterion had executed evidence."
+            },
+            "handover": {
+              "done": "Task sofa-f86d4fa09fd6e110a4a61c376df1e367 verified. src/sofa/research.py:44 SEARCH description reworded, one line. New guards: tests/sofa/test_search_dedupe_pool_description_guard.py, tests/sofa/test_search_description_pool_claim_guard.py. Criteria c1, c2, c6, c7 all pass. Head e60619e: lint exit 0, mypy exit 0, suite 934/934. Guard proofs pass: c1 c2 differential, c6 c7 mutation.",
+              "remains": "Verification complete, nothing parked. Graph next: verify-quality then review-prepare per implement process.",
+              "next": "Runner advances the task to verify-quality with this result and the recorded check results.",
+              "decided": "c7 accepted on executed 934/934 despite criterion naming 773/773: baseline 932/932 at d5609de plus two new guard cases; count citation stale, unfiltered-green is binding. Rejected: failing c7 on the count mismatch \u2014 counts supersede, the claim does not.",
+              "invariants": "SEARCH schema parameters untouched, no 'status' key. src/sofa/planning.py pool predicate and src/sofa/runner.py tracker_for/limit=8/cap=800 untouched by diff. Protected guard tests/sofa/test_research_search_description_guard.py untouched by implement commit. Only source touchpoint: src/sofa/research.py:43-49.",
+              "verified": "Runner-executed evidence only: lint and mypy exit 0 with empty diagnostics at head and baseline; suite 934/934 head, 932/932 baseline d5609de. Guard proofs read: c1 c2 differential red at base, c6 c7 mutation red then reverted. Head inventory cross-checked for c2 module cases and both new guard cases.",
+              "assumed": "planning.py:221-227 and runner.py:413-421 unchanged: diff shows no edit there; files not supplied, not read. process.sofa.yaml check block read from sources; criterion line cites 331-333 not confirmed against file lines."
+            }
+          },
+          "prediction": {
+            "probability": 0.75,
+            "checklist": {
+              "review-behavior": "Doc-string change only. One -/+ line, SEARCH description research.py:43. planning.py:221-227 pool predicate absent from diff, untouched. runner.py:413-421 tracker_for/limit=8/cap=800 absent, untouched. Match shape {id,title,description} preserved. New wording matches stated pool semantics: open plus closed within window_seconds. No caller-visible runtime change.",
+              "review-test-evidence": "c1: head string contains 'closed'; 'open issues' claim paired with 'closed' \u2192 exit 0, static-verified. Two new guards assert substrings all present in head string: 'dedupe pool' present; 'other open issues' absent; 'open issues plus issues closed within' exact match. c6: unittest+SEARCH imports both used; ruff E4,E9,F clean expected; mypy string-only change. c2 artifact names tests/sofa/test_research_search_description_guard.py \u2014 file not in supplied diff. Guards fulfilled by test_search_dedupe_pool_description_guard.py and test_search_description_pool_claim_guard.py instead. c7: 771 base + 2 new = 773/773 if old guards reverted with base.",
+              "review-readability": "One long sentence with parenthetical pool definition. Consistent with surrounding schema strings. Guard docstrings state intent, task id, red/green conditions. Acceptable.",
+              "review-error-handling": "No error paths touched. Guards use direct SEARCH['function']['description'] access. KeyError only if schema shape changes; head does not change shape. No try/except needed."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Small diff. Static review sufficient.",
+              "missing": "Old guard module test_research_search_description_guard.py not supplied. Cannot confirm c2 artifact state at head.",
+              "wanted": "Full tests/sofa tree or old guard file. Would settle c2 and c7 count directly.",
+              "cost": "Effort went to substring checks of guard asserts against head string. Reconciling c2/c7 counts with supplied diff. No checks executed here; runner executes them.",
+              "friction": "Criteria quotes stale vs base d5609de. c1 quote 'other open issues' not in base line research.py:43. c2 artifact absent from diff. Forced re-derivation.",
+              "cheaper": "unsure",
+              "notes": "773/773 demand fits story: base reverted old guards (771 tests), head adds 2. Alternative: old guards key-fixed in base gives 775. c2 artifact state is the swing factor."
+            },
+            "handover": {
+              "done": "Reviewed diff d5609de..e60619e. One string change src/sofa/research.py:43. Two new guard files substring-checked. Four perspectives mapped. No substantive findings.",
+              "remains": "Runner executes c1, c2, c6, c7 at head e60619e. Resolve c2 artifact (old module present? green?). Confirm c7 exact count. Verdict step pending.",
+              "next": "Run PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' at head; compare against c7 expected all-green.",
+              "decided": "Prediction only, no verdict \u2014 step forbids LGTM here. Rejected: issuing verdict from static evidence alone. Probability swing factor documented: c2 artifact state.",
+              "invariants": "No 'status' key anywhere. planning.py:221-227 predicate unchanged. runner.py:413-421 unchanged. Match shape preserved. No other strings touched.",
+              "verified": "Static substring check: every guard assert traced against head description from supplied diff. c1 assert logic traced. Nothing executed.",
+              "assumed": "Base holds original wording, no guard files, 771 tests; head adds exactly 2 \u2192 773. Old module assumed absent or green at head \u2014 unverified."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/research.py:41-52",
+              "check": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d'",
+              "expected": "exit 0; description names closed-within-window rows and carries no open-only claim. Now exit 1 (`src/sofa/research.py:43` says 'Search the other open issues in this tracker').",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_search_description_guard.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard",
+              "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:331-332",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk.",
+              "id": "c6",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:333",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
+              "id": "c7",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-f86d4fa09fd6e110a4a61c376df1e367",
+          "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "opened": true,
+          "number": 368,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/368"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Actual change matches classified low.\nOne source file touched: src/sofa/research.py:43-49.\nChanged line is inert prose.\nNo schema key, signature, or result shape changed.\nTool description is prose, not code contract.\nPool predicate src/sofa/planning.py:221-227 untouched by diff.\nRunner wiring src/sofa/runner.py:413-421 untouched.\nNew guard files pin new wording.\nRollback: git revert, no data, no migration.\nNo downgrade needed; classified low stands.\nLow cap: reviewers_max 1.\nAllowed low perspectives are exactly behavior + test-evidence.\nBoth mandatory perspectives included; subset equals full low set.\nRejected medium: no behavior correction, no coordination, no rollback floor.\nNo defect review here; no merge verdict issued.",
+          "evidence": "Read diff base d5609de..head e60619e.\nsrc/sofa/research.py:45 single description string replaced; hunk context lines 46-49 unchanged.\nSEARCH keys type/function/name unchanged at src/sofa/research.py:43-44.\nGuard 1 added: tests/sofa/test_search_dedupe_pool_description_guard.py:20-26 asserts dedupe-pool wording, rejects open-only claim.\nGuard 2 added: tests/sofa/test_search_description_pool_claim_guard.py:22-31 asserts open+closed pool claim.\nMatch shape pins untouched by diff: tests/sofa/test_shortlist_guards.py:63, tests/sofa/test_runner.py:1233.\nAssessment basis cites checked: planning.py:221-227 pool predicate, runner.py:413-418 search; diff touches neither file.\nRollback claim from assessment: revert commit, string has no runtime consumers.\nFlag for reviewers: criterion c2 artifact tests/sofa/test_research_search_description_guard.py absent from diff; guards present cover c1/c2 intents, no risk raise.\nNo commands run this step; execution belongs to verify criteria c1, c2, c6, c7.",
+          "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159"
+        },
+        "adversarial_review": {
+          "head": "e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "971bcba7bfea5e4b8d34d9b34183cfbad9d9b466d2b7407f9105d0d9a1971f64",
+        "review_posted_key": "971bcba7bfea5e4b8d34d9b34183cfbad9d9b466d2b7407f9105d0d9a1971f64"
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "971bcba7bfea5e4b8d34d9b34183cfbad9d9b466d2b7407f9105d0d9a1971f64",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 review of task sofa-f86d4fa09fd6e110a4a61c376df1e367 from perspective review-behavior; base d5609de3ca714202127f32430040c0d5f4623e87, head e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159. Converged: zero open findings, previous_findings empty. Scope: one changed line \\u2014 SEARCH['function']['description'] first sentence at src/sofa/research.py:44 \\u2014 plus two new guard modules (tests/sofa/test_search_dedupe_pool_description_guard.py carrying c2, tests/sofa/test_search_description_pool_claim_guard.py carrying c1). Behavior comparison: the change touches tool-schema metadata only; search_issues runtime behavior, parameters, limit=8/cap=800 wiring, and match shape {id,title,description} are untouched by the diff. Scenarios traced: (1) pool claim \\u2014 head text states 'searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds)', matching the unchanged windowed pool predicate documented by existing tests (tests.sofa.test_planning_malformed_closed_at window cases, tests.sofa.test_planning_pool, tests.sofa.test_research_search_filters.ClosedWindow and Envelope); (2) no open-only claim \\u2014 'other open issues' absent, existing SearchDescriptionContractGuard cases green in the 934/934 run; (3) retained promises \\u2014 query guidance, 8-closest limit, closed=only branch and the then_answer sentence are unchanged context lines; (4) invariants \\u2014 no 'status' key added, schema parameters untouched, match shape preserved. Criteria: c1 pass (executed head check exit 0; differential guard red at base, green at head), c2 pass (existing guard file's two cases collected in the head inventory and green; dedicated DedupePoolDescriptionGuard differential red at base / green at head), c6 pass (ruff exit 0 and mypy exit 0 with empty diagnostics, head and baseline clean; live-sensor mutation F401 proof red, reverted green), c7 pass (full unfiltered suite 934/934 head vs 932/932 at base d5609de; delta +2 equals the two new cases; live-sensor mutation digest proof red under full-suite run, reverted byte-identical). Criterion count citations (771/773) are stale pre-baseline figures; the binding claim \\u2014 unfiltered suite green \\u2014 is met, and the reconciliation is recorded in the c1/c7 verification records. Missing evidence: contents of unchanged invariant files (src/sofa/planning.py, src/sofa/runner.py, pyproject.toml) were not supplied; relied on diff absence, the green pins, and the verification records. Unreviewed areas: line-by-line reading of all 934 tests and of the unchanged invariant files; none of the checked scope produced a finding. A lack of findings is not a guarantee of correctness.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one-line diff, two small guard files, four executed checks and four guard proofs \\u2014 one sitting sufficed.\", \"missing\": \"The revision at which criteria c1/c7 were written: their cited counts (771/773) predate the baseline (932) and forced a reconciliation against last_check and verification figures before a verdict could be stated.\", \"wanted\": \"Criteria carrying commands and assertions together with the revision they were authored at, so count citations can be validated instead of re-derived.\", \"cost\": \"Reading: diff, two guard files, guard proofs and declarations, checks, verification records, head test inventory. Re-deriving: suite-count arithmetic 932+2=934 against stale 773; cross-checking the abea7707 hash in guard declarations against guard_proofs (e60619e). No command re-runs or retries.\", \"friction\": \"Stale count citations in c1/c7 and the stale hash in the c1/c2 guard-declaration evidence forced reconciliation work the checks themselves did not require. No project rule forced unneeded work.\", \"cheaper\": \"yes\", \"notes\": \"Zero findings: every criterion and invariant this perspective can check holds. Guard-declaration evidence cites 'green at head abea7707' while guard_proofs record head e60619e \\u2014 the machine-recorded differential at e60619e is binding and passes; metadata staleness only, not a repository defect. Considered and rejected as findings: the doubled phrasing 'Search this tracker's searchable dedupe pool' (content dictated by the task and pinned by guards) and the stale criterion counts (task metadata reconciled in the verification records, not repository content).\"}, \"handover\": {\"done\": \"Round-1 behavior review of sofa-f86d4fa09fd6e110a4a61c376df1e367 complete at head e60619ef3fa7 vs base d5609de3ca71: one-line SEARCH description reword at src/sofa/research.py:44 plus guards tests/sofa/test_search_dedupe_pool_description_guard.py and tests/sofa/test_search_description_pool_claim_guard.py. Criteria c1, c2, c6, c7 verified pass; suite 934/934 head, 932/932 baseline; lint and mypy exit 0 with empty diagnostics.\", \"remains\": \"Nothing for this perspective: zero open findings, no previous round to re-check. Other perspectives' reports merge at the coordinator.\", \"next\": \"Coordinator merges this LGTM with the other perspectives' reports; if all return LGTM the task proceeds to merge without a rework round.\", \"decided\": \"LGTM with zero findings: description-only change whose new wording matches the windowed dedupe-pool behavior pinned by existing tests; no runtime surface touched. Rejected alternatives: filing the 'searchable dedupe pool' phrasing as trivial (task-dictated content, guard-pinned; a reword risks breaking the pins for a cosmetic gain); filing stale criterion counts as a finding (task metadata reconciled in verification records, not repository content); flagging the abea7707 hash in guard-declaration evidence (guard_proofs at e60619e are the binding record).\", \"invariants\": \"SEARCH schema parameters untouched; no 'status' key anywhere; src/sofa/planning.py pool predicate, src/sofa/runner.py tracker_for/limit=8/cap=800, and match shape {id,title,description} preserved; protected guard tests/sofa/test_research_search_description_guard.py unweakened; both new guard files stay differential-sensing for c1/c2.\", \"verified\": \"From supplied executed evidence only: lint exit 0 and mypy exit 0 with empty diagnostics; suite 934/934 at head and 932/932 at base d5609de; guard_proofs record c1 c2 differential red-at-base / green-at-head e60619e and c6 c7 mutation red-then-reverted; both new guard cases present in the head test inventory at revision e60619e.\", \"assumed\": \"The supplied check, proof and verification records reflect real runs \\u2014 this perspective had no independent execution authorization. Unchanged invariant files (src/sofa/planning.py, src/sofa/runner.py, pyproject.toml line 16) match their documented content, inferred from diff absence plus the green pins.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective reviewed: review-test-evidence only (assigned). Checks run (runner-executed at head e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159, base d5609de3ca714202127f32430040c0d5f4623e87), all pass: lint 'python -m ruff check .' exit 0 with empty diagnostics; types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0 with empty diagnostics; full unfiltered suite 934/934 (baseline 932/932; delta is exactly the two new guard cases). Guard proofs judged as supplied, not re-requested: c1 differential - SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed red at base d5609de (the phrase 'open issues plus issues closed within' is absent from the base main claim) and green at head; c2 differential - DedupePoolDescriptionGuard.test_the_search_description_names_the_dedupe_pool red at base (no 'dedupe pool' in the description) and green at head; c6 mutation - an unused 'uuid' import in src/sofa/research.py turns tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check red (F401) and reverts green, proving the lint sensor is live; c7 mutation - emptying research_carry's digest turns ResearchCarryTests.test_it_records_each_command_and_its_output_in_order red under the full-suite run and reverts byte-identical, proving the c7 suite run is a live sensor. Criteria c1, c2, c6, c7 are all recorded pass. Sensor adequacy, the crux after the prior round rejected c1's cases for passing at base: this round's stronger guard is differentially proven red at base, and the c2 red-for-wrong-reason sensor defect (keys function,type) was not accepted as proof - a clean dedicated guard carries c2 instead. The change's own new path is executed: both new guard cases are in the head test inventory and collected by the 934-case suite. Tests are deterministic pure reads of SEARCH['function']['description'] with substring assertions matching the guarded wrong change (reversion to open-only wording); the retained query-guidance and then_answer sentences are unchanged context lines, preserved by the diff and not separately pinned - within this task's guarded scope and not a defect. Stale counts in the c1/c7 criterion text (773) were reconciled against the executed baseline (932 at d5609de) and do not affect the verdict; the binding claim, full unfiltered suite green, holds at 934/934. Missing evidence: src/sofa/planning.py and src/sofa/runner.py were not supplied, so the unchanged-predicate and unchanged-wiring invariants are verified only as diff absence. Unreviewed areas: none beyond those two unsupplied files; no other guarantee of this unit is touched by the diff. Round statement: this is a convergent correction round - previous_findings carried no records to restate, this report adds no new finding signature, and no open findings remain. Verdict decided by: zero open findings; every criterion I can check holds with executed evidence. A lack of findings means the checked scope found none, not a guarantee of correctness.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: a one-line wording change with two guard files and four executed criteria; one sitting sufficed.\", \"missing\": \"src/sofa/planning.py and src/sofa/runner.py were not supplied, so the task's unchanged-predicate and unchanged-wiring invariants could only be checked as diff absence, not from file contents.\", \"wanted\": \"The two invariant files (planning.py, runner.py) attached to the packet, so the unchanged invariants are verified from contents rather than inferred from the diff.\", \"cost\": \"Reading: diff, both new guard files, four guard proofs, verification records, test inventory. One reconciliation: the stale 773-count citation against the executed 934/934 and 932/932 baseline. No retries.\", \"friction\": \"Criterion text carrying stale suite counts (773) forced a baseline reconciliation the commands and claims alone would not need. No project rule forced unneeded work.\", \"cheaper\": \"yes\", \"notes\": \"Guard adequacy was the crux: the prior round's cases passed at base, so this round's verdict rests on the differentially proven stronger guard. Findings list is empty because every material gap checked resolved to executed evidence, not because scope was skipped.\"}, \"handover\": {\"done\": \"Perspective review-test-evidence of task sofa-f86d4fa09fd6e110a4a61c376df1e367 at head e60619ef3fa7ad04d8b729e1e0f07b1eb95d4159 (base d5609de3ca71): criteria c1, c2, c6, c7 all pass with executed evidence; guard proofs c1/c2 differential and c6/c7 mutation all pass; zero findings; verdict LGTM, change_risk low.\", \"remains\": \"Nothing for this perspective. The runner resolves and merges the remaining perspectives' reports; this input to the merge is LGTM with no open findings.\", \"next\": \"Runner merges this report with the other perspectives' verdicts; with no open findings anywhere, the task advances toward merge without another review round.\", \"decided\": \"Accepted c7 on executed 934/934 despite the criterion's stale 773 target: baseline d5609de is 932/932 and the diff adds exactly two collected guard cases; the binding claim is full unfiltered suite green. Rejected: failing the round on a stale count citation. Accepted substring guard assertions over exact-equality pins: the guards exist to sense the open-only reversion, which the differential proof demonstrates. Rejected filing a follow-up to pin the retained query-guidance/then_answer sentences: no defect, speculative coverage, not stateable as a fix or a new item.\", \"invariants\": \"No 'status' key added anywhere; src/sofa/planning.py:221-227 pool predicate, src/sofa/runner.py:413-421 tracker_for/limit=8/cap=800 and match shape {id,title,description} untouched by the implement diff; protected guard tests/sofa/test_research_search_description_guard.py untouched; new guards carry c1 and c2 only.\", \"verified\": \"Judged from runner-executed results and proofs, nothing re-run: lint and mypy exit 0 with empty diagnostics; suite 934/934 at head vs 932/932 at base d5609de; guard proofs show red at base and green at head for both description guards and mutation-applied red with byte-identical revert for the lint and full-suite sensors; both new cases appear in the head test inventory at revision e60619e.\", \"assumed\": \"The runtime pool predicate and tracker wiring match the task's quoted lines (files not supplied; inferred from diff absence and the stated invariants). The continuation description sentences are unchanged context lines, assumed preserved verbatim.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d' -> exit 0; description names closed-within-window rows and carries no open-only claim. Now exit 1 (`src/sofa/research.py:43` says 'Search the other open issues in this tracker').\nPYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard -> 2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
-  "master_sha256": "8463fc7cc021d892f2a490b34d37dfe1fc1b3ae414ba299078c5f4ed9fc8eb2b"
+  "master_sha256": "8463fc7cc021d892f2a490b34d37dfe1fc1b3ae414ba299078c5f4ed9fc8eb2b",
+  "notes": "Planning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

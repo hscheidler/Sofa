@@ -152,7 +152,10 @@ def step_selector(steps, name):
     else:
         labels = [PREFIX+name]
         excluded += [PREFIX+n for n in steps if n != name]
-    return labels, excluded, spec["type"]
+    # Planning queues are work-class-agnostic: an intake item filed as a chore, task or enhancement must
+    # still reach its entry/classification step. Delivery steps keep their issue-type filter.
+    type_ = spec["type"] if spec.get("delivery") or "process" not in spec else None
+    return labels, excluded, type_
 
 
 def ready(repo, env, steps, name, claim=False):
@@ -1742,7 +1745,10 @@ class Controller:
             elif len(self.workers) - classifiers >= delivery_cap:
                 continue
             slots = spec.get("slots", [])
-            occupied = {w.info.get("model") for w in self.workers.values()}
+            # Only another classifier occupies a classifier model slot; a delivery worker on the same model
+            # must not starve the reserved classification workers indefinitely.
+            occupied = {w.info.get("model") for w in self.workers.values()
+                        if str(w.info.get("step") or "").split(".")[-1] in CLASSIFIERS_SET}
             available = [s for s in slots if s not in occupied and
                          (s not in self.unavailable or self.unavailable[s][0] <= time.monotonic())]
             if self.last_slot in available and len(available) > 1:

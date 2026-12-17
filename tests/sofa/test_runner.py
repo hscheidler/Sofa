@@ -1343,6 +1343,29 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "iteration limit"):
             self.ledger.begin_request(run, PRIMARY, 12, 8)
 
+    def test_dispatch_refuses_a_record_without_metadata_sofa_by_name(self):
+        from unittest.mock import Mock
+
+        from sofa.runner import dispatch
+
+        route = {"model": "fixture:free", "provider": "fixture", "input_usd_per_token": 0,
+                 "output_usd_per_token": 0, "max_input_tokens": 1000, "max_output_tokens": 1000}
+        bundle = {"step": "separate-defects", "process": "internal-intake", "queue": "internal-issues",
+                  "next": None, "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                  "tokens": 1000, "iterations": 1, "allowance": 1, "source_path": "internal",
+                  "reserve_usd": 0, "routes": [route], "timeout": 60, "policy": {},
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0,
+                                      workspace_bytes=0, min_free_disk_bytes=0)}
+        row = {"id": "intake-item", "status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Pull intake", "description": "body", "labels": ["sofa:q-internal-issues"],
+               "metadata": {}}
+        with patch("sofa.runner.subprocess.check_output",
+                   return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'):
+            with self.assertRaisesRegex(Refused, "invalid trusted intake record: intake-item"):
+                dispatch(self.ledger, FakeStore(row), Mock(), Mock(), bundle, routes=[route],
+                         output_cap=1000, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=lambda **kwargs: "", owned=("intake-item", PROJECT_ACTOR))
+
     def test_the_planning_contract_is_surfaced_for_a_reask(self):
         # A reply with the right JSON shape but a nested slip the step contract rejects (an empty design) must
         # come back as a ValueError so the research loop re-asks it, not as a hard failure of the step.
@@ -1353,6 +1376,97 @@ class AccountingTests(unittest.TestCase):
             validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "  "}))
         out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
         self.assertEqual(out["design"], "Define the trigger graph")
+
+    def test_separate_defects_answers_still_skip_the_planning_contract(self):
+        # Task invariant "separate-defects still unchecked": the delegated final block routes
+        # every step through validate_step, whose gate keeps category-only answers out of
+        # checked_output. Wrong change guarded: dropping or flipping the gate sends a
+        # classification answer through the planning contract, which refuses it and would
+        # fail every intake classification step.
+        pin_ = {"step": "separate-defects", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "separate-defects", "classes": ["enhancement"], "dispositions": ["assessed"]}
+        with patch("sofa.planning.checked_output",
+                   side_effect=AssertionError("planning contract applied to a separate-defects answer")):
+            out = validate_step(pin_, item, bundle, {}, json.dumps(answer()))
+        self.assertEqual(out["work_class"], "enhancement")
+
+    def test_the_final_block_fails_after_the_corrective_budget_is_spent(self):
+        # C1/C4 sensor for the delegated final block. Dispatch's closing planning check must surface the
+        # checked_output refusal as ValueError (validate_step's conversion), the corrective loop must
+        # re-ask the slip while budget lasts (gateway.py catches ValueError only), and the spent-budget
+        # final answer must fail the step without another re-ask. Red at base: the inline final block
+        # raises bare diwan.Refused for the same text.
+        from unittest.mock import Mock
+
+        import hashlib
+
+        from sofa.gateway import local_json
+        from sofa.runner import dispatch
+
+        route = {**FREE, "max_output_tokens": 10000}
+        bad = json.dumps({**answer(), "design": "  "})
+        rounds, asks = [], []
+
+        def infer(request, route_, messages, cap, **kwargs):
+            rounds.append(len(messages))
+            asks.append(" ".join(m.get("content") or "" for m in messages if m.get("role") == "user"))
+            # A non-research step runs with source=None, so every round must finish "stop": a tool_calls
+            # reply raises Refused in _completion before the corrective loop is ever reached.
+            return request, route_, 5, 5, [dict(finish_reason="stop",
+                                                message=dict(role="assistant", content=bad))]
+
+        def transport(**kwargs):
+            body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
+                                 {"model": kwargs["model"], "max_tokens": 64,
+                                  "messages": [{"role": "user", "content": "Go."}]}, 5)
+            return body["choices"][0]["message"]["content"]
+
+        gateway = Mock(infer=infer)
+        bundle = {"step": "design", "process": "internal-intake", "queue": "fixture", "next": None,
+                  "version": "fixture", "skill": "fixture", "skill_version": "fixture", "tokens": 100000,
+                  "iterations": 8, "allowance": 2, "source_path": "fixture", "source_file": None,
+                  "reserve_usd": 0,
+                  "prompt": "Define done.", "routes": [route],
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
+                                      min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
+        row = {"status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Delegate the final block", "description": "fixture description",
+               "labels": ["sofa:q-fixture"],
+               "metadata": {"sofa": {"schema_version": 1, "next_step": "design",
+                                     "source": {"path": "fixture", "revision": "0" * 40,
+                                                "entry_sha256": hashlib.sha256(
+                                                    b"fixture description").hexdigest()}}}}
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'),
+              patch("sofa.runner.planning_input", return_value=""),
+              patch("sofa.planning.step_context", lambda *args, **kwargs: {}),
+              patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": ""}, True))):
+            with self.assertRaisesRegex(ValueError, "missing text: design"):
+                dispatch(self.ledger, FakeStore(row), Mock(), gateway, bundle, routes=[route],
+                         output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=transport, owned=("task", PROJECT_ACTOR))
+        self.assertEqual(len(rounds), 2)   # initial slip + one corrective re-ask; the failure is not re-asked
+        self.assertTrue(any("was rejected" in text and "missing text: design" in text for text in asks[1:]))
+        with self.ledger.transaction() as db:
+            run_id, state = db.execute("SELECT id, state FROM runs").fetchone()
+        self.assertNotEqual(state, "done")
+        usage = self.ledger.usage(run_id)
+        self.assertEqual(len(usage), 2)
+        self.assertTrue(all(row["state"] == "settled" for row in usage))
+
+    def test_checked_output_keeps_one_call_site_inside_validate_step(self):
+        # C3 sensor: the delegation leaves exactly one checked_output import in runner.py, inside
+        # validate_step, so the corrective loop and the final answer share one policy copy; the
+        # mount-and-forward helper is the single place that contract is applied. Red at base: dispatch
+        # carried its own inline import and call, so the same policy was applied twice.
+        text = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("from .planning import checked_output"), 1)
+        self.assertGreater(text.index("from .planning import checked_output"), text.index("def validate_step"))
+        # The helper name itself contains the callee name, so an unanchored count reads it as a second
+        # site; pin the one forwarded application and the absence of any direct use in dispatch.
+        self.assertEqual(text.count("_tree_checked_output(checked_output"), 1)
+        self.assertNotIn("checked_output", text[text.index("def dispatch("):])
 
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
@@ -1449,6 +1563,47 @@ class AccountingTests(unittest.TestCase):
             controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
+
+    def test_planning_selector_accepts_any_issue_type_while_delivery_keeps_its_filter(self):
+        from sofa.controller import step_selector
+
+        planning = {"internal-intake.separate-defects": dict(
+            type="chore", queue="internal-issues", cursor="separate-defects", first=True,
+            process="internal-intake", timeout_seconds=60)}
+        labels, excluded, type_ = step_selector(planning, "internal-intake.separate-defects")
+        self.assertEqual(labels, ["sofa:q-internal-issues"])
+        self.assertIsNone(type_)
+        delivery = {"implement.implement": dict(
+            type="task", queue="ready-for-implementation", cursor="implement", delivery=True,
+            process="implement", timeout_seconds=60)}
+        self.assertEqual(step_selector(delivery, "implement.implement")[2], "task")
+
+    def test_a_busy_delivery_model_does_not_starve_the_classifier_slot(self):
+        from sofa.controller import Controller
+        from sofa.controller import Worker
+        from sofa.storage import Store
+
+        folder = self.path.parent
+        store = Store(folder)
+        store.create(id="intake-1", title="unclassified", issue_type="task",
+                     labels=["sofa:q-intake"])
+        steps = {"internal-intake.separate-defects": dict(
+            type="task", queue="intake", cursor="separate-defects", first=True,
+            timeout_seconds=60, model="pool-model", slots=["pool-model"])}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"classifier.jsonl"),
+              patch("sofa.controller.activity"),
+              patch("sofa.controller.concurrency_limits", return_value=(12, 4)),
+              patch("sofa.project_planner.health", return_value=("pool-model", None, [], None)),
+              patch("sofa.controller.subprocess.Popen")):
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "3",
+                                             "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.workers["busy"] = Worker(
+                dict(step="implement.implement", issue="busy", started_at=time.time(),
+                     step_log=str(folder/"busy.jsonl"), model="pool-model"),
+                time.monotonic() + 60, [])
+            controller.decisions_at = controller.cursor_at = float("inf")
+            controller.advance()
+            self.assertIn("intake-1", controller.workers)
 
     def test_worker_count_comes_from_the_profile_per_project_limit(self):
         from sofa.controller import Controller, concurrency
