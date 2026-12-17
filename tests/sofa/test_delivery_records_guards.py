@@ -6,11 +6,14 @@ kind=executable done criteria through ``checks.run_criteria`` and stores
 ``d["criterion_records"]`` bound to the head that ran them. verify-done
 forwards those stored records to ``check_verification``, so a verdict
 contradicted by an executed nonzero-exit record routes to correct/park and
-never reaches verify-quality. The round-1 cases in
-``tests/sofa/test_delivery_records.py`` cannot fail under either wrong
-change: one assertion is always true, and the other matches ``records=``
-inside ``criterion_records=records``. These cases are the load-bearing
-sensors instead.
+never reaches verify-quality. Both round-1 source cases in
+``tests/sofa/test_delivery_records.py`` are load-bearing sensors too:
+the wiring-deletion mutant fails CheckBuildRecords via its assertIn
+"from .checks import run_criteria", and the two-argument gate-call
+mutant fails VerifyDoneWiring via its assertIn
+"check_verification(out, defined, records=records)"; the runner
+recorded proof=pass for both mutants. The focused cases below stand
+beside them as belt-and-braces sensors for the same two promises.
 """
 
 import inspect
