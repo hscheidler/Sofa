@@ -1,0 +1,281 @@
+{
+  "schema": 1,
+  "id": "sofa-a7zvgqni6lm7bo32",
+  "rev": 38,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:4",
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.reproduce:1",
+    "sofa:deferred:internal-defect.classify:4"
+  ],
+  "updated": "2026-12-15T17:10:31Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "6f51e8e7bc28937110dc82b93e5c6f23e5764f06caa0a714a6c7f9582f48cde9"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-3b8159eeb2bcda1fa6bf77fed1840257",
+        "pull_request": 185,
+        "signature": "3ef62d138dccdc5fc266e292c2f2ce171c4f3cd820e1dde87d09030bc90abfc0",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/install/install.py, install_gateway: subprocess.run([str(python), '-c', 'import litellm.proxy.proxy_server'], capture_output=True) (probe block, ~install.py:146-148 at head)"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified at revision 0777bf7 (/source). src/install/install.py:126 defines install_gateway(prefix). Probe at install.py:140-141: subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"], capture_output=True) \u2014 no timeout arg; returncode==0 gates 'gateway present'. Sibling pip repair at install.py:146-147 carries check=True, timeout=1800 and except (OSError, subprocess.SubprocessError) at install.py:148. Only _note/_log naming differs base vs head (base shows _note, install.py:130/133/139/145/148/150), so reporter's attribution 'pre-existing-unrelated' matches. grep -rln install_gateway over /source/tests found no test reference; tests/install exists but does not touch install_gateway, so nothing bounds the probe in CI. Reporter's observation of hang is not reproduced (no run performed); the missing-timeout code fact is confirmed directly.",
+      "step_runs": [
+        "6e9356c0f4f64f56ac68f0449494102a",
+        "1a8c1148ca394093a4e4d2d7c11547f9",
+        "c8cc82f41f914264ad0dab362a5719ee",
+        "ecd71550874947aeb1f1a3a426bfb588",
+        "51a78d6becf34d759c356fa99f2d9d30",
+        "eb2b543b8f4440e280d4a1b0f146dd93",
+        "0daac294b965410394c1c1a17993321c"
+      ],
+      "last_step_run": "d902d45da39545d59a6f03747a0f43cc",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Same unguarded probe call as sofa-za2sby55lkc7etfb, different defect. This item: child starts, import hangs, no timeout -> indefinite hang (src/install/install.py:140-141, no timeout= arg; sibling pip call src/install/install.py:146-147 has timeout=1800). Candidate: spawn raises OSError/PermissionError -> install aborts, probe never runs. Different trigger, different observed behavior, different guard. Fix here (timeout=60 + except (TimeoutExpired, OSError)) would also close the candidate's case, so they are related, not duplicates; candidate's fix (except OSError only) does not resolve this hang. No other candidate matches: all remaining hits are subprocess-bounding findings in src/sofa/checks.py, src/sofa/research.py, src/sofa/gateway.py/project_config.py, or install/gateway text that is not this probe.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ooj42dqwyotof7xm",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-rvblvfblqleheoyr",
+          "sofa-smnc3ycmmikvmes5",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-uzki6545icvlhump",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-za2sby55lkc7etfb",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "impl": {
+        "branch": "sofa/task-sofa-a7zvgqni6lm7bo32",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a7zvgqni6lm7bo32",
+        "head": "a54e48008537e0f7a88215f81a1264b527efd4b8",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_probe_subprocess_run_is_time_bounded (tests.install.test_install_gateway_probe_timeout_guard.InstallGatewayProbeTimeoutGuard.test_probe_subprocess_run_is_time_bounded)",
+                "AssertionError: Regex didn't match: 'timeout\\\\s*=' not found in 'subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],\\n                      capture_output=True)' : probe subprocess.run must pass a timeout; an unbounded probe hangs the whole install command: subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 937,
+                "passed": 936,
+                "failed": 1
+              },
+              "failures": [
+                "test_probe_subprocess_run_is_time_bounded"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/install/test_install_gateway_probe_timeout_guard.py",
+        "observation": "the new test fails: test_probe_subprocess_run_is_time_bounded",
+        "scenario": "install --gateway, opt-in gateway install. Gateway venv exists (or fresh). Venv python starts but hangs on import litellm.proxy.proxy_server (slow/network fs, import-time deadlock, wedged interpreter). install_gateway reaches probe subprocess.run, src/install/install.py install_gateway (~line 146 at head a54e480).",
+        "expected": "Contract: probe subprocess time-bounded like sibling pip call (pip carries check=True, timeout=1800, 8 lines below probe). Timeout or probe failure treated as venv not installed; bounded pip repair path runs, or degradation line on stderr. Source: filed defect report (found independently in review of sofa-3b8159eeb2bcda1fa6bf77fed1840257 / PR #185), suggested fix: subprocess.run(..., timeout=60) in try/except subprocess.TimeoutExpired + OSError.",
+        "observed": "Probe subprocess.run carries no timeout parameter (capture_output only). Child import hang -> install_gateway never returns -> whole install command hangs until operator kills process. Sibling pip call bounded, probe not. Code identical at base 0777bf7f and head a54e480 (only _note->_log renames nearby).",
+        "diagnostic_gaps": [
+          "install.py probe emits no log before/after probe run; wedged probe gives operator no breadcrumb naming the hung subprocess",
+          "no timeout/duration observability on the probe; once hung, no output distinguishes probe from pip repair phase",
+          "no test exercises install_gateway (network/venv dependent), so nothing bounds or detects this call in CI either",
+          "reproduction needed no reporter log, dump or manual inspection beyond report text: symptom is structural in code; but code base produces no probe diagnostics itself, which triggers the operations step"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Reproduction oracle (test_probe_subprocess_run_is_time_bounded) maps to the probe in install_gateway whose source a timeout= must appear within. Reading each revision's install_gateway body as the same check, the probe first appears in b2b6688, and it appears there without a timeout. e6f82b5, the parent, has install_gateway but no python import probe at all, so the scenario cannot occur there: only the pip call exists, and it carries timeout=1800. Therefore the non-failing bound is e6f82b5, and the failing bound is b2b6688, the next commit that touches src/install/install.py.",
+        "handover": {
+          "assumed": "The head revision a54e480 named by the item is not in this checkout (git reports a bad object); it is the task branch, which is absent here. I assumed that no commit after 0777bf7f re-adds a timeout to the probe; the worktree's failing test run is the evidence for that, not a check I ran in /source.",
+          "decided": "I marked this defect as `introduced` rather than `newly-exposed` or `pre-existing-unrelated`. The probe subprocess.run exists nowhere before b2b6688: e6f82b5's install_gateway only runs a bounded pip call. b2b6688 is the change that added the unbounded probe, so the unbounded `subprocess.run(...)` at install.py:198 (now install.py:140-141 at HEAD 0777bf7f) is the line that introduced the behaviour; the change did not merely make older code reachable. I rejected the reporter's `pre-existing-unrelated` attribution because, while it is true relative to the reviewed PR (sofa-3b8159eeb2bcda1fa6bf77fed1840257 / PR #185), it is false relative to repository history.",
+          "done": "bisect-blame completed for work item sofa-a7zvgqni6lm7bo32. Introducing change identified: commit b2b668813786dac561ede73924b94c033b0d7d2a, 'Install the gateway with its proxy extras', authored by hscheidler at 2026-12-11 17:33:48 -0800, whose parent is e6f82b50c671ab4729b2d20395fea549231f7fa6. That commit is an ancestor of the item's revision 0777bf7f9ea4153f0be02ca813470878e5a61318, and it added line src/install/install.py:140-141 (line 198-199 in b2b6688), the probe `subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"], capture_output=True)`.",
+          "invariants": "Do not edit or skip tests/install/test_install_gateway_probe_timeout_guard.py: it is the reproduction sensor, and it is not present in /source, so it could not be read. Leave the sibling pip call's timeout=1800 and its `check=True` intact. Do not change GATEWAY_REQUIREMENT in this step. The item's fix is a later step's; this step only attributes the defect to its introducing change.",
+          "next": "Mark change b2b6688 as introducing this defect in the store with attribution `introduced`, so that its step runs and cost are attributed to it (\u00a72d). Then open the fix step for src/install/install.py install_gateway, and add `timeout=60` to the probe subprocess.run inside try/except (subprocess.TimeoutExpired, OSError), treating a timeout or a failure as 'not installed'.",
+          "remains": "1. Store record: b2b6688 is not yet marked defective in the store, because no store-write tool is available in this step; only this report records it. 2. No tests were run at any revision: /source has no tests/install/test_install_gateway_probe_timeout_guard.py, and the worktree (work/sofa-a7zvgqni6lm7bo32) is not reachable from this sandbox. Each revision's outcome therefore comes from reading code, not from running the sensor. 3. The fix itself belongs to a later step and was not attempted.",
+          "verified": "`git blame -L 126,152 src/install/install.py` at HEAD 0777bf7f: lines 140-141 are owned by b2b66881, and the surrounding `_note` lines are split between e6f82b50 and b2b66881. `git show b2b6688 -- src/install/install.py` shows the probe added as an `if subprocess.run(...)` with no timeout argument, and commit b2b6688's parent is e6f82b5 (`git log --format='%h %p %s' -1 b2b6688`, which prints `b2b6688 e6f82b5 Install the gateway with its proxy extras`). e6f82b5's `install_gateway` body contains no import-probe line. The per-revision check for `timeout=` in the probe block returns `no probe` for e6f82b5 and `probe NO-TIMEOUT` for b2b6688, 2f95d97, f270707 and 0777bf7f. `git merge-base --is-ancestor b2b6688 0777bf7f` says yes. `git log --oneline e6f82b5..0777bf7f -- src/install/install.py` lists only b2b6688, f270707 (drop link_tools) and 2f95d97 (drop unused os import); the last two do not touch install_gateway. `git grep -rn install_gateway tests` at 0777bf7f finds no reference, so no test bounds the probe in CI."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Spent on: git blame of the function; reading four revisions' install_gateway bodies; trying to locate the task worktree and failing.",
+          "fit": "Right-sized: one function, one call, nine commits on the file. A single blame plus a parent/child diff resolved it.",
+          "friction": "The reproduction test file named by the item is not in /source, and the worktree path is unreachable, so I had to re-derive the oracle as a regex over the probe block instead of running the actual test. The step invites bisecting by building each revision, but this defect is structural (a missing keyword argument) and a full build per revision would have cost far more than the code read that settled every bound.",
+          "missing": "The reproduction test file tests/install/test_install_gateway_probe_timeout_guard.py and the task worktree containing it, plus the branch head a54e480 (bad object in /source). A store-write tool to record the blamed change.",
+          "notes": "The reporter's `pre-existing-unrelated` attribution is correct only with respect to PR #185, not with respect to history: the probe did not exist before b2b6688.",
+          "wanted": "Have the runner mount the reproduction test and the task worktree into /source, and provide a store-write call that marks a change defective; then the oracle could be run per revision instead of approximated from source reads and the attribution could be stored, not just reported."
+        }
+      },
+      "diagnostics": [
+        "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+        "sofa-65ef4d535d819fa0605b9cc463a40409"
+      ],
+      "assessment": {
+        "basis": "- Read /source/src/install/install.py:126 install_gateway. - Probe install.py:140-141: subprocess.run([...import litellm.proxy.proxy_server], capture_output=True). No timeout kwarg. - Sibling pip call install.py:146-147 has check=True, timeout=1800, except (OSError, subprocess.SubprocessError) install.py:148. - Opt-in only: --gateway flag install.py:157-159. No other caller: grep install_gateway finds only this file. - Hang requires wedged child import: rare path. - Workaround: omit --gateway, or kill process. Minor criteria matched: real defect, workaround exists, rare occurrence, one localized function. Not major: no primary workflow broken, single caller pattern. - No test at /source: tests/install has only __init__.py, test_install.py; grep install_gateway in /source/tests empty. Guard test exists only on task branch, not in this checkout. - Not run by me: hang not executed; absence of timeout is the checked fact. Sensor failure cited from item last_check, not reproduced here.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "tests/install/test_install_gateway_probe_timeout_guard.py",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert single-file patch to src/install/install.py. No data, no migration, no consumer state. Prior state restored by revert.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Install command cannot hang. Probe bounded like sibling pip call."
+      },
+      "design": "Add an explicit timeout to the gateway reachability probe and treat a timing-out probe as 'gateway not installed', so the existing bounded pip repair path runs.\n\nChange in src/install/install.py install_gateway (probe at install.py:140-141):\n```python\ntry:\n    present = subprocess.run([str(python), \"-c\", \"import litellm.proxy.proxy_server\"],\n                             capture_output=True, timeout=60).returncode == 0\nexcept (subprocess.TimeoutExpired, OSError) as exc:\n    _note(f\"gateway probe failed ({exc}); repairing\")\n    present = False\nif present:\n    _note(f\"gateway present: {binary}\")\n    return target\n```\nThen fall through to the existing pip install (install.py:146-148), whose check=True, timeout=1800 and except (OSError, subprocess.SubprocessError) stay byte-identical. If pip then succeeds, install_gateway returns target; if it fails, the existing _note degradation line fires and returns None. No new CLI surface, no caller-visible change on the success path.\n\nTimeout value: 60s, not 1800s. The sibling pip call does network work and deserves 1800s; the probe is one import in a venv that already started. 60s bounds a wedged import while leaving room for a slow network filesystem. This is a judgement recorded as an assumption (no measurement of cold-import time on a network FS was made).\n\nRejected alternative: raise/abort the whole install on probe timeout (propagate TimeoutExpired or return None without repair). Rejected because the probe is only a heuristic reachability check; an import that is slow once is often repaired by the bounded pip install, and aborting converts a recoverable partial venv into a failed install. Also rejected: a process-wide alarm/thread watchdog - heavier, no unit-testable seam, and it cannot distinguish this child from the pip child.\n\nRejected alternative: reuse timeout=1800 for the probe. Rejected because it reproduces the reported indefinite hang in practice (30 min is indistinguishable from a hang for an operator) and gives no distinct meaning to the two calls.\n\nAlso rejected: adding a new _note before the probe as observability. The repair path already prints 'installing the LiteLLM gateway (needs network)' (install.py:145), which names the phase after a probe timeout; the missing probe-diagnostics gap is already filed as an operations item (sofa-3ff7d70a898451192cf8f256f1a3c55e / sofa-65ef4d535d819fa0605b9cc463a40409 in the item's diagnostics).\n\nBoundaries that must not change: probe success semantics (returncode == 0 -> 'gateway present', return target, pip not run); pip call flags and timeout; venv creation path; install() and its launcher/config outputs; tests/install/test_install.py ExistingArtifactsTest (protected, sofa-eaeffda7691d058ee49f227bf24efeab) untouched; no public/CLI change - --gateway flag behaviour only gains a bound.\n\nTouchpoints: src/install/install.py (one function, ~4 lines changed) + one protected test. Cost band s holds. Risk low per vocabulary: one function, local fix, existing test pins behaviour (reproduction sensor), no API change, readily reversible via git revert of one file.",
+      "done_criteria": [
+        {
+          "artifact": "tests/install/test_install_gateway_probe_timeout_guard.py::test_probe_subprocess_run_is_time_bounded",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install_gateway_probe_timeout_guard (reproduction sensor, present on task branch only)",
+          "expected": "exit 0; regex 'timeout\\s*=' matches the install_gateway probe subprocess.run call",
+          "id": "C1-probe-time-bounded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new protected test in tests/install/ added by implement step",
+          "check": "unit test: mock install.subprocess.run to raise subprocess.TimeoutExpired on probe call, success on pip call; call install_gateway(prefix)",
+          "expected": "pip repair subprocess.run invoked once; install_gateway returns venv target path (or None only if pip path fails); no exception escapes",
+          "id": "C2-timeout-degrades-to-repair",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:139-143",
+          "check": "grep -n 'except (subprocess.TimeoutExpired' src/install/install.py && grep -n 'timeout=' around probe block",
+          "expected": "probe call wrapped in try/except that catches TimeoutExpired; probe carries an explicit timeout argument",
+          "id": "C3-probe-except-timeout",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/install/install.py:146-147",
+          "check": "grep -n 'check=True, timeout=1800' src/install/install.py",
+          "expected": "exit 0; pip repair call unchanged",
+          "id": "C4-pip-timeout-intact",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/install/install.py:140-142",
+          "check": "unit test: mock probe subprocess.run returning returncode 0; call install_gateway",
+          "expected": "returns target, emits 'gateway present: <binary>' note, pip never invoked (unchanged success path)",
+          "id": "C5-probe-success-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install.py::ExistingArtifactsTest",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install",
+          "expected": "exit 0; C8 artifact/launcher assertions unchanged",
+          "id": "C6-install-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "whole repo",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "937 total, 0 failed; no new ruff/mypy diagnostic from python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
+          "id": "C7-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-probe-time-bounded",
+            "C3-probe-except-timeout",
+            "C4-pip-timeout-intact",
+            "C7-full-suite"
+          ],
+          "depends_on": [],
+          "description": "Bound the gateway reachability probe in install_gateway, src/install/install.py:140-141. Replace the bare `if subprocess.run([...import litellm.proxy.proxy_server], capture_output=True).returncode == 0:` with a try block computing `present = subprocess.run([...], capture_output=True, timeout=60).returncode == 0`, and `except (subprocess.TimeoutExpired, OSError) as exc:` that emits one `_note(f\"gateway probe failed ({exc}); repairing\")` and sets `present = False`. Gate `if present:` then the existing 'gateway present: {binary}' note and `return target` at install.py:142-143. On timeout/failure fall through unchanged to the pip repair block install.py:144-148; do not edit that block. Must hold: probe carries explicit timeout; TimeoutExpired and OSError caught; probe success path unchanged (returncode 0 -> return target, pip not run); pip call keeps check=True, timeout=1800 and its except; no exception escapes install_gateway on probe timeout; line style passes pinned ruff (no ignores, pyproject.toml:8-15). Falsified if TimeoutExpired propagates, if probe lacks timeout, or if success path skips/changes.",
+          "key": "t1-probe-timeout",
+          "title": "Add timeout=60 and try/except to the gateway probe",
+          "touchpoints": [
+            "src/install/install.py:140-143 (probe block)",
+            "src/install/install.py:146-148 (pip block, read-only, must stay byte-identical)",
+            "tests/install/test_install_gateway_probe_timeout_guard.py (protected sensor, read-only)"
+          ]
+        },
+        {
+          "criteria": [
+            "C2-timeout-degrades-to-repair",
+            "C5-probe-success-unchanged",
+            "C6-install-regression",
+            "C7-full-suite"
+          ],
+          "depends_on": [
+            "t1-probe-timeout"
+          ],
+          "description": "Add a mock-based unit test file under tests/install/ (suggested tests/install/test_install_gateway_probe_repair.py, added by the implement step) that calls install_gateway with mock.patch on install.subprocess.run and a temp prefix containing the gateway venv python file. Case A (C2): probe call raises subprocess.TimeoutExpired, pip call returns a success stub -> pip subprocess.run invoked exactly once, install_gateway returns the venv target path, no exception escapes. Case B (C5): probe call returns returncode 0 -> install_gateway returns target, pip never invoked, 'gateway present: <binary>' note emitted (capture via mock on install._note or redirect stderr). Use call-order or command-based side effects so probe and pip calls are distinguishable; do not weaken the protected sensor file. Must hold: tests green together with the full suite and lint/type checks; sensor and tests/install/test_install.py untouched. Falsified if either case needs the real network or venv, or if a mocked timeout still escapes.",
+          "key": "t2-probe-tests",
+          "title": "Pin timeout-repair and success paths with mocked unit tests",
+          "touchpoints": [
+            "tests/install/test_install_gateway_probe_repair.py (new, C2/C5)",
+            "src/install/install.py:126-152 (read-only)",
+            "tests/install/test_install.py:72 (ExistingArtifactsTest, protected, read-only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-c0e294d738e68aef636f3bc4250ce962",
+        "sofa-db1d282a6b558a3e5a663cd0ee988183"
+      ],
+      "duplicate_sources": {
+        "sofa-vcbkduulgeuoourx": "Independently found by the review of sofa-f3deb4108756fe85e52bd371f5fb78f6 (pull request #244) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/install/install.py:148-155 (head; base ~141-142), probe subprocess.run inside install_gateway\nscenario: A host has a gateway venv whose bin/python exists but stalls at startup or floods output when asked to import litellm.proxy.proxy_server; the operator runs sofa install --gateway.\nexpected: The probe subprocess is bounded in time and captured output so a stalled or runaway interpreter cannot hang the install.\nobserved: subprocess.run([...], capture_output=True) carries no timeout and no output bound; a hung child blocks install() indefinitely while holding the capture pipes. The change wraps the call in except OSError but leaves the argument list unchanged, as the task requires.\nevidence: Diff shows only try/except OSError added around the existing call; verifier confirms no timeout added; task text assigns timeout ownership to sofa-a7zvgqni6lm7bo32; guard C5 pins the argv but no bound.\nsuggested fix: Resolve in sofa-a7zvgqni6lm7bo32: add a bounded timeout (and if needed an output bound) to the probe call there. Deliberately not fixed in this change \u2014 the task forbids touching the timeout here."
+      }
+    }
+  },
+  "master_sha256": "0937af6583e8d5c6a3bbbea848e3def544bc23fc15b5123ea67fa739acdb6d36",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged"
+}
