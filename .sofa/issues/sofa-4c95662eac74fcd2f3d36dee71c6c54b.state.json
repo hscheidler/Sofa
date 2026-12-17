@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:21:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "91d6aecd575e46e8890d6cf760c11e12",
+      "parent": "sofa-hvok4yaplgap6dqy",
+      "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- src/sofa/research.py:210-219 check_sandbox: subprocess.run(timeout=5), no try/except. Only nonzero returncode -> Refused.\n- Sibling inspect_source converts: src/sofa/research.py:348-353 catches subprocess.TimeoutExpired. Contract inconsistency confirmed in code.\n- Missing bwrap precluded at this revision: src/sofa/research.py:137-140 raises Refused before spawn. FileNotFoundError needs unshare/prlimit absent. Reporter's bwrap case not reachable here.\n- Callers unguarded: src/sofa/project_planner.py:440 check_research -> check_sandbox; health calls check_research (:155-162).\n- controller ERRORS already catches subprocess.SubprocessError (src/sofa/controller.py:43). So escape is caught, loud, not crash. Only message degrades: no probe name.\n- No test covers check_sandbox: grep tests/ no hit. Sensor file tests/sofa/test_research_sandbox_failure_contract.py absent at f8a4a0a5.\n- Runner unit-tests red: TimeoutExpired and FileNotFoundError escape both sensors (impl.last_check.unit-tests, 873 passed / 2 errors).\n- Reporter cites contract \"C6\": no doc in checkout matches (grep docs/ src/ empty). Contract reporter-asserted.\n- Severity match: minor criteria \"missing diagnostic\", loud failure, rare path, localized blast radius. Boundary respected: no wrong results, no data loss.\n- Priority factors: impact degraded/rare with workaround, lowers; effort small (one function, one new test), raises; risk medium, lowers slightly. Balance: low.\n- Not performance: failure contract, not throughput.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "impl.last_check.unit-tests (tests/sofa/test_research_sandbox_failure_contract.py::CheckSandboxFailureContract::test_timeout_surfaces_as_refused, ::test_spawn_failure_surfaces_as_refused; 2 errors, exit 1)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Is the Refused-name-the-probe contract documented anywhere (reporter cites C6, no doc found)? Confirm before wording the Refused message.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single commit on src/sofa/research.py:210-219 plus new test file. No data, no on-disk state, no consumer format. Prior behavior returns exactly. Verified: no persisted artifact written by check_sandbox (research.py:210-219 writes nothing).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Sandbox timeout/spawn failure should name probe. Now escapes raw. Diagnostics only."
+      },
+      "pool": "chufu",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "done_criteria": [
+        {
+          "artifact": "git diff 0d5512e0 -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py",
+          "check": "diff property: `git diff <base> -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` prints nothing",
+          "expected": "empty diff: fix confined to src/sofa/research.py; check_sandbox signature, Refused type, health/check_research/controller ERRORS untouched (project_planner.py:440, :154-162, controller.py:43)",
+          "id": "C1-boundary-diff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py:210-219",
+          "check": "no new TemporaryDirectory in check_sandbox at this revision; if the implement revision adds one, its OSError goes through the same conversion",
+          "expected": "at f8a4a0a5 check_sandbox creates no temp dir (read: 210-218 only subprocess.run), so no temp-dir clause is required; adding one would be unrequested scope",
+          "id": "C7-tempdir-scope",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa; tests/",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff and mypy exit 0 with no new diagnostic; unittest 875/875 pass (currently 873 passed, 2 errors). Hard rule at every risk level.",
+          "id": "C8-build-and-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-hvok4yaplgap6dqy",
+          "parent-child"
+        ],
+        [
+          "sofa-00628b1e8324c86db974050ccfa3d3c3",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/research.py:210-218 (docstring)"
+      ],
+      "next_step": "worktree",
+      "released_by": "91d6aecd575e46e8890d6cf760c11e12",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "diff property: `git diff <base> -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` prints nothing -> empty diff: fix confined to src/sofa/research.py; check_sandbox signature, Refused type, health/check_research/controller ERRORS untouched (project_planner.py:440, :154-162, controller.py:43)\nno new TemporaryDirectory in check_sandbox at this revision; if the implement revision adds one, its OSError goes through the same conversion -> at f8a4a0a5 check_sandbox creates no temp dir (read: 210-218 only subprocess.run), so no temp-dir clause is required; adding one would be unrequested scope\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff and mypy exit 0 with no new diagnostic; unittest 875/875 pass (currently 873 passed, 2 errors). Hard rule at every risk level.",
+  "master_sha256": "8113498535aeafb3ef71463a2e64948ba3f3932421f4fca352bdba3c809ce57c"
+}
