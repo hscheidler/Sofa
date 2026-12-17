@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "sofa-e0e7b3a9f6498ddb1c2d81a8d9d9d730",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e0e7b3a9f6498ddb1c2d81a8d9d9d730",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-17T14:06:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b9e185ab5939436eae0ddf14514121d3",
+      "parent": "sofa-h22rbqp3fwbtsakk",
+      "base": "164c96cbaab5a6b55b25dc41b99b976374f2a3b7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Mechanism confirmed in code. `/source/src/sofa/delivery.py:330-340` keys `review_result` by provided 64-hex signature, else raw `cause`, else digest([attribution, location, cause or scenario]). Free-text cause rewording -> distinct keys. Same block comment: restated finding \"must land on the same signature, or the rework loop would never converge\". Observed behavior breaks own documented contract -> defect, not enhancement.\n- `/source/src/sofa/promote.py:97-122` finding_status has addressed-marker reading only; no canonical signature field exists (`grep -rn finding_signature /source/src/sofa /source/tests/sofa` -> no hits). `/source/src/sofa` has no `review.py` (`ls | grep -c '^review.py$'` -> 0).\n- `/source/src/sofa/promote.py:472-508` review_convergence newcomer count depends on distinct keys; restatement inflates open-set growth and drives escalation.\n- Frequency from reporter only: ~19% of last-24h retros mention restated findings; one defect under three signatures; rework demanded guard present at head. Not re-measured here.\n- Severity criteria matched: degraded (rework rounds spent, false escalation, not corrupt data) + regular occurrence -> major. Boundary: not critical, no data loss, no blocked workflow with no workaround; not minor, wrong open-set counts are not cosmetic.\n- Risk criteria matched: several components touched (delivery.py keying, promote.py convergence, new signature module), thin coverage of restatement behavior, and existing pin contradicts the demanded change: `tests/sofa/test_review_convergence_guards.py:68` pins \"survived counts per signature; no restatement dedupe merges keys\". Boundary rule: thin coverage of changed behavior + contract change -> high.\n- Cost band l: new `sofa.review.finding_signature` API, delivery.py + promote.py keying change, new `tests/sofa/test_review_finding_identity.py`, plus pin restatement in convergence guards test. Several components, test surface rewritten not merely extended.\n- Priority factors: impact degraded internal rework loop, no blocked customer path -> raises to normal not high; cost l lowers; risk high lowers; balance stays normal (documented benefit to a supported workflow).\n- Value: ledger median completed item 0.046482 USD / 22 requests over 694 items; removing ~19% restatement waste and false gates across many runs clears that floor. Not not-worth-it.\n- performance_only false: defect fix, plus new already-addressed detection capability.\n- Missing checks: reproduction test `tests/sofa/test_review_finding_identity.py` absent at `/source`; task branch ref absent (`git -C /source rev-parse --verify --quiet origin/sofa/task-sofa-h22rbqp3fwbtsakk` -> rc=1); no suite run performed here; impl `last_check` unit-tests failed 6 (4 failures, 2 errors) on `sofa.review` import, so the fix side is red at its own head.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "measurement": "runner value_threshold: median_cost_usd 0.046482, median_requests 22.0, median_runs 10.0, sample_items 694, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Collapse restatements into one open finding, or keep the `tests/sofa/test_review_convergence_guards.py:68` per-signature no-merge pin? Acceptance requires both; plan step must pick pin restatement (counts per canonical signature) or narrow scope to already-addressed detection only. Rating unaffected; implementation shape only.",
+        "reversibility": "readily-reversible",
+        "rollback": "- \"git revert of delivery.py/promote.py keying restores raw-cause digest keys; no migration recorded in item\" - \"prior-round stored findings keyed by old raw-cause digest stay unreadable by new canonical keys; compatibility of the read path not verified\" - \"tests/sofa/test_review_convergence_guards.py:68 pin must be restored with the revert or convergence tests go red\"",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "above-threshold"
+      },
+      "pool": "chufu",
+      "process_version": "06085b6ae1c824d5618687c82f48784f302d069f9a2ff397eb63445459a904fa",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/delivery.py, docs/design/process-definition.md",
+          "check": "diff review of delivery.py:320-341 comment, docs/design/process-definition.md:150-170 signature row, and grep for canonical/already-addressed wording",
+          "expected": "Contract text names the canonical signature derivation and addressed-at-head marking, matching realized code. Stats the docs' existing signature rule (docs:162) instead of leaving it contradicted.",
+          "id": "c8",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Final gate: all three exit 0. Full unfiltered suite, zero failures, no new compiler/analyzer/sanitizer diagnostic. Count not pinned; pass condition is exit zero. Red now at impl head ec605d1: 6 failed (4 failures, 2 errors), all from the missing sofa.review import.",
+          "id": "c9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-h22rbqp3fwbtsakk",
+          "parent-child"
+        ],
+        [
+          "sofa-5ddd4eb277066a10c72dcce183894b6c",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "docs/design/process-definition.md",
+        "pyproject.toml",
+        "tests/sofa/test_inventory_parity.py",
+        "tests/sofa/test_inventory_collection_guard.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "b9e185ab5939436eae0ddf14514121d3",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-mu7pi5e5goneglcw",
+        "run": "b9e185ab5939436eae0ddf14514121d3",
+        "owner": "vscode",
+        "question": "Approve high risk for Contract/docs update and full-gate green? Rollback: - \"git revert of delivery.py/promote.py keying restores raw-cause digest keys; no migration recorded in item\" - \"prior-round stored findings keyed by old raw-cause digest stay unreadable by new canonical keys; compatibility of the read path not verified\" - \"tests/sofa/test_review_convergence_guards.py:68 pin must be restored with the revert or convergence tests go red\"",
+        "deadline": "2026-12-24T14:06:56+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "diff review of delivery.py:320-341 comment, docs/design/process-definition.md:150-170 signature row, and grep for canonical/already-addressed wording -> Contract text names the canonical signature derivation and addressed-at-head marking, matching realized code. Stats the docs' existing signature rule (docs:162) instead of leaving it contradicted.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Final gate: all three exit 0. Full unfiltered suite, zero failures, no new compiler/analyzer/sanitizer diagnostic. Count not pinned; pass condition is exit zero. Red now at impl head ec605d1: 6 failed (4 failures, 2 errors), all from the missing sofa.review import.",
+  "master_sha256": "edd1a82322d42eefe325467696c4ea8b151fe89a01c6ef1ca998f5b579b74f5b"
+}

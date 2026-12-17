@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-1e213293e390433cc166df3070a46ab6",
-  "rev": 434,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 461,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c934dd1fd6809e91a01d03f2",
-    "expires": 1797516782.604007
+    "token": "bdfc742760e198e7e1f89b40",
+    "expires": 1797519602.1733692
   },
   "priority": 0,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T13:13:02Z",
+  "updated": "2026-12-17T14:05:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1728,100 +1728,78 @@
             "criterion": "C1",
             "path": "tests/ottoman/test_reconcile_unreadable_state.py",
             "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
-            "wrong_change": "reconcile else-branch bare-parses the state half (base b3cda375 shape): corrupt issues/<id>.state.json raises out of reconcile instead of appending 'unreadable state: <file>' per pair and continuing the scan",
-            "evidence": "Case already in head a6c8467 inventory; referenced, not duplicated. Prior proof failed only because the revert target a5a0a57e5355 already contained the else-branch guard; corrected differential reverts to base b3cda375 where json.loads on b'{' raises JSONDecodeError out of reconcile. Passes at head (suite 1320/1320)."
+            "wrong_change": "reconcile else-branch bare-parses the state half: one corrupt issues/<id>.state.json raises JSONDecodeError out of reconcile and aborts the sweep instead of appending one 'unreadable state: <file>' entry per corrupt pair and continuing",
+            "evidence": "Case registered in head a6c84673 inventory; referenced, not duplicated. Recorded differential proof at head a6c84673: green at head, red with implementation reverted to a5a0a57e (base b3cda375 else-branch shape is bare json.loads). Oracle module imports Tracker (store exposes Tracker, not Store), so the C1 body executes."
           },
           {
             "criterion": "C2",
             "path": "tests/ottoman/test_reconcile_unreadable_state.py",
             "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
-            "wrong_change": "_state_or_problem drops the isinstance arm; valid non-object JSON reaches state.get and AttributeError aborts the sweep instead of two 'unreadable state:' entries",
-            "evidence": "Head inventory case; base b3cda375 else-branch bare parse yields 7 then AttributeError, so the case errors under differential proof."
-          },
-          {
-            "criterion": "C2",
-            "path": "tests/ottoman/test_reconcile_unreadable_state.py",
-            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_invalid_utf8_state",
-            "wrong_change": "_state_or_problem narrows the except tuple to json.JSONDecodeError; invalid UTF-8 aborts the sweep with UnicodeDecodeError",
-            "evidence": "Head inventory case; base read_text raises UnicodeDecodeError uncaught, case errors at base, passes at head."
+            "wrong_change": "the per-pair isinstance/non-object naming arm is dropped (base shape: bare json.loads succeeds on b'7' then state.get raises AttributeError out of the else-branch), so valid-JSON non-object halves abort the sweep instead of one 'unreadable state:' entry per pair",
+            "evidence": "Case in head a6c84673 inventory; differential proof on record (red at reverted a5a0a57e, green at head). Companions carry the same contract: test_reconcile_names_unreadable_state_and_continues (literal C2 scenario plus byte-identical check), test_reconcile_names_invalid_utf8_state (UnicodeDecodeError half), test_reconcile_names_unreadable_state_under_duplicate_id, test_reconcile_continues_past_a_corrupt_state_to_a_later_problem."
           },
           {
             "criterion": "launch-seam-named-finding",
             "path": "tests/sofa/test_launch_reconcile.py",
             "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises",
-            "wrong_change": "launch seam swallows the named finding back into 'Reconcile: failed:' or re-raises the sweep; head pins exactly one message with prefix 'Reconcile: unreadable state:' naming the damaged file",
-            "evidence": "Head-modified assertion per supplied diff; fails on base where reconcile() raises and the seam emits 'Reconcile: failed:'. Guard intent kept: reported, never raises, exactly one message, damaged bytes untouched."
+            "wrong_change": "the launch seam swallows the sweep back into one 'Reconcile: failed:' message or re-raises, instead of reporting exactly one 'Reconcile: unreadable state: <file>' finding naming the damaged half",
+            "evidence": "Head case (declared touchpoint) pins len(messages)==1, prefix 'Reconcile: unreadable state:', file named, no 'Reconcile: failed:'. At reverted base reconcile raises UnicodeDecodeError on b'\\xff\\xfe not utf-8', so the case fails differentially. Assertion strengthened, never weakened."
           },
           {
             "criterion": "launch-seam-exception-branch",
             "path": "tests/sofa/test_launch_reconcile_failure_path.py",
             "case": "tests.sofa.test_launch_reconcile_failure_path.LaunchReconcileFailurePath.test_a_raising_reconcile_is_reported_once_and_never_raises",
-            "wrong_change": "seam drops its catch so a genuinely raising sweep aborts startup, or emits zero or multiple messages",
-            "evidence": "New module from the supplied diff; keeps the except branch executed now that the corrupt-state scenario returns a finding. Mocked RuntimeError, so it passes at base and head by construction \u2014 a branch sensor, not a differential guard."
-          },
-          {
-            "criterion": "adopt-rev-fix-write-fault-branch-unexecuted",
-            "path": "tests/ottoman/test_reconcile_write_faults.py",
-            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_rev_fix_write_fault_is_named_and_the_report_survives",
-            "wrong_change": "_adopt invalid-rev arm drops its guarded rev-fix write; a faulted _atomic_write raises OSError out of reconcile and the sweep loses every problem behind the pair",
-            "evidence": "Case present in head inventory; prior set never seeded an invalid rev (review finding). Mutation fast path restores the base bare write in the head hunk.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "                state[\"rev\"] = 1\n                # A write fault is named for this pair, not raised: the sweep is a health report and must\n                # still return what it collected.\n                try:\n                    _atomic_write(state_path, json.dumps(state, indent=2) + \"\\n\")\n                except OSError as error:\n                    return f\"could not write {state_path.name}: {error}\"",
-              "new": "                state[\"rev\"] = 1\n                _atomic_write(state_path, json.dumps(state, indent=2) + \"\\n\")"
-            }
-          },
-          {
-            "criterion": "claim-listing-damage-hold-unexecuted",
-            "path": "tests/ottoman/test_reconcile_damage_callers.py",
-            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_claim_over_the_listing_claims_a_healthy_record_and_skips_the_held_one",
-            "wrong_change": "_records() damage hold reverted: a claim with no attribute aborts on one damaged state half instead of skipping the held record, claiming the healthy one, leaving corrupt bytes untouched",
-            "evidence": "Case present in head inventory (finding noted prior coverage was claim-by-id only). Mutation fast path reverts _records to the base bare parse.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "            try:\n                state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\"))\n            except (OSError, ValueError):\n                state = None",
-              "new": "            state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\"))"
-            }
-          },
-          {
-            "criterion": "duplicate-arm-nonobject-state-park-unexecuted",
-            "path": "tests/ottoman/test_reconcile_damage_callers.py",
-            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_duplicate_over_a_non_object_state_is_named_and_reported",
-            "wrong_change": "_park_state drops its isinstance arm; a non-object canonical state half raises out of the duplicate-id park path instead of naming 'duplicate id' and 'unreadable state:' with bytes unchanged",
-            "evidence": "Case present in head inventory. Mutation fast path removes the isinstance lines from _park_state's read block.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "        try:\n            state = json.loads(path.read_text(encoding=\"utf-8\"))\n            if not isinstance(state, dict):\n                raise ValueError(\"state is not an object\")\n            rev = int(state.get(\"rev\", 1))\n        except (OSError, ValueError, TypeError):\n            return f\"unreadable state: {path.name}\"",
-              "new": "        try:\n            state = json.loads(path.read_text(encoding=\"utf-8\"))\n            rev = int(state.get(\"rev\", 1))\n        except (OSError, ValueError, TypeError):\n            return f\"unreadable state: {path.name}\""
-            }
+            "wrong_change": "the seam drops its catch so a genuinely raising sweep aborts startup, or emits zero or multiple messages",
+            "evidence": "Case in head a6c84673 inventory. Mocked RuntimeError input passes at base and head by construction \u2014 a branch-execution sensor keeping the 'Reconcile: failed:' catch executed now that the corrupt-state scenario returns a named finding."
           },
           {
             "criterion": "adopt-history-append-fault-named",
             "path": "tests/ottoman/test_reconcile_write_faults.py",
             "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_adopt_history_append_fault_is_named_and_the_report_survives",
-            "wrong_change": "_adopt history append unwrapped; a faulted log append raises OSError out of reconcile and the 'imported' state rewrite lands without its audit line",
-            "evidence": "Operator-answer major. Head store.py wraps the append in try/except OSError returning f\"could not write {iid}.jsonl: {error}\"; base b3cda375 has the bare append, so the case errors under differential proof. Case in head inventory."
-          },
-          {
-            "criterion": "parked-bump-history-line-unasserted",
-            "path": "tests/ottoman/test_reconcile_guards.py",
-            "case": "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_parked_bump_records_a_parked_history_event",
-            "wrong_change": "_park_state drops or mis-revs the 'parked' history append; a revived pair reads as drift and the next sweep reports a spurious reconcile conflict",
-            "evidence": "Head inventory case; base _park_state writes no 'parked' line so events end at 'created' and the differential proof fails on base, passes at head."
+            "wrong_change": "_adopt history append unwrapped (operator major 1): a faulted log append raises OSError out of reconcile and the report loses every problem behind the pair while the imported state rewrite lands without its audit line",
+            "evidence": "Operator major closed at head: store.py wraps the append in try/except OSError returning f\"could not write {iid}.jsonl: {error}\" (verified in head sources). Case in head inventory: history unlinked, master edited, Path.open patched for .jsonl only; asserts the named entry beside the earlier dangling-memory entry, master_sha256 refreshed on disk. Sibling cases cover _adopt state write, _park update fault, _park_state state write and history append \u2014 all five arms the operator named."
           },
           {
             "criterion": "adopt-refusal-park-fault-dropped",
             "path": "tests/ottoman/test_reconcile_write_faults.py",
             "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_refusal_park_write_fault_is_named_and_no_imported_line_lands",
-            "wrong_change": "_adopt assigns _park_state's return and never consumes it; a faulted park costs its report entry and an 'imported' audit line lands over bytes never parked",
-            "evidence": "Head inventory case; head consumes 'refused' and prefixes it into 'cannot adopt {iid}: ...'. Base bare _atomic_write in _park_state raises, so the case errors under differential proof."
+            "wrong_change": "_adopt drops its guarded _park_state write or never consumes the refused return (base bare _atomic_write in _park_state): a faulted refusal park raises out of reconcile, or an 'imported' audit line lands over bytes never parked",
+            "evidence": "Case in head a6c84673 inventory: invalid status 'draft', no history line, _atomic_write patched; asserts 'cannot adopt {iid}: could not write {iid}.state.json: no write', the later dangling-memory entry, no history file. Recorded differential proof: red at reverted a5a0a57e, green at head."
+          },
+          {
+            "criterion": "parked-bump-history-line-unasserted",
+            "path": "tests/ottoman/test_reconcile_guards.py",
+            "case": "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_parked_bump_records_a_parked_history_event",
+            "wrong_change": "_park_state drops or mis-revs the 'parked' history append: a revived pair reads as drift and the next sweep reports a spurious reconcile conflict",
+            "evidence": "Case in head a6c84673 inventory. Recorded differential proof: base _park_state writes no 'parked' line, events end at 'created', case red at reverted base; head records the line at the bumped rev and the second sweep reports no conflict."
+          },
+          {
+            "criterion": "adopt-rev-fix-write-fault-branch-unexecuted",
+            "path": "tests/ottoman/test_reconcile_write_faults.py",
+            "case": "tests.ottoman.test_reconcile_write_faults.ReconcileWriteFaultTest.test_rev_fix_write_fault_is_named_and_the_report_survives",
+            "wrong_change": "_adopt's invalid-rev arm drops its guarded rev-fix write: a faulted _atomic_write raises OSError out of reconcile and the sweep loses every problem collected behind the pair",
+            "evidence": "Review minor 1 fix, executing in head a6c84673 inventory: rev 'not-a-number', no history line, _atomic_write patched; asserts the per-pair 'could not write' entry, later dangling-memory entry, no history file, on-disk rev unchanged. Recorded mutation proof at head a6c84673: guard failed under the mutation. Mutation preimage omitted; the runner's differential proof is deterministic."
+          },
+          {
+            "criterion": "claim-listing-damage-hold-unexecuted",
+            "path": "tests/ottoman/test_reconcile_damage_callers.py",
+            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_claim_over_the_listing_claims_a_healthy_record_and_skips_the_held_one",
+            "wrong_change": "the _records() damage hold is reverted (base bare parse): a claim with no attribute aborts on one damaged state half instead of skipping the held record, claiming the healthy one, leaving corrupt bytes untouched",
+            "evidence": "Review minor 2 fix, executing case in head a6c84673 inventory: held pair b'{', healthy open pair, claim('worker', ttl=60) with no attribute; asserts the healthy id claimed, held bytes unchanged, no 'claimed' event on the held log. Recorded mutation proof at head a6c84673: guard failed under the mutation."
+          },
+          {
+            "criterion": "duplicate-arm-nonobject-state-park-unexecuted",
+            "path": "tests/ottoman/test_reconcile_damage_callers.py",
+            "case": "tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_duplicate_over_a_non_object_state_is_named_and_reported",
+            "wrong_change": "_park_state drops its isinstance arm (or the duplicate arm loses the _state_or_problem guard): a duplicate over a canonical non-object half (b'7') raises out of the park path instead of naming 'duplicate id ...' and 'unreadable state: ...' with bytes unchanged",
+            "evidence": "Review minor 3 fix, executing case in head a6c84673 inventory: duplicate master over b'7'; asserts both entries reach the report and bytes stay b'7'. Recorded mutation proof at head a6c84673: guard failed under the mutation. Base shape also fails differentially (AttributeError out of _adopt_defect)."
           },
           {
             "criterion": "done-boundary-existing-sensors",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
-            "wrong_change": "reconcile returning a non-list or raising on healthy stores; together with test_reconcile_reports_a_missing_state it also pins that existing missing-state reporting stays green",
-            "evidence": "Pre-existing inventory cases carry the done promises 'reconcile returns list[str] on invalid state bytes' and 'existing missing-state test stays green'; both green at head, untouched by this run."
+            "wrong_change": "reconcile returning a non-list or raising on a healthy store; together with test_reconcile_reports_a_missing_state these pin the promised boundary 'existing missing-state and list-of-strings tests stay green'",
+            "evidence": "Pre-existing untouched cases, green in the baseline checks (1320/1320) and in the head inventory. Must-stay-green protected-set sensors; implement may not edit them. verify-done reads them per boundary."
           }
         ],
         "implement_head": "a6c846733efb103638dc56b71678e6a62740ad2e",
@@ -2627,9 +2605,16 @@
         "guard_repair_seen": [
           "8c653ae95fb06581086cfc88b2b93144487532860ee962b7edee5226b5f1f1d4",
           "c68403166f21a3b9c7b7233044c12ab4de26d277f6187e7e3d44a1b0ee1a5063",
-          "3a9cf5da89e1513d278b4a228e0a0a2cf3b561de50130925111750c3203ab90f"
+          "3a9cf5da89e1513d278b4a228e0a0a2cf3b561de50130925111750c3203ab90f",
+          "ceea694cb3551d2d6edd89ddb3aebf904bed6deb76570de39f2491fe081fde7d",
+          "294b218aca2c558c04bb7aded00c9da0a5a9c6c695cbb676980875e9c08cae3e",
+          "a70d494b0f61156cc855f19f105f5f657daca62764cb38238f971cb8a3216839",
+          "5bc26009b3f73646d8c0dea9da1c05cf6c1022bc23c38cf41e19ba3f8eae37df",
+          "cd6b7e3a300b114e4020698e63d7fba5bf843ddf5455ef66f045977577ad3e8e",
+          "95323b4a182aad39199108dc50407443013dd0afbdd91f86c9590decc659c95b",
+          "94aaa0016837ffea2b6d1d2b61d387947b429fd4e0a996cd62cf0e9e9dca59f3"
         ],
-        "last_correction": "the guard test(s) tests/ottoman/test_reconcile_guards.py are protected and outside this task's permitted files (src/ottoman/store.py, tests/ottoman/test_reconcile_unreadable_state.py, tests/sofa/test_launch_reconcile.py); protect-tests must extend them"
+        "last_correction": "the guard test(s) tests/ottoman/test_reconcile_damage_callers.py, tests/ottoman/test_reconcile_write_faults.py are protected and outside this task's permitted files (src/ottoman/store.py, tests/ottoman/test_reconcile_unreadable_state.py, tests/sofa/test_launch_reconcile.py); protect-tests must extend them"
       },
       "park_reason": "Keep reworking. Fix the two major findings: (1) wrap _adopt history append in src/ottoman/store.py in try/except OSError returning f\"could not write {iid}.jsonl: {error}\" like the sibling repair arms; (2) add executing write-fault tests for each guarded repair-write arm: _adopt state write and history append, _park update fault, and _park_state state write and history append (fault log open/write independently of _atomic_write), each asserting the per-pair could not write entry and that earlier problems survive in the report. Address remaining minor findings where small; do not weaken any guard.",
       "step_carry": {

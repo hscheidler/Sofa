@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d1137cac9c54271f138cd16b7fb90063",
-  "rev": 26,
-  "status": "open",
-  "assignee": null,
+  "rev": 29,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f395539b5ef6c32fc339d828",
-    "expires": 1797516591.0086775
+    "token": "46443a81416a85b32778fde8",
+    "expires": 1797520032.0054529
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-d1137cac9c54271f138cd16b7fb90063",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T13:12:56Z",
+  "updated": "2026-12-17T14:07:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -102,7 +102,7 @@
         "tests/sofa/test_runner.py:408 (AccountingTests new case)",
         "tests/sofa/test_runner.py:1021-1030"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "4ee1666e1ad04c49933b433276af036d",
       "approval_required": true,
       "decision": {
@@ -368,7 +368,7 @@
           "test_checked_output_keeps_one_call_site_inside_validate_step",
           "test_the_final_block_fails_after_the_corrective_budget_is_spent"
         ],
-        "protection_head": "1ad728e12a598ac7adae52cb2514c031082cde1c",
+        "protection_head": "321e3d2ca1d4ce08cc33f4f37f7a366692b6d461",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1937,28 +1937,41 @@
           "d0f5e48bade33cc68a003b8d8ecd20a68097067b8eb7b24335843ace9c446f9d",
           "2335cb09fa9a4f9509d700c5a45a9a46a3137b78e5bc86268682ae501b5b805a"
         ],
-        "last_correction": "guard proof failed: c2 (tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask, None): the suite failed with the implementation reverted, but not on the guard's own case | criterion c4 has no executed guard proof | criterion c6 has no executed guard proof | criterion c7 has no executed guard proof",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent",
-            "wrong_change": "spent-budget final answer raises bare diwan.Refused from the inline final block (src/sofa/runner.py:734-738) instead of the checked_output refusal surfaced as ValueError('missing text: design')",
-            "evidence": "case registered at inventory revision 679f1c51; red at head-without-change (baseline suite collected it); fixture repaired this step (source_file key, stop-only rounds) so reverted-base fails only on the named wrong change"
-          },
-          {
-            "criterion": "c3",
-            "path": "tests/sofa/test_runner.py",
-            "case": "tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
-            "wrong_change": "delegation leaves a second checked_output import+call in dispatch's final block, so corrective loop and final answer stop sharing one policy copy",
-            "evidence": "baseline head run: AssertionError 2 != 1 while dispatch still carries its own inline import+call (src/sofa/runner.py:734-738)"
+            "wrong_change": "spent-budget final answer raises bare diwan.Refused from the inline final block (src/sofa/runner.py) instead of the checked_output refusal surfaced as ValueError('missing text: design')",
+            "evidence": "registered case at inventory revision 321e3d2ca; runner differential proof pass: case fails with implementation reverted to 1ad728e12a59, passes at head; inventory holds the case, no duplicate added"
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
             "wrong_change": "delegation alters validate_step's Refused->ValueError conversion or returns the value unchecked (src/sofa/runner.py:364-379)",
-            "evidence": "registered case, green at baseline head; must stay green \u2014 pins the contract the delegated call must keep; inventory case referenced, no duplicate added"
+            "evidence": "registered case; criterion is stays-green by definition: green at head is the requirement; reverted-base suite failure lands on c1/c3 cases, not this one, as expected for a contract pin"
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
+            "wrong_change": "delegation leaves a second checked_output import+call in dispatch's final block, so corrective loop and final answer stop sharing one policy copy",
+            "evidence": "registered case; runner differential proof pass: AssertionError 2 != 1 at reverted base (dispatch still carried its own inline import+call), green at head"
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_failure_classifier.py",
+            "case": "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+            "wrong_change": "the final refusal records text other than str(exc) (e.g. an exception-type-name prefix), so failure.classify grades the spent-budget refusal fatal instead of transient",
+            "evidence": "checklist criterion: failure.py classify reads the recorded text only, controller defer/fail consumes the (text, error_class) pair, so identical text keeps identical class; 'missing text' is a documented transient signal pinned by this registered case; no executable differentiating case exists for the text-identity hop, so this is a stays-green pin beside the checklist read"
+          },
+          {
+            "criterion": "c7",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "a configured check command loses the full unfiltered suite or a lint/types leg, so the candidate ships without the full regression sensor",
+            "evidence": "registered case pins the documented commands (docs/design/project-structure.md:132-133); baseline green at base 50498a5e: lint exit 0, mypy exit 0, unit-tests 1561/1561; stays-green process pin"
           }
         ],
         "implement_head": "321e3d2ca1d4ce08cc33f4f37f7a366692b6d461",

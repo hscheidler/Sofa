@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "sofa-5ddd4eb277066a10c72dcce183894b6c",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-5ddd4eb277066a10c72dcce183894b6c",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-17T14:06:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b9e185ab5939436eae0ddf14514121d3",
+      "parent": "sofa-h22rbqp3fwbtsakk",
+      "base": "164c96cbaab5a6b55b25dc41b99b976374f2a3b7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Mechanism confirmed in code. `/source/src/sofa/delivery.py:330-340` keys `review_result` by provided 64-hex signature, else raw `cause`, else digest([attribution, location, cause or scenario]). Free-text cause rewording -> distinct keys. Same block comment: restated finding \"must land on the same signature, or the rework loop would never converge\". Observed behavior breaks own documented contract -> defect, not enhancement.\n- `/source/src/sofa/promote.py:97-122` finding_status has addressed-marker reading only; no canonical signature field exists (`grep -rn finding_signature /source/src/sofa /source/tests/sofa` -> no hits). `/source/src/sofa` has no `review.py` (`ls | grep -c '^review.py$'` -> 0).\n- `/source/src/sofa/promote.py:472-508` review_convergence newcomer count depends on distinct keys; restatement inflates open-set growth and drives escalation.\n- Frequency from reporter only: ~19% of last-24h retros mention restated findings; one defect under three signatures; rework demanded guard present at head. Not re-measured here.\n- Severity criteria matched: degraded (rework rounds spent, false escalation, not corrupt data) + regular occurrence -> major. Boundary: not critical, no data loss, no blocked workflow with no workaround; not minor, wrong open-set counts are not cosmetic.\n- Risk criteria matched: several components touched (delivery.py keying, promote.py convergence, new signature module), thin coverage of restatement behavior, and existing pin contradicts the demanded change: `tests/sofa/test_review_convergence_guards.py:68` pins \"survived counts per signature; no restatement dedupe merges keys\". Boundary rule: thin coverage of changed behavior + contract change -> high.\n- Cost band l: new `sofa.review.finding_signature` API, delivery.py + promote.py keying change, new `tests/sofa/test_review_finding_identity.py`, plus pin restatement in convergence guards test. Several components, test surface rewritten not merely extended.\n- Priority factors: impact degraded internal rework loop, no blocked customer path -> raises to normal not high; cost l lowers; risk high lowers; balance stays normal (documented benefit to a supported workflow).\n- Value: ledger median completed item 0.046482 USD / 22 requests over 694 items; removing ~19% restatement waste and false gates across many runs clears that floor. Not not-worth-it.\n- performance_only false: defect fix, plus new already-addressed detection capability.\n- Missing checks: reproduction test `tests/sofa/test_review_finding_identity.py` absent at `/source`; task branch ref absent (`git -C /source rev-parse --verify --quiet origin/sofa/task-sofa-h22rbqp3fwbtsakk` -> rc=1); no suite run performed here; impl `last_check` unit-tests failed 6 (4 failures, 2 errors) on `sofa.review` import, so the fix side is red at its own head.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "measurement": "runner value_threshold: median_cost_usd 0.046482, median_requests 22.0, median_runs 10.0, sample_items 694, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Collapse restatements into one open finding, or keep the `tests/sofa/test_review_convergence_guards.py:68` per-signature no-merge pin? Acceptance requires both; plan step must pick pin restatement (counts per canonical signature) or narrow scope to already-addressed detection only. Rating unaffected; implementation shape only.",
+        "reversibility": "readily-reversible",
+        "rollback": "- \"git revert of delivery.py/promote.py keying restores raw-cause digest keys; no migration recorded in item\" - \"prior-round stored findings keyed by old raw-cause digest stay unreadable by new canonical keys; compatibility of the read path not verified\" - \"tests/sofa/test_review_convergence_guards.py:68 pin must be restored with the revert or convergence tests go red\"",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "above-threshold"
+      },
+      "pool": "chufu",
+      "process_version": "06085b6ae1c824d5618687c82f48784f302d069f9a2ff397eb63445459a904fa",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_review_finding_identity.py (new; present only on the task branch)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity.TestRestatedFindings -v",
+          "expected": "Reproduction sensor reused from reproduce step. Three restatements of one defect (same location, same demand, three cause wordings) share one canonical signature and collapse to one open finding with a reviewed-responses trail. Red at pinned revision (ImportError: cannot import name 'review' from 'sofa').",
+          "id": "c1",
+          "kind": "executable",
+          "revision": "ec605d1ebd397ae01a70dbe160280c94e6d79767"
+        },
+        {
+          "artifact": "tests/sofa/test_review_finding_identity.py (new; present only on the task branch)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity.TestAlreadyAddressed -v",
+          "expected": "Finding whose demanded guard is present at head lands in addressed/deduped, not open; no new rework round. Red at pinned revision.",
+          "id": "c2",
+          "kind": "executable",
+          "revision": "ec605d1ebd397ae01a70dbe160280c94e6d79767"
+        },
+        {
+          "artifact": "tests/sofa/test_review_finding_identity.py (new; present only on the task branch)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity -v",
+          "expected": "Control case: unrelated defect at a different location keeps a distinct signature and stays open. Module green as a whole.",
+          "id": "c3",
+          "kind": "executable",
+          "revision": "ec605d1ebd397ae01a70dbe160280c94e6d79767"
+        },
+        {
+          "artifact": "tests/sofa/test_review_convergence_guards.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_guards -v",
+          "expected": "All cases green, unedited. In particular c14 (test_each_open_finding_keeps_its_own_survived_signature) passes literal keys 'a','b' straight to review_convergence and expects {a:1,b:1}; collapse upstream in review_result preserves per-key counting, so no pin rewrite.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "PYTHONPATH=src python -c \"from sofa.delivery import review_result; ...\" three-cause restatement, plus PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+          "expected": "review_result returns exactly one key for the three-cause restatement. delivery.py:329-337 precedence kept: provided 64-hex signature, then 64-hex cause, then canonical digest. Divergent-cause case in test_delivery not collapsed. Reviewed-responses trail kept on the surviving finding.",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py, tests/sofa/test_review_convergence_growth.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth tests.sofa.test_review_convergence_guards -v",
+          "expected": "review_convergence (promote.py:472-508) unchanged: newcomers over the prior open set, major/critical/unknown newcomer escalates, survived>=limit escalates, first review returns (None, {}), non-rework previous returns (None, {}), positional (reason, survived) call site at promote.py:148 kept.",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_verdict_contract.py, tests/sofa/test_review_cause_contract.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_verdict_contract tests.sofa.test_review_cause_contract -v",
+          "expected": "Verdict-vs-findings consistency and the cause-copy contract (delivery.py:88, three surfaces) stay green with no edits to either file.",
+          "id": "c7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-h22rbqp3fwbtsakk",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "src/sofa/promote.py",
+        "src/sofa/__init__.py",
+        "tests/sofa/test_delivery.py",
+        "tests/sofa/test_promote.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "b9e185ab5939436eae0ddf14514121d3",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-xiqqxpilcfbj6ce5",
+        "run": "b9e185ab5939436eae0ddf14514121d3",
+        "owner": "vscode",
+        "question": "Approve high risk for Canonical finding signature, restatement collapse, already-addressed detection? Rollback: - \"git revert of delivery.py/promote.py keying restores raw-cause digest keys; no migration recorded in item\" - \"prior-round stored findings keyed by old raw-cause digest stay unreadable by new canonical keys; compatibility of the read path not verified\" - \"tests/sofa/test_review_convergence_guards.py:68 pin must be restored with the revert or convergence tests go red\"",
+        "deadline": "2026-12-24T14:06:51+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity.TestRestatedFindings -v -> Reproduction sensor reused from reproduce step. Three restatements of one defect (same location, same demand, three cause wordings) share one canonical signature and collapse to one open finding with a reviewed-responses trail. Red at pinned revision (ImportError: cannot import name 'review' from 'sofa').\nPYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity.TestAlreadyAddressed -v -> Finding whose demanded guard is present at head lands in addressed/deduped, not open; no new rework round. Red at pinned revision.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity -v -> Control case: unrelated defect at a different location keeps a distinct signature and stays open. Module green as a whole.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_guards -v -> All cases green, unedited. In particular c14 (test_each_open_finding_keeps_its_own_survived_signature) passes literal keys 'a','b' straight to review_convergence and expects {a:1,b:1}; collapse upstream in review_result preserves per-key counting, so no pin rewrite.\nPYTHONPATH=src python -c \"from sofa.delivery import review_result; ...\" three-cause restatement, plus PYTHONPATH=src python -m unittest tests.sofa.test_delivery -> review_result returns exactly one key for the three-cause restatement. delivery.py:329-337 precedence kept: provided 64-hex signature, then 64-hex cause, then canonical digest. Divergent-cause case in test_delivery not collapsed. Reviewed-responses trail kept on the surviving finding.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth tests.sofa.test_review_convergence_guards -v -> review_convergence (promote.py:472-508) unchanged: newcomers over the prior open set, major/critical/unknown newcomer escalates, survived>=limit escalates, first review returns (None, {}), non-rework previous returns (None, {}), positional (reason, survived) call site at promote.py:148 kept.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_verdict_contract tests.sofa.test_review_cause_contract -v -> Verdict-vs-findings consistency and the cause-copy contract (delivery.py:88, three surfaces) stay green with no edits to either file.",
+  "master_sha256": "6896c57525838004b4f54a79c82e136c9dc412b41e5b781c2f1a10548899077f"
+}
