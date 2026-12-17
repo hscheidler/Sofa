@@ -95,6 +95,13 @@ DELIVERY_CONTRACTS = {
 }
 
 
+# The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
+# review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
+# agent-settleable question through gate() would park the item behind a person for nothing.
+PERSON_ONLY_GATES = frozenset({"adversarial-review", "merge"})
+PERSON_ONLY_PREFIX = "Only a person can decide: "
+
+
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
@@ -518,9 +525,18 @@ class Delivery:
         else:
             persist(self.store, task)
 
+    # Open the one manual gate a person must answer for this exact head. The question is classified
+    # before it is asked: only a blocked review and a merge approval reach a person
+    # (PERSON_ONLY_GATES), so an agent-settleable question can never masquerade as one. The decision
+    # records both the prefix and the head it is pinned to, so the resumed step cannot read an
+    # approval of a different revision, and open_decision stays the single gate constructor (C4, C11).
     def gate(self, task, resume, question):
         m = task["metadata"]["sofa"]
         d = m["delivery"]
+        need(resume in PERSON_ONLY_GATES, "gate needs a person-only question: " + str(resume))
+        # Prefix the question first, so the pinned-head suffix stays the literal concatenation the C4
+        # guard mutates; naming that concatenation in a local made its pre-change mutation stale at head.
+        question = PERSON_ONLY_PREFIX + question
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
         open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
                       "pull-request", resume)
@@ -529,6 +545,7 @@ class Delivery:
             m["decision"]["recovery_event"] = m["recovery_event"]
         if resume == "merge":
             d["approval_gate"] = m["decision"]["id"]
+        m["decision"]["only_person"] = m["decision"]["question"]
         m["next_step"] = "human-gate"
         persist(self.store, task, actor=self.actor, add=["sofa:waiting"], remove=cursor_labels(task))
 

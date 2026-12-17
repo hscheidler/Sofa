@@ -84,6 +84,16 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
+    if gate.get("status") != "open":
+        # A task can hit the same gate title again after an earlier answer (for example a repeated guard-repair
+        # no-progress gate). Reusing the closed gate leaves a waiting decision attached to a closed prerequisite,
+        # so decide() refuses with "native gate closed outside the decision protocol". Reopen the native gate
+        # before writing the fresh waiting record.
+        if hasattr(store, "tracker"):
+            store.tracker.reopen(gate["id"])
+            gate = store.issue(gate["id"])
+        else:
+            gate = {**gate, "status": "open"}
     if deadline is None:
         # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
         # whose deadline has already passed, and a second decision on a long-lived item would get no window at
