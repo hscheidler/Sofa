@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from . import forge
-from .delivery import check_verification, execution_gaps, run_criteria
+from .delivery import check_verification, run_criteria
 from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -2143,14 +2143,27 @@ class Worker:
                 # A guard that errors on its own definition (a NameError/SyntaxError in the guard code) is the
                 # protection step's bug; a guard that fails its assertion — or errors on missing production code
                 # — is a contract the implementer must satisfy by changing production, not a sensor to rewrite.
-                routed = bool(failures & guard_cases(m)) and self.broken_guard(report)
-                if not routed:
-                    changed = self.changed_test_modules(tree, impl.get("base"))
-                    inventory = self.test_inventory(tree) if changed and failures else []
-                    routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
-                                 for c in inventory)
-                nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
-                                   nxt="protect-tests" if routed else "implement")
+                declared = guard_cases(m)
+                routed = bool(failures & declared) and self.broken_guard(report)
+                if not routed and failures:
+                    # Test ownership is deterministic from the guard declarations and protection commit: a
+                    # non-declared failing test in a protection-owned module is test-repair, while a new test
+                    # file the implementer added after protection belongs to the implementer.
+                    owned = self.protection_test_modules(tree, m)
+                    non_guard = {f for f in failures if f not in declared}
+                    if owned and non_guard:
+                        inventory = self.test_inventory(tree)
+                        routed = any(c.split(".")[-1] in non_guard and any(part in owned for part in c.split("."))
+                                     for c in inventory)
+                        if not routed:
+                            routed = any(any(stem == name or name.startswith(stem + ".") or stem in name
+                                             for stem in owned) for name in non_guard)
+                if routed:
+                    nxt = self.repair_guard(task, m, "check-build failed: " + self.diagnostics(report),
+                                            nxt="protect-tests")
+                else:
+                    nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
+                                       nxt="implement")
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
@@ -2329,19 +2342,24 @@ class Worker:
             impl["protection_head"] = self.git(tree, "rev-parse", "HEAD")
             impl["test_inventory"] = self.test_inventory(tree)
             impl["test_inventory_revision"] = self.test_inventory_revision(tree)
-            prose = [g.get("criterion") for g in guards if not isinstance(g.get("mutation"), dict)]
-            if prose:
-                return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
-                                             "code that makes the guard case fail (a description cannot be executed)"
-                                    % ", ".join(map(str, prose)), nxt="protect-tests")
-            # Stale first: a guard whose preimage is not unique at head is refused before the inventory
-            # lookup, because that refusal is the last one able to name the head lines the next turn must
-            # copy (tests/sofa/test_implement.py::DeclareTimeFreshnessTests pins this precedence).
+            # A textual mutation is only an optional fast path; prose or a malformed mutation is dropped
+            # instead of turning into a correction loop. The deterministic differential proof is authoritative.
+            normalized = []
+            for guard in guards:
+                if not isinstance(guard, dict):
+                    continue
+                guard = dict(guard)
+                mutation = guard.get("mutation")
+                if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")
+                        and isinstance(mutation.get("new"), str)):
+                    guard.pop("mutation", None)
+                normalized.append(guard)
+            guards = normalized
             stale = self.stale_guards(tree, guards)
             if stale:
-                # Refuse the stale declaration here, with the head text to copy: this correction is the last
-                # turn that can name the exact preimage.
-                return self.correct(task, m, stale_guard_message(stale), nxt="protect-tests")
+                # Fall back to the deterministic differential proof; never ask the model to copy a preimage.
+                self.log("implement.guard_mutation_stale", issue=task["id"],
+                         cases=[item[0] for item in stale])
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
@@ -2477,21 +2495,16 @@ class Worker:
             gaps = guard_gaps(m, impl.get("guard_proofs", []), impl.get("guard_rejections") or [],
                               include_rejections=False)
             if gaps:
-                return self.correct(task, m, "guard proof does not cover every done criterion: "
-                                    + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
+                return self.repair_guard(task, m, "guard proof does not cover every done criterion: "
+                                         + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
             # The runner executes the criteria in its own worktree and stores the records, so a ``pass`` verdict
             # rests on a run this process made, not on the verifier's word.
             defined = criteria(m["done_criteria"])
             executions = run_criteria(tree, defined)
             out = dict(out, executions=executions)
             impl["verification"] = out
-            # A refusal (a pass with no executed record, a corrupted record) routes to the same corrective turn a
-            # failed verdict takes, and names the recorded cause, instead of escaping as an unnamed exception.
-            try:
-                verified = check_verification(out, defined, executions=executions)
-            except Refused as exc:
-                return self.correct(task, m, "verify-done refused: %s | %s" % (exc, execution_gaps(executions)))
-            if verified:
+            if check_verification(out, defined, executions=executions):
+                impl.pop("guard_repair_seen", None)
                 return "verify-quality"
             if self.verification_unverifiable(out):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
