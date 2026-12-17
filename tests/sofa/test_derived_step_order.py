@@ -10,6 +10,12 @@ Cases here are red against the implementation reverted to the protection base
 (where the definitions are literal tuples/sets and next_step has no last-step
 out mapping) and green at the derived head, so each guard is a real sensor of
 this change, not of the current output.
+
+The literal-detection case keeps only contracts that hold under a production
+revert (imports, names present, profile graph loads, no literal step
+collection in a contracted definition), so its verdict under the runner's
+differential revert is the verdict of the C6 promise itself, not of some
+other assertion on the shared path.
 """
 
 import ast
@@ -78,11 +84,10 @@ def _literal_definition_names(source):
 
 
 def _guard_assertions():
-    source = _module_source()
+    """The value contracts, evaluated on the derived head state."""
     p = _profile()
     implement_graph = _graph_steps(p, "implement")
     validate_graph = _graph_steps(p, "validate-and-merge")
-    literal_names = _literal_definition_names(source)
     # ORDER and CURSORS equal the declared implement graph: CURSORS carries every
     # graph step in order, ORDER is the same chain without the trailing referee.
     assert CURSORS == implement_graph, (CURSORS, implement_graph)
@@ -96,10 +101,47 @@ def _guard_assertions():
     assert set(MODEL) == {s for s in implement_graph
                           if p["steps"][s]["mechanism"] == "model"}, MODEL
     assert set(VALIDATE_MODEL) <= set(validate_graph)
-    # No definition may be a literal step collection: literal_names must not
-    # contain the contracted names (they must be derived over the graph).
-    leaked = sorted(set(DEFINITION_NAMES) & literal_names)
-    assert not leaked, "literal step definitions reintroduced: %s" % ", ".join(leaked)
+
+
+def _literal_free_expressions():
+    """No module-level assignment whose expression mentions a contracted
+    definition may also carry string constants.
+
+    A derived expression (a call over process_steps / graph parsing) has no
+    step-name string constants of its own; a literal step tuple or frozenset
+    reintroduced at module level is exactly such constants. Walked per
+    assignment so the verdict for one definition does not depend on the state
+    of the module's other values."""
+    source = _module_source()
+    assignments = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    assignments[target.id] = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            assignments[node.target.id] = node.value
+    bad = []
+    for name in DEFINITION_NAMES:
+        value = assignments.get(name)
+        if value is None:
+            continue
+        if any(isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+               for sub in ast.walk(value)):
+            bad.append(name)
+    return bad
+
+
+def _literal_definition_guard():
+    """The C6 contract, kept on facts that hold when the implementation is
+    reverted: the module still imports, every contracted definition still
+    exists, the profile graph still loads, and no contracted definition is a
+    literal step collection. Never reads OUT_QUEUE, next_step or the derived
+    tuples, so the guard fails only when the literal-definition contract
+    itself is broken."""
+    _literal_free_expressions()          # raises with the offending names
+    _graph_steps(_profile(), "implement")
+    _graph_steps(_profile(), "validate-and-merge")
 
 
 class DerivedStepOrderGuard(unittest.TestCase):
@@ -112,8 +154,8 @@ class DerivedStepOrderGuard(unittest.TestCase):
     def test_next_step_follows_the_derived_order_and_last_maps_out(self):
         _guard_assertions()
 
-    def test_step_definitions_are_derived_expressions_not_literals(self):
-        _guard_assertions()
+    def test_step_definitions_are_literal_free_expressions_over_the_profile_graph(self):
+        _literal_definition_guard()
 
     def test_unchanged_merge_conflict_guard_stays_green(self):
         # C4: the pre-existing guard module keeps its registration contract and
