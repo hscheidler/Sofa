@@ -306,6 +306,24 @@ def run_criteria(tree, defined, *, executor=None):
     return records
 
 
+def execution_gaps(executions):
+    """The criteria the runner could not execute, each with its recorded cause, for a correction message.
+
+    A ``not-run`` record keeps the reason ``run_criteria`` caught (the executor's own, or the failure the adapter
+    saw), so the correction the implementer or operator reads names why no run happened instead of repeating the
+    gate's generic refusal with no underlying cause anywhere in the durable state.
+    """
+    if not isinstance(executions, dict):
+        return ""
+    parts = []
+    for cid in sorted(executions, key=str):
+        rec = executions[cid]
+        rec = rec if isinstance(rec, dict) else {}
+        if rec.get("status") != "executed":
+            parts.append("%s not-run: %s" % (cid, str(rec.get("reason") or "no cause recorded")[:200]))
+    return "; ".join(parts)[:600]
+
+
 def inventory(report):
     return {c.findtext("Name") for c in ET.parse(Path(report["directory"]) / "unit-inventory.xml").getroot()}
 
@@ -795,8 +813,16 @@ class Delivery:
             d["verification"] = dict(d.get("verification") or {}, head=head, executions=executions)
             out = invoke(step)
             d["verification"] = dict(out, head=head, executions=executions)
-            if not check_verification(out, defined, executions=executions):
-                self.correct(task, step, "unmet criterion or test integrity")
+            # A refusal (a pass with no executed record, a corrupted record) is an actionable correction, not a
+            # crash: catch it here and name the recorded cause so the rework turn has something to act on.
+            cause = execution_gaps(executions)
+            try:
+                verified = check_verification(out, defined, executions=executions)
+            except Refused as exc:
+                verified = False
+                cause = ("%s | %s" % (exc, cause)) if cause else str(exc)
+            if not verified:
+                self.correct(task, step, "unmet criterion or test integrity" + (": " + cause if cause else ""))
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
         elif step == "verify-quality":
