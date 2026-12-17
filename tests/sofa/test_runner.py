@@ -2617,8 +2617,10 @@ class DeliveryAnswerCitationScope(unittest.TestCase):
     """The runner's citation gate is aimed at answers that claim base-revision facts, not at an
     implementation answer carrying edits: an edit that creates a file absent at base would otherwise be
     refused as a false citation and re-asked until the step burnt its iterations. Wrong changes caught: the
-    gate scanning every step key, so an implement answer naming its own new file never settles; and the gate
-    dropped for a planning answer, so C5's design refusal below stops happening.
+    gate scanning every step key, so an implement answer naming its own new file never settles; the gate
+    dropped for a planning answer, so C5's design refusal below stops happening; and the exemption keyed on
+    the bare `edits` key rather than on the step, so a design reply carrying a stray `edits` field skips the
+    gate.
     """
 
     def test_an_implement_answer_that_creates_a_file_is_not_refused(self):
@@ -2645,6 +2647,60 @@ class DeliveryAnswerCitationScope(unittest.TestCase):
                               json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"}),
                               tree=str(tree))
         self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+
+    def test_a_planning_answer_with_a_stray_edits_field_is_still_scanned(self):
+        # Finding dc0509942b77: an `edits` key on a planning reply must not buy the exemption. The design
+        # step's declared surface is not edits, so the refuted citation is refused whether a well-formed or a
+        # malformed edits value rides along; only the step's own edits surface is exempt.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
+        stray = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout",
+                            "edits": [{"path": "src/new.py", "old": "", "new": "x\n"}]})
+        malformed = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout",
+                                "edits": ["garbage"]})
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        with patch("sofa.planning.checked_output", permissive):
+            for text in (stray, malformed):
+                with self.assertRaises(ValueError) as caught:
+                    validate_step({"step": "design", "policy": {}}, item, {"step": "design"}, {},
+                                  text, tree=str(tree))
+                self.assertEqual(str(caught.exception),
+                                 "cited path absent at base revision: src/absent.py:1")
+            # The implement step keeps the exemption: there the edits surface is what the answer declares.
+            out = validate_step({"step": "implement", "policy": {}}, item, {"step": "implement"}, {},
+                                json.dumps({**answer(), "edits": [
+                                    {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]}),
+                                tree=str(tree))
+            self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
+
+    def test_a_merge_conflict_answer_that_creates_a_file_is_not_refused(self):
+        # Finding dc0509942b77 boundary, second declared edits surface: the merge-conflict resolver's answer
+        # names the files the merge creates, so it is exempt for the same reason an implement answer is.
+        # Wrong change caught: EDIT_SURFACE left at {"implement"}, so a resolution naming src/newmodule.py is
+        # refused as a false citation and re-asked until the step burnt its iterations.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
+        resolving = json.dumps({**answer(), "edits": [
+            {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]})
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        with patch("sofa.planning.checked_output", permissive):
+            out = validate_step({"step": "merge-conflict", "policy": {}}, item,
+                                {"step": "merge-conflict"}, {}, resolving, tree=str(tree))
+        self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
 
 
 
