@@ -105,3 +105,24 @@ class NoAdrConventionGuard(unittest.TestCase):
                 f'{path} must not be a memories-ADRs document: the rules '
                 'live in requirements.md section 7',
             )
+
+    def test_no_adr_convention_leaks_into_sofa_memory_notes(self):
+        # c8 second grep leg: docs/design and .sofa/memory share one scope.
+        memory = _ROOT / '.sofa' / 'memory'
+        if not memory.is_dir():
+            return
+        for path in sorted(memory.rglob('*')):
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding='utf-8', errors='replace')
+            self.assertNotIn(
+                'memories-ADRs',
+                text,
+                f'{path} must not name the memories-ADRs convention: '
+                'memory notes follow requirements.md section 7',
+            )
+            self.assertIsNone(
+                re.search(r'\bADR\b', text),
+                f'{path} must not introduce ADR terminology: memory notes '
+                'follow requirements.md section 7',
+            )
