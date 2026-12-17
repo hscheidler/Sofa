@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sofa import preflight
+from sofa import preflight, project_config, report
 from sofa.baseline import run_baseline
 from sofa.operator import blockers
 from sofa.profile import ROOT, classification_label, load_profile, load_yaml
@@ -261,6 +261,207 @@ class ConfigTests(unittest.TestCase):
                     ValueError,
                     "expected the Chufu devcontainer and /workspaces/b-tree checkout"):
                 InsideChufu("/workspaces/b-tree")
+
+
+class ConfigRegistryDerivationTests(unittest.TestCase):
+    """C5 regression guards (task sofa-c854cb5975f9c4c7272d4fc4ec0717e7).
+
+    Provider and kind come from the registry model entry, never from the
+    openai//openrouter/ route prefix, so a two-provider registry is expressed
+    by the entries themselves and a recorded-provider fallback keeps unknown
+    aliases intact.
+    """
+
+    ROWS = [
+        {"model_name": "alpha",
+         "litellm_params": {"model": "openrouter/lab/alpha",
+                            "input_cost_per_token": 5.0e-8,
+                            "output_cost_per_token": 3.0e-7},
+         "provider": "openrouter", "kind": "hosted"},
+        {"model_name": "beta",
+         "litellm_params": {"model": "vertex/beta",
+                            "input_cost_per_token": 1.0e-8,
+                            "output_cost_per_token": 2.0e-7},
+         "provider": "vertex", "kind": "hosted"},
+        {"model_name": "strata",
+         "litellm_params": {"model": "openai/strata-local"},
+         "provider": "strata", "kind": "local"},
+    ]
+
+    def setUp(self):
+        patcher = patch.object(project_config, "gateway_rows", return_value=self.ROWS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_registry_provider_kind_overrides_model_prefix(self):
+        self.assertEqual(project_config.gateway_providers(),
+                         {"openrouter": ["alpha"], "vertex": ["beta"], "strata": ["strata-local"]})
+        self.assertEqual(project_config.local_models(), {"strata"})
+        # Only the OpenRouter-billed entry is priced: `beta` is a vertex route, and `sofa init`
+        # refuses an implementer or verifier absent from this map, so the map stays OpenRouter-only.
+        self.assertEqual(project_config.openrouter_rates(), {"alpha": (5.0e-8, 3.0e-7)})
+
+    def test_report_keeps_provider_for_unknown_registry_member(self):
+        providers = report._upstream_providers()
+        self.assertEqual(providers.get("alpha"), "openrouter")
+        self.assertEqual(providers.get("beta"), "vertex")
+        self.assertEqual(providers.get("strata"), "strata")
+
+    def test_an_openrouter_entry_without_cost_fields_is_not_priced(self):
+        # The priced-only arm: an OpenRouter-billed free-tier route must not reserve at (0.0, 0.0).
+        rows = self.ROWS + [{"model_name": "free-x",
+                             "litellm_params": {"model": "openrouter/lab/free-x"}}]
+        with patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.openrouter_rates(), {"alpha": (5.0e-8, 3.0e-7)})
+
+    def test_report_keeps_recorded_provider_for_a_member_without_a_provider(self):
+        rows = self.ROWS + [{"model_name": "broken", "litellm_params": {}}]
+        with patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertNotIn("broken", report._upstream_providers())
+
+    def test_gateway_providers_distinguishes_colliding_leaves(self):
+        rows = [{"model_name": "a1", "litellm_params": {"model": "openrouter/lab/alpha"}},
+                {"model_name": "a2", "litellm_params": {"model": "openrouter/z-ai/alpha"}}]
+        with patch.object(project_config, "gateway_rows", return_value=rows):
+            names = project_config.gateway_providers()["openrouter"]
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(set(names)), 2)
+
+    def test_gateway_providers_collision_names_are_order_independent(self):
+        # A namespaced route and a single-segment route share the leaf `beta` under one provider. Reading
+        # the rows one at a time let the second row's routed path equal the leaf already stored, so both
+        # orders must be decided from the whole provider: `beta` and `vertex/beta`, never twice `beta`.
+        namespaced = {"model_name": "n1", "litellm_params": {"model": "vertex/beta"},
+                      "provider": "vertex", "kind": "hosted"}
+        single = {"model_name": "s1", "litellm_params": {"model": "beta"},
+                  "provider": "vertex", "kind": "hosted"}
+        for rows in ([namespaced, single], [single, namespaced]):
+            with self.subTest(rows=[r["model_name"] for r in rows]):
+                with patch.object(project_config, "gateway_rows", return_value=rows):
+                    names = project_config.gateway_providers()["vertex"]
+                self.assertEqual(sorted(names), ["beta", "vertex/beta"])
+
+    def test_two_aliases_on_one_routed_model_stay_distinct_in_either_order(self):
+        # The routed path is identical here, so only the catalog alias still tells the two deployments
+        # apart; every occurrence is renamed together, so the answer never depends on row order.
+        first = {"model_name": "a1", "litellm_params": {"model": "openrouter/lab/alpha"}}
+        second = {"model_name": "a2", "litellm_params": {"model": "openrouter/lab/alpha"}}
+        for rows in ([first, second], [second, first]):
+            with self.subTest(rows=[r["model_name"] for r in rows]):
+                with patch.object(project_config, "gateway_rows", return_value=rows):
+                    names = project_config.gateway_providers()["openrouter"]
+                self.assertEqual(sorted(names), ["a1", "a2"])
+
+    def test_a_namespaced_zero_price_free_deployment_is_allowed(self):
+        rows = [{"model_name": "alpha:free",
+                 "litellm_params": {"model": "openrouter/lab/alpha:free",
+                                    "extra_body": {"provider": {
+                                        "allow_fallbacks": False,
+                                        "max_price": {"prompt": 0, "completion": 0}}}},
+                 "model_info": {"id": "alpha-free-id"}}]
+        value = {"planner": "alpha", "providers": {"openrouter": ["alpha:free"]},
+                 "classifiers": ["alpha:free"]}
+        with patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.classifier_deployments(value),
+                             {"alpha:free": "alpha-free-id"})
+
+    def test_a_zero_price_route_billed_by_another_provider_is_not_a_classifier(self):
+        # The registry entry decides, not the `openrouter/` route: an entry that names another provider is
+        # not an OpenRouter deployment, so the identical zero-price shape is refused. Pinned opposite of
+        # `test_a_namespaced_zero_price_free_deployment_is_allowed`, so a revert to the route-prefix match
+        # fails one of the two.
+        rows = [{"model_name": "alpha:free",
+                 "litellm_params": {"model": "openrouter/lab/alpha:free",
+                                    "extra_body": {"provider": {
+                                        "allow_fallbacks": False,
+                                        "max_price": {"prompt": 0, "completion": 0}}}},
+                 "provider": "vertex", "kind": "hosted",
+                 "model_info": {"id": "alpha-free-id"}}]
+        value = {"planner": "alpha", "providers": {"openrouter": ["alpha:free"]},
+                 "classifiers": ["alpha:free"]}
+        with patch.object(project_config, "gateway_rows", return_value=rows):
+            with self.assertRaisesRegex(ValueError, "zero-price OpenRouter deployment"):
+                project_config.classifier_deployments(value)
+
+
+class PoolBlockValidationTests(unittest.TestCase):
+    """C5 regression guards for the optional `pools` block of project_models.
+
+    Every branch is executed here: the block is accepted with the verifier inside
+    pools.verification, and refused when a pool name is unknown, when the block is
+    declared but empty, when the block is not a mapping, when a pool's members are
+    not a non-empty list of strings, when a pool repeats an alias or names an
+    unregistered one, when the verifier sits outside pools.verification, and when the
+    verifier doubles as an implementation model. A declared-but-null verifier is
+    refused by file name. A second hosted provider is accepted, so the removed
+    openrouter-only refusal stays removed.
+    """
+
+    ROWS = ConfigRegistryDerivationTests.ROWS
+    MODELS_FILE = r"config/models/models\.yaml"
+
+    def setUp(self):
+        patcher = patch.object(project_config, "gateway_rows", return_value=self.ROWS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_pools_block_is_accepted_when_the_verifier_is_in_the_verification_pool(self):
+        value = {"planner": "alpha", "verifier": "beta",
+                 "pools": {"implementation": ["alpha"], "verification": ["beta", "strata"]}}
+        self.assertIs(project_config.project_models(None, value), value)
+
+    def test_a_second_hosted_provider_is_accepted(self):
+        value = {"planner": "alpha", "providers": {"vertex": ["beta"]}}
+        self.assertIs(project_config.project_models(None, value), value)
+
+    def test_unknown_pool_name_is_refused_by_name(self):
+        value = {"planner": "alpha", "pools": {"implementaton": ["alpha"]}}
+        with self.assertRaisesRegex(ValueError,
+                                    "unknown model pool implementaton.*" + self.MODELS_FILE):
+            project_config.project_models(None, value)
+
+    def test_a_declared_but_empty_pools_block_is_refused(self):
+        value = {"planner": "alpha", "pools": {}}
+        with self.assertRaisesRegex(ValueError, "at least one pool.*" + self.MODELS_FILE):
+            project_config.project_models(None, value)
+
+    def test_a_pool_must_list_distinct_registered_aliases(self):
+        for members in (["alpha", "alpha"], ["not-registered"]):
+            with self.subTest(members=members):
+                value = {"planner": "alpha", "pools": {"implementation": members}}
+                with self.assertRaisesRegex(ValueError, "distinct registered gateway aliases"):
+                    project_config.project_models(None, value)
+
+    def test_the_verifier_must_be_a_member_of_the_verification_pool(self):
+        value = {"planner": "alpha", "verifier": "beta",
+                 "pools": {"implementation": ["alpha"], "verification": ["strata"]}}
+        with self.assertRaisesRegex(ValueError, "member of pools.verification"):
+            project_config.project_models(None, value)
+
+    def test_the_verifier_may_not_be_an_implementation_model(self):
+        value = {"planner": "strata", "verifier": "alpha",
+                 "pools": {"implementation": ["alpha"], "verification": ["alpha"]}}
+        with self.assertRaisesRegex(ValueError, "may not be an implementation model"):
+            project_config.project_models(None, value)
+
+    def test_a_declared_but_null_verifier_is_refused_naming_the_file(self):
+        # Base refused it; a value-less `verifier:` must not silently drop independent verification.
+        with self.assertRaisesRegex(ValueError, self.MODELS_FILE):
+            project_config.project_models(None, {"planner": "alpha", "verifier": None})
+
+    def test_a_non_mapping_pools_block_is_refused(self):
+        for pools in ("implementation", ["implementation"], 3):
+            with self.subTest(pools=pools):
+                with self.assertRaisesRegex(ValueError,
+                                            "expected named model pools.*" + self.MODELS_FILE):
+                    project_config.project_models(None, {"planner": "alpha", "pools": pools})
+
+    def test_a_pool_members_value_must_be_a_nonempty_string_list(self):
+        for members in ([], "alpha", ["alpha", 3], {"alpha": True}):
+            with self.subTest(members=members):
+                value = {"planner": "alpha", "pools": {"implementation": members}}
+                with self.assertRaisesRegex(ValueError, "distinct registered gateway aliases"):
+                    project_config.project_models(None, value)
 
 
 class PreviewTests(unittest.TestCase):

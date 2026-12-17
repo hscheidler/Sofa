@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:20:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "bf64a2400a534b50aed84f38f71e3c58",
+      "parent": "sofa-r2te5afinngtobey",
+      "base": "9586409af171c4c76d4fa41a656a2965a4b2fde3",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- Operator answer binding: heredoc failure = model tool-call markup, not sh parser. src/sofa/research.py:347 passes args[\"command\"] straight to /bin/sh -c. Shell-defect half out of scope.\n- Remaining scope: prompt content only. src/sofa/runner.py:186-210 bundle_for_step builds no tree/package-root map.\n- src/sofa/project_planner.py:443 only appends shortest-answer line.\n- INSPECT description teaches read/grep, injects no listing: src/sofa/research.py:26-40.\n- Package roots confirmed on disk: src/{diwan,ottoman,sofa,install}, config/skills/{process,review,smell}.\n- Check commands exist in profile, not prompt: config/process/process.sofa.yaml:335-341; read path src/sofa/profile.py:111-123.\n- Prompt tests exist and pin prompt text: tests/sofa/test_runner.py:1750-1766 assertIn/assertNotIn on bundle[\"prompt\"].\n- Coverage: ran inspect_source on research.py, project_planner.py, runner.py, process.sofa.yaml, tests grep. No bwrap run, no tests executed. Runner evidence {} empty.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "regular",
+        "measurement": "none - runner evidence {} empty, no measurement reference supplied",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "none open - operator answer sofa-he5s3nig3zwnaxhg settles heredoc half; remaining scope needs no further check.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert prompt-injection commit. Prompt text only, src/sofa/runner.py:186-210; check-command reader already present src/sofa/profile.py:121. No data, no external consumer. Evidence: bundle_for_step returns dict, not persisted state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Research prompt gains package-root map + project check commands. Cited path resolves first try. Saves turns per research step."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_research_prompt_carries_package_roots_and_check_commands",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.ProjectBriefInResearchPrompt -v (new test, protected set)",
+          "expected": "Fail on revision 9586409 (prompt lacks map and commands); pass after change: prompt has 'Project paths' heading, 'src/diwan/' and 'unit-tests' lines.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_map_entries_exist_at_the_revision",
+          "check": "unittest test above, plus os.path.isdir on each package root listed in bundle prompt",
+          "expected": "Every package root named in prompt exists in the revision tree; 'diwan/__init__.py' resolves to 'src/diwan/__init__.py' (verified present: ls src/diwan/__init__.py).",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_brief_carries_skill_and_config_locations",
+          "check": "unittest assertIn on bundle prompt for 'config/skills/' and skill path",
+          "expected": "Prompt names config/skills/ roots and the step's own SKILL.md path, so alrhk470 class questions need no listing call.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_delivery_and_non_research_prompts_unchanged",
+          "check": "unittest: bundle_for_step(process='implement', step='implement') prompt lacks the brief heading",
+          "expected": "Only steps in research.RESEARCH_STEPS (src/sofa/research.py:21-22) gain the brief; delivery prompts byte-identical to pre-change output.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py::ProjectBriefInResearchPrompt.test_brief_is_bounded",
+          "check": "unittest: len(brief) <= 4096 and prompt length recorded",
+          "expected": "Brief capped (roots first, then tree, truncation markered); design prompt stays well under 131072-token window (measured baseline: enhancement/design prompt 28574 bytes).",
+          "id": "C6",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-r2te5afinngtobey",
+          "parent-child"
+        ],
+        [
+          "sofa-8ba7af3abb2a72fb1bfc0dcea7bad60c",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py:626-668",
+        "src/sofa/research.py:276-330",
+        "tests/sofa/test_runner.py:1585-1800"
+      ],
+      "next_step": "worktree",
+      "released_by": "bf64a2400a534b50aed84f38f71e3c58",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.ProjectBriefInResearchPrompt -v (new test, protected set) -> Fail on revision 9586409 (prompt lacks map and commands); pass after change: prompt has 'Project paths' heading, 'src/diwan/' and 'unit-tests' lines.\nunittest test above, plus os.path.isdir on each package root listed in bundle prompt -> Every package root named in prompt exists in the revision tree; 'diwan/__init__.py' resolves to 'src/diwan/__init__.py' (verified present: ls src/diwan/__init__.py).\nunittest assertIn on bundle prompt for 'config/skills/' and skill path -> Prompt names config/skills/ roots and the step's own SKILL.md path, so alrhk470 class questions need no listing call.\nunittest: bundle_for_step(process='implement', step='implement') prompt lacks the brief heading -> Only steps in research.RESEARCH_STEPS (src/sofa/research.py:21-22) gain the brief; delivery prompts byte-identical to pre-change output.\nunittest: len(brief) <= 4096 and prompt length recorded -> Brief capped (roots first, then tree, truncation markered); design prompt stays well under 131072-token window (measured baseline: enhancement/design prompt 28574 bytes).",
+  "master_sha256": "7e4ad9fc861cf7a8e06de784541db2fc54e47479d21de2932ed491bb1a88ab3d"
+}

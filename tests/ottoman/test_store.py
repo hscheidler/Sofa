@@ -1,11 +1,13 @@
 """Ottoman: the git-plain-files tracker."""
 
+import errno
 import hashlib
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ottoman import IssueError, Tracker, merge_metadata
 
@@ -115,6 +117,17 @@ class TrackerTests(unittest.TestCase):
         issue = self.tracker.create(title="t", body="b")
         self.tracker.update(issue["id"], set={"body": "c"})
         self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+
+    def test_a_write_that_fails_before_replace_leaves_no_temporary_file(self):
+        with mock.patch("ottoman.store.new_id", return_value="sofa-failed-write"):
+            with mock.patch("ottoman.store.os.replace",
+                            side_effect=OSError(errno.ENOSPC, "no space")):
+                with self.assertRaises(OSError):
+                    self.tracker.create(title="t", body="b")
+        self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+        self.assertEqual(list(self.tracker.issues.glob("*.state.json")), [])
+        self.assertEqual(self.tracker.list(), [])
+        self.assertRaises(IssueError, self.tracker.get, "sofa-failed-write")
 
     def test_list_filters(self):
         self.tracker.create(title="a", type="defect", labels=["q1"])
@@ -334,6 +347,177 @@ class TrackerTests(unittest.TestCase):
         imported = [row for row in self.tracker.history(issue["id"]) if row["event"] == "imported"]
         self.assertEqual(len(imported), 1)
         self.assertIn("sofa:needs-inspection", self.tracker.get(issue["id"])["labels"])
+
+    def test_reconcile_reports_a_foreign_master_edit(self):
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        recorded = json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"]
+        history_before = self.tracker.history(issue["id"])
+        tampered = master.read_text(encoding="utf-8") + "foreign edit\n"
+        master.write_text(tampered, encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # C2: a hand-edited master is reported once, naming the file and the hash disagreement.
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(master.name, problems[0])
+        self.assertTrue(any(token in problems[0] for token in ("hash", "sha")), problems[0])
+        # Reported, never adopted or overwritten: recorded hash, history and bytes stay.
+        self.assertEqual(
+            json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"], recorded)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+        self.assertEqual(master.read_text(encoding="utf-8"), tampered)
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+
+    def test_reconcile_reports_state_ahead_of_history(self):
+        issue = self.tracker.create(title="t")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["rev"] = int(state["rev"]) + 1
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # C3: a rev bumped without a history event is named with id and rev disagreement.
+        self.assertTrue(
+            any(issue["id"] in problem and "rev" in problem for problem in problems), problems)
+        # Reported, not merged: the hand-set rev stays on disk.
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
+
+    def test_reconcile_reports_conflict_when_master_and_state_both_moved(self):
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        recorded = json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"]
+        history_before = self.tracker.history(issue["id"])
+        tampered = master.read_text(encoding="utf-8") + "foreign edit\n"
+        master.write_text(tampered, encoding="utf-8")
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["rev"] = int(state["rev"]) + 1
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # Both signals moved at once: one combined conflict line, never two reports and never a merge.
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("conflict", problems[0])
+        self.assertIn(issue["id"], problems[0])
+        self.assertIn(master.name, problems[0])
+        self.assertIn("sha256", problems[0])
+        self.assertIn("state rev 2", problems[0])
+        self.assertIn("history rev 1", problems[0])
+        # Reported, never repaired: recorded hash, on-disk bytes, rev and history all stay.
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"], recorded)
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+        self.assertEqual(master.read_text(encoding="utf-8"), tampered)
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+
+    def test_reconcile_reports_a_dangling_memory_link(self):
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        self.tracker.memory_put("kept-key", "text")
+        problems = self.tracker.reconcile()
+        # C5: a links target absent from memory/ is reported, naming the note
+        # file and the missing target; a resolvable target is not reported.
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+        self.assertFalse(any("kept-key" in problem for problem in problems), problems)
+
+    def test_reconcile_never_resurrects_an_unrecorded_deletion(self):
+        # C6: an id history still records whose files are gone is reported,
+        # never imported or recreated; with a 'deleted' event it is reported as
+        # tombstoned and the files stay absent.
+        # No 'deleted' event, state file removed: reported, not recreated.
+        stripped = self.tracker.create(title="stripped")
+        (self.tracker.issues / f"{stripped['id']}.state.json").unlink()
+        # No 'deleted' event, both files removed: still reported, not recreated.
+        vanished = self.tracker.create(title="vanished")
+        (self.tracker.issues / f"{vanished['id']}.md").unlink()
+        (self.tracker.issues / f"{vanished['id']}.state.json").unlink()
+        # A recorded deletion: reported as tombstoned, files stay absent.
+        tombstoned = self.tracker.create(title="tombstoned")
+        (self.tracker.issues / f"{tombstoned['id']}.md").unlink()
+        (self.tracker.issues / f"{tombstoned['id']}.state.json").unlink()
+        with (self.tracker.history_dir / f"{tombstoned['id']}.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 2, "event": "deleted"}) + "\n")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any(stripped["id"] in problem for problem in problems), problems)
+        self.assertFalse((self.tracker.issues / f"{stripped['id']}.state.json").exists())
+        self.assertTrue(any(vanished["id"] in problem for problem in problems), problems)
+        self.assertFalse((self.tracker.issues / f"{vanished['id']}.md").exists())
+        self.assertFalse((self.tracker.issues / f"{vanished['id']}.state.json").exists())
+        self.assertEqual(
+            [row for row in self.tracker.history(vanished["id"]) if row["event"] == "imported"], [])
+        self.assertTrue(
+            any(tombstoned["id"] in problem and "tombstoned" in problem for problem in problems), problems)
+        self.assertFalse((self.tracker.issues / f"{tombstoned['id']}.md").exists())
+        self.assertFalse((self.tracker.issues / f"{tombstoned['id']}.state.json").exists())
+
+    def test_reconcile_reports_a_corrupt_history_and_keeps_the_rest_of_the_report(self):
+        # _missing_pair promises a corrupt log is reported instead of raised: a health sweep that stops at the
+        # first damaged file hides every problem behind it. An unparseable line and a line that parses to a
+        # non-object are both damage, and neither may cost the operator the rest of the report.
+        unparseable = self.tracker.create(title="unparseable")
+        (self.tracker.issues / f"{unparseable['id']}.md").unlink()
+        (self.tracker.issues / f"{unparseable['id']}.state.json").unlink()
+        (self.tracker.history_dir / f"{unparseable['id']}.jsonl").write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\nnot json at all\n",
+            encoding="utf-8")
+        non_object = self.tracker.create(title="non-object")
+        (self.tracker.issues / f"{non_object['id']}.md").unlink()
+        (self.tracker.issues / f"{non_object['id']}.state.json").unlink()
+        (self.tracker.history_dir / f"{non_object['id']}.jsonl").write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\n123\n",
+            encoding="utf-8")
+        # A second, unrelated problem proves the sweep did not stop at the first damaged file.
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and unparseable["id"] in problem for problem in problems),
+            problems)
+        self.assertTrue(
+            any("unreadable history" in problem and non_object["id"] in problem for problem in problems),
+            problems)
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+        # Reported, never repaired: the damaged bytes stay on disk and nothing is recreated from them.
+        self.assertIn("not json at all",
+                      (self.tracker.history_dir / f"{unparseable['id']}.jsonl").read_text(encoding="utf-8"))
+        self.assertIn("123",
+                      (self.tracker.history_dir / f"{non_object['id']}.jsonl").read_text(encoding="utf-8"))
+        self.assertFalse((self.tracker.issues / f"{unparseable['id']}.md").exists())
+        self.assertFalse((self.tracker.issues / f"{non_object['id']}.md").exists())
+
+    def test_reconcile_is_idempotent(self):
+        # C7: on a clean fixture a second reconcile() returns [] and touches
+        # nothing - no re-adoption, no re-parking, no rewritten bytes.
+        first = self.tracker.create(title="first", body="b1", type="chore")
+        second = self.tracker.create(title="second", type="defect", labels=["q"])
+        self.tracker.update(first["id"], set={"priority": 1})
+        self.assertEqual(self.tracker.reconcile(), [])
+        before = {}
+        for path in sorted(self.tracker.root.rglob("*")):
+            if path.is_file():
+                before[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(self.tracker.reconcile(), [])
+        after = {}
+        for path in sorted(self.tracker.root.rglob("*")):
+            if path.is_file():
+                after[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(after, before)
+        self.assertEqual(self.tracker.get(first["id"])["title"], "first")
+        self.assertEqual(self.tracker.get(second["id"])["title"], "second")
+
+    def test_reconcile_reports_a_damaged_memory_note_and_keeps_the_rest_of_the_report(self):
+        # A note memory_put cannot write (hand-edited, truncated, foreign writer) must not turn the health
+        # report into a crash: the note is named and the other problems are still returned.
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        (self.tracker.memory_dir / "broken-note.md").write_text("no front matter here\n", encoding="utf-8")
+        (self.tracker.memory_dir / "scalar-links.md").write_text(
+            "---\nschema: 1\nkey: scalar-links\nlinks: not-a-list\n---\n\ntext\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("memory/broken-note.md" in problem for problem in problems), problems)
+        self.assertTrue(any("memory/scalar-links.md" in problem for problem in problems), problems)
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
 
 
 if __name__ == "__main__":

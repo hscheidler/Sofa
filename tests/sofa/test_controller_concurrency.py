@@ -94,8 +94,10 @@ class SingleScanDispatchTests(unittest.TestCase):
             self.assertEqual(len(c.workers), 4)
             self.assertEqual(c.classifiers_running(), 2)
             self.assertEqual(len(c.workers) - c.classifiers_running(), 2)
-            self.assertEqual(store.issue("item-delivery.one")["status"], "open")
-            self.assertIsNone(store.issue("item-delivery.one")["assignee"])
+            # Which delivery item stays open depends on the configured step order; exactly one must remain.
+            unclaimed = [i for i in ("item-delivery.one", "item-delivery.two", "item-delivery.three")
+                         if store.issue(i)["status"] == "open" and store.issue(i)["assignee"] is None]
+            self.assertEqual(len(unclaimed), 1)
 
     def test_a_shutdown_during_advance_stops_claiming_more_steps(self):
         # A force shutdown or graceful drain can arrive while advance() is between claims. It must stop

@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from sofa.decisions import open_decision
-from sofa.planning import persist
+from sofa.planning import edges, persist
 from sofa.storage import Store
 
 POLICY = {"owner": "operator", "gate_seconds": 3600}
@@ -45,9 +45,8 @@ class DecisionUnwindOnCloseTest(unittest.TestCase):
             self.assertTrue(final["at"])
             self.assertEqual(item["metadata"]["sofa"]["decisions"][-1]["state"], "superseded")
             self.assertEqual(store.issue(gate_id)["status"], "closed")
-            self.assertTrue(any(edge.get("type") == "blocks" and edge.get("target") == gate_id
-                                for edge in store.links(waiter["id"])),
-                            "blocks edge to the gate must survive the close")
+            self.assertIn((gate_id, "blocks"), edges(store, waiter["id"]),
+                          "blocks edge to the gate must survive the close")
 
 
 if __name__ == "__main__":

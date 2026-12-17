@@ -72,6 +72,79 @@ def started_issues(records):
     return started
 
 
+PARKED_LABEL = "sofa:q-failed-work"
+HELD_LABEL = "sofa:needs-inspection"
+STALL_STATES = ("parked", "held")
+
+
+def is_parked(row):
+    """The one parked predicate: open work that failed and waits for an operator.
+
+    report.build's failed-work count and the stalled-dependent attribution both read this, so the two can never
+    name different items parked. A closed row is never parked: a directly closed item can keep stale
+    `next_step=parked` metadata, and counting it would report closed work as waiting.
+    """
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return False
+    return PARKED_LABEL in (row.get("labels") or ()) or _sofa_meta(row).get("next_step") == "parked"
+
+
+def is_held(row):
+    """Open work a person must inspect before it may be claimed."""
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return False
+    return HELD_LABEL in (row.get("labels") or ())
+
+
+def prerequisite_state(row):
+    """The state a `blocks` prerequisite presents to its dependents: parked, held, closed or open."""
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return "closed"
+    if is_parked(row):
+        return "parked"
+    if is_held(row):
+        return "held"
+    return "open"
+
+
+def stalled_dependents(records):
+    """Ready-queue dependents that wait with nothing actionable left: every outstanding `blocks` prerequisite is
+    parked or held.
+
+    `_ready` is right to keep withholding such a dependent - a parked task is not done - but the queue then shows
+    it as merely blocked and the operator cannot see which failed item holds it. One entry per dependent, naming
+    one prerequisite (the lowest id) so the report is deterministic; a dependent that still has an open, unheld
+    prerequisite is not stalled.
+    """
+    rows = [r for r in records or () if isinstance(r, dict) and r.get("id")]
+    by_id = {r["id"]: r for r in rows}
+    stalled = []
+    for row in rows:
+        if row.get("status") != "open" or row.get("assignee"):
+            continue
+        if "sofa:q-ready-for-implementation" not in (row.get("labels") or ()):
+            continue
+        outstanding = []
+        for edge in row.get("links") or ():
+            if not isinstance(edge, dict) or edge.get("type") != "blocks":
+                continue
+            target = edge.get("target")
+            prerequisite = by_id.get(target)
+            state = prerequisite_state(prerequisite)
+            if state != "closed":
+                outstanding.append((state, str(target), prerequisite))
+        if not outstanding or any(state not in STALL_STATES for state, _, _ in outstanding):
+            continue
+        outstanding.sort(key=lambda entry: entry[1])
+        state, target, prerequisite = outstanding[0]
+        reason = "held"
+        if state == "parked":
+            recorded = " ".join(str(_sofa_meta(prerequisite).get("park_reason") or "").split())
+            reason = recorded or "parked without a recorded reason"
+        stalled.append({"dependent": row["id"], "prerequisite": target, "state": state, "reason": reason})
+    return sorted(stalled, key=lambda entry: (entry["dependent"], entry["prerequisite"]))
+
+
 def _shape(record):
     """Present a tracker record in the shape the workflow code reads: ottoman stores the body as `body`
     and the timestamp as `created`, while the workflow reads `description` and `created_at`."""
@@ -344,6 +417,13 @@ class Store:
         """The notes whose graph links name `link` (the outgoing edges' reverse)."""
         return [{"key": note["key"], "text": note["text"], "links": list(note.get("links") or [])}
                 for note in self.tracker.memory_search(link=link)]
+
+    def memory_put(self, key, text, *, source=(), links=()):
+        return self.tracker.memory_put(key, text, source=source, links=links)
+
+    def forget_memory(self, key):
+        """Remove one memory note (for example an empty file-observation note)."""
+        return self.tracker.memory_delete(key)
 
     # --- step projection -----------------------------------------------------------------
     def project_step(self, item, run, actor, trace, pin, output):
