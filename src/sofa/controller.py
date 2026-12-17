@@ -306,7 +306,8 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False, ca
 
     The operator reads the issue.disposition event and the item note, not the step log: a cause, the last
     progress, the limiting resource and the pause reason given here must reach both, or a parked item looks
-    like a bare failure with nothing to act on.
+    like a bare failure with nothing to act on. The pacing `delay` reaches the event only: the note stays a
+    one-line failure record, so a caller must not expect a "delay:" note clause.
     """
     iid = row["id"]
     guard, setting, remove, add = {}, {}, [], []
@@ -697,7 +698,8 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
                                  progress=progress, limiting_resource=f"MAX_ATTEMPTS={MAX_ATTEMPTS}")
                 else:
                     # A near-done attempt the policy did not answer with the boosted rerun keeps the
-                    # policy's pacing instead of being released immediately.
+                    # policy's pacing instead of being released immediately. The delay is read from the
+                    # issue.disposition event, never from the note.
                     failed_issue(repo, env, row, name, reason, forced=forced, cause="planning",
                                  progress=progress, delay=_policy_field(decision, "delay"))
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])

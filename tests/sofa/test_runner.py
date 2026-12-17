@@ -1137,6 +1137,65 @@ class AccountingTests(unittest.TestCase):
         event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
         self.assertEqual(event.kwargs['delay'], '45')
 
+    def test_every_planning_dispatch_cell_pins_its_failure_facts(self):
+        # The four cells around the near-done boost: a hold answer at either progress, the
+        # not-started reroute answer, the near-done non-rerun answer, and the deferral bound.
+        # Each cell is driven through recover_planning_attempt and asserts the failed_issue
+        # note facts and the issue.disposition pacing, so a regression in branch order or in
+        # _policy_text token matching reds this case.
+        from sofa import failure_policy
+        from sofa.controller import MAX_DEFERRALS, recover_planning_attempt
+
+        name = "imported-refactoring.plan-tasks"
+        cases = (
+            ("near-done-hold", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "hold"}, {"cause: planning", "last progress: near-done"}, None, None),
+            ("not-started-reroute", [], "NotDispatched: unreconciled provider request",
+             {"action": "reroute", "delay": 60},
+             {"cause: planning reroute", "last progress: not-started"}, "60", "reroute"),
+            ("deferral-bound", ["sofa:deferred:" + name + ":5"],
+             "NotDispatched: unreconciled provider request", {"action": "retry", "delay": 30},
+             {"cause: planning deferred", f"limited by: MAX_DEFERRALS={MAX_DEFERRALS}",
+              "last progress: not-started"}, None, None),
+            ("near-done-paced", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "retry", "delay": 45},
+             {"cause: planning", "last progress: near-done"}, "45", None),
+        )
+        for item, labels, reason, answer, expected, delay, token in cases:
+            with self.subTest(cell=item):
+                folder = self.path.parent / item
+                folder.mkdir()
+                ledger = Ledger.create(folder / "ledger.db", 1, 1)
+                try:
+                    run = ledger.admit([{**pin("plan-tasks", item=item, ceiling=0, routes=[FREE]),
+                                         "claim_actor": PROJECT_ACTOR,
+                                         "process": "imported-refactoring", "version": "test"}])
+                    ledger.begin_request(run, FREE, 4, 4)
+                    fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                                      "labels": list(labels)})
+                    with (patch("sofa.controller.state_dir", return_value=folder),
+                          patch("sofa.controller.ledger_path", return_value=folder / "ledger.db"),
+                          patch("sofa.controller.activity") as events,
+                          patch("sofa.controller._store", lambda r: fake),
+                          patch.object(failure_policy, "decide", lambda **kwargs: answer)):
+                        recover_planning_attempt(folder, {}, {name: {"queue": "fixture"}},
+                                                 active=(item, name), reason=reason)
+                finally:
+                    ledger.close()
+                update, = fake.updates
+                self.assertIn("sofa:retry:" + name + ":1", update["add"])
+                note = update["set"]["notes"]
+                for fact in expected:
+                    self.assertIn(fact, note)
+                if token:
+                    self.assertIn(token, note)
+                event, = [c for c in events.call_args_list
+                          if c.args and c.args[0] == "issue.disposition"]
+                if delay is None:
+                    self.assertNotIn("delay", event.kwargs)
+                else:
+                    self.assertEqual(event.kwargs["delay"], delay)
+
     def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
         # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
         # deferral marker and the pause is usually already cleared by recovery time. The controller reads the
