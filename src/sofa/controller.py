@@ -2307,8 +2307,11 @@ def serve(repo, env, profile, notify, listener_fd):
         c.listener = listener
         def drain(*_):
             c.draining = True
-        signal.signal(signal.SIGTERM, drain)
-        signal.signal(signal.SIGINT, drain)
+        # signal.signal refuses to run off the main thread, and a serve driven by a test or an
+        # embedding process must still reach its drain loop: only the main thread installs handlers.
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, drain)
+            signal.signal(signal.SIGINT, drain)
         listener.listen()
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
@@ -2355,6 +2358,14 @@ def serve(repo, env, profile, notify, listener_fd):
                     pass
                 finally:
                     peer.close()
+            # C6: the drain is complete and the project instance is released, so the deploy may
+            # replace this process. It syncs origin main, installs and re-execs; a failure keeps
+            # state=failed and logs deploy.failed, and this process exits without an exec so the
+            # next launch retries the install.
+            try:
+                _deploy_module().run(repo, env)
+            except Exception as exc:  # noqa: BLE001 - a failed deploy must not hide the shutdown
+                activity("deploy.failed", reason=str(exc))
 
 
 def start_controller(repo, env, listener, log, rollback, progress):
