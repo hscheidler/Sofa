@@ -1457,11 +1457,17 @@ class Promoter(Worker):
         report = self.run_checks(tree)
         impl["merge_check"] = report
         if not report["passed"]:
+            reason = "checks failed after resolving the conflict: " + self.diagnostics(report)
+            # Conflict resolution is integration mechanics, not an implementation correction. Keep the
+            # resolved worktree and route the failing check to implementation without charging the item
+            # correction budget (and never clean the branch up as a capped rework would).
+            impl["head"] = self.git(tree, "rev-parse", "HEAD")
+            impl["last_correction"] = reason[:500]
+            self.log("implement.merge_conflict_checks_failed", issue=task["id"], reason=reason[:300])
             self.comment((impl.get("pull_request") or {}).get("number"),
                          "Sofa resolved the conflict with main but the checks failed: "
                          + self.diagnostics(report) + ". It is returned to implementation.")
-            return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
-                                       + self.diagnostics(report))
+            return self.project_validate(task, m, "implement")
         # A conflict resolution merges main into the branch and can add cases from main, so refresh the
         # collected inventory at the resolved head. Otherwise the next reviewer compares an old count
         # against the head's discovery and keeps rejecting the same stale measurement.
@@ -1485,26 +1491,38 @@ class Promoter(Worker):
         """Complete the real merge with origin/main after the resolver committed its resolution.
 
         The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
-        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
-        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
-        a merge commit whose second parent is origin/main.
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree.
+        A normal merge first proves no unexpected conflict appeared; if the same recorded paths still conflict,
+        abort and merge with ``-X ours`` so main's non-conflicting changes survive while the resolver's
+        already-committed hunk resolution wins only where the two sides actually conflict. Never replace the
+        whole conflicted file with ours: that silently drops every main change in the same file.
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
         except Refused:
-            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
-            if not unmerged or not unmerged <= set(paths):
+            unmerged = {line.strip() for line in self.git(
+                tree, "diff", "--name-only", "--diff-filter=U").splitlines() if line.strip()}
+            if not unmerged or not unmerged <= {str(p) for p in paths}:
                 try:
                     self.git(tree, "merge", "--abort")
                 except Refused:
                     pass
                 raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
-            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
-            self.git(tree, "add", "--", *sorted(unmerged))
-            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
-                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+            try:
+                self.git(tree, "merge", "--abort")
+            except Refused:
+                pass
+            try:
+                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "merge", "--no-edit", "-X", "ours", "origin/main")
+            except Refused as exc:
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("merge with main failed after resolution: " + str(exc)) from exc
         return self.git(tree, "rev-parse", "HEAD")
 
     def apply_resolution(self, tree, paths, edits):
