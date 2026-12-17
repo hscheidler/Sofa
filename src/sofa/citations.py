@@ -65,7 +65,9 @@ def resolve(
     ``strict`` decides what a check that cannot be made means. By default an
     unreadable or unparseable source is a skip; in strict mode it is a refusal
     (UNREADABLE, UNPARSEABLE), so a gate that must not pass an unverified
-    citation sees the uncheckable case as a refusal instead of a pass.
+    citation sees the uncheckable case as a refusal instead of a pass. A range
+    that cannot be counted (MemoryError) refuses as UNREADABLE too; the default
+    ``False`` keeps every existing caller on the documented skip.
     """
     if not tree or not text:
         return ""

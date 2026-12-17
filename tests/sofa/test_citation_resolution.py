@@ -227,6 +227,34 @@ class StrictVerifiedCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "f.py:1-3", strict=True), "")
 
 
+class StrictRangeUnreadableCase(unittest.TestCase):
+    """C2: the _check_range MemoryError branch skips by default and refuses in strict mode.
+
+    Without this case the strict wiring inside _check_range is unobserved: a
+    change that refuses unconditionally, or that drops ``strict`` on that path,
+    stays green on the read-failure case alone.
+    """
+
+    class _Unsplittable(str):
+        """A readable source whose line counting raises MemoryError."""
+
+        def splitlines(self, *args, **kwargs):
+            raise MemoryError
+
+    def test_range_that_cannot_be_counted_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        source = self._Unsplittable("a\nb\n")
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            refusal = resolve(tree, "f.py:1-2", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            self.assertEqual(resolve(tree, "f.py:1-2"), "")
+
+
 class DocstringStrictCase(unittest.TestCase):
     """C7: docstrings name the strict switch and which skips become refusals."""
 
