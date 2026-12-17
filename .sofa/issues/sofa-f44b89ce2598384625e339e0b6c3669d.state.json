@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-f44b89ce2598384625e339e0b6c3669d",
-  "rev": 13,
+  "rev": 16,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "7a7c9ed90a44f0fa04abb6a0",
-    "expires": 1797502600.5072553
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-f44b89ce2598384625e339e0b6c3669d",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T09:19:37Z",
+  "updated": "2026-12-17T10:32:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -88,7 +84,7 @@
         "src/sofa/runner.py",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "26d046dd7f0f47a9a534115acc340c94",
       "approval_required": false,
       "impl": {
@@ -2033,7 +2029,44 @@
         "guard_repair_seen": [
           "17b42284acdfa86e59ac66e8d1d6c8af95c54182370f70dfbe2ec96ec2f147aa"
         ],
-        "last_correction": "the guard case(s) are not registered tests in the inventory; project_checks.sofa unit-tests discovery (full unfiltered suite) plus lint and types did not collect: the test module failed to import or was never discovered; the task's permitted files are src/sofa/runner.py, tests/sofa/test_runner.py; use a supplied case name or add the test in edits"
+        "last_correction": "the guard case(s) are not registered tests in the inventory; project_checks.sofa unit-tests discovery (full unfiltered suite) plus lint and types did not collect: the test module failed to import or was never discovered; the task's permitted files are src/sofa/runner.py, tests/sofa/test_runner.py; use a supplied case name or add the test in edits",
+        "guards": [
+          {
+            "criterion": "C5-runner-binding",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.CitationRefusalReaskGuard.test_a_citing_answer_is_reasked_with_the_citation_refusal",
+            "wrong_change": "the snapshot tree binding is dropped at either production call site (validate_step resolves without tree, or dispatch resolves the final output against the bare context), so the design reply citing src/absent.py:1 is not refused: the citing answer settles after one round instead of being re-asked with the refusal message, and the run is advanced rather than kept reserved",
+            "evidence": "registered in the inventory at cec045d7 and currently red in the full-suite check run exactly as the cited assertion diff shows (reply content equals the citing answer), so it fails on the reverted implementation and is the sensor the implement step turns green"
+          },
+          {
+            "criterion": "C10-source-callers",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
+            "wrong_change": "validate_step stops forwarding the tree to checked_output (keyword dropped or a callee that cannot accept it is handed tree unconditionally, raising TypeError instead of surfacing the planning refusal as ValueError)",
+            "evidence": "existing registered case pins the validate_step call site of the tree hand-off; differential proof runs it at head and against the reverted runner"
+          },
+          {
+            "criterion": "C10-source-callers",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_resolves_the_final_output_against_the_mounted_tree",
+            "wrong_change": "dispatch resolves the final planning output without the mounted snapshot tree (tree=answer_tree dropped at the runner.py:726 call, or the worktree instead of the snapshot root is bound)",
+            "evidence": "existing registered case pins the dispatch call site; differential proof against the reverted runner"
+          },
+          {
+            "criterion": "C11-scanner-unchanged",
+            "path": "tests/sofa/test_citation_resolution.py",
+            "case": "tests.sofa.test_citation_resolution.AbsentPathCase.test_absent_path_refused_with_the_documented_message",
+            "wrong_change": "the resolve() contract changes (refusal wording, exemption set or strict-mode skip semantics), which would break the documented refusal the C5 re-ask body carries and the scanner promise the task must not touch",
+            "evidence": "existing registered case pins the exact ABSENT_PATH refusal contract from the unchanged citations.py; no duplicate added"
+          },
+          {
+            "criterion": "C8-full-suite",
+            "path": "config/process/process.sofa.yaml",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "the protected check plan is weakened (a command dropped or the full-unfiltered-suite expectation narrowed), which would let a partially green candidate pass check-build",
+            "evidence": "existing registered case pins the declared lint, types and full unfiltered unit-suite commands; the executable C8 check itself runs those commands on the candidate"
+          }
+        ]
       }
     }
   },

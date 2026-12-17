@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-c2rf5fxiqzfqv37k",
-  "rev": 5,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 12,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "dd8613d4db16519de6bc2d4c",
+    "expires": 1797512656.472946
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-17T08:57:26Z",
+  "updated": "2026-12-17T12:04:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -25,11 +29,52 @@
       "disposition": "assessed",
       "evidence": "Ask: new deterministic pass reconciling numeric counts and file:line references in done_criteria/guard evidence against current head, before verify-done/review, plus regression tests. Not a bug in existing code \u2014 no such pass exists. Verified: config/process/process.sofa.yaml:209 declares verify-done as model/sensor step (skill config/skills/process/verify-done/SKILL.md); its text instructs verifying criteria but never reconciling criterion text against head (SKILL.md:8,26,85). Closest existing staleness machinery is promote.py:269 `stale_guards_at_head` \u2014 annotates guards whose mutation preimage is absent at head (guards only, not criterion counts) \u2014 and tests/sofa/test_inventory_freshness.py, which pins verify-done context to a fresh test inventory (implement.py context). Criterion text handling exists but is path-only: implement.py:165 touchpoint_path strips `:start-end`, implement.py:180 citation_paths collects cited files without checking line ranges or counts. No module or test matching criterion-count/line drift was found (grep for 'criterion freshness|reconcil' hit only unrelated reconcile sites: backup.py:220, intake.py:84, planning.py:878). So the change adds a capability across config skill + src + tests, i.e. enhancement. Reporter's examples (917/917 vs 918/918, promote.py:554-562 vs 1437-1536) are reporter observations, not reproduced here.",
       "step_runs": [
-        "3fbab61b56fa4e40a0e24c75f44a0263"
+        "3fbab61b56fa4e40a0e24c75f44a0263",
+        "7d972563ee574ec0b751f3230816e78a",
+        "0144ccd18c2b49af99f0588144e6dd63",
+        "e67e7d7f1df843b4850c7fd01224b9f5"
       ],
-      "last_step_run": "a0f31eb8ad534a2a81021cbd2ca83559",
-      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
-      "next_step": "dedupe"
+      "last_step_run": "70ebe5ea009d4199a1ab5af2cee0a679",
+      "process_version": "fb2a527a5a27669940c6720149a88eb9470d4e032d1e18d0596d4a3426b5c9ca",
+      "next_step": "design",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Criterion-count reconciliation pass absent at head. verify-done scores criteria from executed evidence only (config/skills/process/verify-done/SKILL.md:41-44), no text-vs-head check. Base-citation gate exists but path/range/symbol only, no counts: src/sofa/citations.py:51 resolve, :21 RANGE_PAST_EOF, :124 _check_range, called at src/sofa/planning.py:531 refuse_unresolved. Citation collection strips :start-end, keeps paths: src/sofa/implement.py:181. Guard staleness covers mutation preimage only: src/sofa/promote.py:269 stale_guards_at_head. Grep 'count drift|numeric count|criterion.*reconcile' in src tests config: no hits. Reporter examples (3 vs 2, 917 vs 918, promote.py:554-562 vs 1437-1536) are reporter sightings, not reproduced here.",
+        "compared": [
+          "sofa-2awi3azbu6icjui4",
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-6tnj6gb5bgj2n3um",
+          "sofa-axnlylrzmvp7o36q",
+          "sofa-bhouflyewhnttwiy",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-g6jxynblz6inobsk",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hf4af2pobcaep2ay",
+          "sofa-hvzum2sucbeuitfe",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-kborwh6yndy4pg5k",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-rbtx5dz4ab3yedxh",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-stgadygcjzuhi7gw",
+          "sofa-u6h34icpvbtxwxpx",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-zf22fou3j2acqw6h"
+        ]
+      },
+      "problem": "Observed: criteria and guard evidence carry numbers and file:line anchors that head contradicts. No step compares text to head. Expected: verify-done/review sees stale anchors marked, not silently trusted. Gap: no deterministic text-vs-head reconciliation for criterion counts or line ranges.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Criterion text is this project's own artifact: planning writes done_criteria (src/sofa/planning.py:68-69, optional revision pin recorded, not enforced), verify-done scores them (config/skills/process/verify-done/SKILL.md:5-8, :41-44). Staleness machinery exists for guards only (src/sofa/promote.py:269 stale_guards_at_head); no pass compares criterion counts/line refs to head. Removing that blind spot changes behaviour this pipeline owns, not another product."
+      }
     }
   },
   "master_sha256": "493eb217d7b1486f55df11cff217bb3af44a1599fb75160ee52b59d04e019662"
