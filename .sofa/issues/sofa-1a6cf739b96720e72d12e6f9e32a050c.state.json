@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-1a6cf739b96720e72d12e6f9e32a050c",
-  "rev": 60,
+  "rev": 71,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f088456408e7bebb661466dc",
-    "expires": 1797475721.7354574
+    "token": "aecd4b2e17decff3c0f9345e",
+    "expires": 1797476198.3718593
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1a6cf739b96720e72d12e6f9e32a050c",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-17T01:54:11Z",
+  "updated": "2026-12-17T02:20:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -107,38 +107,6 @@
         [
           "sofa-ppx5ps5bf56pjmkp",
           "parent-child"
-        ],
-        [
-          "sofa-4b3e35b91b165e4951dc3be311c0848d",
-          "validates"
-        ],
-        [
-          "sofa-b9f91047b8cef750eb048f4d55ea4e5f",
-          "validates"
-        ],
-        [
-          "sofa-b2a6406e2404cd57d71ed71ab5c3f114",
-          "validates"
-        ],
-        [
-          "sofa-3b3afee6c7ac6f8f3465e8aeace8fa6f",
-          "validates"
-        ],
-        [
-          "sofa-51ddfdb885f3e35333dac0eabf47c639",
-          "validates"
-        ],
-        [
-          "sofa-e2cd86d037a17e516d7f7bd54ffd8cd6",
-          "validates"
-        ],
-        [
-          "sofa-4bd0e493a157f5c8bc43f78da70bffc0",
-          "validates"
-        ],
-        [
-          "sofa-75c60519e0e184156c983ae1bcf56dab",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -147,7 +115,7 @@
         "tests/sofa/test_report.py:ReportTests",
         "tests/sofa/test_report.py:WasteAccountingTests (new class)"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "84379c7ee5ac4b06b1c7a1080105b5e0",
       "approval_required": false,
       "impl": {
@@ -1541,62 +1509,63 @@
             {
               "id": "c1-baseline-green",
               "verdict": "pass",
-              "evidence": "Runner executed full suite at head 9e1a033: 1004/1004 pass, exit 0. Baseline at base a6bf5a8: 1001/1001 pass. Delta exactly +3 = three added cases. Head source tests/sofa/test_report.py keeps every pre-existing case name. Per-module -v run not separately recorded; unfiltered suite includes the module."
+              "evidence": "Baseline at base a6bf5a8a: unit-tests 1001/1001 green, lint/types exit 0. Head suite 1006/1006 green; diff adds 5 cases only, no existing case edited or deleted (diff touches tests/sofa/test_report.py additively). Inventory at 8d4ac378 lists all 16 existing test_report cases; head suite subsumes module run. Guard c1 proof pass: failure_class mutation reddened only its guard case \u2014 suite is a live sensor. Baseline accepted as module-green evidence per base-revision rule."
             },
             {
               "id": "c2-legacy-no-progress-column",
               "verdict": "pass",
-              "evidence": "Case present in head tests/sofa/test_report.py (WasteAccountingTests). Suite green 1004/1004. Guard proof pass: mutation replaced fallback query with filtered form (src/sofa/report.py:183); legacy case raised OperationalError, red under mutation, green at head. Reverted, tree clean."
+              "evidence": "Guard c2 proof pass: else-branch unfiltered query replaced by filtered query at head; legacy-schema case (runs, state only) raised OperationalError at WHERE; only that case red. Test tests.sofa.test_report.WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads in inventory at head; suite green 1006/1006. Head source `_ledger` else branch keeps `SELECT state, COUNT(*) FROM runs GROUP BY state`."
             },
             {
               "id": "c3-progress-excluded",
               "verdict": "pass",
-              "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: mutation collapsed filter to GROUP BY state (src/sofa/report.py:179-181); failed counted 2, assertion failed==1 red. Only this case red. Preimage matches head exactly once."
+              "evidence": "Guard c3 proof pass: filtered query swapped for unfiltered GROUP BY; rows (failed,1),(failed,0),(done,1) count failed=2, assertion failed==1 red; only guard case red. Test ReportTests.test_failed_run_with_progress_is_not_waste in inventory; suite green. Filter present in `_ledger`: WHERE state != 'failed' OR COALESCE(progress, 0) = 0."
             },
             {
               "id": "c4-progress-zero-counted",
               "verdict": "pass",
-              "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: polarity flipped to COALESCE(progress,0)!=0 (src/sofa/report.py:180); failed/0 row excluded, failed reads 0, red. Preimage unique in src/sofa/report.py:180."
+              "evidence": "Guard c4 proof pass: COALESCE(progress, 0) = 0 mutated to != 0 (polarity inverted); rows (failed,0),(done,1) drop failed/0, runs['failed'] KeyError, guard case red. Test ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste in inventory; suite green."
             },
             {
               "id": "c5-render-unchanged",
               "verdict": "pass",
-              "evidence": "Diff leaves render() untouched. Both named render tests green within 1004/1004. STEP RUNS line reads ledger['runs'] done/failed keys (src/sofa/report.py:377). Filtered runs stays {state: count} dict; done/failed keys present."
+              "evidence": "Diff touches only `_run_columns`/`_ledger`; render body unchanged. Render tests in inventory and green in head suite (test_render_structures_queues_and_cost, test_render_shows_parked_items_and_blocked_ready_work). Guard c5 proof pass: STEP RUNS line mutated to require ledger['runs'] directly; empty-ledger render KeyError, only guard case red \u2014 line keeps safe .get on the runs map (report.py:377), done/failed keys present."
             },
             {
               "id": "c6-full-suite",
               "verdict": "pass",
-              "evidence": "Executed at head: discover -s tests -p 'test_*.py', 1004/1004 passed, exit 0. Baseline same command: 1001/1001. Unfiltered, no failures, no new diagnostics."
+              "evidence": "Runner executed full unfiltered discover at head: exit 0, counts passed 1006 / total 1006, no failures. Guard c6 proof pass: dashboard limit mutation reddened only via the full discover command \u2014 the configured suite command is the sensor."
             },
             {
               "id": "c7-lint-types",
               "verdict": "pass",
-              "evidence": "ruff exit 0, mypy exit 0 at head; diagnostics arrays empty. Baseline identical commands, exit 0. No new diagnostic; no flag or suppression change in diff."
+              "evidence": "lint exit 0, types exit 0 at head; diagnostics [] each, identical to baseline \u2014 no new ruff/mypy diagnostic; build configuration unchanged (same commands both sides). Guard c7 proof pass: unused-import F401 mutation reddened pinned ruff case inside the suite."
             },
             {
               "id": "c8-read-only",
               "verdict": "pass",
-              "evidence": "Diff read: additions only in _ledger \u2014 PRAGMA table_info read, one filtered SELECT, one unfiltered SELECT (src/sofa/report.py:178-183). No INSERT/UPDATE/DELETE, no schema change. src/diwan absent from diff. _read_only and _has_runs_table unchanged."
+              "evidence": "Supplied diff vs base read line by line: additions are `PRAGMA table_info(runs)` probe (_run_columns) and SELECT statements in `_ledger`; no INSERT/UPDATE/DELETE; no schema change; `_has_runs_table` body unchanged (context lines); no src/diwan path in diff. Guard c8 proof pass: CREATE TABLE slipped into `_ledger` reddens WasteAccountingTests.test_a_ledger_without_a_runs_table_returns_no_figures on a real mode=ro file."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Small diff, 8 criteria, all evidence supplied.",
-            "missing": "Per-criterion run records not supplied; only suite-level results. Collected inventory marks tests.sofa.test_report as loader failure, so per-case inventory unusable.",
-            "wanted": "Runner records each criterion's own command result beside the criterion. Collect inventory in the same environment as the checks.",
-            "cost": "Reading diff; counting suite delta 1001 to 1004; cross-checking guard preimages against head source.",
-            "friction": "Criterion rule demands inventory membership; inventory unusable here; fell back to suite counts and guard proofs.",
-            "cheaper": "yes",
-            "notes": "Delta arithmetic (1001+3=1004) corroborates pure addition; no existing case lost. All verdicts rest on runner-executed runs; no local execution."
+            "fit": "Right-sized. One change, eight sensors, one pass.",
+            "missing": "No module-scoped -v run recorded at head. c1 cites 15 tests; base module holds 16 existing cases. Recounted by hand from diff.",
+            "wanted": "Recorded module run per changed test module, at head.",
+            "cost": "Effort went to case-count reconciliation. Also matching guard line cites to head mutation strings.",
+            "friction": "Guard evidence cites stale line numbers (report.py:182-184, :186) vs final head numbering. Matched mutations by exact string, not line.",
+            "cheaper": "unsure",
+            "notes": "Guard proofs each redden only its own case \u2014 sensor quality good. Defect tests red at base by code reading: base `_ledger` counts unfiltered, so failed-with-progress counted as waste."
           },
           "handover": {
-            "done": "verify-done for sofa-1a6cf739b96720e72d12e6f9e32a050c at head 9e1a033. 8/8 criteria pass. Integrity sensors-intact.",
-            "remains": "verify-quality, review-prepare, adversarial-review, merge on head 9e1a033.",
-            "next": "Run verify-quality on diff base a6bf5a8..head 9e1a033.",
-            "decided": "c1 passed on full-suite evidence (1004/1004 includes the module), not the per-module -v artifact; rejected unverifiable \u2014 executed suite covers it. Inventory _FailedTest entries treated as collection artifact; a green 1004/1004 with exact +3 delta rules out import failure at head.",
-            "invariants": "tests/sofa/test_report.py: additions only. src/sofa/report.py _ledger: read-only, PRAGMA probe, no schema writes. Ledger return shape runs/cost/requests/spent_pico_usd unchanged.",
-            "verified": "Suite 1004/1004 at head; 1001/1001 at base; ruff and mypy exit 0 both revisions; three guard mutation proofs: each case red under its mutation, green at head. All from runner records.",
-            "assumed": "Render output shape judged from untouched render() plus green render tests, not a cross-revision output diff."
-          }
+            "done": "verify-done complete for sofa-1a6cf739. Change 8d4ac378 vs base a6bf5a8a: src/sofa/report.py, tests/sofa/test_report.py. Integrity sensors-intact. Criteria c1-c8 all pass.",
+            "remains": "Nothing in verify-done. Graph next: verify-quality, then review-prepare.",
+            "next": "Runner: dispatch verify-quality on head 8d4ac378 carrying this per-criterion result.",
+            "decided": "c1 pass from baseline 1001/1001 plus head 1006/1006 subsuming module; rejected demanding a module -v run (base-revision rule accepts recorded baseline). c5 pass on render tests green plus runs-map read; rejected failing on prose naming direct ledger['runs'] index \u2014 sensor is the render tests, guard pins the safe .get. c8 pass by supplied diff read; rejected unverifiable (no shell is by design, diff supplied).",
+            "invariants": "Protected tests untouched: diff only adds. Suite command stays unfiltered discover. `_ledger` stays write-free: SELECT/PRAGMA only. ruff/mypy pins unchanged. ERROR paths pinned: missing table -> {}, runs-without-requests still raises.",
+            "verified": "No shell. Scored from runner-executed checks: lint/types exit 0, suite 1006/1006 at head, eight guard proofs red under own mutation, plus supplied diff and head sources read in full.",
+            "assumed": "Guard proofs trusted as runner-recorded. Base test_report case count derived from diff, not a base inventory. src/diwan not supplied \u2014 c8 no-writer claim rests on diff absence. Locked/malformed-ledger raise path not directly exercised at head; base behavior unchanged."
+          },
+          "scope": "Changed files: src/sofa/report.py, tests/sofa/test_report.py. Both inside declared touchpoints; no file outside."
         },
         "prediction": {
           "probability": 0.88,
@@ -2075,5 +2044,5 @@
     }
   },
   "acceptance_criteria": "Run existing 15 tests at HEAD -> 15 passed, 0 failed (observed pre-change run: OK, 15 tests)\nBuild runs table with only state column; rows failed,done; call report._ledger -> runs.failed==1 and runs.done==1; no OperationalError\nruns table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger -> runs.failed==1, runs.done==1; resumed run (progress=1) excluded\nruns rows (failed,0),(done,1) only; call report._ledger -> runs.failed==1 \u2014 inverted filter cannot pass\nExisting render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377) -> render output unchanged in shape; done/failed keys present\nFull unfiltered suite (config/process/process.sofa.yaml:341) -> exit 0, no failures\nLint and type checks -> exit 0 each, no new diagnostic\nDiff property: only SELECT/PRAGMA reads added in _ledger -> no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",
-  "master_sha256": "86ba6adb9865ce4214189f0cefbe3a502de77832aeda23a7024be0ebc984efdd"
+  "master_sha256": "73693148441fffa9b3fd30717273027afc671d067e4271e10512808329dc3c5e"
 }

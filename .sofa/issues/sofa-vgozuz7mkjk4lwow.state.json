@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-vgozuz7mkjk4lwow",
-  "rev": 24,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 25,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "9b624110aa22580c75a7e64e",
@@ -14,9 +14,9 @@
     "sofa:deferred:internal-intake.separate-defects:7",
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-reproduce"
+    "sofa:next-bisect-blame"
   ],
-  "updated": "2026-12-17T01:53:42Z",
+  "updated": "2026-12-17T01:56:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -45,7 +45,7 @@
       ],
       "last_step_run": "fdf19c7efa7b481aaf9f6d8e4d3166d9",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "reproduce",
+      "next_step": "bisect-blame",
       "dedupe": {
         "decision": "unique",
         "evidence": "Closest candidate sofa-kzrmf7xo33kdhryk same PR #300, same function forge_token, different defect: symlink/mode swap between stat and read_text (TOCTOU). Fix there: os.open + fstat + read fd. This item: missing configured file -> raw FileNotFoundError instead of Refused. Fix here: try/except OSError around stat/read_text. Different root problem, different fix, one patch does not close both. Other candidates unrelated components: sofa-hvok4yaplgap6dqy src/sofa/research.py subprocess timeout; sofa-uzki6545icvlhump research.py json.loads; sofa-wop32zb54sngsuhs implement.py:self.git. Confirmed in source: src/sofa/implement.py:1996 `info = path.stat()` unguarded; Refused only at src/sofa/implement.py:1998-1999 for is_file/symlink/owner/mode. src/sofa/forge.py holds no `def forge_token` at HEAD 76ff2d5, so moved body's home is outside checkout.",
@@ -73,6 +73,69 @@
           "sofa-za2sby55lkc7etfb",
           "sofa-zt3wz7z5aidgsumc"
         ]
+      },
+      "impl": {
+        "base": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+        "branch": "sofa/task-sofa-vgozuz7mkjk4lwow",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-vgozuz7mkjk4lwow",
+        "head": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_missing_token_file_raises_refused_naming_path (tests.sofa.test_forge_token_missing_file.ForgeTokenMissingFileTest.test_missing_token_file_raises_refused_naming_path)",
+                "AttributeError: 'PosixPath' object has no attribute 'get'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1560,
+                "passed": 1559,
+                "failed": 1
+              },
+              "failures": [
+                "test_missing_token_file_raises_refused_naming_path"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_forge_token_missing_file.py",
+        "observation": "the new test fails: test_missing_token_file_raises_refused_naming_path",
+        "scenario": "Test id: tests.sofa.test_forge_token_missing_file.ForgeTokenMissingFileTest.test_missing_token_file_raises_refused_naming_path\nMinimal: one temp dir, one configured file name, zero files created.\nCall: forge.forge_token(Path(tmp) / 'forge-token').\nPure Python, one build config, target's own unittest harness.",
+        "expected": "Refused naming the path.\nSource: method's own one-error contract \u2014 symlink/owner/mode branches raise Refused naming the path (defect description, head 1a840abf); convention: bad input named, never a bare exception (project memory/conventions).",
+        "observed": "Raw FileNotFoundError from path.stat().\nStat runs unguarded before any is_file/symlink/mode check.\nUnnamed OSError where contract raises named Refused.\nSource: PR #300 review diff evidence, independently filed, pre-existing-unrelated.\nRepeats by construction: stat unguarded.",
+        "diagnostic_gaps": [
+          "missing configured forge_token_file surfaces as unnamed FileNotFoundError; no named refusal, so callers and the failure classifier cannot bucket it as an actionable refusal \u2014 the named Refused fix plus this sensor close it",
+          "no inventory case drove a configured-but-missing token file; only symlink/owner/mode were covered \u2014 sensor test_forge_token_missing_file.py closes that gap"
+        ],
+        "attempts": 0
       }
     }
   },

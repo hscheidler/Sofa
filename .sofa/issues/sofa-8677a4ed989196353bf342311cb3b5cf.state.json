@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-8677a4ed989196353bf342311cb3b5cf",
-  "rev": 31,
+  "rev": 39,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -12,7 +12,7 @@
     "sofa:deferred:implement.referee:1",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T16:50:39Z",
+  "updated": "2026-12-17T02:21:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,34 +96,6 @@
         [
           "sofa-tzlhype2uz5aclx4",
           "parent-child"
-        ],
-        [
-          "sofa-87586e1950160beb21d53b5a48aed822",
-          "validates"
-        ],
-        [
-          "sofa-d1cdfbf4815d4c3ad746d250dadac964",
-          "validates"
-        ],
-        [
-          "sofa-13da406bc80813b82b71cdd864debbb7",
-          "validates"
-        ],
-        [
-          "sofa-e571c9f72724fa2917293d5578aa51bc",
-          "validates"
-        ],
-        [
-          "sofa-e6379c8162fd77d36777b10e99ad5ea4",
-          "validates"
-        ],
-        [
-          "sofa-810ed9698108e837275348c9a8d918f7",
-          "validates"
-        ],
-        [
-          "sofa-5d3a2404be8988910ed20a3f91d18f37",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -1670,6 +1642,6 @@
     }
   },
   "acceptance_criteria": "TMPDIR=/tmp PYTHONPATH=/source/src/install python - <<'PY'\nimport sys, tempfile, pathlib\nfrom unittest import mock\nsys.path.insert(0,'/source/src/install')\nimport install\nwith tempfile.TemporaryDirectory() as tmp:\n    prefix = pathlib.Path(tmp)/'prefix'\n    p = prefix/'lib'/'sofa'/'venvs'/'gateway'/'bin'/'python'\n    p.parent.mkdir(parents=True); p.write_bytes(b'M'); p.chmod(0o644)\n    assert install.install_gateway(prefix) is None\n    assert not (prefix/'lib'/'sofa'/'venvs'/'gateway').exists(), 'venv not removed'\n    probe = mock.Mock(returncode=0)\n    with mock.patch.object(install.venv,'EnvBuilder') as eb, mock.patch.object(install.subprocess,'run',return_value=probe):\n        assert install.install_gateway(prefix) == prefix/'lib'/'sofa'/'venvs'/'gateway'\n        assert eb.call_count == 1\nprint('selfheal-ok')\nPY -> exit 0, prints selfheal-ok: first run returns None and removes the venv dir; second run returns target and EnvBuilder.create called once. Observed now: exit 1, run1 None run2 None, venv dir still exists.\ncd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades -> pass. Both still return None and log 'install:'. Removal must not turn degrade into abort, exception, or non-None. Observed now: pass (green before change).\ncd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.MissingVenvStillCreates tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged -> pass. Missing bin/python still creates; probe exit 0 still returns target with no recreation and no pip. Observed now: pass (green before change).\ncd /source && RUFF_CACHE_DIR=/tmp/rc python -m ruff check src/install/install.py -> exit 0, no new lint diagnostic from the added shutil import or rmtree call. Observed now: exit 0.\ngit diff src/install/install.py \u2014 docstring mentions removal of an unrunnable venv; grep for 'remove' near :135 -> docstring states probe-OSError removes target and still returns None. Contract text stays truthful; no stub surface added.\ngit diff src/install/install.py \u2014 the only rmtree/symlink-safe call argument is `target` (= prefix/'lib/sofa/venvs/gateway', :137); no other path deleted; `ignore_errors=True` -> deletion confined to the gateway venv dir; probe-OsError path never deletes prefix or sibling venvs; no exception escapes.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite pass, no new compiler/analyzer diagnostic. NOT verified here: sandbox ulimit -f 16 blocks + read-only /source .ruff_cache make tests/install/test_install.py and InstallSurvivesGatewayFailure error out for environment reasons only.",
-  "master_sha256": "9707752b85f3a7261ba9fbe24a28790166554fba195a02da7657878b49044e56",
+  "master_sha256": "ae317e3c7b874cb3d1234d9e4593a3ebbf4d91f2bbd6e1088beb350fc6576459",
   "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

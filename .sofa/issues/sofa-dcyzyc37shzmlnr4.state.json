@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dcyzyc37shzmlnr4",
-  "rev": 12,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c9a3ea75eefa0bf2ae2e1dc9",
-    "expires": 1797475780.4505506
+    "token": "7d40b4ceb16c4494fb78574e",
+    "expires": 1797476259.2033086
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T01:53:54Z",
+  "updated": "2026-12-17T01:58:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,11 +41,12 @@
         "f3ccc592370d43608d5cb5a43321e4bd",
         "fe814fa2ecc6466dbf101903fc9c0380",
         "67fb2e03703b4d1ea6ca6ef578a37673",
-        "ad9e3662e8604244b2f08da7597626d0"
+        "ad9e3662e8604244b2f08da7597626d0",
+        "ecc6e51fab314cceb41b9d4594487c54"
       ],
-      "last_step_run": "49005fadbe3e4644a68a2a673092ed0d",
+      "last_step_run": "464472257d2d49589df04b5543018cfc",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "classify",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate reports select_model deployments rate rebase.\nItem claims: deployments branch lacks rate keys. Read src/sofa/project_planner.py:208-215 \u2014 branch returns {**op, base, model, deployment, gateway_headers}, no input_usd_per_token/output_usd_per_token.\nclassifier_op at src/sofa/project_planner.py:217-228 zeroes rates only when op.get('classifier_model'), so deployments slot keeps planner rates. Claim stands.\nGateway metered check src/sofa/gateway.py:542 requires both rates > 0; deployment route keeps planner rates \u2192 reserved metered. Claim stands.\nCandidates rejected:\n- sofa-bg6lzt77tfongyvc: same PR #309, same select_model, same deployments refusal branch, but defect is missing test pinning Refused('classifier not in approved pool'); different fix (add test case), not same root problem.\n- sofa-lhmaqs54yto533sa: model pools redesign; overlaps pools.classification vocabulary but is a role/provider binding redesign, not the rate rebase; different fix.\n- sofa-jntlntozpo5bjbyq, sofa-tqgwlhchavyzwnkp, sofa-p23spagvnjomfbqh, sofa-ve5ec4ibu23xegn4, sofa-k7v54widcevjkl7e: config/gateway/strata.yaml rate-vs-cap vs list price; fixed by editing catalog numbers, not select_model; different component.\n- sofa-4qlrvoyacfytirqh: ledger books max_input bytes as tokens; different root defect in diwan pricing, fix differs.\n- sofa-zv5v5jjcaoxzdwhp, sofa-tezg377ihoffdkrf, sofa-4hfm7td35koicl3l, sofa-pjlrml4lp6qtngvc: unrelated code paths (project_config caps, controller defer text, runner pause text, report counters).",
@@ -173,7 +174,26 @@
         "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
         "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
         "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f"
-      ]
+      ],
+      "assessment": {
+        "basis": "- src/sofa/project_planner.py:207-212 select_model deployments branch: returns base/model/deployment/gateway_headers, no usd_per_token keys.\n- src/sofa/project_planner.py:215-226 classifier_op zeroes rates only when op.get('classifier_model'); deployments op has classifier_deployments not classifier_model. Confirmed by read.\n- src/sofa/gateway.py:542 metered = both rates > 0; route keeps planner rates 1.5e-6/6e-6 per blame handover lib call. Metered reserve at planner prices. Claim stands.\n- Work class defect: observed billing path deviates from expected zero-reservation guarantee stated in classifier_op docstring (project_planner.py:216-220).\n- Severity: impact degraded, not blocked; reserve inflated, work continues, settle corrects. Workaround: classify via classifier_model route which classifier_op zeroes. Likelihood rare: needs classifier_deployments set without classifier_model. Criteria match minor: real defect, workaround, rare, localized.\n- Cost s: fix is 2 lines in one branch + one test file. Touchpoints: project_planner.py select_model, tests/sofa/test_reproduce_select_model_deployments_free_route.py.\n- Risk high: boundary rule applies. No test pins select_model rate rebasing (grep: only test_planner stubs; test_gateway_price_headroom.py:249 and test_preflight.py:365 test config only). Missing protection for behavioral change forces at least high.\n- Priority low: impact rare secondary config path; cost s and risk high balance to low, not backlog since affected caller identified.\n- Not performance_only: defect in accounting, not a speed claim.\n- Missing: head 4c0556f8 and origin/sofa/task-sofa-dcyzyc37shzmlnr4 absent (rev-parse failed); checked at d4c271e. Sensor test file not in checkout; its recorded KeyError 'model' run taken from impl last_check metadata only.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Free deployments route keeps planner metered rates. Gateway reserves classification at planner prices until settle. Budget accounting wrong for deployments route."
+      }
     }
   },
   "master_sha256": "b111b638a374f8cad02f740c35528347493b3c082c73479295180644a62b8cef"

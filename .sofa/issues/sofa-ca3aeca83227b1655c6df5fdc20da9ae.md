@@ -10,14 +10,6 @@ external_ref: sofa:task:sofa-ca3aeca83227b1655c6df5fdc20da9ae
 links:
 - type: parent-child
   target: sofa-vntrm7d4l6cqgln4
-- type: validates
-  target: sofa-7d915c64a4007da651e7ac7b6a917421
-- type: validates
-  target: sofa-9692e63ac53def116ed3bf9fea06096f
-- type: validates
-  target: sofa-27d12429a308e9a1b2483239c918aeb0
-- type: validates
-  target: sofa-2aa969b6a3d9fee8cf73994ad86eeb4a
 - type: blocks
   target: sofa-73faea7ea9fb2a7a1c8f299f61d834f1
 - type: blocks
