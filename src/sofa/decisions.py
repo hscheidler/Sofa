@@ -714,7 +714,8 @@ def freeze_planner(settings, capacity, *, owner):
     p, _ = load_profile()
     return {proc["in"]: {step: freeze(settings, capacity, process=proc["name"], step=step, gate_owner=owner)
                          for step in map(str.strip, proc["graph"].split("->"))}
-            for proc in p["processes"] if proc["name"] in PLANNING_PROCESSES}
+            for proc in p["processes"]
+            if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
 
 
 def adopt_pending(ledger, store, policy):

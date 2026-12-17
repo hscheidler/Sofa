@@ -196,7 +196,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "severity": {v["name"]: v["effect"] for v in load_yaml(vocab["severity"])["levels"]},
                        "class_queues": next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake"),
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
-                                       if q["name"] in PLANNING_PROCESSES},
+                                       if q["name"] in PLANNING_PROCESSES
+                                       and isinstance(q.get("in"), str)},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
                        "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
@@ -390,8 +391,7 @@ def result(text, bundle):
 
 
 def _tree_checked_output(checked, pin, item, value, context, tree):
-    """The one call shape both tree-forwarding sites use (`validate_step`, `dispatch`): hand the snapshot
-    tree to `checked_output`.
+    """The one call shape `validate_step` uses: hand the snapshot tree to `checked_output`.
 
     Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
     does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
@@ -954,12 +954,12 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                 # keeps base's error precedence.
                                 if not turn["charged"]:
                                     raise Refused("assistant output without a settled request")
-                                # Resolve the answer while the snapshot is still mounted: the tree exists only
-                                # inside this block, so a check after the exit reads every cited path as absent.
-                                output = result(text, bundle)
-                                if planning:
-                                    from .planning import checked_output
-                                    output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
+                                # One policy copy: validate_step is result() + the separate-defects gate + the
+                                # planning contract, and it raises ValueError so a spent-budget final answer
+                                # fails by name (Refused is not re-asked there) with the same text the
+                                # corrective loop already surfaces. Resolved while the snapshot is still
+                                # mounted, so the citation gate reads the live tree, never an exited one.
+                                output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
                             context_error = None
                             break
                         except Refused as exc:

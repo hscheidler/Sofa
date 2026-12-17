@@ -121,8 +121,12 @@ def classification_label(profile, field, key, display):
 
 
 def entry_queues(processes, planning):
-    """The queues a planning process enters: the key set of the runner's entry-step map."""
-    return {proc["in"] for proc in processes if proc["name"] in planning}
+    """The queues a planning process enters: the key set of the runner's entry-step map.
+
+    A compute producer (self-improvement) has a list-valued ``in`` and is not served by a queue, so it
+    contributes no entry queue."""
+    return {proc["in"] for proc in processes
+            if proc["name"] in planning and isinstance(proc.get("in"), str)}
 
 
 def require_check_block(checks, project):

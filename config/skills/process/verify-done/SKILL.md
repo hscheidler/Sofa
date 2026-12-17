@@ -57,6 +57,9 @@ stop with a configuration error if the block is missing.
      and proof record that let it pass
    - score the criterion for the task it belongs to, so a batch reports which
      task within it failed, not just that the batch failed
+   - a criterion the runner flags as stale is still scored on the executed
+     evidence it carries; the staleness note is reported, and the note never
+     flips a pass to fail by itself
 
 6. For a defect, check the reproduction test's obligation, not only its colour:
    red before the change and green after it, and it fails for this defect and

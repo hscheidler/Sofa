@@ -1742,7 +1742,10 @@ class Controller:
             elif len(self.workers) - classifiers >= delivery_cap:
                 continue
             slots = spec.get("slots", [])
-            occupied = {w.info.get("model") for w in self.workers.values()}
+            # Only another classifier occupies a classifier model slot; a delivery worker on the same model
+            # must not starve the reserved classification workers indefinitely.
+            occupied = {w.info.get("model") for w in self.workers.values()
+                        if str(w.info.get("step") or "").split(".")[-1] in CLASSIFIERS_SET}
             available = [s for s in slots if s not in occupied and
                          (s not in self.unavailable or self.unavailable[s][0] <= time.monotonic())]
             if self.last_slot in available and len(available) > 1:
