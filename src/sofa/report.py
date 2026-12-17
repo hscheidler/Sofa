@@ -30,7 +30,10 @@ def _labels(issue):
     return issue.get("labels") or []
 
 
+# The cached states the block lists, plus the one bucket the report derives itself: parking an item does not
+# close its pull request, so a parked item's PR is reported under PARKED_OPEN instead of vanishing from the block.
 _PR_STATES = ("in_review", "gated", "abandoned")
+_PR_PARKED_OPEN = "parked_open"
 _PR_SHOWN_MAX = 12
 
 
@@ -52,6 +55,22 @@ def _pr_sort_key(record):
     return (0, instant.timestamp(), raw)
 
 
+def _pr_bucket(issue, state):
+    """The bucket a local PR record lands in, or None when the record is not shown.
+
+    Parking an item does not close its pull request: a parked item's PR is still open
+    (``parked_open``) unless the cached record already reads ``abandoned``. Hiding a parked item's
+    PR would report the item as having no pull request at all, which is the failure this seam
+    prevents. The decision lives in one named place so the parked_open bind is readable and the
+    bucket cannot drift from the state whitelist beside it.
+    """
+    if is_parked(issue) and state != "abandoned":
+        return _PR_PARKED_OPEN
+    if state in _PR_STATES:
+        return state
+    return None
+
+
 def _pull_requests(issues):
     """Local PR records only: no forge call, no network. Oldest updated first, capped."""
     records = []
@@ -71,11 +90,8 @@ def _pull_requests(issues):
         if not isinstance(pr, dict):
             continue
         state = str(pr.get("state") or "").strip().lower()
-        if is_parked(issue) and state != "abandoned":
-            bucket = "parked_open"
-        elif state in _PR_STATES:
-            bucket = state
-        else:
+        bucket = _pr_bucket(issue, state)
+        if bucket is None:
             continue
         records.append({"id": issue.get("id"), "number": pr.get("number"),
                         "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
