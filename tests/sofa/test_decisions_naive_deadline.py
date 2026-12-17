@@ -7,6 +7,7 @@ the overdue comparison raise a bare TypeError instead of a named Refused
 """
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from diwan import Refused
@@ -46,6 +47,19 @@ class DecideNaiveDeadlineTest(unittest.TestCase):
         with self.assertRaises(Refused) as caught:
             decide(self.store, w["id"], gate_id, "approved", "operator", "go")
         self.assertIn(NAIVE_DEADLINE, str(caught.exception))
+
+    def test_open_decision_stamps_an_aware_parseable_deadline(self):
+        # Criterion C7: the writer that stamps the deadline is unchanged by the fix.
+        # It must keep replacing the trailing Z so the stored stamp parses aware;
+        # a naive stored stamp is exactly what _deadline refuses by name.
+        w = self.store.create(title="waiter", description="w", issue_type="chore",
+                              labels=["sofa:step-pending"], metadata={"sofa": {}})
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600},
+                      "ready-for-implementation", "worktree")
+        stamp = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["deadline"]
+        self.assertIsNotNone(datetime.fromisoformat(stamp).utcoffset())
 
 
 if __name__ == "__main__":
