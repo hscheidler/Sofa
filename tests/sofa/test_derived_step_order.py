@@ -121,14 +121,16 @@ def _literal_free_expressions():
                     assignments[target.id] = node.value
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             assignments[node.target.id] = node.value
-    bad = []
+    bad, literal = [], set()
     for name in DEFINITION_NAMES:
         value = assignments.get(name)
-        if value is None:
-            continue
-        if any(isinstance(sub, ast.Constant) and isinstance(sub.value, str)
-               for sub in ast.walk(value)):
+        # The step-name test, not "any string constant": a derived definition legitimately
+        # carries the process name it reads (frozenset(_graph_steps("validate-and-merge"))),
+        # while a literal step collection is two or more step-name constants. Judged per
+        # contracted name so a name defined over an earlier literal one is caught too.
+        if value is not None and _is_literal_step_collection(value, literal):
             bad.append(name)
+            literal.add(name)
     return bad
 
 
@@ -139,7 +141,8 @@ def _literal_definition_guard():
     literal step collection. Never reads OUT_QUEUE, next_step or the derived
     tuples, so the guard fails only when the literal-definition contract
     itself is broken."""
-    _literal_free_expressions()          # raises with the offending names
+    bad = _literal_free_expressions()
+    assert not bad, "literal step collection in contracted definition(s): " + ", ".join(bad)
     _graph_steps(_profile(), "implement")
     _graph_steps(_profile(), "validate-and-merge")
 

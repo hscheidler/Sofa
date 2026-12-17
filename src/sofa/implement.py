@@ -1479,6 +1479,13 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
+        if boundary and head and boundary == head:
+            # A protection commit recorded at the implementation head leaves no production diff to revert,
+            # so the differential proof would have nothing to run. Fall back to the task base: the guard
+            # then fails against the pre-change code instead of reporting no executable proof.
+            base = impl.get("base")
+            if base and base != head:
+                boundary = base
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
