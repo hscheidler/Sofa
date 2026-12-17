@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-a881082dd56a16655c98c91b2564cbfe",
-  "rev": 23,
+  "rev": 31,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T10:34:12Z",
+  "updated": "2026-12-17T17:02:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -135,7 +135,7 @@
         "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
         "branch": "sofa/task-sofa-a881082dd56a16655c98c91b2564cbfe",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a881082dd56a16655c98c91b2564cbfe",
-        "head": "c2029d734fb0f7a655ab969690a2a13e8c1c6268",
+        "head": "d0f6a4eb4886aeae42b91a38e615d09a40a0361b",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -289,29 +289,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail (tests.ottoman.test_store.TrackerTests.test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail)",
-                "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
-                "FAIL: test_reconcile_reports_a_state_edit_via_the_recorded_state_hash (tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_state_edit_via_the_recorded_state_hash)",
-                "AssertionError: False is not true : []",
-                "FAILED (failures=1, errors=1)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 1722,
-                "passed": 1720,
-                "failed": 2
+                "total": 1723,
+                "passed": 1723
               },
-              "failures": [
-                "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
-                "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -353,7 +341,7 @@
           "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
           "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail"
         ],
-        "protection_head": "c2029d734fb0f7a655ab969690a2a13e8c1c6268",
+        "protection_head": "d0f6a4eb4886aeae42b91a38e615d09a40a0361b",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -444,6 +432,7 @@
           "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
           "tests.ottoman.test_store.TrackerTests.test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
           "tests.ottoman.test_store.TrackerTests.test_release_requires_the_token",
+          "tests.ottoman.test_store.TrackerTests.test_the_store_module_declares_no_new_dependency",
           "tests.ottoman.test_store.TrackerTests.test_the_written_state_dict_and_get_expose_the_master_hash",
           "tests.ottoman.test_store.TrackerTests.test_writes_leave_no_temporary_file",
           "tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes",
@@ -2078,50 +2067,163 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "c2029d734fb0f7a655ab969690a2a13e8c1c6268",
+        "test_inventory_revision": "d0f6a4eb4886aeae42b91a38e615d09a40a0361b",
         "guards": [
           {
-            "criterion": "c9-tampered-state-reported",
+            "criterion": "c1-diff-scope",
             "path": "tests/ottoman/test_store.py",
-            "case": "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
-            "wrong_change": "a reconcile() that compares only the recorded master hash and never checks the newest history state_sha256 against the actual state-file bytes reports nothing when state field bytes are edited in place",
-            "evidence": "case passes at base only until the implementation is reverted: at base reconcile() calls history() on every history-bearing record, so a non-JSON trailing line raises json.JSONDecodeError out of reconcile(); the case asserts a clean empty report, so reverting the implementation fails the case while head returns []. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "case": "test_the_store_module_declares_no_new_dependency",
+            "wrong_change": "change imports undeclared third-party module into store or adds requirements.txt entry; hashlib at store.py:13 stays stdlib",
+            "evidence": "New guard this run. Reads ottoman.store source. Asserts every top-level import is stdlib or declared pyyaml. Mutation adds undeclared import; case fails at head. Manifest half carried by registered test_the_declared_dependency_set_gains_no_entry (tests/sofa/test_requirements_set_pin.py), left untouched."
           },
           {
-            "criterion": "c11-bad-history-tolerated",
+            "criterion": "c2-api-shape",
             "path": "tests/ottoman/test_store.py",
-            "case": "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
-            "wrong_change": "a reconcile() whose hash branch reads history/<iid>.jsonl without wrapping read/parse in try/except (OSError, ValueError) raises on a deleted or unparsable history file instead of skipping it",
-            "evidence": "at base a non-JSON trailing history line raises json.JSONDecodeError out of reconcile(); the case requires [] and no OSError/ValueError both times, so reverting the implementation fails the case while head returns []. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "case": "test_reconcile_returns_a_list_of_strings",
+            "wrong_change": "reconcile() gains required new parameter; every existing caller raises TypeError",
+            "evidence": "Registered case calls tracker.reconcile() with no arguments and pins list-of-str shape. Mutation adds required parameter; case fails under mutation, passes at head. Revert proves nothing: base signature is already the promised one."
+          },
+          {
+            "criterion": "c4-full-suite",
+            "path": "tests/ottoman/test_store.py",
+            "case": "test_reconcile_reports_a_missing_state",
+            "wrong_change": "existence check before missing-state report dropped; deleted state falls into paired branch and crashes sweep; full unfiltered suite no longer green",
+            "evidence": "Registered sensor at tests/ottoman/test_store.py:160. Mutation disables the elif branch; read_text on missing state file raises; case fails. Head passes. Base also passes, so mutation is the proof path."
+          },
+          {
+            "criterion": "c5-lint-types",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "change leaves a new ruff F401 unused-import diagnostic on the candidate",
+            "evidence": "Registered case runs pinned ruff check over repository. Mutation adds unused import collections to src/ottoman/store.py. F401 fires, check exits nonzero, case fails. Head passes. Revert proves nothing: base is lint-clean."
           },
           {
             "criterion": "c6-reconcile-clean",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_is_clean_after_a_write",
-            "wrong_change": "a reconcile() hash branch that digests the wrong bytes or compares against the wrong recorded digest produces a false hash problem on a healthy store record",
-            "evidence": "case creates one issue, updates it and pins reconcile() == [] with no hash wording; the implement step's diff adds the new hash branch to the same loop this case exercises, so reverting that branch's own hunks to base leaves the case red, while head returns []. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "wrong_change": "hash branch digests wrong bytes or compares wrong recorded digest; false hash problem on healthy store-written record",
+            "evidence": "Registered case: create plus update, pins reconcile() == []. Prior run proof weak: base is also clean here, revert proves nothing. Proof uses exact mutation: corrupted digest mismatches every recorded hash; case red under mutation, green at head."
           },
           {
             "criterion": "c8-tampered-master-reported",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_reports_a_tampered_master_once_naming_the_iid",
-            "wrong_change": "a reconcile() that reports a tampered master with a problem not naming the iid, or emits more than one problem for it, or reports the healthy neighbour record too",
-            "evidence": "case pins one problem, the exact 'master hash mismatch for <iid>' text, the neighbour absent from the report and no repair of recorded hash, history or bytes. Existing case test_reconcile_reports_a_foreign_master_edit already covers this scenario at base and is left untouched (report-protection: no edits to existing tests); this case adds the iid wording, neighbour and no-repair pins, so reverting the implementation's new hash branch to base fails the case. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "wrong_change": "tampered master reported without naming iid, or more than one problem for it, or healthy neighbour dragged into report",
+            "evidence": "Registered case pins exactly one problem, iid in text, 'master hash mismatch' wording, neighbour absent. Mutation drops iid from the line; assertIn(iid) fails under mutation. Older registered case test_reconcile_reports_a_foreign_master_edit untouched in protected set."
+          },
+          {
+            "criterion": "c9-tampered-state-reported",
+            "path": "tests/ottoman/test_store.py",
+            "case": "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
+            "wrong_change": "reconcile checks only recorded master hash; in-place state edit keeping recorded keys goes unreported",
+            "evidence": "Differential proof passes. At base _drift has no state-hash branch, so the edited state is unreported and case assertTrue fails on revert. Head compares newest history state_sha256 to state bytes. Mutation removing the branch also fails case."
           },
           {
             "criterion": "c10-legacy-exempt",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_exempts_a_legacy_record_without_recorded_hashes",
-            "wrong_change": "a reconcile() that reports, rewrites or migrates a master/state pair whose state and newest history line carry no recorded hashes instead of skipping it",
-            "evidence": "case strips master_sha256 from the state, writes a hash-free history line, pins reconcile() == [] plus byte-identical before/after snapshots of the whole .sofa tree; reverting the implementation to base re-enables the forbidden false report and rewrite, failing the case. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "wrong_change": "reconcile reports, rewrites or migrates a pair whose state and newest history line carry no recorded hashes",
+            "evidence": "Registered case strips hashes from state and every history row, pins reconcile() == [] plus byte-identical before/after snapshots. Base green too, so proof uses exact mutation: 'not recorded' reports the hash-free record; case red under mutation, green at head."
+          },
+          {
+            "criterion": "c11-bad-history-tolerated",
+            "path": "tests/ottoman/test_store.py",
+            "case": "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
+            "wrong_change": "hash branch reads history through raw history(); OSError or ValueError escapes on deleted or unparsable log",
+            "evidence": "Differential proof passes. Base reconcile calls history() directly; the case's non-JSON trailing line raises json.JSONDecodeError out of reconcile; case fails on revert. Head _recorded_events swallows (OSError, ValueError, UnicodeDecodeError); case green both halves. Mutation restoring raw call also fails case."
           },
           {
             "criterion": "c12-missing-state-precedence",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_reports_a_deleted_state_before_any_hash_check",
-            "wrong_change": "a reconcile() that runs the hash branch before the missing-state precedence check, raising on the missing state bytes or reporting a hash problem for a stateless record",
-            "evidence": "case deletes the state file of a history-bearing record and pins the exact 'missing state for <iid>' text with no hash-mismatch line for that iid; reverting the implementation to base restores the wrong ordering, failing the case while head keeps the precedence branch. Existing case test_reconcile_reports_a_missing_state (tests/ottoman/test_store.py) is left untouched and stays in the protected set. Runner proves it by running the case at head and against the reverted implementation; no exact preimage mutation is offered"
+            "wrong_change": "hash problem reported for a stateless record; missing-state precedence branch loses",
+            "evidence": "Registered case deletes state of a history-bearing record, pins exact 'missing state for <iid>' text and no hash line for that iid. Base green, so proof uses exact mutation appending a state-hash line to the stateless branch; assertFalse trips under mutation. tests/ottoman/test_store.py:160 test_reconcile_reports_a_missing_state stays untouched in protected set."
           }
+        ],
+        "implement_head": "6c08918770308b8f7976574e5e186be96bce0220",
+        "guard_proof_carry": {
+          "head": "6c08918770308b8f7976574e5e186be96bce0220",
+          "digest": "10f074352fd4454cf08c36efc8c0d86dff954d8862c3a222a825fd234f4aa6fa",
+          "proofs": [
+            {
+              "criterion": "c9-tampered-state-reported",
+              "case": "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
+              "path": null,
+              "head": "6c08918770308b8f7976574e5e186be96bce0220",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to c2029d734fb0"
+            },
+            {
+              "criterion": "c11-bad-history-tolerated",
+              "case": "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
+              "path": null,
+              "head": "6c08918770308b8f7976574e5e186be96bce0220",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to c2029d734fb0"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c9-tampered-state-reported",
+            "case": "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to c2029d734fb0"
+          },
+          {
+            "criterion": "c11-bad-history-tolerated",
+            "case": "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to c2029d734fb0"
+          },
+          {
+            "criterion": "c6-reconcile-clean",
+            "case": "test_reconcile_is_clean_after_a_write",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
+          },
+          {
+            "criterion": "c8-tampered-master-reported",
+            "case": "test_reconcile_reports_a_tampered_master_once_naming_the_iid",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
+          },
+          {
+            "criterion": "c10-legacy-exempt",
+            "case": "test_reconcile_exempts_a_legacy_record_without_recorded_hashes",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
+          },
+          {
+            "criterion": "c12-missing-state-precedence",
+            "case": "test_reconcile_reports_a_deleted_state_before_any_hash_check",
+            "path": null,
+            "head": "6c08918770308b8f7976574e5e186be96bce0220",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "768f5c7173426ebfcd15850f46fc6d1db945c1c47c8f65aa1988949866dc9151"
         ]
       }
     }
