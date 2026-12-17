@@ -233,6 +233,20 @@ class ReviewResumeGuards(unittest.TestCase):
         self.assertEqual(restart.turns, [])
         self.assertEqual(len(restart.comments), 1)
 
+    def test_a_corrections_bump_at_a_fixed_head_reruns_every_perspective(self):
+        store = _CarryStore()
+        m = _meta()
+        first = _Harness(HEAD_A, store)
+        self.assertEqual(_run(first, m), "merge")
+        self.assertEqual(first.turns, NAMES)
+        replayed = _Harness(HEAD_A, store)
+        self.assertEqual(_run(replayed, m), "merge")
+        self.assertEqual(replayed.turns, [])
+        m["impl"]["corrections"] = 1
+        rerun = _Harness(HEAD_A, store)
+        self.assertEqual(_run(rerun, m), "merge")
+        self.assertEqual(rerun.turns, NAMES)
+
 
 class CarryKeyDigestGuards(unittest.TestCase):
     def test_the_carry_key_digests_the_last_check_and_the_test_inventory(self):
@@ -248,3 +262,61 @@ class CarryKeyDigestGuards(unittest.TestCase):
         self.assertNotEqual(base, key(test_inventory='["tests/sofa/test_promote_resume.py::x"]'))
         self.assertNotEqual(base, key(corrections="1"))
         self.assertNotEqual(base, key(head=HEAD_B))
+
+
+class _CommentHarness(Promoter):
+    """Promoter.comment with the forge seams replaced: no network, no environment."""
+
+    def __init__(self, token, remote=None):
+        self._token = token
+        self._remote = remote if remote is not None else {"host": "forge.example", "owner": "o", "repo": "r"}
+        self.logs = []
+
+    def remote(self):
+        return self._remote
+
+    def forge_token(self):
+        return self._token
+
+    def api(self, remote):
+        return "https://%s/api/v1/repos/%s/%s" % (remote["host"], remote["owner"], remote["repo"])
+
+    def log(self, event, **fields):
+        self.logs.append(event)
+
+
+class CommentOutcomeGuards(unittest.TestCase):
+    """The real comment() must report not-sent on every path that sent nothing.
+
+    The caller records a round as announced only on a truthy return, so a truthy return on a failed send
+    silently loses the review comment. These cases execute Promoter.comment itself; the caller-side cases
+    above stub it and can only pin the gate, not the contract.
+    """
+
+    def test_a_successful_send_reports_sent(self):
+        harness = _CommentHarness("tok")
+        calls = []
+        with mock.patch("sofa.promote.local_json",
+                        side_effect=lambda *a, **k: calls.append((a, k)) or ({}, {})):
+            self.assertTrue(Promoter.comment(harness, 7, "review body"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0][0], "https://forge.example/api/v1/repos/o/r/issues/7/comments")
+        self.assertEqual(harness.logs, [])
+
+    def test_a_failed_send_reports_not_sent(self):
+        harness = _CommentHarness("tok")
+        with mock.patch("sofa.promote.local_json", side_effect=OSError("connection refused")):
+            self.assertFalse(Promoter.comment(harness, 7, "review body"))
+        self.assertEqual(harness.logs, ["review.comment_failed"])
+
+    def test_a_missing_credential_reports_not_sent(self):
+        harness = _CommentHarness("")
+        with mock.patch("sofa.promote.local_json") as send:
+            self.assertFalse(Promoter.comment(harness, 7, "review body"))
+        self.assertFalse(send.called)
+
+    def test_a_missing_number_reports_not_sent(self):
+        harness = _CommentHarness("tok")
+        with mock.patch("sofa.promote.local_json") as send:
+            self.assertFalse(Promoter.comment(harness, None, "review body"))
+        self.assertFalse(send.called)
