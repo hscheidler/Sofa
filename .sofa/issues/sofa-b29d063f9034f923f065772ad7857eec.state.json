@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b29d063f9034f923f065772ad7857eec",
-  "rev": 43,
+  "rev": 47,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "998032a7c30467018472384f",
+    "expires": 1797544841.1744928
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b29d063f9034f923f065772ad7857eec",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T20:09:33Z",
+  "updated": "2026-12-17T21:01:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +90,7 @@
         "src/sofa/implement.py:1447-1463",
         "tests/sofa/test_promote.py:124"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "4cdbe704c520483db9b1d2f4e658c6fe",
       "approval_required": true,
       "decision": {
@@ -135,7 +139,7 @@
         "base": "25894deac80dec49b5327f62dde1ca6c559e99d8",
         "branch": "sofa/task-sofa-b29d063f9034f923f065772ad7857eec",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-b29d063f9034f923f065772ad7857eec",
-        "head": "967270c0269085a4c855f66c24078e1edbe4275b",
+        "head": "1a67104570f11bd8fe5ebf741407caa05fa23b9a",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -307,17 +311,29 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_a_broad_catch_stays_at_the_enumerated_sites (tests.sofa.test_implement.BroadCatchSiteTests.test_a_broad_catch_stays_at_the_enumerated_sites)",
+                "AssertionError: Lists differ: ['Worker.comment_park_reason -> Exception', 'Worker.[193 chars]ion'] != ['Worker.context -> Exception', 'Worker.finalize -> [150 chars]ion']",
+                "FAIL: test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge (tests.sofa.test_promote.AbandonIdempotencyTests.test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge)",
+                "AssertionError: 2 != 1",
+                "FAILED (failures=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
                 "total": 1555,
-                "passed": 1555
+                "passed": 1553,
+                "failed": 2
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_a_broad_catch_stays_at_the_enumerated_sites",
+                "test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -1967,7 +1983,7 @@
             "evidence": "guard added by edits; case is green at baseline and must stay green (boundary guard). Mutation removes the no-number early return so the abandoned flow forges with number None; post-implement the case sees forge calls and fails. Old block occurs exactly once at head (resume_pull_request's block differs)."
           }
         ],
-        "implement_head": "967270c0269085a4c855f66c24078e1edbe4275b",
+        "implement_head": "1a67104570f11bd8fe5ebf741407caa05fa23b9a",
         "guard_proofs": [
           {
             "criterion": "c1",
@@ -2859,7 +2875,7 @@
           ]
         },
         "corrections": 0,
-        "last_correction": "operator chose rework after blocked review: Do not merge as-is. Keep reworking: fix the real open findings, especially the vacuous pr_reconcile cleanup assertion (seed the marker and prove its removal), the park-reason comment failure semantics (a refused comment must not block the authoritative close), duplicate park-reason comments on retry, and unescaped/duplicated forge wire handling; then resubmit for review.",
+        "last_correction": "check-build failed: unit-tests: FAIL: test_a_broad_catch_stays_at_the_enumerated_sites (tests.sofa.test_implement.BroadCatchSiteTests.test_a_broad_catch_stays_at_the_enumerated_sites) | AssertionError: Lists differ: ['Worker.comment_park_reason -> Exception', 'Worker.[193 chars]ion'] != ['Worker.context -> Exception', 'Worker.finalize -> [150 chars]ion'] | FAIL: test_a_refused_close_leaves_no_marker_so_a_retry_reache",
         "review_findings_to_address": {
           "5c3a50b452e7fbb31ba3525d3bbeed65f88a68fc770297d3f88b38bd731d3b12": {
             "attribution": "introduced",
@@ -3109,7 +3125,25 @@
             "signature": "b8d9a8657238e3cdb4e28312284ff591bbe92c9e7da073fea8067f70f018f9c8"
           }
         },
-        "referee_rounds": 0
+        "referee_rounds": 0,
+        "review_responses": {
+          "0b22902d61e8a01117acd2675b847e5d566fa604161fb6288b6e2431ab0d2f8a": "Duplicate park reason: abandon_pull_request stores the posted body in impl.pull_request.park_comment and skips an identical repeat; residual crash-window duplicate documented in the docstring (src/sofa/implement.py:2189-2214).",
+          "313b91f9aba437f1e9ca37f62747e6912aeecafb84f05636ead149b4f1c0c038": "Replay consequence now recorded in the abandon_pull_request docstring, and the park_comment marker stops a repeat park from re-commenting.",
+          "65116ce92bfc77c5cf206331177cfba81092a19042c5ca887d1c745d65b3ad24": "Reason-commented sub-marker added (impl.pull_request.park_comment set only after the comment succeeds), mirroring the abandoned marker.",
+          "60a44498d5c41b99f956fe45763afa7bf0b355e8738a3e2f703303daeca57992": "Comment failure no longer blocks the close: comment_park_reason catches and logs (implement.park_comment_failed) and the close PATCH always runs; duplicate repeat suppressed by the park_comment marker.",
+          "24a57f2535133a51a0ca076472b790df15dce7db088fcc6216c648505844e0e8": "Reason is escaped before the wire by park_comment (Markdown-literal backslash escaping); src/sofa/forge.py was not in the supplied inputs, so a shared forge renderer could not be called or inspected.",
+          "4d0f4390e6e5182c47b5c740a75ddd57b1a7d445cebc2d6a3a19f63fc355e0fc": "Same: park_comment escapes the body; forge.py absent from the revision-bound inputs so its c14 helper could not be reused.",
+          "f1522309ae82f5f997259b1b0ce759745b71518245a7e28626b049e052944a78": "Same: raw reason no longer reaches the wire; park_comment escapes markup characters and leaves plain reasons byte-identical.",
+          "67729f6754a18049c84035dc4171a9cdb2bc6d8eee0eb9eb6930829417b84e97": "Cannot be resolved in this change: src/sofa/forge.py is not in the supplied revision-bound inputs, so no forge.abandon primitive can be added or called. The park wire sequence stays in one place (abandon_pull_request + comment_park_reason); the forge-side seam is carried in the hand-over as remaining work.",
+          "5c3a50b452e7fbb31ba3525d3bbeed65f88a68fc770297d3f88b38bd731d3b12": "Fixtures now seed impl.pr_reconcile (OLD0/OLD1) and assert its removal on both park paths, so deleting impl.pop('pr_reconcile', None) goes red.",
+          "d9ff846517defc00dacede7f7a5882faf0316e50bd25fb10aa0c716eb450396b": "Same seed: tests/sofa/test_promote.py ParkAbandonTests both cases now carry a pr_reconcile marker before the park and assert it is gone after.",
+          "4fa14e5606a0d9226b0d0c038a33b2dd1a7341b80975177fbcebd52493c25743": "impl is bound once then narrowed with its own isinstance statement; no repeated m.get('impl') in one line.",
+          "b8d9a8657238e3cdb4e28312284ff591bbe92c9e7da073fea8067f70f018f9c8": "Docstring now states the impl.pr_reconcile cleanup, the best-effort comment and the park_comment dedup marker.",
+          "79535ad277c6972f71681f91e104a91df44c9031d2e8a201a72fd465c4aefd3c": "Worker fixture (task literal) now built before the Worker instance and next to the call that uses it, keeping every existing assertion and message."
+        },
+        "guard_repair_seen": [
+          "34b528f2db3abdd2d1b3abf1381a8dcf43fd9fea4382b725714b53c2424d78ca"
+        ]
       }
     }
   },
