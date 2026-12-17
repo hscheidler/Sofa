@@ -284,8 +284,19 @@ def _ledger(path):
             # the half it can read and never blanks a readable cost table.
             return {}
         runs = {}
-        if has_runs and "state" in _table_columns(db, "PRAGMA table_info(runs)"):
-            runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        if has_runs:
+            run_columns = _table_columns(db, "PRAGMA table_info(runs)")
+            if "state" in run_columns:
+                if "progress" in run_columns:
+                    # Waste is a failed run that stopped before any step made progress; a failed run that had
+                    # made progress was resumed and failed later, so it is not waste.
+                    runs = {s: n for s, n in db.execute(
+                        "SELECT state, COUNT(*) FROM runs"
+                        " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
+                        " GROUP BY state")}
+                else:
+                    # A ledger written before step runs carried a progress mark has no `progress` column.
+                    runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = []
         if {"route", "input", "output", "cost"} <= request_columns:
             cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
@@ -566,7 +577,7 @@ def render(data):
         # A dependent blocked by a parked or held prerequisite is attributed here, with full copyable ids: the
         # ready count alone reported it as blocked with no way to see which failed item held it.
         lines += ["STALLED DEPENDENTS (%d)" % len(stalled),
-                  *["  %-38s waits on %-38s %-6s \u2014 %s" % (entry["dependent"], entry["prerequisite"],
+                  *["  %-38s waits on %-38s %-6s — %s" % (entry["dependent"], entry["prerequisite"],
                                                              entry["state"], entry["reason"])
                     for entry in stalled[:12]]]
         if len(stalled) > 12:
