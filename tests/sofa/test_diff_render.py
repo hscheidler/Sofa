@@ -349,10 +349,16 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
         task = {"id": "t1", "description": "d", "status": "in_progress",
                 "assignee": "sofa-delivery", "labels": [], "metadata": {"sofa": {}}}
         m = task["metadata"]["sofa"]
-        m.update(next_step="related-tasks", done_criteria=[], assessment={}, parent=None,
+        # criteria() refuses an empty list ("expected list: criteria"), so the transition is driven with
+        # the one done criterion this task carries; the digest binds the same list the metadata holds.
+        criterion_rows = [{"id": "C4", "kind": "executable",
+                           "artifact": "tests/sofa/test_diff_render.py",
+                           "check": "the rendered diff reaches context[\"diff\"]",
+                           "expected": "the numbered diff"}]
+        m.update(next_step="related-tasks", done_criteria=criterion_rows, assessment={}, parent=None,
                  touchpoints=[], required_links=[])
         m["delivery"] = dict(version="v", base="b" * 40, head="h" * 40, round=0, history=[],
-                             workspace="task-t1", inputs=delivery.digest([[], {}, None, []]))
+                             workspace="task-t1", inputs=delivery.digest([criterion_rows, {}, None, []]))
         db = mock.Mock()
         db.execute.return_value.fetchone.return_value = (0,)
         ledger = mock.Mock()
@@ -381,6 +387,7 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
                 mock.patch.object(delivery, "files_at", return_value={}), \
                 mock.patch.object(delivery, "git", return_value=""), \
                 mock.patch.object(delivery, "persist", return_value=None), \
+                mock.patch.object(delivery, "cursor_labels", return_value=[]), \
                 mock.patch("sofa.recovery.current_operation") as op:
             op.get.return_value = None
             nxt = coordinator._advance("t1", False)
