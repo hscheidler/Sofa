@@ -104,6 +104,81 @@ class ManualGateTests(unittest.TestCase):
         self.assertNotIn("actor", d)
         self.assertNotIn("at", d)
 
+    def test_same_title_gate_reopens_after_an_earlier_answer(self):
+        # A task can hit the same guard-repair no-progress question again after its earlier gate was answered.
+        # Reusing the closed native gate made decide() refuse ("native gate closed outside the decision
+        # protocol"); opening the same title again must reopen that gate and permit a fresh answer.
+        w = self.waiter(labels=["sofa:step-pending"])
+        item = self.store.issue(w["id"])
+        question = "Guard/test repair made no progress; a human must decide."
+        policy = {"owner": "operator", "gate_seconds": 3600}
+        open_decision(self.store, item, "run-1", question, policy, "ready-for-implementation", "protect-tests")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        first = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        decide(self.store, w["id"], first, "approved", "operator", "try again")
+        self.assertEqual(self.store.issue(first)["status"], "closed")
+
+        again = self.store.issue(w["id"])
+        open_decision(self.store, again, "run-1", question, policy,
+                      "ready-for-implementation", "protect-tests")
+        again["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, again, add=["sofa:waiting"])
+        d = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]
+        self.assertEqual(d["state"], "waiting")
+        self.assertEqual(d["id"], first)
+        self.assertEqual(self.store.issue(first)["status"], "open")
+        out = decide(self.store, w["id"], first, "approved", "operator", "second direction")
+        self.assertEqual(out["state"], "approved")
+        self.assertEqual(self.store.issue(first)["status"], "closed")
+
+    def test_decide_accepts_an_identical_replay_and_stays_unchanged(self):
+        # decide is re-entered in normal use: tick replays a decision whose outcome a
+        # crash already recorded (decisions.py:118), and an operator repeating the same
+        # answer must not append a second history entry or move the recorded instant.
+        w = self.waiter(labels=["sofa:step-pending"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        first = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+        labels = list(self.store.issue(w["id"])["labels"])
+        second = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+
+        self.assertEqual(second, first)
+        self.assertEqual(second["state"], "approved")
+        self.assertEqual(second["actor"], "operator")
+        self.assertEqual(second["answer"], "go")
+        self.assertEqual(second["at"], first["at"])
+        after = self.store.issue(w["id"])
+        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
+        self.assertEqual(after["metadata"]["sofa"]["decisions"][0]["at"], first["at"])
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+
+    def test_decide_refuses_a_conflicting_replay(self):
+        # A second, different answer to the same gate is a caller error, not a rewrite:
+        # the recorded outcome must survive so tick and recovery can replay it.
+        w = self.waiter(labels=["sofa:step-pending"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        first = decide(self.store, w["id"], gate_id, "approved", "operator", "go")
+        with self.assertRaises(Refused) as caught:
+            decide(self.store, w["id"], gate_id, "approved", "operator", "no")
+        self.assertIn("conflicting decision replay", str(caught.exception))
+        after = self.store.issue(w["id"])
+        self.assertEqual(after["metadata"]["sofa"]["decision"]["answer"], first["answer"])
+        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+
 
 if __name__ == "__main__":
     unittest.main()

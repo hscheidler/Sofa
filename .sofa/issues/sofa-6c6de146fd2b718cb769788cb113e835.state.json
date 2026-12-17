@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6c6de146fd2b718cb769788cb113e835",
-  "rev": 11,
-  "status": "open",
+  "rev": 44,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "af0505641bc6c9b6784df679",
-    "expires": 1797286613.3615074
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6c6de146fd2b718cb769788cb113e835",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:1",
+    "sofa:retry:implement.review-prepare:1"
   ],
-  "updated": "2026-12-14T21:27:51Z",
-  "closed": null,
+  "updated": "2026-12-17T02:21:05Z",
+  "closed": {
+    "at": "2026-12-15T07:49:43Z",
+    "reason": "Merged pull request #169: Gate cross-checks verdicts against executed criterion records"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -86,33 +85,13 @@
         [
           "sofa-45is7ccd2zauqihk",
           "parent-child"
-        ],
-        [
-          "sofa-eda27131709024d74d397b5e6b1358cd",
-          "validates"
-        ],
-        [
-          "sofa-a6bae667ff7d5ec74137921a2db49479",
-          "validates"
-        ],
-        [
-          "sofa-5a51cce0d416e0739b216fff24e3e539",
-          "validates"
-        ],
-        [
-          "sofa-d9bae142d5e565d7d1ddd25cad5cde1e",
-          "validates"
-        ],
-        [
-          "sofa-90eca5dd0257b953e8868357dceccf63",
-          "validates"
         ]
       ],
       "touchpoints": [
         "src/sofa/delivery.py:177-186",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "2cf1cfaf23a64164ab65d39c6c4e1e6a",
       "approval_required": true,
       "decision": {
@@ -147,8 +126,7 @@
       "impl": {
         "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
         "branch": "sofa/task-sofa-6c6de146fd2b718cb769788cb113e835",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6c6de146fd2b718cb769788cb113e835",
-        "head": "289f89a6d32e9f385ac230dcd3a8414c6cda6bb9",
+        "head": "5820b93d27299c94c8fb7dc9e3e10e96218d85e1",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -323,7 +301,7 @@
           ],
           "passed": true
         },
-        "protection_head": "289f89a6d32e9f385ac230dcd3a8414c6cda6bb9",
+        "protection_head": "d428a2c30c973ccb818dffe48ed6ea30bbd87e69",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -550,66 +528,478 @@
             "criterion": "c1",
             "path": "tests/sofa/test_delivery_records.py",
             "case": "tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit",
-            "wrong_change": "records keyword accepted but executed records with nonzero exit ignored, so a contradicted pass verdict still returns True.",
+            "wrong_change": "records keyword accepted but ignored: the executed-record status match never hits, so a pass verdict over an executed record with a nonzero exit still returns True.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "def check_verification(output, defined):",
-              "new": "def check_verification(output, defined, records=None):"
+              "old": "            if rec.get(\"status\") == \"executed\" and rec.get(\"exit\") not in (0, None):",
+              "new": "            if rec.get(\"status\") == \"ran\" and rec.get(\"exit\") not in (0, None):"
             },
-            "evidence": "Mutant adds the records parameter with no gating. Guard probe sees records in signature, calls 3-arg with executed exit 1, asserts False; mutant returns True -> case fails. Old def line matches src/sofa/delivery.py exactly once; mutant passes ruff and mypy."
+            "evidence": "Preimage copied verbatim from the supplied head text (src/sofa/delivery.py at head d428a2c3, where the records gate is already implemented) and matches exactly once; the previous attempt failed because it targeted the 2-arg base text. Mutant leaves contradicted empty, so the case's assertFalse(check_verification(..., records={executed exit 1})) sees True and fails; probe runs that single registered case (total 1, failed 1). Mutant passes ruff and mypy."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_delivery_records.py",
             "case": "tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass",
-            "wrong_change": "Unverifiable verdict counted as passing, so gate returns True for unverifiable plus contradicted executed record.",
+            "wrong_change": "Unverifiable verdict counted as passing, so the gate returns True for an unverifiable verdict over a contradicted executed record.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" for r in rows)",
-              "new": "    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] in (\"pass\", \"unverifiable\") for r in rows)"
+              "old": "    return (output[\"integrity\"] == \"sensors-intact\"\n            and all(r[\"verdict\"] == \"pass\" and r[\"id\"] not in contradicted for r in rows))",
+              "new": "    return (output[\"integrity\"] == \"sensors-intact\"\n            and all(r[\"verdict\"] in (\"pass\", \"unverifiable\") for r in rows))"
             },
-            "evidence": "Mutant has no records parameter, so guard takes the two-arg branch with an unverifiable verdict; mutant returns True, guard asserts False -> case fails. Return line matches exactly once."
+            "evidence": "Two-line return matches the supplied head text exactly once. Mutant returns True for the case's unverifiable verdict plus executed exit-1 record, so assertFalse fails; probe is the registered single case. Mutant passes ruff and mypy; contradicted stays referenced via .add, so no unused-name diagnostic."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_delivery_records.py",
             "case": "tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional",
-            "wrong_change": "Today's two-argument result changes: a pass verdict no longer returns True.",
+            "wrong_change": "Today's two-argument result changes: a pass verdict no longer returns True, breaking the promised backward-compatible two-arg contract.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" for r in rows)",
-              "new": "    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"fail\" for r in rows)"
+              "old": "            and all(r[\"verdict\"] == \"pass\" and r[\"id\"] not in contradicted for r in rows))",
+              "new": "            and all(r[\"verdict\"] == \"fail\" and r[\"id\"] not in contradicted for r in rows))"
             },
-            "evidence": "Guard first asserts the promised two-arg contract (pass -> True, c3 backward-compat promise). Mutant returns False for the pass verdict -> assertTrue fails. Return line matches exactly once."
+            "evidence": "Return line matches the supplied head text exactly once. Case first asserts assertTrue(check_verification(out, {\"c1\"})) with no records; mutant returns False, so assertTrue fails. Probe is the registered single case; mutant passes ruff and mypy."
           },
           {
             "criterion": "c4",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
-            "wrong_change": "Changed gate stops checking verdicts and returns True unconditionally, breaking the existing delivery cases.",
+            "wrong_change": "The gate stops checking verdicts and returns True unconditionally, so a fail verdict stands in for review and the existing delivery cases stop detecting it.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" for r in rows)",
+              "old": "    return (output[\"integrity\"] == \"sensors-intact\"\n            and all(r[\"verdict\"] == \"pass\" and r[\"id\"] not in contradicted for r in rows))",
               "new": "    return True"
             },
-            "evidence": "Existing registered case (inventory, tests/sofa/test_delivery.py:48-62) asserts check_verification returns False for a fail verdict; mutant returns True -> existing case fails. File tests/sofa/test_delivery.py untouched per plan."
+            "evidence": "Existing registered case (tests/sofa/test_delivery.py:48-62, criterion c4) asserts check_verification returns False for a fail verdict; mutant returns True so assertFalse fails; probe runs that single case. tests/sofa/test_delivery.py stays untouched; only the mutant is temporary and reverted."
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_delivery_records.py",
             "case": "tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run",
-            "wrong_change": "Any non-empty records mapping vetoes the pass, so an executed exit-0 record or a not-run record wrongly blocks a pass.",
+            "wrong_change": "Exit and status rules dropped: any record with status executed or not-run vetoes the pass, so an executed exit-0 record or a not-run record wrongly blocks a pass.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "def check_verification(output, defined):\n    # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a\n    # KeyError, if it ever reaches this projection without being re-asked first.\n    need(output.get(\"integrity\") in (\"sensors-intact\", \"sensors-touched\", \"out-of-scope\"), \"unknown test integrity\")\n    rows = seq(output.get(\"criteria\"), \"criterion verdicts\")\n    need(len(rows) == len(defined) and {r[\"id\"] for r in rows} == set(defined), \"missing or duplicated criterion\")\n    for r in rows:\n        need(r[\"verdict\"] in (\"pass\", \"fail\", \"unverifiable\") and text(r[\"evidence\"], \"criterion evidence\"),\n             \"invalid criterion verdict\")\n    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" for r in rows)",
-              "new": "def check_verification(output, defined, records=None):\n    # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a\n    # KeyError, if it ever reaches this projection without being re-asked first.\n    need(output.get(\"integrity\") in (\"sensors-intact\", \"sensors-touched\", \"out-of-scope\"), \"unknown test integrity\")\n    rows = seq(output.get(\"criteria\"), \"criterion verdicts\")\n    need(len(rows) == len(defined) and {r[\"id\"] for r in rows} == set(defined), \"missing or duplicated criterion\")\n    for r in rows:\n        need(r[\"verdict\"] in (\"pass\", \"fail\", \"unverifiable\") and text(r[\"evidence\"], \"criterion evidence\"),\n             \"invalid criterion verdict\")\n    return output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" for r in rows) and not records"
+              "old": "            if rec.get(\"status\") == \"executed\" and rec.get(\"exit\") not in (0, None):",
+              "new": "            if rec.get(\"status\") in (\"executed\", \"not-run\"):"
             },
-            "evidence": "Mutant accepts records but vetoes every pass when records is non-empty, ignoring status/exit. Guard takes the records branch with executed exit 0 plus not-run, asserts True; mutant returns False -> case fails. Full function text matches exactly once; mutant passes ruff and mypy."
+            "evidence": "Preimage matches the supplied head text exactly once. Mutant marks both records (executed exit 0 and not-run) contradicted, so the case's assertTrue(..., records={c1: executed 0, c2: not-run}) gets False and fails. rec stays used, mutant passes ruff and mypy; probe is the registered single case."
           }
-        ]
+        ],
+        "implement_head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c2",
+            "case": "tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "corrections": 1,
+        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit, src/sofa/delivery.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/delivery.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Path, PurePosixPath\n13: \n14: from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace\n15: from .decisions import offers, open_decision, validate_task\n16: from .gateway import bridge\n17: from diwan import CorrectionLimit, Refused, encode\n18: from .planning import criteria, cursor_labels, edges, need, persist, seq, text\n19: from .sandbox import CAPACITY_PROBE\n20:  | c2 (tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass, src/sofa/delivery.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/delivery.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11:",
+        "verification": {
+          "integrity": "sensors-intact",
+          "scope": "both changed files inside touchpoints (src/sofa/delivery.py:177-186, tests/sofa/test_delivery_records.py). Function grew to ~line 206 \u2014 review judges, not here. No file outside touchpoints in diff.",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "head suite 824/824 green at 2ed4733, case included. Guard proof: mutation status 'executed'->'ran' (src/sofa/delivery.py:201) made case fail, probe total 1 failed 1. Code: executed nonzero exit -> contradicted (src/sofa/delivery.py:199-201), return demands id not in contradicted (:202-203) -> False not True. Pre-change probe recorded: 2-arg returned True; defect fixed."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "head suite green, case included. Guard proof: mutation dropped contradicted check and accepted 'unverifiable' as pass -> case assertFalse got True, failed. Head: verdict must equal 'pass' (src/sofa/delivery.py:202-203) -> unverifiable + executed nonzero record returns False. Pre-change recorded: records kwarg TypeError; gone at head."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "head suite green, case included. Guard proof: mutation 'pass'->'fail' in return (src/sofa/delivery.py:202) broke 2-arg assertTrue, failed. Head: records=None skips contradicted loop (src/sofa/delivery.py:197), two-arg result unchanged, kwarg accepted, no TypeError."
+            },
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_delivery.py absent from diff \u2014 untouched. Baseline 820/820 green at base 8fc2802; head suite 824/824, delta +4 = exactly new VerifyRecords cases, so all 8 existing delivery cases green. Module run recorded 'Ran 8 tests OK'. Guard proof: existing case test_failed_criterion_or_prediction_cannot_stand_in_for_review failed under mutation return True \u2014 sensor intact."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "head suite green, case included. Guard proof: mutation widened status to ('executed','not-run') -> case assertTrue got False, failed. Head: only executed + exit not in (0, None) contradicts (src/sofa/delivery.py:199-200); executed exit 0 and not-run records return True. Green after change only."
+            }
+          ],
+          "reproduction": "guards, not classic repro tests: green before by design (ACCEPTS_RECORDS branch, tests/sofa/test_delivery_records.py:15). Defect probes recorded pre-implementation: c1 2-arg True on nonzero executed record; c2 records kwarg TypeError. After: green at head; mutation proofs show each case fails its wrong change. No criterion relies on an already-green-only signal.",
+          "diagnostics": {
+            "before": {
+              "lint": "exit 0, no diagnostics",
+              "types": "exit 0, no diagnostics",
+              "unit-tests": "820/820, exit 0"
+            },
+            "after": {
+              "lint": "exit 0, no diagnostics",
+              "types": "exit 0, no diagnostics",
+              "unit-tests": "824/824, exit 0"
+            },
+            "build_config": "same three commands both sides; no flag or suppression change"
+          },
+          "design_promises": [
+            "two-arg call keeps result \u2014 records=None path, c3 green (src/sofa/delivery.py:197,202-203)",
+            "refusal types unchanged \u2014 need() shape checks untouched (src/sofa/delivery.py:192-195)",
+            "public API: optional kwarg only, no removal, callers compatible",
+            "no file beyond src/sofa/delivery.py + new test file"
+          ],
+          "unverifiable": [],
+          "coverage": {
+            "read": "diff, head sources (src/sofa/delivery.py, both test files), criteria, guard proofs, baseline+head check results",
+            "runner_executed": "baseline: lint+mypy clean, 820/820; head: lint+mypy clean, 824/824; 5 mutation proofs, one per criterion, all pass",
+            "not_reached": "no shell \u2014 per-case probe outputs taken from runner records; supplied test_inventory lists tests.sofa.test_delivery_records and tests.sofa.test_delivery as loader _FailedTest rows \u2014 stale, contradicts green 824/824 runs, discounted; other sofa modules not read"
+          },
+          "retrospective": {
+            "fit": "right-sized. small diff, full evidence given.",
+            "missing": "provenance of supplied test_inventory; rows contradict green suite runs.",
+            "wanted": "phase label on test_inventory so stale inventories are identifiable.",
+            "cost": "effort went to diff-vs-sources cross-check and mutation reasoning; no retry.",
+            "friction": "c1/c2 'expected' says 'fails before change' while guards are green-before by design; reconciled from guard docstring.",
+            "cheaper": "yes",
+            "notes": "suite delta +4 matches new cases exactly; 5/5 guard proofs pass; no new diagnostics."
+          },
+          "handover": {
+            "done": "verify-done scored for sofa-6c6de146fd2b718cb769788cb113e835: c1-c5 all pass; integrity sensors-intact; head 2ed4733bd31489b5d27561727f10c6290cfb40db.",
+            "remains": "runner advances: verify-quality, adversarial-review, merge per delivery loop.",
+            "next": "runner: advance task to verify-quality with d['verification'] on head 2ed4733.",
+            "decided": "scored from executed suite results + guard proofs, not claims; ignored stale test_inventory (_FailedTest rows vs green 824/824); rejected scoring from criteria prose alone.",
+            "invariants": "tests/sofa/test_delivery.py untouched; records=None keeps two-arg result; refusal types unchanged; protected sensor set matches d['protected'].",
+            "verified": "baseline 820/820 at base 8fc2802; head 824/824 at 2ed4733; lint+mypy clean both; 5 mutation proofs one per criterion.",
+            "assumed": "guard probe outputs (total 1, failed 1) read from runner records, not re-run (no shell); test_inventory is from an unrelated sandbox run."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "Two-arg call unchanged: records=None leaves contradicted empty, return reduces to base form (src/sofa/delivery.py:177-186). Base 8 cases green, recorded 'Ran 8 tests OK' (c4, tests/sofa/test_delivery.py:48-62). New rule fires only on executed record, exit not 0/None (c1, c2). Exit 0 and not-run add no rule (c5). Refusal types unchanged per description.",
+            "review-test-evidence": "Guards tests/sofa/test_delivery_records.py:1-68 pin contract at head: c1 pass + executed exit 1 -> False; c2 unverifiable + executed nonzero -> False; c3 two-arg True, records=None accepted; c5 exit 0 and not-run -> True. ACCEPTS_RECORDS guard keeps tests green on base and head, fails a wrong change to either surface. Criteria c1-c5 executable at head; c4 run recorded.",
+            "review-readability": "Docstring states records contract and None meaning (src/sofa/delivery.py:180-182). Comment explains contradicted rule and two-arg behavior. Name 'contradicted' matches not-pass semantics, not Refused. Shape/id/verdict errors still Refused.",
+            "review-error-handling": "No new exception path: records.get(r['id']) or {} tolerates missing id and None record (src/sofa/delivery.py:195-198). exit None treated non-contradicting, per docstring. need() refusals untouched. Existing tests/sofa/test_delivery.py untouched."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One function, one guard file. Read in one pass.",
+            "missing": "No execution tools this step. Could not re-run c1-c5. Relied on diff plus recorded c4 run.",
+            "wanted": "Runner output of criteria c1-c5 at head attached. Would replace static trace with green evidence.",
+            "cost": "Effort: diff read, guard-to-criteria matching, two-arg equivalence check.",
+            "friction": "Criteria c1/c2 say 'fails before change'; guards green before via ACCEPTS_RECORDS. Re-read needed, reconciled as historical wording.",
+            "cheaper": "unsure",
+            "notes": "No contract-level findings. New surface executed by c1, c2, c5 at head, so unverified-surface reject rule does not trigger. Operator approved rollback as coordinated (operator_answer)."
+          },
+          "handover": {
+            "done": "Reviewed base 8fc2802 -> head 2ed4733, task sofa-6c6de146fd2b718cb769788cb113e835. Diff traced point-by-point against description and criteria c1-c5. Four perspectives mapped. No findings. Prediction 0.9.",
+            "remains": "Gate verdict issued by runner, not this step. Criteria c1-c5 run at head if not already run.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records -v; compare against c1-c5 expected.",
+            "decided": "Prediction LGTM at 0.9, no findings. Rejected reject: records path executed by c1, c2, c5 at head, so unverified-surface rule does not fire. Rejected finding on bidirectional guards: deliberate design (tests/sofa/test_delivery_records.py:5-9).",
+            "invariants": "Two-arg check_verification result unchanged. Refusal types unchanged. tests/sofa/test_delivery.py untouched. records keyword optional, default None.",
+            "verified": "Static trace of diff vs description. Two-arg equivalence checked with empty contradicted set. c4 run recorded 'Ran 8 tests OK'. This step executed nothing.",
+            "assumed": "Full suite green at head beyond recorded runs. Exit values numeric per record contract. Base rows carry id field as new code uses."
+          }
+        },
+        "review": {
+          "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
+          "head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+          "stat": "src/sofa/delivery.py                | 19 +++++++++--\n tests/sofa/test_delivery_records.py | 68 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 85 insertions(+), 2 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 824,
+                  "passed": 824
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "scope": "both changed files inside touchpoints (src/sofa/delivery.py:177-186, tests/sofa/test_delivery_records.py). Function grew to ~line 206 \u2014 review judges, not here. No file outside touchpoints in diff.",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "head suite 824/824 green at 2ed4733, case included. Guard proof: mutation status 'executed'->'ran' (src/sofa/delivery.py:201) made case fail, probe total 1 failed 1. Code: executed nonzero exit -> contradicted (src/sofa/delivery.py:199-201), return demands id not in contradicted (:202-203) -> False not True. Pre-change probe recorded: 2-arg returned True; defect fixed."
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "head suite green, case included. Guard proof: mutation dropped contradicted check and accepted 'unverifiable' as pass -> case assertFalse got True, failed. Head: verdict must equal 'pass' (src/sofa/delivery.py:202-203) -> unverifiable + executed nonzero record returns False. Pre-change recorded: records kwarg TypeError; gone at head."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "head suite green, case included. Guard proof: mutation 'pass'->'fail' in return (src/sofa/delivery.py:202) broke 2-arg assertTrue, failed. Head: records=None skips contradicted loop (src/sofa/delivery.py:197), two-arg result unchanged, kwarg accepted, no TypeError."
+              },
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_delivery.py absent from diff \u2014 untouched. Baseline 820/820 green at base 8fc2802; head suite 824/824, delta +4 = exactly new VerifyRecords cases, so all 8 existing delivery cases green. Module run recorded 'Ran 8 tests OK'. Guard proof: existing case test_failed_criterion_or_prediction_cannot_stand_in_for_review failed under mutation return True \u2014 sensor intact."
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "head suite green, case included. Guard proof: mutation widened status to ('executed','not-run') -> case assertTrue got False, failed. Head: only executed + exit not in (0, None) contradicts (src/sofa/delivery.py:199-200); executed exit 0 and not-run records return True. Green after change only."
+              }
+            ],
+            "reproduction": "guards, not classic repro tests: green before by design (ACCEPTS_RECORDS branch, tests/sofa/test_delivery_records.py:15). Defect probes recorded pre-implementation: c1 2-arg True on nonzero executed record; c2 records kwarg TypeError. After: green at head; mutation proofs show each case fails its wrong change. No criterion relies on an already-green-only signal.",
+            "diagnostics": {
+              "before": {
+                "lint": "exit 0, no diagnostics",
+                "types": "exit 0, no diagnostics",
+                "unit-tests": "820/820, exit 0"
+              },
+              "after": {
+                "lint": "exit 0, no diagnostics",
+                "types": "exit 0, no diagnostics",
+                "unit-tests": "824/824, exit 0"
+              },
+              "build_config": "same three commands both sides; no flag or suppression change"
+            },
+            "design_promises": [
+              "two-arg call keeps result \u2014 records=None path, c3 green (src/sofa/delivery.py:197,202-203)",
+              "refusal types unchanged \u2014 need() shape checks untouched (src/sofa/delivery.py:192-195)",
+              "public API: optional kwarg only, no removal, callers compatible",
+              "no file beyond src/sofa/delivery.py + new test file"
+            ],
+            "unverifiable": [],
+            "coverage": {
+              "read": "diff, head sources (src/sofa/delivery.py, both test files), criteria, guard proofs, baseline+head check results",
+              "runner_executed": "baseline: lint+mypy clean, 820/820; head: lint+mypy clean, 824/824; 5 mutation proofs, one per criterion, all pass",
+              "not_reached": "no shell \u2014 per-case probe outputs taken from runner records; supplied test_inventory lists tests.sofa.test_delivery_records and tests.sofa.test_delivery as loader _FailedTest rows \u2014 stale, contradicts green 824/824 runs, discounted; other sofa modules not read"
+            },
+            "retrospective": {
+              "fit": "right-sized. small diff, full evidence given.",
+              "missing": "provenance of supplied test_inventory; rows contradict green suite runs.",
+              "wanted": "phase label on test_inventory so stale inventories are identifiable.",
+              "cost": "effort went to diff-vs-sources cross-check and mutation reasoning; no retry.",
+              "friction": "c1/c2 'expected' says 'fails before change' while guards are green-before by design; reconciled from guard docstring.",
+              "cheaper": "yes",
+              "notes": "suite delta +4 matches new cases exactly; 5/5 guard proofs pass; no new diagnostics."
+            },
+            "handover": {
+              "done": "verify-done scored for sofa-6c6de146fd2b718cb769788cb113e835: c1-c5 all pass; integrity sensors-intact; head 2ed4733bd31489b5d27561727f10c6290cfb40db.",
+              "remains": "runner advances: verify-quality, adversarial-review, merge per delivery loop.",
+              "next": "runner: advance task to verify-quality with d['verification'] on head 2ed4733.",
+              "decided": "scored from executed suite results + guard proofs, not claims; ignored stale test_inventory (_FailedTest rows vs green 824/824); rejected scoring from criteria prose alone.",
+              "invariants": "tests/sofa/test_delivery.py untouched; records=None keeps two-arg result; refusal types unchanged; protected sensor set matches d['protected'].",
+              "verified": "baseline 820/820 at base 8fc2802; head 824/824 at 2ed4733; lint+mypy clean both; 5 mutation proofs one per criterion.",
+              "assumed": "guard probe outputs (total 1, failed 1) read from runner records, not re-run (no shell); test_inventory is from an unrelated sandbox run."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "Two-arg call unchanged: records=None leaves contradicted empty, return reduces to base form (src/sofa/delivery.py:177-186). Base 8 cases green, recorded 'Ran 8 tests OK' (c4, tests/sofa/test_delivery.py:48-62). New rule fires only on executed record, exit not 0/None (c1, c2). Exit 0 and not-run add no rule (c5). Refusal types unchanged per description.",
+              "review-test-evidence": "Guards tests/sofa/test_delivery_records.py:1-68 pin contract at head: c1 pass + executed exit 1 -> False; c2 unverifiable + executed nonzero -> False; c3 two-arg True, records=None accepted; c5 exit 0 and not-run -> True. ACCEPTS_RECORDS guard keeps tests green on base and head, fails a wrong change to either surface. Criteria c1-c5 executable at head; c4 run recorded.",
+              "review-readability": "Docstring states records contract and None meaning (src/sofa/delivery.py:180-182). Comment explains contradicted rule and two-arg behavior. Name 'contradicted' matches not-pass semantics, not Refused. Shape/id/verdict errors still Refused.",
+              "review-error-handling": "No new exception path: records.get(r['id']) or {} tolerates missing id and None record (src/sofa/delivery.py:195-198). exit None treated non-contradicting, per docstring. need() refusals untouched. Existing tests/sofa/test_delivery.py untouched."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One function, one guard file. Read in one pass.",
+              "missing": "No execution tools this step. Could not re-run c1-c5. Relied on diff plus recorded c4 run.",
+              "wanted": "Runner output of criteria c1-c5 at head attached. Would replace static trace with green evidence.",
+              "cost": "Effort: diff read, guard-to-criteria matching, two-arg equivalence check.",
+              "friction": "Criteria c1/c2 say 'fails before change'; guards green before via ACCEPTS_RECORDS. Re-read needed, reconciled as historical wording.",
+              "cheaper": "unsure",
+              "notes": "No contract-level findings. New surface executed by c1, c2, c5 at head, so unverified-surface reject rule does not trigger. Operator approved rollback as coordinated (operator_answer)."
+            },
+            "handover": {
+              "done": "Reviewed base 8fc2802 -> head 2ed4733, task sofa-6c6de146fd2b718cb769788cb113e835. Diff traced point-by-point against description and criteria c1-c5. Four perspectives mapped. No findings. Prediction 0.9.",
+              "remains": "Gate verdict issued by runner, not this step. Criteria c1-c5 run at head if not already run.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records -v; compare against c1-c5 expected.",
+              "decided": "Prediction LGTM at 0.9, no findings. Rejected reject: records path executed by c1, c2, c5 at head, so unverified-surface rule does not fire. Rejected finding on bidirectional guards: deliberate design (tests/sofa/test_delivery_records.py:5-9).",
+              "invariants": "Two-arg check_verification result unchanged. Refusal types unchanged. tests/sofa/test_delivery.py untouched. records keyword optional, default None.",
+              "verified": "Static trace of diff vs description. Two-arg equivalence checked with empty contradicted set. c4 run recorded 'Ran 8 tests OK'. This step executed nothing.",
+              "assumed": "Full suite green at head beyond recorded runs. Exit values numeric per record contract. Base rows carry id field as new code uses."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit",
+              "expected": "fails before change (2-arg probe returned True for pass with a nonzero executed record), passes after change: returns False, not True",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass",
+              "expected": "fails before change (records kwarg raises TypeError, probe recorded), passes after: executed record + verdict unverifiable -> not True",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional",
+              "expected": "two-arg call keeps today's result (pass with no records -> True); records kwarg accepted, no TypeError",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery.py:48-62",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+              "expected": "all 8 existing cases stay green after change; they are green now (ran: Ran 8 tests OK)",
+              "id": "c4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run",
+              "expected": "pass with executed exit 0 -> True; not-run record adds no refusal; green after change only",
+              "id": "c5",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-6c6de146fd2b718cb769788cb113e835",
+          "head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+          "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
+          "opened": true,
+          "number": 169,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/169"
+        },
+        "adversarial_review": {
+          "head": "2ed4733bd31489b5d27561727f10c6290cfb40db",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "4056badfa766dc65f9d16d7317d351f64cec5102a7b7dff77cf6a61d42d86405": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:197-201 (contradicted loop fallback) / tests/sofa/test_delivery_records.py::VerifyRecords",
+              "scenario": "A future edit to the contradicted loop drops the 'or {}' fallback (e.g. rec = records[r[\"id\"]]) or otherwise changes how a row id absent from a supplied records dict is handled; no existing guard case supplies a records dict that lacks one of the reply's row ids, so the regression survives the suite.",
+              "expected": "Every reachable branch of the new records cross-check is pinned by a guard that fails under a wrong change, per the guard docstring's stated standard (guards green before, fail a wrong change to either surface).",
+              "observed": "c1/c2/c5 each supply a record for every row id and c3 passes records=None (loop skipped), so the fallback branch never executes; a mutation removing 'or {}' would raise on partial records and no registered case would fail. Behavior for partial records is not in the stated contract, and the gate is veto-only, so nothing pinned is currently violated \u2014 this is a coverage gap on a defensive branch, not a wrong result in head.",
+              "evidence": "Traced all four VerifyRecords cases against head src/sofa/delivery.py:197-203 (static reasoning over the supplied diff and test file; no coverage tool run). Guard proofs supplied cover five mutations, none targeting the fallback path.",
+              "impact": "If the fallback regresses, a caller passing a partial records dict gets an exception instead of a gate decision; today no caller passes partial records (runner records executed/not-run for defined criteria or passes None), so blast radius is latent, not customer-facing.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "runner files as its own small work item against sofa delivery test evidence",
+              "fix": "Add one VerifyRecords guard case: reply with two pass rows, records dict containing only one of the two ids, assert check_verification still returns True (graceful skip, no crash); pair it with a mutation proof removing 'or {}' to show the guard kills that wrong change.",
+              "signature": "4056badfa766dc65f9d16d7317d351f64cec5102a7b7dff77cf6a61d42d86405"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 904,
+                "passed": 904
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit -> fails before change (2-arg probe returned True for pass with a nonzero executed record), passes after change: returns False, not True\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass -> fails before change (records kwarg raises TypeError, probe recorded), passes after: executed record + verdict unverifiable -> not True\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional -> two-arg call keeps today's result (pass with no records -> True); records kwarg accepted, no TypeError\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -> all 8 existing cases stay green after change; they are green now (ran: Ran 8 tests OK)\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run -> pass with executed exit 0 -> True; not-run record adds no refusal; green after change only",
-  "master_sha256": "050fd2376d90ece7dc5a21067023bbe32f21e2019e4ad19785ead31a0c5cd47e"
+  "master_sha256": "1ed8fa6c6e388a6be1ac1adfcd7ed6948a3ad323664865e05b756491719574b5",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry"
 }
