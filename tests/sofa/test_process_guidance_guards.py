@@ -84,6 +84,17 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertEqual(list(found), ["c2"])
         self.assertEqual(found["c2"]["expected"], "exit 0")
 
+    def test_define_done_criteria_validation_stays_untightened(self):
+        """criteria() keeps the documented shape: checklist kind and digit-bearing ids stay accepted."""
+        from sofa import planning
+
+        found = planning.criteria([
+            {"id": "c7", "kind": "checklist", "check": "read src/x.py",
+             "expected": "validation unchanged", "artifact": "src/x.py"},
+        ])
+        self.assertEqual(list(found), ["c7"])
+        self.assertEqual(found["c7"]["kind"], "checklist")
+
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
         self.assertIn("the change's own new path is not executed by any check", text)
