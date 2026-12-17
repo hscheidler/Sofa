@@ -346,8 +346,8 @@ class DeliveryAdvanceFlowTests(unittest.TestCase):
 
     def drive(self, **render):
         seen = {}
-        task = {"id": "t1", "status": "in_progress", "assignee": "sofa-delivery", "labels": [],
-                "metadata": {"sofa": {}}}
+        task = {"id": "t1", "description": "d", "status": "in_progress",
+                "assignee": "sofa-delivery", "labels": [], "metadata": {"sofa": {}}}
         m = task["metadata"]["sofa"]
         m.update(next_step="related-tasks", done_criteria=[], assessment={}, parent=None,
                  touchpoints=[], required_links=[])
