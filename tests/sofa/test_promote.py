@@ -1740,13 +1740,16 @@ class AbandonIdempotencyTests(unittest.TestCase):
         # The mandated abandon order posts the park-reason comment before the close, so one fully
         # refusing abandon reaches the forge twice: the swallowed comment, then the close refusal.
         self.assertEqual(len(calls), 2)
+        refused_calls = len(calls)
         with patch.object(forge_module, "local_json", side_effect=record):
             w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
-        # The refused abandon already reached the forge (park comment, then the close refusal), so the
-        # retry's close is not the first call: count only calls that target the pull request after it.
-        self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
-                        "the retry reached the forge again")
+        # Only calls after the refused attempt belong to the retry; slicing from index 1 included the refused
+        # attempt's own close PATCH and could never fail. A retry that stops reaching the forge is red here.
+        retry = calls[refused_calls:]
+        self.assertTrue(any("/pulls/9" in str(c[0]) and len(c) > 2 and c[2] == {"state": "closed"}
+                            for c in retry),
+                        "the retry closes the pull request on the forge")
 
     def test_resume_reopens_once_and_clears_the_marker(self):
         import sofa.forge as forge_module
@@ -1894,7 +1897,8 @@ class AbandonIdempotencyTests(unittest.TestCase):
             return {}, None
 
         pr = {"number": 9, "opened": True}
-        m = {"impl": {"pull_request": pr}, "park_reason": "cannot park: <note> and *emphasis*"}
+        m = {"impl": {"pull_request": pr},
+             "park_reason": "cannot park: <note> and *emphasis*\n# heading\n- item\n+ item"}
         with patch.object(forge_module, "local_json", side_effect=record):
             w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertTrue(any("/issues/9/comments" in u for u in urls),
@@ -1903,8 +1907,14 @@ class AbandonIdempotencyTests(unittest.TestCase):
                         "the close PATCH follows the comment")
         self.assertEqual([b for b in bodies if "<note>" in b], [],
                          "a raw reason renders as markup on the forge")
+        # The block-structure characters are covered too: a line opening with '#' or '-'/'+' renders as a
+        # heading or a list item unless the marker itself is escaped, so the escape class must carry them.
+        self.assertEqual([b for b in bodies if "\n# heading" in b or "\n- item" in b or "\n+ item" in b], [],
+                         "an unescaped block marker renders structure instead of the reason text")
         self.assertTrue(any("\\<note\\>" in b and "\\*emphasis\\*" in b for b in bodies),
                         "the reason is posted with escaped, literal markup")
+        self.assertTrue(any("\\# heading" in b and "\\- item" in b and "\\+ item" in b for b in bodies),
+                        "line-initial heading and list markers are escaped to their literal characters")
 
 
 class FollowupRevisionAnchorTests(unittest.TestCase):

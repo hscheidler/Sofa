@@ -519,9 +519,11 @@ def budget_note(cap):
 
 # A park reason is free text (a forge note becomes one) and the forge renders a comment as Markdown, while the
 # close path's own contract (tests/sofa/test_forge_close_guard.ReasonRenderingGuard) is that a reason is shown
-# literally. Backslash-escaping the markup characters renders them as the characters themselves, and a plain
-# sentence - the common case - comes out byte-identical to the reason it carries.
-PARK_MARKUP = re.compile(r"([\\`*_\[\]<>|~])")
+# literally. Backslash-escaping the markup characters renders them as the characters themselves. The class
+# carries the inline forms and the block-structure forms: a reason that embeds a multi-line forge note can have
+# a line opening with '#' (heading) or '-'/'+' (list item), and an unescaped marker there renders structure
+# instead of the reason text a reader was promised.
+PARK_MARKUP = re.compile(r"([\\`*_\[\]<>|~#+\-])")
 
 
 def park_comment(reason):
@@ -2208,7 +2210,11 @@ class Worker:
         retried park does not stack duplicates. A crash between the comment and the store update can still post
         the reason twice, the accepted at-least-once cost of keeping the mandated comment-then-close order. A
         park also drops the stale impl.pr_reconcile marker, since an abandoned pull request needs no
-        reconciliation.
+        reconciliation. The two wire calls live here rather than behind forge.close because that path is pinned
+        to the opposite order (state change first, reason comment after, a refused state change blocking the
+        comment) by tests/sofa/test_forge_close_guard, while a park must explain itself before it closes;
+        folding both orders onto one forge primitive is a separate refactor of the forge interface, not a
+        change this task may carry.
         """
         impl = m.get("impl")
         if not isinstance(impl, dict):
@@ -2240,17 +2246,29 @@ class Worker:
         The first version of the park path propagated a refused comment POST before the close PATCH, so an
         abandoned pull request stayed open with no explanation even though the close would have succeeded, and
         an unescaped body rendered forge-note markup. The close is the authoritative state change, so every
-        failure here is logged and swallowed; the caller records the body it posted, so a later park of the same
+        forge refusal here is logged and swallowed; the caller records the body it posted, so a later park of the same
         task does not repeat the comment.
         """
         try:
             forge.local_json(api + "/issues/%s/comments" % number, headers, {"body": body}, 30)
             return True
-        except Exception as exc:
-            log = getattr(self, "log", None)
-            if callable(log):
-                log("implement.park_comment_failed", number=number, error=str(exc)[:200])
-            return False
+        except Refused as exc:
+            # The module's own refusal channel: a forge that refuses the explanation is no reason to leave the
+            # pull request open, so the refusal is recorded and the authoritative close below still runs.
+            self.park_comment_failed(number, exc)
+        except _READ_ERRORS as exc:
+            # The transport channel: urllib's HTTPError is an OSError and an undecodable reply is the same class
+            # of failure. Both caught forms are pinned - a caller catch outside Worker.git may name only Refused
+            # or one of this module's error tuples (tests/sofa/test_implement_git_catch_pin.py), never raw OSError,
+            # because a spelled OSError widens the git refusal catch that sensor keeps narrow.
+            self.park_comment_failed(number, exc)
+        return False
+
+    def park_comment_failed(self, number, exc):
+        """Record a refused park comment; a Worker built without a step log stays silent."""
+        log = getattr(self, "log", None)
+        if callable(log):
+            log("implement.park_comment_failed", number=number, error=str(exc)[:200])
 
     def resume_pull_request(self, m):
         """Reopen an abandoned pull request and clear its marker, once."""
