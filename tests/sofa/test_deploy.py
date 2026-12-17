@@ -515,6 +515,18 @@ class StatusSelfDeployTests(unittest.TestCase):
         for key in ("after_merges", "pending_merges", "installed_revision",
                     "deployed_revision", "target_revision", "state"):
             self.assertIn(key, block)
+        # C4 boundary, folded from the standalone help scan: the feature
+        # extends the status JSON only, so the real CLI usage must gain no
+        # deploy subcommand.
+        import re
+        help_run = subprocess.run([sys.executable, "-m", "sofa", "--help"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        usage = "\n".join(line for line in help_run.stdout.decode().splitlines()
+                          if line.lower().startswith("usage"))
+        names = {token.strip() for group in re.findall(r"\{([^{}]*)\}", usage)
+                 for token in group.split(",")}
+        self.assertFalse({"deploy", "self-deploy", "deploy-status"} & names,
+                         "the self-deploy feature must not add a subcommand")
 
     def test_controller_status_carries_self_deploy_keys(self):
         """C4 unit leg: Controller.status() itself carries the block."""
