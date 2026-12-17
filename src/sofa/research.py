@@ -14,12 +14,16 @@ from diwan import Refused
 
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
+# One definition of the search_issues refusal prefix: the bad-JSON raise and every field/rule refusal in
+# search() share it, so the message a caller reads cannot drift between raise sites.
+_SEARCH_ARGS = "invalid search_issues arguments"
 # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text
 # alone names the wrong files and checks, closing a duplicate on wording alone is unverifiable, and a problem
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
 # claims to describe.
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
-                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
+                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding",
+                                "review-file-memory", "review-low-value-candidates"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
 # that branch against the revision, so the snapshot carries it when the item names one that still exists. The
@@ -28,6 +32,10 @@ TASK_BRANCH = re.compile(r"sofa/task-(?:sofa-)?[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
+                   "The command runs as /bin/sh -c, so multiline and heredoc command strings are valid shell "
+                   "input and reach the shell whole. "
+                   "A command string carrying tool-call markup is refused before execution, so send plain shell "
+                   "text rather than markup. "
                    "Read files with cat or sed; search and filter with find, grep, awk, head, tail, wc, or pipelines. "
                    f"Output over {CAP} bytes is cut at a line boundary and marked truncated: page a long file with "
                    "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
@@ -43,7 +51,7 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+    "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. "
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
@@ -60,18 +68,25 @@ SEARCH = {"type": "function", "function": {
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
                    "closed": {"type": "string", "enum": ["only", "exclude"]},
-                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "closed_within_seconds": {"type": "integer"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 
 
 def _refuse(field, rule):
     """Name the one search_issues rule a bad call broke; a caller must read which field and which rule."""
-    return Refused(f"invalid search_issues arguments: {field} {rule}")
+    return Refused(f"{_SEARCH_ARGS}: {field} {rule}")
 
 
 def search(tracker, function):
-    args = json.loads(function["arguments"])
+    # A tool call whose arguments are not JSON is a turn the model can correct, not a step failure: refuse it the
+    # same way the shape checks below do, so the gateway hands the refusal back as the tool result
+    # (gateway.py:652-658 catches Refused). A bare JSONDecodeError/TypeError escapes that handler and fails the
+    # whole research step.
+    try:
+        args = json.loads(function["arguments"])
+    except (TypeError, ValueError) as exc:
+        raise Refused(_SEARCH_ARGS) from exc
     allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
     if not isinstance(args, dict):
         raise _refuse("arguments", "must be an object")
@@ -359,6 +374,58 @@ def snapshot(tree, revision, refs=(), upstream=None):
             subprocess.run(["git", "--git-dir", str(history), "fetch", "--no-tags", "--quiet", str(upstream),
                             f"{ref}:{ref}"], env=env, check=True)
         yield source
+
+
+def project_brief(tree, revision, cap=4096):
+    """A short map of the project's package roots and skill directories for the research prompt.
+
+    The brief is best effort: a missing or unreadable revision returns an empty string so a research step still
+    runs without it. Package roots come first, then the fixed skill directories; output stays within cap bytes.
+    """
+    try:
+        gitdir = subprocess.check_output(
+            ["git", "-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            text=True, stderr=subprocess.DEVNULL, timeout=30).strip()
+        git_binary = shutil.which("git")
+        # An empty common dir would make Path("").parent the current directory and leave a scratch dir behind.
+        if not git_binary or not gitdir:
+            return ""
+        with tempfile.TemporaryDirectory(prefix="sofa-brief-", dir=Path(gitdir).parent) as directory:
+            env = {"PATH": str(Path(git_binary).parent) + os.pathsep + os.defpath, "HOME": directory,
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+            listing = subprocess.check_output(
+                ["git", "--git-dir", gitdir, "ls-tree", "-r", "--name-only", revision],
+                env=env, text=True, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    names = listing.splitlines()
+    if not names:
+        return ""
+    roots = set()
+    for name in names:
+        parts = name.split("/")
+        if len(parts) == 3 and parts[0] == "src" and parts[2] == "__init__.py":
+            roots.add("src/" + parts[1])
+    lines = sorted(roots) + [f"config/skills/{name}" for name in ("process", "review", "smell")]
+    text = "\n".join(lines) + "\n"
+    if len(text.encode("utf-8")) <= cap:
+        return text
+    marker = "... (truncated)\n"
+    if cap <= 0:
+        return ""
+    budget = cap - len(marker.encode("utf-8"))
+    if budget < 0:
+        return marker.encode("utf-8")[:cap].decode("utf-8", errors="ignore")
+    kept = []
+    used = 0
+    for line in lines:
+        row = line + "\n"
+        size = len(row.encode("utf-8"))
+        if used + size > budget:
+            break
+        kept.append(row)
+        used += size
+    return "".join(kept) + marker
 
 
 def inspect(source, function, deadline):

@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-17T02:21:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d454d69d30a1473f9782b594adfd0d7d",
+      "parent": "sofa-zv5v5jjcaoxzdwhp",
+      "base": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
+      "work_class": "operations",
+      "assessment": {
+        "basis": ">- src/sofa/project_config.py:69 returns load_yaml(...)['model_list'] verbatim, no isinstance guard.\n- src/sofa/profile.py:15-25 bare yaml.load.\n- Ran load_yaml('model_list:') -> None, load_yaml('model_list: 5') -> 5.\n- Five consumers loop that value: project_config.py:75, :90, :103, :332, :349, :370.\n- Only gateway_rows patch in tests feeds a list: tests/sofa/test_gateway_price_headroom.py:120-121.\n- Degrade precedent: gateway_binding bare Exception -> {} at project_config.py:131-137; model_inventory isinstance(rows, list) at project_config.py:277 area.\n- No operation measurement supplied; measurement null.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ">- Revert guard and delete tests/sofa/test_gateway_rows_container_guard.py; TypeError path restored, no data touched. - No migration, no stored state, no consumer coordination; five callers already loop the returned sequence.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": ">- Bad catalog edit named on first read, not as bare TypeError deep in a caller.\n- route_parallel_caps degrade to {} reachable, because ValueError sits in its caught tuple per defect record.\n- Contract 'rows must be a list' pinned by a test, not only a docstring."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_rows_container_guard.py",
+          "check": "patch sofa.profile.load_yaml to return {\"model_list\": None}; call sofa.project_config.gateway_rows()",
+          "expected": "raises ValueError; str(exception) contains \"strata.yaml\" and \"model_list\"",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_rows_container_guard.py",
+          "check": "same patch with {\"model_list\": 5}; call gateway_rows(); then with the same patch call openrouter_rates() and gateway_providers()",
+          "expected": "all three raise ValueError, none raises TypeError",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zv5v5jjcaoxzdwhp",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "d454d69d30a1473f9782b594adfd0d7d",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "patch sofa.profile.load_yaml to return {\"model_list\": None}; call sofa.project_config.gateway_rows() -> raises ValueError; str(exception) contains \"strata.yaml\" and \"model_list\"\nsame patch with {\"model_list\": 5}; call gateway_rows(); then with the same patch call openrouter_rates() and gateway_providers() -> all three raise ValueError, none raises TypeError",
+  "master_sha256": "92674e0d6e9f2d917f897c7f883191a6db171ad691fd668f673446c3b05a87c7"
+}
