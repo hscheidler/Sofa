@@ -645,6 +645,72 @@ class PlanningRules(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "not a released"):
             validate_task(Mock(), {"issue_type": "task", "metadata": {"sofa": {"schema_version": 1}}})
 
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_c3_projection_of_the_same_finding_is_idempotent(self):
+        # c3-projection-dedup: one issue per distinct finding in
+        # internal-enhancements; a new trace over the same finding bumps
+        # seen_count once and duplicates no id; replaying the same trace
+        # creates nothing new.
+        from sofa.storage import Store, StoreError
+        finding = {"kind": "retrospective", "step": "plan-tasks", "key": "read-twice",
+                   "title": "Read the same file twice in one sitting",
+                   "body": "The plan named a file the tree does not have.",
+                   "evidence": "retro of the plan step", "count": 1}
+        pin = {"step": "scan-retrospectives", "queue": "internal-enhancements",
+               "next": "compare-actual-to-estimate", "process": "self-improvement",
+               "version": "v1",
+               "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+        out = {"findings": [dict(finding)]}
+        fid = planning_module.derived("sofa-self-improvement", "finding",
+                                      [finding["kind"], finding["key"]])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            (Path(tmp) / ".sofa").mkdir(exist_ok=True)
+            parent = store.create(title="Scan retrospectives", issue_type="chore",
+                                  metadata={"sofa": {"next_step": "scan-retrospectives"}})
+            claim = {"status": "in_progress", "assignee": "sofa"}
+            store.update(parent["id"], set=dict(claim))
+            planning_module.project(store, parent["id"], "run-1", "sofa", "trace-1", pin, out)
+            try:
+                stored = store.issue(fid)
+            except StoreError:
+                self.fail("projection created no issue for finding " + fid)
+            self.assertIn("sofa:q-internal-enhancements", stored["labels"])
+            meta = stored["metadata"]["sofa"]
+            for key in ("producer", "finding_kind", "step", "finding_key",
+                        "first_run", "last_run", "watermark", "seen_count"):
+                self.assertIn(key, meta, key)
+            first_seen = meta["seen_count"]
+            store.update(parent["id"], set=dict(claim))
+            planning_module.project(store, parent["id"], "run-2", "sofa", "trace-2", pin, out)
+            self.assertEqual(store.issue(fid)["metadata"]["sofa"]["seen_count"], first_seen + 1)
+            self.assertEqual({r["id"] for r in store.list()}, {parent["id"], fid})
+            planning_module.project(store, parent["id"], "run-1", "sofa", "trace-1", pin, out)
+            self.assertEqual(store.issue(fid)["metadata"]["sofa"]["seen_count"], first_seen + 1)
+            self.assertEqual({r["id"] for r in store.list()}, {parent["id"], fid})
+
+    def test_c6_self_improvement_planning_steps_have_registered_contracts(self):
+        # c6-planning-contract: self-improvement is a planning process;
+        # scan-retrospectives and compare-actual-to-estimate carry contracts
+        # over the shared finding shape, and checked_output validates it
+        # instead of refusing the steps as "not a planning step".
+        self.assertIn("self-improvement", planning_module.PLANNING_PROCESSES)
+        for name in ("scan-retrospectives", "compare-actual-to-estimate"):
+            self.assertIn(name, planning_module.CONTRACTS, name)
+        item = {"metadata": {"sofa": {}}}
+        finding = {"kind": "retrospective", "step": "plan-tasks", "key": "read-twice",
+                   "title": "Read the same file twice in one sitting",
+                   "body": "The plan named a file the tree does not have.",
+                   "evidence": "retro of the plan step", "count": 1}
+        for step in ("scan-retrospectives", "compare-actual-to-estimate"):
+            pin = {"step": step, "policy": self.policy}
+            out = checked_output(pin, item, {"findings": [dict(finding)]}, {})
+            self.assertEqual([f["key"] for f in out["findings"]], ["read-twice"])
+            with self.assertRaises(Refused):
+                checked_output(pin, item, {"findings": [{}]}, {})
+            with self.assertRaises(Refused):
+                checked_output(pin, item, {"findings": "retrospective"}, {})
+
 
 class CitationGateTests(unittest.TestCase):
     """The citation gate on checked_output (sofa-149376b75bc2f7eb9c27fd8a39b1671c).
