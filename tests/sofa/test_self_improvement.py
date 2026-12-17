@@ -86,3 +86,48 @@ class ScanGuards(unittest.TestCase):
             for number in range(6)
         ]
         self.assertLessEqual(len(scan(many, {}, 3)["findings"]), 3)
+
+    def test_c2_capped_scan_replays_withheld_tail(self):
+        scan = _load(self)
+        many = [
+            _retro(missing=f"distinct finding number {number}")
+            for number in range(6)
+        ]
+        first = scan(many, {}, 3)
+        self.assertEqual(len(first["findings"]), 3)
+        emitted = {finding["id"] for finding in first["findings"]}
+        all_keys = set(scan(many, {}, 6)["next_watermarks"])
+        withheld = all_keys - emitted
+        self.assertGreaterEqual(len(withheld), 3)
+        # A finding the cap withheld must not be watermarked: that is the loss this pins.
+        for key in withheld:
+            self.assertNotIn(key, first["next_watermarks"])
+        second = scan(many, first["next_watermarks"], 6)
+        second_ids = {finding["id"] for finding in second["findings"]}
+        self.assertEqual(second_ids, withheld)
+        self.assertFalse(second_ids & emitted)
+
+    def test_c2_grown_payload_emits_only_new_finding(self):
+        scan = _load(self)
+        retros = [
+            _retro(missing="one recorded inefficiency"),
+            _retro(wanted="one recorded request"),
+        ]
+        first = scan(retros, {}, 50)
+        self.assertEqual(len(first["findings"]), 2)
+        grown = [*retros, _retro(missing="a brand new inefficiency text")]
+        second = scan(grown, first["next_watermarks"], 50)
+        self.assertEqual(len(second["findings"]), 1)
+        found = second["findings"][0]
+        self.assertEqual(found["field"], "missing")
+        self.assertIn("brand new", found["title"])
+        self.assertNotIn(found["id"], first["next_watermarks"])
+        expected = dict(first["next_watermarks"])
+        expected[found["id"]] = 1
+        self.assertEqual(second["next_watermarks"], expected)
+
+    def test_c8_invalid_limit_is_refused(self):
+        scan = _load(self)
+        for bad in (0, -1, True, "3", None):
+            with self.assertRaises(ValueError):
+                scan([_retro(missing="a finding that must not be swallowed")], {}, bad)
