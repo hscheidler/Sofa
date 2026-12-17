@@ -1,6 +1,7 @@
 """M1.2 one-step coordinator. No live provider, store or credential defaults."""
 
 import hashlib
+import inspect
 import json
 import re
 import subprocess
@@ -361,24 +362,43 @@ def result(text, bundle):
     return value
 
 
+def _tree_checked_output(checked, pin, item, value, context, tree):
+    """Call `checked_output` with the snapshot tree when it declares that keyword.
+
+    This change is bounded to runner.py, and planning.checked_output may not declare `tree` yet: an undeclared
+    keyword raises TypeError, which is not the ValueError the corrective loop re-asks, so every research
+    planning step would fail as soon as a snapshot is mounted. Forward `tree` only to a callee that declares it
+    (or takes **kwargs, as a patched double does) and keep the four-argument call otherwise
+    (tests/sofa/test_planning.py:57, tests/sofa/test_output_contract.py:46-52).
+    """
+    try:
+        parameters = dict(inspect.signature(checked).parameters)
+    except (TypeError, ValueError):
+        parameters = {}
+    forwards = "tree" in parameters or any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
+    if forwards:
+        return checked(pin, item, value, context, tree=tree)
+    return checked(pin, item, value, context)
+
+
 def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
     (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
-    ValueError so the research loop re-asks it in-context instead of failing the step.
+    ValueError so the research loop re-asks it in-context instead of failing the step. `tree` stays optional
+    with a None default so a caller passing the five original arguments keeps working
+    (tests/sofa/test_runner.py:1028-1029, tests/sofa/test_planning.py:57,
+    tests/sofa/test_output_contract.py:46-52); `_tree_checked_output` forwards the tree only to a
+    checked_output that declares the keyword, so the four-argument callers keep their call shape.
     """
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
         try:
-            # Four-argument callers stay green: planning.checked_output's optional `tree` keyword is used
-            # only when a snapshot exists to resolve citations against (tests/sofa/test_runner.py:1028-1029,
-            # tests/sofa/test_planning.py:57, tests/sofa/test_output_contract.py:46-52).
-            if tree is None:
-                return checked_output(pin, item, value, context)
-            return checked_output(pin, item, value, context, tree=tree)
+            return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
             raise ValueError(str(exc)) from exc
     return value
@@ -723,7 +743,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
 
         def validate(text):
             """The step's own contract check, run inside the loop so a slip is re-asked without losing
-            evidence; the tree is the snapshot the answer's citations resolve against."""
+            evidence; the tree is the snapshot the answer's citations resolve against. `answer_tree` is read
+            at call time, so validate sees the snapshot opened for the current route, never an earlier
+            route's or an exited one."""
             return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
@@ -741,16 +763,18 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)
+                    # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                    # reply must be classified by its own refusal, never by a shape or contract slip it
+                    # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                    # keeps base's error precedence.
+                    if not turn["charged"]:
+                        raise Refused("assistant output without a settled request")
                     # Resolve the answer while the snapshot is still mounted: the tree exists only
                     # inside this block, so a check after the exit reads every cited path as absent.
                     output = result(text, bundle)
                     if planning:
                         from .planning import checked_output
-                        # Same rule as validate_step: hand the snapshot tree over only when the run opened one.
-                        output = (checked_output(pin, item, output, context) if answer_tree is None
-                                  else checked_output(pin, item, output, context, tree=answer_tree))
-                if not turn["charged"]:
-                    raise Refused("assistant output without a settled request")
+                        output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:
