@@ -526,9 +526,11 @@ def answer_problem(content, schema):
 
 
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None, schema=None, validate=None):
-    from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
-    tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
+                tracker=None, memory=None, schema=None, validate=None, read_issue=None):
+    from .research import (INSPECT, MEMORY, READ_ISSUE, SEARCH, inspect, memory_call,
+                           read_issue as read_issue_call, search)
+    tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else []),
+             *([READ_ISSUE] if read_issue is not None else [])]
     researching = source is not None
     corrective_left = 2   # re-ask a leaked tool call or a wrong-shaped/typed final answer before failing
     if researching:
@@ -674,6 +676,8 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             try:
                 if memory is not None and name == "read_memory":
                     value, last = memory_call(memory, call["function"])
+                elif read_issue is not None and name == "read_issue":
+                    value, last = read_issue_call(read_issue, call["function"])
                 elif tracker and name == "search_issues":
                     value, last = search(tracker, call["function"])
                 else:
@@ -693,7 +697,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None, schema=None, validate=None):
+           tracker=None, memory=None, schema=None, validate=None, read_issue=None):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -765,7 +769,7 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
                                                            source, record, state, deadline, final_reserve, tracker,
-                                                           memory, schema, validate)
+                                                           memory, schema, validate, read_issue)
                 finally:
                     quiet.set()
                     if beat is not None:

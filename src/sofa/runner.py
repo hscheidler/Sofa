@@ -493,6 +493,80 @@ def search_row(row):
             "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
 
 
+def issue_detail_suppliers(store, ledger, item, run, step_log=None):
+    """Read-only suppliers behind the read_issue tool, so the model names ids and never holds a store or a row.
+
+    Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
+    the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
+    step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
+    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
+    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
+    reporting a real issue as absent with empty gates.
+    """
+    from .research import READ_STEP_LOG_CAP
+    # One read serves the issue and its links, so one tool result never mixes two record versions.
+    cache = {}
+
+    def read(issue_id):
+        if issue_id not in cache:
+            cache[issue_id] = store.issue(issue_id)
+        return cache[issue_id]
+
+    def gates(issue_id):
+        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        reader = getattr(store, "gates_for", None)
+        return list(reader(issue_id)) if reader is not None else []
+
+    def links(issue_id):
+        issue = read(issue_id)
+        found = issue.get("links") if isinstance(issue, dict) else None
+        return found if isinstance(found, list) else []
+
+    def steps(issue_id):
+        if issue_id != item.get("id"):
+            return []
+        sofa = (item.get("metadata") or {}).get("sofa")
+        recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
+        rows = []
+        for entry in (recorded if isinstance(recorded, list) else []):
+            run_id = entry.get("run") if isinstance(entry, dict) else entry
+            if not isinstance(run_id, str) or not run_id:
+                continue
+            try:
+                row = ledger.get(run_id)
+            except Exception:
+                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
+                row = None
+            pin = {}
+            if isinstance(row, dict) and isinstance(row.get("pin"), str):
+                try:
+                    pin = json.loads(row["pin"])
+                except ValueError:
+                    pin = {}
+            rows.append({"run": run_id, "step": pin.get("step") if isinstance(pin, dict) else None,
+                         "state": row.get("state") if isinstance(row, dict) else None})
+        return rows
+
+    def step_log_tail(run_id):
+        """(tail, cut) for this attempt's own log: the last READ_STEP_LOG_CAP characters and whether the head
+        was dropped. Only the tail is read from disk, so one call costs the cap, not the whole transcript."""
+        if step_log is None or run_id != run:
+            return None
+        try:
+            with Path(step_log).open("rb") as handle:
+                size = handle.seek(0, 2) or handle.tell()
+                handle.seek(max(0, size - READ_STEP_LOG_CAP))
+                data = handle.read(READ_STEP_LOG_CAP)
+        except FileNotFoundError:
+            # Only a log not written yet reads as absent. Any other fault (permission, EISDIR, EIO) propagates so
+            # research.read_issue answers "step log read failed": a fault must not tell the model its own
+            # transcript does not exist, the same rule the id path already keeps for a store fault.
+            return None
+        return data.decode("utf-8", errors="replace"), size > READ_STEP_LOG_CAP
+
+    return {"issue": read, "gates": gates, "links": links, "steps": steps, "step_log": step_log_tail}
+
+
 def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
@@ -734,6 +808,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
         refs = (referenced_branches(checkout, referenced_branch_text(
             data["title"], data["description"], data["metadata"])) if research else [])
+        # read_issue answers with the issue, its gates and its recorded step runs through read-only suppliers: the
+        # model names ids and never receives a store object or a ledger row it could act through.
+        read_issue = issue_detail_suppliers(store, ledger, item, run, step_log) if research else None
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.
@@ -781,7 +858,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
+                               memory=memory, schema=schema, validate=validate, read_issue=read_issue,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
