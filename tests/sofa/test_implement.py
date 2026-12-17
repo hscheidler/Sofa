@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, canonical_guard_criterion,
+                            dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
@@ -51,6 +52,14 @@ class EditTests(unittest.TestCase):
         for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
+
+    def test_guard_criterion_prefix_maps_to_the_declared_criterion_id(self):
+        done = [{"id": "c1"}, {"id": "c11"}]
+        self.assertEqual(canonical_guard_criterion("c11 rule present: flag", done), "c11")
+        self.assertEqual(canonical_guard_criterion("c11", done), "c11")
+        self.assertEqual(canonical_guard_criterion("c1: extra", done), "c1")
+        self.assertEqual(canonical_guard_criterion("c110 extra", done), "c110 extra")
+        self.assertEqual(canonical_guard_criterion("unrelated", done), "unrelated")
 
     def test_apply_edits_creates_and_replaces_exactly_once(self):
         self.assertEqual(apply_edits({}, [{"path": "tests/test_x.py", "old": "", "new": "x = 1\n"}]),

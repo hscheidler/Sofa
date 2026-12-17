@@ -367,6 +367,24 @@ def dedupe_guards(guards):
     return out
 
 
+def canonical_guard_criterion(criterion, done_criteria):
+    """Map a guard's criterion label to its declared done-criterion id when it prefixes one.
+
+    Protect-tests sometimes writes the criterion id followed by prose ("c11 rule present: ..."); the proof
+    gate compares against exact done-criterion ids, so the stored guard/proof must carry the bare id.
+    """
+    value = str(criterion or "").strip()
+    ids = [str(c.get("id")).strip() for c in done_criteria or []
+           if isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("id").strip()]
+    if value in ids:
+        return value
+    for ident in sorted(ids, key=len, reverse=True):
+        if (value.startswith(ident) and len(value) > len(ident)
+                and not (value[len(ident)].isalnum() or value[len(ident)] in "_-")):
+            return ident
+    return value
+
+
 def guard_gaps(m, proofs, rejections=(), include_rejections=True):
     """Name every done criterion without an executed guard proof, plus every stale guard rejection.
 
@@ -2319,6 +2337,9 @@ class Worker:
                             % (task["id"], evidence[:700]))
                 return self.open_guard_gate(task, m, question, "protect-tests")
             edits, guards = out.get("edits") or [], out.get("guards") or []
+            done = m.get("done_criteria") or []
+            guards = [dict(g, criterion=canonical_guard_criterion(g.get("criterion"), done))
+                      if isinstance(g, dict) else g for g in guards]
             verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
