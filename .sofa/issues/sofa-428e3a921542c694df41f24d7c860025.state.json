@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 42,
+  "rev": 45,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:20:58Z",
+  "updated": "2026-12-17T11:23:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +75,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -304,7 +304,7 @@
           ],
           "passed": true
         },
-        "protection_head": "1be124928b63fb9cd9144a60d29502faa62273da",
+        "protection_head": "b259cfef5e8e02cad96d933eec25dd2e74f7e7f6",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1352,25 +1352,27 @@
             "criterion": "C3-inventory-parity",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
-            "wrong_change": "Revert the test_inventory collector (src/sofa/implement.py:955-969) to the wrong discovery root: top_level_dir stops being the baked tree root, so tests/sofa imports as top-level sofa, ids degrade to sofa.* or unittest.loader._FailedTest placeholders, and tests.sofa.* real ids vanish.",
+            "wrong_change": "Respelling the baked discovery root in Worker.test_inventory: the snippet literal top_level_dir='.' is edited to top_level_dir='tests', so discovery imports tests/sofa as a top-level sofa package and the collector yields sofa.* ids or unittest.loader._FailedTest placeholders instead of real tests.sofa.* ids.",
+            "evidence": "Case registered in inventory at head b259cfef. Mutation old copied verbatim from head snippet line (src/sofa/implement.py:975, hunk @@955): top_level_dir='.'. Under mutation the guard temp tree collects sofa.test_sample / _FailedTest ids, so assertIn('tests.sofa.test_sample.SampleTests.test_f') and the FailedTest filter both fail. Runner proves differentially: green at head, red reverted.",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "top_level_dir=root",
+              "old": "top_level_dir='.'",
               "new": "top_level_dir='tests'"
-            },
-            "evidence": "Preimage updated per referee directive; old is fresh at head 1be12492 and appears exactly once (the snippet literal 'top_level_dir=root))))' % root). Test kept unchanged: tests/sofa/test_implement.py:137-153 still asserts assertIn tests.sofa.test_sample.SampleTests.test_f and no FailedTest id. Under the mutation the snippet runs discover('tests', top_level_dir='tests') in the guard's temp tree, tests/sofa imports as top-level sofa (or a _FailedTest placeholder), so the collected id is no longer tests.sofa.test_sample.SampleTests.test_f and the assertIn fails. C4-guard-in-tree-green is carried by the same in-tree case: C4's check runs this very class (PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v) and must stay OK."
+            }
+          },
+          {
+            "criterion": "C4-guard-in-tree-green",
+            "path": "tests/sofa/test_implement.py",
+            "case": "TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+            "wrong_change": "Same collector respell as C3 (top_level_dir '.' -> 'tests' in the test_inventory snippet): the class C4's check runs goes red, so the in-tree guard is no longer OK.",
+            "evidence": "C4's check artifact runs this very class (tests/sofa/test_implement.py:137, PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests). Class.method is a registered known_case form, so this guard survives dedupe_guards and gets its own executed proof with the same mutation as C3. No new test added; no duplicate acceptance test created."
           },
           {
             "criterion": "C6-build-clean",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "Drop the types check from the declared sofa commands in config/process/process.sofa.yaml, so a candidate could merge without mypy.",
-            "mutation": {
-              "path": "config/process/process.sofa.yaml",
-              "old": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
-              "new": ""
-            },
-            "evidence": "Guard reads config/process/process.sofa.yaml and asserts the lint, types and full-unfiltered-suite lines verbatim; deleting the types line leaves lint+unit-tests only, so assertIn(TYPES, text) fails. Old preimage appears exactly once at head. Case is registered in the supplied inventory; no duplicate added."
+            "wrong_change": "Dropping the types command from project_checks.sofa.commands in config/process/process.sofa.yaml, so a candidate could merge without mypy.",
+            "evidence": "Case registered in inventory. Guard asserts lint, types and full-unfiltered-suite lines verbatim (tests/sofa/test_process_check_commands_guard.py:22-27); deleting the types line fails assertIn(TYPES, text). Mutation old is the exact yaml line, unique at head; proven pass in the prior pass and re-declared here."
           }
         ],
         "implement_head": "b259cfef5e8e02cad96d933eec25dd2e74f7e7f6",

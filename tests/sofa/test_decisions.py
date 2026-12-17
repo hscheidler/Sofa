@@ -477,6 +477,195 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
 
+    def test_tick_repairs_a_closed_waiter(self):
+        # Criterion C3, named case: a close path that forgot to unwind (promote, delivery, alarm,
+        # recovery) leaves a closed waiter carrying a waiting decision, an open native gate and the
+        # sofa:waiting label. Nobody can answer a closed waiter, so the sweep itself must supersede the
+        # decision, close the gate and drop the label, with no operator call and no expiry notice.
+        w = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        self.store.close(w["id"], "duplicate of another report")
+        # Store.close does unwind, so the stale shape a forgetting path leaves is rebuilt by metadata
+        # surgery: the decision reads waiting again, the gate reads open again, the label is back.
+        stale = self.store.issue(w["id"])
+        stale["metadata"]["sofa"]["decision"].update(state="waiting", actor=None, answer=None, at=None)
+        persist(self.store, stale, add=["sofa:waiting"])
+        self.store.update(gate_id, set={"status": "open"})
+        self.assertEqual(self.store.issue(w["id"])["status"], "closed")
+        self.assertEqual(self.store.issue(gate_id)["status"], "open")
+
+        results = tick(self.store)
+
+        self.assertEqual([r["id"] for r in results], [w["id"]])
+        after = self.store.issue(w["id"])
+        self.assertEqual(after["metadata"]["sofa"]["decision"]["state"], "superseded")
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertNotIn("notification", after["metadata"]["sofa"])
+        self.assertNotIn("sofa:notify", after["labels"])
+
+    def test_tick_repairs_a_waiter_that_left_human_gate(self):
+        # Criterion C4, named case: the waiter's next_step already moved on to define-done while its
+        # decision still read waiting and its native gate stayed open, the shape that kept the item
+        # behind gate sofa-b43yuuxybpohyte5 blocked out of its own queue. The sweep repairs it, so
+        # store.ready() offers the waiter again without any operator action.
+        w = self.waiter(labels=["sofa:q-internal-issues", "sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "internal-issues", "separate-defects")
+        item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-internal-issues"])], [])
+
+        results = tick(self.store)
+
+        self.assertEqual([r["id"] for r in results], [w["id"]])
+        after = self.store.issue(w["id"])
+        self.assertEqual(after["metadata"]["sofa"]["decision"]["state"], "superseded")
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-internal-issues"])], [w["id"]])
+
+    def test_tick_keeps_a_live_gate(self):
+        # Criterion C7, named case: an item still sitting at human-gate inside its deadline is the
+        # operator's open question. The sweep must not supersede it early: the decision stays waiting,
+        # the native gate stays open and the sofa:waiting label stays on the waiter.
+        w = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        results = tick(self.store)
+
+        self.assertEqual(results, [])
+        after = self.store.issue(w["id"])
+        self.assertEqual(after["metadata"]["sofa"]["decision"]["state"], "waiting")
+        self.assertEqual(self.store.issue(gate_id)["status"], "open")
+        self.assertIn("sofa:waiting", after["labels"])
+
+    def test_tick_reports_a_repaired_waiter_only_once(self):
+        # C3 follow-up: the repair drops the sofa:waiting label, so the next sweep must neither rescan the
+        # repaired waiter nor report it again. Without the label drop every refill cycle re-reports the same
+        # repair, which is exactly the noise that teaches an operator to ignore the sweep.
+        w = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        first = tick(self.store)
+        second = tick(self.store)
+
+        self.assertEqual([r["id"] for r in first], [w["id"]])
+        self.assertEqual(second, [])
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        self.assertNotIn("sofa:waiting", self.store.issue(w["id"])["labels"])
+
+    def test_a_live_gate_keeps_blocking_readiness_after_a_repair(self):
+        # Criterion C6 exercised through the repair path, not through manual_gate alone: an open native gate
+        # keeps its waiter out of its queue and only the gate's close releases it. The same waiter's earlier
+        # stale gate is repaired by tick first, so this case is red at base -- base tick left the stale gate
+        # open, the waiter blocked and returned no repair record -- and green once the sweep repairs it.
+        # Mutation proof for C6 (operator-directed, test-only fast path): the optional textual mutation
+        # {path: "src/sofa/decisions.py", old: "        elif past_gate:", new: "        elif False and past_gate:"}
+        # disables the advanced-waiter repair tick reaches here (decisions.py:361), so this case fails under it:
+        # without the repair the stale gate stays open, store.ready() still returns [] and tick reports nothing.
+        # Every other mutation-proven guard in this file keeps its own declaration; only C6 is re-declared.
+        w = self.waiter(labels=["sofa:q-ready-for-implementation", "sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, item, add=["sofa:waiting"])
+        stale_gate = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-ready-for-implementation"])], [])
+
+        self.assertEqual([r["id"] for r in tick(self.store)], [w["id"]])
+
+        self.assertEqual(self.store.issue(stale_gate)["status"], "closed")
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-ready-for-implementation"])],
+                         [w["id"]])
+
+        reopened = self.store.issue(w["id"])
+        open_decision(self.store, reopened, "run-2", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        reopened["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, reopened, add=["sofa:waiting"])
+        live_gate = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        self.assertNotEqual(live_gate, stale_gate)
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-ready-for-implementation"])], [])
+
+        decide(self.store, w["id"], live_gate, "approved", "operator", "go")
+
+        self.assertEqual(self.store.issue(live_gate)["status"], "closed")
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-ready-for-implementation"])],
+                         [w["id"]])
+
+    def test_tick_repair_blocks_a_late_answer_to_the_stale_gate(self):
+        # Pin beyond C3: after tick supersedes a decision, a late operator answer must be refused
+        # instead of resurrecting the repaired waiter. At base tick left the record waiting, so this
+        # decide call succeeded; head keeps the recorded outcome, so the refusal proves the sweep
+        # settled the question, not the operator.
+        w = self.waiter(labels=["sofa:q-ready-for-implementation", "sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        self.assertEqual([r["id"] for r in tick(self.store)], [w["id"]])
+
+        with self.assertRaises(Refused) as caught:
+            decide(self.store, w["id"], gate_id, "approved", "operator", "late")
+        self.assertIn("conflicting decision replay", str(caught.exception))
+        d = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]
+        self.assertEqual(d["state"], "superseded")
+        self.assertEqual(d["actor"], "sofa-close")
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        self.assertEqual([r["id"] for r in self.store.ready(labels=["sofa:q-ready-for-implementation"])],
+                         [w["id"]])
+
+
+    def test_tick_repairs_a_stalled_waiter_and_leaves_a_live_one_alone(self):
+        # C3 and C7 in one sweep: the repair is scoped to the waiter that stopped waiting. An advanced
+        # waiter is superseded while a live human-gate waiter keeps its decision, its native gate and its
+        # label, so the boot repair cannot close a question the operator is still answering.
+        stalled = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(stalled["id"])
+        open_decision(self.store, item, "run-1", "Approve?", {"owner": "operator", "gate_seconds": 3600},
+                      "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "define-done"
+        persist(self.store, item, add=["sofa:waiting"])
+        stalled_gate = self.store.issue(stalled["id"])["metadata"]["sofa"]["decision"]["id"]
+        live = self.waiter(labels=["sofa:waiting"])
+        live_item = self.store.issue(live["id"])
+        open_decision(self.store, live_item, "run-2", "Approve?", {"owner": "operator", "gate_seconds": 3600},
+                      "ready-for-implementation", "worktree")
+        live_item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, live_item, add=["sofa:waiting"])
+        live_gate = self.store.issue(live["id"])["metadata"]["sofa"]["decision"]["id"]
+
+        results = tick(self.store)
+
+        self.assertEqual([r["id"] for r in results], [stalled["id"]])
+        self.assertEqual(self.store.issue(stalled_gate)["status"], "closed")
+        self.assertNotIn("sofa:waiting", self.store.issue(stalled["id"])["labels"])
+        self.assertEqual(self.store.issue(live_gate)["status"], "open")
+        self.assertEqual(self.store.issue(live["id"])["metadata"]["sofa"]["decision"]["state"], "waiting")
+        self.assertIn("sofa:waiting", self.store.issue(live["id"])["labels"])
+
 
 if __name__ == "__main__":
     unittest.main()

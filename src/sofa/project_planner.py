@@ -156,7 +156,7 @@ def steps(repo, cfg, template):
                    else {}),
                 **skills[p["steps"][step]["skill"]])
     if "implement" in template["processes"]:
-        from .implement import MODEL as IMPLEMENT_MODEL, ORDER as IMPLEMENT_ORDER, VERIFY as IMPLEMENT_VERIFY
+        from .implement import MODEL as IMPLEMENT_MODEL, VERIFY as IMPLEMENT_VERIFY
         proc, = [q for q in p["processes"] if q["name"] == "implement"]
         queue = proc["in"][0]
         for index, step in enumerate(s.strip() for s in proc["graph"].split("->")):
@@ -165,7 +165,7 @@ def steps(repo, cfg, template):
             timeout = op["timeout"] + 30 if step in IMPLEMENT_MODEL else max(4 * op["timeout"], 600)
             desc = dict(type="task", timeout_seconds=timeout, queue=queue, cursor=step,
                         process="implement", stamp=stamp, delivery=True)
-            if index == 0 and step == IMPLEMENT_ORDER[0]:
+            if index == 0:
                 desc["first"] = True
             if step in IMPLEMENT_MODEL:
                 desc["model"] = op.get("verifier_model") if step in IMPLEMENT_VERIFY else op["model"]
