@@ -18,7 +18,7 @@ class CandidateSuiteIntegrity(unittest.TestCase):
     def test_every_unit_module_imports_and_the_tree_stays_lint_clean(self):
         broken = []
         for path in sorted((ROOT / "tests").rglob("test_*.py")):
-            module = ".".join(path.with_suffix("").parts)
+            module = ".".join(path.relative_to(ROOT).with_suffix("").parts)
             try:
                 importlib.import_module(module)
             except Exception as exc:
