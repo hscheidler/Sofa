@@ -174,6 +174,13 @@ class CompiledDelivery(unittest.TestCase):
                         self.assertIn("sofa:q-rework", store.issue(iid)["labels"])
                         self.assertEqual((store.issue(iid)["priority"], meta()["delivery"]["round"]), (0, 2))
                         self.assertEqual(len(meta()["delivery"]["open_findings"]), 1)
+                        # C4: every prior finding and guard proof is labelled with the head it executed at,
+                        # so the rework round can tell which revision the demand was made against.
+                        self.assertEqual([f["head"] for f in meta()["delivery"]["open_findings"].values()],
+                                         [rejected_head])
+                        self.assertEqual({f["head"] for f in meta()["delivery"]["review"]["findings"].values()},
+                                         {rejected_head})
+                        self.assertEqual({p["head"] for p in meta()["delivery"]["proofs"]}, {base})
                         self.assertEqual(worker.claim()["item"], iid)
                         with patch.object(model, "health", side_effect=ConnectionError("injected infrastructure outage")):
                             with self.assertRaises(ConnectionError):
@@ -197,6 +204,8 @@ class CompiledDelivery(unittest.TestCase):
                         self.assertNotIn("a/value.h b/value.h", rework["delta"])
                         self.assertIn("value.h", rework["diff"])
                         self.assertTrue(rework["previous"])
+                        self.assertEqual({f["head"] for f in rework["previous_findings"].values()},
+                                         {rejected_head})
                         # Exact equality, not a substring: a wrong prior head, an inverted range or a stray file
                         # fails this executed assertion instead of passing on a coincidental hunk header.
                         self.assertEqual(rework["delta"], git(state / where, "diff", "--no-ext-diff",

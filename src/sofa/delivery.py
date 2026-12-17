@@ -272,7 +272,10 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
                  and rows[-1].get("guard_probe", {}).get("counts") == {"total": 1, "failed": 1}
                  and rows[-1]["guard_probe"]["exit"] not in (0, 124, 137),
                  "mutation did not demonstrate a failing guard: " + str(log))
-            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant, report=proof["directory"]))
+            # The head the proof executed at rides its record: a later round reads which revision a guard
+            # was proven against instead of assuming the candidate it is reviewing now.
+            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant, report=proof["directory"],
+                               head=head))
         finally:
             git(tree.parent / "repo.git", "worktree", "remove", str(scratch))
     return proofs
@@ -295,6 +298,18 @@ def worsened(previous, findings):
     return bool(previous and findings
                 and max(sev_rank(f["severity"]) for f in findings.values())
                 > max(sev_rank(f["severity"]) for f in previous))
+
+
+UNKNOWN_HEAD = "unknown"
+
+
+def labelled(rows):
+    """Carry each stored entry's recorded head; an entry written before the label existed reads as unknown.
+
+    Never substitute the current head: a prior finding's revision is what tells a rework round whether the
+    demanded change is already in this candidate, and a borrowed head would make an old finding look new.
+    """
+    return {key: dict(row, head=row.get("head") or UNKNOWN_HEAD) for key, row in rows.items()}
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -615,6 +630,10 @@ class Delivery:
         task = self.store.issue(iid)
         m = task["metadata"]["sofa"]
         step, d = m["next_step"], m["delivery"]
+        # Carry the recorded head on every stored finding before any prompt is built; a row written before
+        # the label existed reads as unknown, never as the candidate head this round is reviewing.
+        if d.get("open_findings"):
+            d["open_findings"] = labelled(d["open_findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":
@@ -788,6 +807,9 @@ class Delivery:
                 context["assigned_perspective"] = p
                 reports[p] = invoke(step, perspective=p, reviewer=i % d["reviewers"])
             verdict, findings = review_result(reports, d["perspectives"])
+            # Each stored finding carries the head its reviewer executed at; the aggregate signature is
+            # computed without the label, so a restated finding still lands on its original signature.
+            findings = {key: dict(f, head=head) for key, f in findings.items()}
             stats = git(tree, "diff", "--numstat", "--no-renames", d["base"], head).splitlines()
             size = sum(int(n) for line in stats for n in line.split("\t")[:2] if n.isdigit())
             required = d["gate"] or any(r["change_risk"] in ("high", "extreme") for r in reports.values())
