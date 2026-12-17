@@ -51,6 +51,15 @@ class ProcessGuidanceTests(unittest.TestCase):
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertNotRegex(text, r"Ran [0-9]+ tests")
 
+    def test_sofa_project_checks_block_stays_pinned(self):
+        """config/process/process.sofa.yaml keeps the full unfiltered suite check."""
+        config = self._norm("config/process/process.sofa.yaml")
+        self.assertIn(
+            'name: unit-tests, cmd: "PYTHONPATH=src python -m unittest discover '
+            "-s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed",
+            config,
+        )
+
     def test_define_done_contract_states_pass_condition(self):
         """CONTRACTS["define-done"] states the pass condition, never a count."""
         from sofa import planning
@@ -63,6 +72,17 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("no new diagnostic", contract)
         self.assertIn("never an absolute suite count", contract)
         self.assertNotRegex(contract, r"\b\d+ tests\b")
+
+    def test_define_done_criteria_shape_stays_documented(self):
+        """criteria() requires nonempty id/kind/check/expected/artifact, nothing more."""
+        from sofa import planning
+
+        found = planning.criteria([
+            {"id": "c2", "kind": "executable", "check": "echo ok",
+             "expected": "exit 0", "artifact": "src/x.py"},
+        ])
+        self.assertEqual(list(found), ["c2"])
+        self.assertEqual(found["c2"]["expected"], "exit 0")
 
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
