@@ -290,10 +290,11 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger prices and bounds
 # `max_input` as that same token estimate, so a request's size must be estimated in tokens before it is
 # compared against either. Serialize once and divide by a conservative bytes-per-token for the ASCII/JSON
-# these prompts carry. 3 is the floor for code/JSON: a higher divisor undercounts the window and makes an
-# over-window request look admissible. The guard test scans this whole file, so a bytes claim re-wrapped
-# into a docstring or a string here turns it red, not only one left in a comment line.
-BYTES_PER_TOKEN_FLOOR = 3
+# these prompts carry. 2 is the floor for code/JSON: live ledger calibration showed real prompts tokenizing at
+# 2.29 bytes/token (a 3-byte floor undercounted and tripped the settle quarantine). A higher divisor undercounts
+# the window and makes an over-window request look admissible. The guard test scans this whole file, so a
+# bytes claim re-wrapped into a docstring or a string here turns it red, not only one left in a comment line.
+BYTES_PER_TOKEN_FLOOR = 2
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
 BYTES_PER_TOKEN = BYTES_PER_TOKEN_FLOOR

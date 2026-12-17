@@ -291,7 +291,22 @@ def _retry_attempt(label, prefix, *, issue, step):
     return 1
 
 
-def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
+def _note_clause(label, value):
+    """One note clause, even when the operator text carries a newline: each note stays one line per line read."""
+    if value is None or value == "":
+        return ""
+    text = " ".join(str(value).split())
+    return f"{label}: {text}" if text else ""
+
+
+def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False, cause=None, progress=None,
+                 limiting_resource=None, delay=None, model=None, budget_boost=None, pause_reason=None):
+    """Release a failed step, naming why it failed and what limited it.
+
+    The operator reads the issue.disposition event and the item note, not the step log: a cause, the last
+    progress, the limiting resource and the pause reason given here must reach both, or a parked item looks
+    like a bare failure with nothing to act on.
+    """
     iid = row["id"]
     guard, setting, remove, add = {}, {}, [], []
     if legacy:
@@ -315,11 +330,24 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     else:
         add.append(prefix+str(count))
         outcome = "queued for retry"
+    detail = "; ".join(part for part in (
+        _note_clause("cause", cause),
+        _note_clause("last progress", progress),
+        _note_clause("limited by", limiting_resource),
+        _note_clause("pause", pause_reason),
+    ) if part)
     note = f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}"
+    if detail:
+        note += "; " + detail
     current = row.get("notes") or ""
     setting["notes"] = (current + "\n" + note).strip("\n") if current else note
     _store(repo).update(iid, guard=guard, set=setting, remove=remove, add=add)
-    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
+    # Only the facts actually given are carried: an absent fact stays absent instead of a None the reader
+    # must interpret, and a caller that has none keeps the event shape it had before.
+    visible = {"cause": cause, "progress": progress, "limiting_resource": limiting_resource, "delay": delay,
+               "model": model, "budget_boost": budget_boost, "pause_reason": pause_reason}
+    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason,
+             **{key: value for key, value in visible.items() if value is not None})
 
 
 def reconcile_cursors(repo, env, steps):

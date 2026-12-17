@@ -68,7 +68,7 @@ SEARCH = {"type": "function", "function": {
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
                    "closed": {"type": "string", "enum": ["only", "exclude"]},
-                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "closed_within_seconds": {"type": "integer"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 

@@ -197,13 +197,13 @@ class GatewayContextContractTests(unittest.TestCase):
         # fixed from a booked bound: the second request's raw size in bytes is larger than `context`, yet the
         # step sent it. A gateway that books the raw bytes, compares bytes, or divides by another floor moves
         # one of the numbers below, so this guard goes red instead of staying green under that mutation.
-        # token_estimate is the seam; 3 is the documented bytes-per-token floor, pinned as a literal so a
+        # token_estimate is the seam; 2 is the documented bytes-per-token floor, pinned as a literal so a
         # changed divisor shows up here and not only in the seam's own table.
         raw = (sum(len(json.dumps(m).encode()) + MESSAGE_SLACK
                    for m in gateway.calls[1]["messages"]) + MESSAGE_SLACK
                + len(json.dumps([INSPECT]).encode()) + MESSAGE_SLACK)
         self.assertEqual(token_estimate(raw), ledger.requests[1]["bound"])
-        self.assertEqual(-(-raw // 3), ledger.requests[1]["bound"])
+        self.assertEqual(-(-raw // 2), ledger.requests[1]["bound"])
         self.assertGreater(raw, context)
         later = gateway.calls[2]["messages"]
         self.assertEqual(original[0], later[0])
@@ -462,7 +462,7 @@ class GatewayContextContractTests(unittest.TestCase):
                + len(json.dumps(tools).encode()) + MESSAGE_SLACK)
         booked = ledger.requests[0]["bound"]
         self.assertEqual(token_estimate(raw), booked)
-        self.assertLess(booked, raw // 2)
+        self.assertLess(booked, raw)
         self.assertEqual(256, ledger.requests[0]["output"])
 
     def test_compaction_stops_at_the_window_threshold(self):
@@ -493,7 +493,7 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(blurb[0]["content"].splitlines()) - 1)
 
     def test_provider_usage_above_the_booked_maximum_is_refused_not_resettled(self):
-        # token_estimate is a domain claim: 3 bytes per token is the floor for the ASCII/JSON these prompts
+        # token_estimate is a domain claim: 2 bytes per token is the floor for the ASCII/JSON these prompts
         # carry. Dense content (base64 or high-entropy tool output echoed into a research result) can tokenize
         # above it, and the provider then reports prompt_tokens above the booked maximum. Settlement must refuse
         # by name with the request already sent: no second inference, no duplicate request, nothing silently
@@ -534,8 +534,8 @@ class TokenEstimateSeamTests(unittest.TestCase):
     """
 
     def test_token_estimate_is_the_documented_ceil_seam(self):
-        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 1), (4, 2),
-                            (7, 3), (9, 3), (10, 4), (13, 5)):
+        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 2), (4, 2),
+                            (7, 4), (9, 5), (10, 5), (13, 7)):
             self.assertIsInstance(token_estimate(raw), int)
             self.assertEqual(tokens, token_estimate(raw), raw)
             self.assertGreaterEqual(token_estimate(raw), raw // 4)
