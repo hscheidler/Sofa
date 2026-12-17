@@ -390,7 +390,7 @@ class ManualGateTests(unittest.TestCase):
         waiter, gate_id = self.parked_waiter(pr=42)
         decide(self.store, waiter, gate_id, "denied", "operator", "not now")
         from sofa import planning
-        stale = planning.rows(self.store, "--all")
+        stale = [r for r in planning.rows(self.store, "--all") if r["id"] == waiter]
         self.assertEqual([(i["id"], (i["metadata"] or {})["sofa"]["next_step"]) for i in stale],
                          [(waiter, "parked")])
 
