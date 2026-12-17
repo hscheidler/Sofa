@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-bbb346fe91e266c7b605394ec835f678",
-  "rev": 120,
+  "rev": 150,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "afcbd9b552df8d0dd0620c0f",
-    "expires": 1797523491.0672505
+    "token": "a69217a4bb38055e2cfb0959",
+    "expires": 1797530284.6350257
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-bbb346fe91e266c7b605394ec835f678",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:4"
   ],
-  "updated": "2026-12-17T15:04:51Z",
+  "updated": "2026-12-17T16:58:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1840,156 +1841,72 @@
             "criterion": "C4",
             "path": "tests/sofa/test_deploy.py",
             "case": "tests.sofa.test_deploy.StatusSelfDeployTests.test_sofa_status_reports_self_deploy",
-            "wrong_change": "`sofa status` drops the self_deploy block or one of the six documented keys, or surfaces a new deploy subcommand instead of extending status JSON only",
-            "evidence": "Registered case, inventory c9bedba1. Real CLI status on git-inited temp tree, six keys asserted not exit code, folded usage scan pins no-subcommand boundary. Mutation old matches once at head; runner re-proves at check-build.",
+            "wrong_change": "`sofa status` drops the self_deploy block or one of the six documented keys (after_merges, pending_merges, installed_revision, deployed_revision, target_revision, state), or surfaces a new deploy subcommand instead of extending status JSON only.",
+            "evidence": "Registered case, inventory c9bedba1. Real CLI status on temp git tree; asserts six keys plus no-subcommand boundary, not exit code. Mutation old verified once at head.",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                ready=count, health=health, self_deploy=_self_deploy_status(repo))",
-              "new": "                ready=count, health=health)"
+              "old": "ready=count, health=health, self_deploy=_self_deploy_status(repo))",
+              "new": "ready=count, health=health)"
             }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_deploy.py",
             "case": "tests.sofa.test_deploy.StatusSelfDeployTests.test_controller_status_carries_self_deploy_keys",
-            "wrong_change": "Controller.status() drops or renames the self_deploy key so controller-mode status JSON loses the six-field block",
-            "evidence": "Registered unit-leg case; asserts fake.status() carries dict self_deploy with all six keys. Mutation old matches once at head.",
+            "wrong_change": "Controller.status() drops the six-key self_deploy block from the controller status report.",
+            "evidence": "Registered case, inventory c9bedba1. Unit leg on Controller built without __init__; fake.status() must carry the block. Mutation old verified once at head.",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                    **({\"triggers\": triggers} if triggers else {}), self_deploy=self_deploy)",
-              "new": "                    **({\"triggers\": triggers} if triggers else {}))"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.SafePointTests.test_worker_present_makes_no_deploy_request",
-            "wrong_change": "safe point fires while a worker is in flight: writes deploy.json state deploying and requests the deploy mid-step",
-            "evidence": "Registered case; contract assertions (no write, no request, no drain), never produced output. Negative guard stays green on feature removal, so mutation is the proof path. Recorded old (colon after self.workers) was stale vs head gate line; corrected to full line, matches once.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "        if not self.draining and not self.workers and time.monotonic() >= probe_at:",
-              "new": "        if not self.draining and time.monotonic() >= probe_at:"
+              "old": ", self_deploy=self_deploy)",
+              "new": ")"
             }
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_deploy.py",
             "case": "tests.sofa.test_deploy.SafePointTests.test_empty_workers_begin_the_drain_and_request_deploy",
-            "wrong_change": "safe point never fires on empty workers, or drains and records deploying but silently never issues the deploy request, or records a target that is not head",
-            "evidence": "Registered case, strengthened per review 688fcb5a: positively asserts calls['request'] non-empty and payload target 't'*40 beside draining=True. Recorded old had 24-space indent, head line is 28; corrected old matches once.",
+            "wrong_change": "Safe point on empty workers never sets draining=True, never records deploy.json state=deploying via deploy.write_state, silently skips the deploy request, or records a target that is not head.",
+            "evidence": "Registered case, inventory c9bedba1. Contract assertions: draining True, payload state=deploying, target 't'*40, calls['request'] non-empty. Mutation replaces the request call with pass.",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                            request_deploy(self.repo)",
-              "new": "                            pass"
+              "old": "request_deploy(self.repo)",
+              "new": "pass"
+            }
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_deploy.py",
+            "case": "tests.sofa.test_deploy.SafePointTests.test_worker_present_makes_no_deploy_request",
+            "wrong_change": "Safe point fires while a worker is in flight: gate drops the not-self.workers check and requests a deploy mid-step.",
+            "evidence": "Registered case, inventory c9bedba1. Negative assertions: no write, no request, no drain while a worker is in flight. Mutation old verified once at head.",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "if not self.draining and not self.workers and time.monotonic() >= probe_at:",
+              "new": "if not self.draining and time.monotonic() >= probe_at:"
             }
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_deploy.py",
             "case": "tests.sofa.test_deploy.SafePointTests.test_state_deploying_makes_no_second_request",
-            "wrong_change": "safe point ignores the recorded deploying state and re-fires: second deploy request and re-written deploy.json while a deploy is under way",
-            "evidence": "Registered case; with recorded state deploying asserts draining False, no write, no request. Mutation old matches once at head.",
+            "wrong_change": "Suppression gate drops the recorded-state check, so a deploy.json already in state deploying re-fires the safe point.",
+            "evidence": "Registered case, inventory c9bedba1. Already-deploying state: no drain, no write, no request. Mutation old verified once at head.",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                            and count >= threshold and recorded.get(\"state\") != \"deploying\"):",
-              "new": "                            and count >= threshold and True):"
+              "old": "recorded.get(\"state\") != \"deploying\"",
+              "new": "True"
             }
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_deploy.py",
             "case": "tests.sofa.test_deploy.SafePointTests.test_below_threshold_makes_no_deploy_request",
-            "wrong_change": "safe point fires below the after_merges threshold: pending under settings(cfg) still writes deploy.json and requests the deploy",
-            "evidence": "Registered case; stubbed pending 0 with threshold 1 asserts no drain, no write, no request. Mutation old matches once at head.",
+            "wrong_change": "Safe point ignores the after_merges threshold and fires on any pending count.",
+            "evidence": "Registered case, inventory c9bedba1. pending=0 below threshold=1: no drain, no write, no request. Mutation old verified once at head.",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                            and count >= threshold and recorded.get(\"state\") != \"deploying\"):",
-              "new": "                            and count >= 0 and recorded.get(\"state\") != \"deploying\"):"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_request_deploy_entry_wins_and_receives_the_repo",
-            "wrong_change": "delegation resolves a different winning entry name or stops passing the repo to the deploy module's request action, so the safe point fires without a deliverable deploy request",
-            "evidence": "Registered case per review 51731a1: executes real controller.request_deploy body against stub exposing request_deploy; asserts repo delivered and return propagated. Red at reverted base (function absent), green at head. Mutation old matches once.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    return action(repo)",
-              "new": "    return action()"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_request_entry_is_the_fallback",
-            "wrong_change": "dual-name fallback dropped, so a deploy module spelling its entry `request` silently Refuses and the safe point wedges in draining",
-            "evidence": "Registered case: real body against stub exposing only `request`; asserts fallback receives the repo. Red at base, green at head. Mutation old matches once.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    action = getattr(deploy, \"request_deploy\", None) or getattr(deploy, \"request\", None)",
-              "new": "    action = getattr(deploy, \"request_deploy\", None)"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_without_any_entry_point_the_refusal_names_it",
-            "wrong_change": "refusal silently swallowed or its message drifts, so an unaskable deploy module wedges the controller without naming why",
-            "evidence": "Registered case: real body against stub exposing neither entry; asserts Refused with the exact documented message. Red at base, green at head. Mutation old matches once.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "        raise Refused(\"deploy module has no request entry point\")",
-              "new": "        raise Refused(\"deploy module cannot be asked\")"
-            }
-          },
-          {
-            "criterion": "C4",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_self_deploy_probe_fault_leaves_the_six_key_block",
-            "wrong_change": "deploy probe's except branch dropped or narrowed, so a faulting entry point aborts the status report instead of degrading to the documented all-None block",
-            "evidence": "Registered case per review be64cd5d: patches _deploy_entry to raise ValueError, asserts all-None six-key block. Red at reverted base (function absent); prior differential attempt stayed green only because the revert base already carried the wiring. Mutation narrows except so ValueError escapes; old matches once at head.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    except Exception as exc:  # noqa: BLE001 - a status report must print even when the deploy probe faults",
-              "new": "    except OSError as exc:  # noqa: BLE001 - a status report must print even when the deploy probe faults"
-            }
-          },
-          {
-            "criterion": "C4",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_launching_with_an_unresolvable_state_path_is_false",
-            "wrong_change": "state_dir guard dropped from launching, so an unresolvable state path aborts `sofa status` before any JSON is printed",
-            "evidence": "Registered case, review be64cd5d: state_dir patched to raise, asserts launching reads False. Mutation deletes the guard; old block matches once at head.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    try:\n        lock = state_dir(repo)/\"launch.lock\"\n    except ERRORS:\n        # An unresolvable per-project state path is not evidence of a launch in progress. Status reads this\n        # before it prints, so raising here left `sofa status` with a traceback and no JSON report at all.\n        return False",
-              "new": "    lock = state_dir(repo)/\"launch.lock\""
-            }
-          },
-          {
-            "criterion": "C4",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_diagnostics_degrades_transcript_paths_when_state_dir_faults",
-            "wrong_change": "state_dir guard dropped from diagnostics, so an unresolvable state directory aborts the report that names the fault",
-            "evidence": "Registered case, review be64cd5d: state_dir patched to raise, asserts diagnostics returns default log paths with self_deploy present. Mutation deletes the guard; old block matches once at head.",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    try:\n        private = state_dir(repo)\n        if not current and (private/\"last-logs.json\").exists():\n            logs = read_json(local_file(private, \"last-logs.json\"))\n    except ERRORS:\n        # The transcript paths are the last thing status assembles before it returns; an unresolvable state\n        # directory must degrade to the default log paths, never abort the report that names the fault.\n        pass",
-              "new": "    private = state_dir(repo)\n    if not current and (private/\"last-logs.json\").exists():\n        logs = read_json(local_file(private, \"last-logs.json\"))"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_deploy.py",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_missing_entry_point_reads_none_not_attribute_error",
-            "wrong_change": "entry lookup becomes an attribute access that escapes as AttributeError from a tick instead of answering None",
-            "evidence": "Registered case, review be64cd5d leg 5: real _deploy_entry answers None for a missing name. Red at reverted base (function absent). Mutation removes the getattr default; old block carries the unique `local` prefix so it matches exactly once (disambiguates from _deploy_module_entry).",
-            "mutation": {
-              "path": "src/sofa/controller.py",
-              "old": "    local = globals().get(name)\n    if callable(local):\n        return local\n    module = globals().get(\"deploy\")\n    if module is None:\n        try:\n            module = _deploy_module()\n        except ERRORS:\n            return None\n    return getattr(module, name, None)",
-              "new": "    local = globals().get(name)\n    if callable(local):\n        return local\n    module = globals().get(\"deploy\")\n    if module is None:\n        try:\n            module = _deploy_module()\n        except ERRORS:\n            return None\n    return getattr(module, name)"
+              "old": "count >= threshold",
+              "new": "count >= 0"
             }
           }
         ],
@@ -2089,119 +2006,16 @@
           {
             "criterion": "C4",
             "case": "tests.sofa.test_deploy.StatusSelfDeployTests.test_sofa_status_reports_self_deploy",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_deploy.StatusSelfDeployTests.test_controller_status_carries_self_deploy_keys",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.SafePointTests.test_worker_present_makes_no_deploy_request",
-            "path": "src/sofa/controller.py",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81",
+            "path": null,
             "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to f91f9ab30adb"
+            "detail": "the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
           },
           {
             "criterion": "C5",
             "case": "tests.sofa.test_deploy.SafePointTests.test_empty_workers_begin_the_drain_and_request_deploy",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.SafePointTests.test_state_deploying_makes_no_second_request",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.SafePointTests.test_below_threshold_makes_no_deploy_request",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_request_deploy_entry_wins_and_receives_the_repo",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_request_entry_is_the_fallback",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.RequestDeployDelegationTests.test_without_any_entry_point_the_refusal_names_it",
-            "path": "src/sofa/controller.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_self_deploy_probe_fault_leaves_the_six_key_block",
             "path": null,
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81",
             "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to f91f9ab30adb"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_launching_with_an_unresolvable_state_path_is_false",
-            "path": null,
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to f91f9ab30adb"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_diagnostics_degrades_transcript_paths_when_state_dir_faults",
-            "path": null,
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to f91f9ab30adb"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_deploy.StatusFaultTests.test_missing_entry_point_reads_none_not_attribute_error",
-            "path": null,
-            "head": "c9bedba1806cf83111a5996358c5bf286669fc81",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to f91f9ab30adb"
+            "detail": "the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback"
           }
         ],
         "guard_rejections": [],
@@ -3130,20 +2944,39 @@
           "785898d16a53872e27b9b983cc796b3df462f8564c3cc2ff37beaf6dcf2a4bd7",
           "172be7f7ecc1a52d28bb68324f96d290e51dd1df2b6e2d457c5d7f1773424f40",
           "6472958a68ebac3c8699864c0f6b1b10744412f2641f6dab2e8fcddcf11bb24a",
-          "44637976d1736129ed10e597abb6922a36abe56e53f16de6eea1dacf199d5a1c"
+          "44637976d1736129ed10e597abb6922a36abe56e53f16de6eea1dacf199d5a1c",
+          "ad408720452cdfd2a2bd0963cbbd203110e3cf988dfd16c264d26ff05ae7f7bc",
+          "ead06323e9f114d805f0fd71573df0d01620fbb27a7b42dc8bc18c67eaa008af",
+          "bef4f1184cdcd96d1de728dd33b914f9a89895f5aeede11c7ac58c4dc2383d97",
+          "0d4806d77dca05ef8ef9bd5420a35e7985e22b39291b48de561a90a0533e49f4",
+          "2bff1fbee77a631919d728a93a491baa90c20b821161596362186da684fda9f8"
         ],
         "review_responses": {
-          "5c99787ac89a6d9fe8adfa0d640a46138d4d26300655f350342807689aff3e54": "Probe paced. Added `deploy_probe_at` timer + `DEPLOY_PROBE_SECONDS = 2`; probe runs once per interval, immediately when last worker drains (timer starts 0). src/sofa/controller.py:881 block.",
-          "9e6993258f8f7adbcf3f7e2b392fe71f2b486d3177b301c4872bcc97f3306afe": "Same root as 5c99787a. `deploy_probe_at` checked before the probe, advanced like `poll_at`/`store_at`; set in `Controller.__init__`. src/sofa/controller.py:881.",
-          "688fcb5a38eb56620d5107078a3708bf668c6554a78ef641cd90f8dc85070014": "Head already asserts `calls['request']` non-empty plus target in SafePointTests empty-workers case. Case encodes C5, so untouched; no edit needed.",
-          "c42a09e3b75857caa5c28bb8d29e9570f968505850a8fd4e947be1de2ecdc4d9": "Request fault now recoverable: separate try around `request_deploy`; on ERRORS records `deploy.request_failed`, clears `draining`, writes back `{**recorded, state: failed, target}` so the next probe re-fires. src/sofa/controller.py:881.",
-          "afa4f89103681ee2cb1ddab00b62f2de0a84286a8d2cbd39a9ff80bd6da8a479": "Swallow split. Post-record request leg has its own `except ERRORS` recording `activity('deploy.request_failed', reason=...)`; no bare pass on that path. src/sofa/controller.py:881.",
-          "a31a3f1f4b5148dfd8eec005fcf395b0466c9b11be9f33a06e2b2e4c358b9116": "Gate now includes the request action. `_deploy_request_action()` reads the deploy module only (never controller's own `request_deploy`); None blocks the write and the drain. src/sofa/controller.py:60-86.",
-          "4ea84066e2a25bd9099c6abdc2d993f1107f4382519ca9e5fc35e7f39ad95b2c": "Write merges prior record: `{**recorded, 'state': 'deploying', 'target': target}`; prior revision keys survive the deploying window. src/sofa/controller.py:881.",
-          "5321677ce10c7d7302303b8907da78348294bc3c42edbfee975f260f9ce79308": "Comment reworded: six keys always present, unprobed ones None; no all-None claim. src/sofa/controller.py:70.",
-          "be64cd5d454c49a384c789a5e67a2fc3bf3077fd1dfa045b83f3e381b78913a3": "Head carries StatusFaultTests: probe fault, launching False, diagnostics degrade, missing entry None. Those cases pin C4/C5 and stay untouched.",
-          "51731a156cbf5b8954a1829ef3384b9fd7a49105c9b79295a648f94f8d04b789": "Head carries RequestDeployDelegationTests: entry wins with repo, fallback, exact Refused. Untouched.",
-          "00f2290956b557544b5de9b0868baeef9d748f6296fb5a5fd5e9f2d9482a2d2f": "Partly resolved, partly not. Delegation seam pinned against a stub module. Real `src/sofa/deploy.py` not in supplied sources, so its entry spelling stays unverified. Gate now refuses to fire rather than wedging, so a mismatch degrades instead of blocking. Reported as unresolved."
+          "5c99787ac89a6d9fe8adfa0d640a46138d4d26300655f350342807689aff3e54": "Paced. self.deploy_probe_at checked and advanced before the probe (src/sofa/controller.py:1382-1385); cadence DEPLOY_PROBE_SECONDS=2 (controller.py:150); first idle tick probes at once.",
+          "9e6993258f8f7adbcf3f7e2b392fe71f2b486d3177b301c4872bcc97f3306afe": "Same pacing fix: no load_workflow/pending on event wakes inside the interval; deploy_probe_at gates the whole block.",
+          "688fcb5a38eb56620d5107078a3708bf668c6554a78ef641cd90f8dc85070014": "Request leg asserted. test_empty_workers_begin_the_drain_and_request_deploy asserts calls['request'] non-empty and payload['target']=='t'*40; deleting only the request line reddens the case.",
+          "c42a09e3b75857caa5c28bb8d29e9570f968505850a8fd4e947be1de2ecdc4d9": "Recoverable. Request fault handled inside the safe point (src/sofa/controller.py:1410-1420): activity deploy.request_failed, draining cleared, state written 'failed' so the next probe re-fires; suppression word 'deploying' no longer latches.",
+          "afa4f89103681ee2cb1ddab00b62f2de0a84286a8d2cbd39a9ff80bd6da8a479": "Fault not swallowed. Inner try around request_deploy (src/sofa/controller.py:1410-1420) records activity, marks state failed, clears the drain latch; the outer pass covers only probe lookups.",
+          "a31a3f1f4b5148dfd8eec005fcf395b0466c9b11be9f33a06e2b2e4c358b9116": "Action in the gate. _deploy_request_action() reads the deploy module alone (src/sofa/controller.py:124-142) and must be non-None before write_state or draining; a module without a request entry records nothing.",
+          "4ea84066e2a25bd9099c6abdc2d993f1107f4382519ca9e5fc35e7f39ad95b2c": "Prior record carried forward: write_state({**recorded, 'state': 'deploying', 'target': target}) at src/sofa/controller.py:1405 keeps deployed_revision through the window.",
+          "5321677ce10c7d7302303b8907da78348294bc3c42edbfee975f260f9ce79308": "Comment reworded to 'return the six documented keys, with the unprobed ones None'; earlier read values stay populated, matching the code.",
+          "be64cd5d454c49a384c789a5e67a2fc3bf3077fd1dfa045b83f3e381b78913a3": "Fault branches pinned. StatusFaultTests (tests/sofa/test_deploy.py): probe fault leaves six-key block, launching() False on state_dir fault, diagnostics() degrades transcript paths, _deploy_entry returns None for a missing name.",
+          "51731a156cbf5b8954a1829ef3384b9fd7a49105c9b79295a648f94f8d04b789": "Delegation body now executed. RequestDeployDelegationTests (tests/sofa/test_deploy.py) \u2192 entry-name win, request fallback, exact Refused text; real controller.request_deploy against stub deploy modules.",
+          "00f2290956b557544b5de9b0868baeef9d748f6296fb5a5fd5e9f2d9482a2d2f": "Partly resolved, residual outside this change. Delegation body sensor-covered against stubs (RequestDeployDelegationTests). Shipped sofa.deploy entry spelling unpinned: src/sofa/deploy.py not supplied and not an allowed edit. Wedge removed \u2014 a wrong spelling now records deploy.request_failed, writes state failed and retries instead of latching. Residual filed for review."
+        },
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C4",
+              "verdict": "satisfied",
+              "evidence": "src/sofa/controller.py:80-112 _self_deploy_status builds the six keys after_merges/pending_merges/installed_revision/deployed_revision/target_revision/state; src/sofa/controller.py:759 diagnostics() returns dict(..., self_deploy=_self_deploy_status(repo)); src/sofa/controller.py:844 Controller.status() adds self_deploy=self_deploy; lifecycle() fault fallback re-adds result['self_deploy']. No CLI registration added: tests/sofa/test_deploy.py StatusSelfDeployTests.test_sofa_status_reports_self_deploy runs `python -m sofa.project status` on a git temp tree, parses stdout JSON, asserts the six keys, and scans `python -m sofa --help` usage for deploy/self-deploy/deploy-status."
+            },
+            {
+              "id": "C5",
+              "verdict": "satisfied",
+              "evidence": "src/sofa/controller.py:1382-1425 advance(): paced by self.deploy_probe_at with DEPLOY_PROBE_SECONDS (controller.py:150); gate all((settings,pending,read_state,write_state,head)) plus action=_deploy_request_action(); threshold gate count>=threshold and recorded.get('state')!='deploying'; write_state({**recorded,'state':'deploying','target':target}) then self.draining=True then request_deploy; inner except ERRORS records activity('deploy.request_failed'), clears draining and writes state 'failed'. tests/sofa/test_deploy.py SafePointTests covers worker-present suppression, empty-workers fire with positive calls['request'] and payload target 't'*40, deploying suppression, below-threshold."
+            }
+          ]
         }
       },
       "step_carry": {
@@ -3163,5 +2996,5 @@
   },
   "acceptance_criteria": "execute surface: call `sofa status` (project CLI) against temp controller state; parse JSON -> self_deploy object present with after_merges, pending_merges, installed_revision, deployed_revision, target_revision, state; no new subcommand\ntests/sofa/test_deploy.py::SafePointTests with fake pending count and fake worker -> worker present => no deploy request; workers empty => deploy=True, draining=True, deploy.json mode 600",
   "master_sha256": "bc2316c7a278d556d078c0b70735ad8fdb2064dc4a0df3b7e3450f81e3799813",
-  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nOperator remediation 2026-12-17: cleared stale retry labels ['sofa:retry:implement.implement:2'] left by the controller run launched without SOFA_DECLARED_PROFILE."
+  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step implement.implement exited 1; attempt 2/3, queued for retry\nOperator remediation 2026-12-17: cleared stale retry labels ['sofa:retry:implement.implement:2'] left by the controller run launched without SOFA_DECLARED_PROFILE.\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged"
 }
