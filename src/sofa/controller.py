@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from contextlib import ExitStack, closing, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -183,12 +184,11 @@ def profile_name(template):
     # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
     # drift: the name resolved here sizes the workers while the spec stamp carries
     # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
-    # profile's bindings and another profile's worker caps. That test pins the rule's rightful home,
-    # but the module it imports was not readable in this workspace, so the import cannot be made
-    # blind: a guessed symbol raises ImportError inside concurrency_limits' `except Exception` and
-    # silently returns (1, 1) for every project - the silent-default class this change removes. The
-    # duplication therefore stands, is reported on the work item (queue ready-for-implementation)
-    # rather than papered over, and stays pinned on both sides: this call site by
+    # profile's bindings and another profile's worker caps. The earlier "module not readable" note
+    # is stale: src/sofa/profile.py does export this symbol, which project.file_issue and
+    # promote.Promoter.file_followup already import, so a guessed-symbol ImportError is not the risk it
+    # was. The copy stays only because re-pointing this call site is its own change with its own
+    # guard; it remains pinned on both sides while it stands: this call site by
     # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
     # ProfileNameDeclaredTest.
     name = template.get("profile") or template.get("planner")
@@ -204,7 +204,11 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = profile_name(template)
+        # A non-mapping template is refused by profile_name the same way an undeclared one is, instead of
+        # raising AttributeError from `.get` and being swallowed by the `except` below as a silent (1, 1) cap.
+        # The check is project.declared_profile's own (an Mapping, not a dict): a loader node wrapper keeps its
+        # declared name here exactly as it does there, so the two copies cannot disagree.
+        name = profile_name(template if isinstance(template, Mapping) else {})
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1237,9 +1241,18 @@ class Controller:
             from .profile import load_profile
             from .project_config import load_workflow
             _, template, _ = load_workflow(self.repo)
+            # A non-mapping template is a malformed workflow, not a workflow with nothing to schedule: refuse it
+            # by name here, ahead of the membership test, so the guard below logs review.schedule_failed instead
+            # of returning early and silently disabling scheduled reviews. A Mapping that is not a dict keeps
+            # its declared name, the same normalization project.declared_profile applies.
+            if not isinstance(template, Mapping):
+                raise ValueError("workflow document is not a mapping and declares no profile or planner")
             if "improvement-review" not in (template.get("processes") or []):
                 return
-            name = template.get("profile") or template.get("planner") or "mvp"
+            # profile_name refuses a template that declares neither `profile` nor `planner`, so the silent
+            # mvp default is gone: it fired a scheduled review under Chufu's bindings. The guard below logs
+            # that refusal as review.schedule_failed, so a broken workflow never pauses dispatch.
+            name = profile_name(template)
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()

@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-7d02c3a9fc5b540b8fdac87fa619e3d9",
-  "rev": 14,
-  "status": "open",
+  "rev": 50,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "c63a8b65b30857132091af91",
-    "expires": 1797516740.4651842
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-7d02c3a9fc5b540b8fdac87fa619e3d9",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-17T13:15:16Z",
-  "closed": null,
+  "updated": "2026-12-17T16:09:01Z",
+  "closed": {
+    "at": "2026-12-17T16:09:01Z",
+    "reason": "Merged pull request #355: Pin select_model refusal for unapproved classifier slot"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -102,14 +100,13 @@
         "src/sofa/project_planner.py:235",
         "src/sofa/project_planner.py:491"
       ],
-      "next_step": "protect-tests",
+      "next_step": "closed-successful",
       "released_by": "b423d6a605b04004a6ae0f07133320c2",
       "approval_required": false,
       "impl": {
         "base": "94cb12724c2d2bbe54b9155b916132f3f9f7049a",
         "branch": "sofa/task-sofa-7d02c3a9fc5b540b8fdac87fa619e3d9",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7d02c3a9fc5b540b8fdac87fa619e3d9",
-        "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec",
+        "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -278,8 +275,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1608,
-                "passed": 1608
+                "total": 1609,
+                "passed": 1609
               },
               "failures": [],
               "passed": true
@@ -322,7 +319,7 @@
           ],
           "passed": true
         },
-        "protection_head": "cba13511a83707c169093961f41dab5a473b9564",
+        "protection_head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1083,6 +1080,7 @@
           "tests.sofa.test_planner.SelectModelRefusalTests.test_an_approved_slot_rebases_the_gateway_and_carries_the_deployment",
           "tests.sofa.test_planner.SelectModelRefusalTests.test_an_unapproved_slot_outside_the_pool_is_refused_by_name",
           "tests.sofa.test_planner.SelectModelRefusalTests.test_no_slot_or_the_planner_slot_returns_the_op_unchanged",
+          "tests.sofa.test_planner.SelectModelRefusalTests.test_the_refusal_guard_body_stays_in_select_model",
           "tests.sofa.test_planner.StaticModelGatewayErrorTests.test_a_gateway_5xx_or_timeout_defers_instead_of_failing",
           "tests.sofa.test_planner.StaticModelGatewayErrorTests.test_a_provider_that_refuses_structured_output_retries_without_it",
           "tests.sofa.test_planner.StaticModelGatewayErrorTests.test_a_routing_404_defers_instead_of_failing",
@@ -1933,14 +1931,26 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec",
+        "test_inventory_revision": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
         "guards": [
+          {
+            "criterion": "C1-exercise-select_model",
+            "path": "tests/sofa/test_planner.py",
+            "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_no_slot_or_the_planner_slot_returns_the_op_unchanged",
+            "wrong_change": "select_model's direct-call surface broken: signature drops the private slot parameter (or the function is renamed), so the class's direct three-argument calls raise instead of exercising the module function",
+            "evidence": "Case collected by the filtered class command and passed at head 29de2004. Differential proof cannot decide a test-only diff (reverted src equals head src), so the declared signature mutation is the proof: under it every direct call raises TypeError and the case fails; passes at head 29de2004.",
+            "mutation": {
+              "path": "src/sofa/project_planner.py",
+              "old": "def select_model(private, op, slot):",
+              "new": "def select_model(private, op):"
+            }
+          },
           {
             "criterion": "C2-unapproved-slot-refused",
             "path": "tests/sofa/test_planner.py",
             "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_an_unapproved_slot_outside_the_pool_is_refused_by_name",
-            "wrong_change": "Pool-membership guard at src/sofa/project_planner.py:211-212 deleted or weakened; select_model accepts a slot outside op['classifier_deployments'] instead of raising diwan.Refused 'classifier not in approved pool'",
-            "evidence": "Runner differential proof: case fails with wrong change applied, passes at head 94cb12724c2d2bbe54b9155b916132f3f9f7049a. Refusal pre-existing at base (C5 preimage d4c271e92cd5537b08561d7aa38f63d72aacce0b). assertRaisesRegex pins message text, not just type.",
+            "wrong_change": "Guard at src/sofa/project_planner.py:211-212 deleted or weakened so an unapproved slot is accepted and returned instead of raising Refused 'classifier not in approved pool'",
+            "evidence": "Case pins the exact message via assertRaisesRegex; under the mutation select_model returns op unchanged and the case fails; passes at head 29de2004. Falsifier named in the task: delete or weaken the guard at :211-212.",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "    if slot not in op.get(\"classifier_deployments\", {}):\n        raise Refused(\"classifier not in approved pool\")",
@@ -1951,8 +1961,8 @@
             "criterion": "C3-missing-key-refused",
             "path": "tests/sofa/test_planner.py",
             "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_a_missing_classifier_deployments_key_is_refused_the_same",
-            "wrong_change": "op.get('classifier_deployments', {}) default dropped at src/sofa/project_planner.py:211; operator file without the key raises KeyError instead of the pinned Refused message",
-            "evidence": "Runner differential proof: KeyError on mutated guard vs pinned Refused message at head; case asserts the same refusal message as C2.",
+            "wrong_change": "op.get('classifier_deployments', {}) default dropped at src/sofa/project_planner.py:211, so an operator file without the key raises KeyError instead of the pinned Refused message",
+            "evidence": "Case pins the same Refused message; under the mutation the missing key surfaces KeyError and the case fails; passes at head 29de2004.",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "    if slot not in op.get(\"classifier_deployments\", {}):",
@@ -1963,20 +1973,53 @@
             "criterion": "C4-approved-slot-rebases",
             "path": "tests/sofa/test_planner.py",
             "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_an_approved_slot_rebases_the_gateway_and_carries_the_deployment",
-            "wrong_change": "Rebase at src/sofa/project_planner.py:213-214 drops the classifier_gateway rebase or the deployment lookup; returned base no longer op['classifier_gateway'], or deployment key wrong",
-            "evidence": "Runner differential proof: case asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1' and the gateway_headers passthrough; fails on mutated rebase line.",
+            "wrong_change": "Rebase at src/sofa/project_planner.py:213-214 drops the classifier_gateway base or the deployment lookup; returned base no longer op['classifier_gateway']",
+            "evidence": "Case asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1' plus gateway_headers passthrough; under the mutation base is None and the case fails; passes at head 29de2004.",
             "mutation": {
               "path": "src/sofa/project_planner.py",
               "old": "    return {**op, \"base\": op[\"classifier_gateway\"], \"model\": slot, \"deployment\": op[\"classifier_deployments\"][slot],",
               "new": "    return {**op, \"base\": op.get(\"base\"), \"model\": slot, \"deployment\": op[\"classifier_deployments\"][slot],"
             }
+          },
+          {
+            "criterion": "C5-guard-at-base",
+            "path": "tests/sofa/test_planner.py",
+            "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_the_refusal_guard_body_stays_in_select_model",
+            "wrong_change": "guard at src/sofa/project_planner.py:211-212 deleted, weakened or its .get default dropped, so the pinned refusal is no longer raised from select_model and the base-identity promise the criterion checks no longer holds at head",
+            "evidence": "Criterion checklist executed by the runner: git show d4c271e lines 208-214 shows the guard body identical to candidate \u2014 refusal pre-existing, no production edit needed. New case (added this step) pins the guard body in the head tree: under the raise-removal mutation the case fails; passes at head 29de2004. Distinct case avoids pending-guard dedup by case, so C5 keeps its own executed proof.",
+            "mutation": {
+              "path": "src/sofa/project_planner.py",
+              "old": "        raise Refused(\"classifier not in approved pool\")",
+              "new": "        pass"
+            }
+          },
+          {
+            "criterion": "C6-no-regression",
+            "path": "tests/sofa/test_planner.py",
+            "case": "tests.sofa.test_planner.HealthLabelTests.test_a_classification_step_is_health_checked_and_labelled_with_the_classifier",
+            "wrong_change": "Regression beyond the pinned surface: health() at src/sofa/project_planner.py:235 stops labelling a classification step with the classifier (classifier_op composition dropped)",
+            "evidence": "Full tests/sofa suite green at head 29de2004 with HealthLabelTests passing unchanged; pre-addition baseline green 1608/1608, so the additions are regression-free and the health-label boundary stays pinned by an existing, unduplicated case.",
+            "mutation": {
+              "path": "src/sofa/project_planner.py",
+              "old": "    op = classifier_op(select_model(private, read_json(local_file(private, \"operator.json\")), slot), step)",
+              "new": "    op = select_model(private, read_json(local_file(private, \"operator.json\")), slot)"
+            }
           }
         ],
-        "implement_head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec",
+        "implement_head": "29de2004ed155b87c7b83ac631cbe1db6b42b9c7",
         "guard_proof_carry": {
-          "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec",
-          "digest": "d3f09b418303862a3f82362666907c75a385971020e34080dda1e1ab5c974d1f",
+          "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
+          "digest": "1a32dcd453d9b6b099996a91a539ed025be96bd4dbed769cfba2f4e0aa6dec36",
           "proofs": [
+            {
+              "criterion": "C1-exercise-select_model",
+              "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_no_slot_or_the_planner_slot_returns_the_op_unchanged",
+              "path": "src/sofa/project_planner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+            },
             {
               "criterion": "C2-unapproved-slot-refused",
               "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_an_unapproved_slot_outside_the_pool_is_refused_by_name",
@@ -1984,7 +2027,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
             },
             {
               "criterion": "C3-missing-key-refused",
@@ -1993,7 +2036,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
             },
             {
               "criterion": "C4-approved-slot-rebases",
@@ -2002,11 +2045,38 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+            },
+            {
+              "criterion": "C5-guard-at-base",
+              "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_the_refusal_guard_body_stays_in_select_model",
+              "path": "src/sofa/project_planner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+            },
+            {
+              "criterion": "C6-no-regression",
+              "case": "tests.sofa.test_planner.HealthLabelTests.test_a_classification_step_is_health_checked_and_labelled_with_the_classifier",
+              "path": "src/sofa/project_planner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
             }
           ]
         },
         "guard_proofs": [
+          {
+            "criterion": "C1-exercise-select_model",
+            "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_no_slot_or_the_planner_slot_returns_the_op_unchanged",
+            "path": "src/sofa/project_planner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+          },
           {
             "criterion": "C2-unapproved-slot-refused",
             "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_an_unapproved_slot_outside_the_pool_is_refused_by_name",
@@ -2014,7 +2084,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
           },
           {
             "criterion": "C3-missing-key-refused",
@@ -2023,7 +2093,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
           },
           {
             "criterion": "C4-approved-slot-rebases",
@@ -2032,17 +2102,397 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6cde5050c923a6fe37f3a0f34e2e6d79bf4482ec"
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+          },
+          {
+            "criterion": "C5-guard-at-base",
+            "case": "tests.sofa.test_planner.SelectModelRefusalTests.test_the_refusal_guard_body_stays_in_select_model",
+            "path": "src/sofa/project_planner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+          },
+          {
+            "criterion": "C6-no-regression",
+            "case": "tests.sofa.test_planner.HealthLabelTests.test_a_classification_step_is_health_checked_and_labelled_with_the_classifier",
+            "path": "src/sofa/project_planner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "acbcd9ec52b0da9b042ebf158b6630bbd70513e14f4a2978c9b990a28774947e"
-        ],
-        "last_correction": "criterion C1-exercise-select_model has no executed guard proof | criterion C5-guard-at-base has no executed guard proof | criterion C6-no-regression has no executed guard proof"
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C1-exercise-select_model",
+              "verdict": "already-satisfied",
+              "evidence": "tests/sofa/test_planner.py:33-34 defines class SelectModelRefusalTests; tests/sofa/test_planner.py:2,9 import inspect and diwan.Refused; cases call project_planner.select_model directly at tests/sofa/test_planner.py:41,46,52,58-59."
+            },
+            {
+              "id": "C2-unapproved-slot-refused",
+              "verdict": "already-satisfied",
+              "evidence": "tests/sofa/test_planner.py:37-41 op classifier_deployments {'a/x': ...}, slot 'z-ai/unapproved', assertRaisesRegex(Refused, 'classifier not in approved pool')."
+            },
+            {
+              "id": "C3-missing-key-refused",
+              "verdict": "already-satisfied",
+              "evidence": "tests/sofa/test_planner.py:43-46 op without 'classifier_deployments' key raises same Refused message, pinning the op.get(..., {}) default."
+            },
+            {
+              "id": "C4-approved-slot-rebases",
+              "verdict": "already-satisfied",
+              "evidence": "tests/sofa/test_planner.py:48-54 classifier_headers patched to fixed dict; asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1'."
+            },
+            {
+              "id": "C5-guard-at-base",
+              "verdict": "already-satisfied",
+              "evidence": "src/sofa/project_planner.py:209-214 select_model guard body unchanged from base d4c271e; no production edit in this change; body also pinned by tests/sofa/test_planner.py:61-64."
+            },
+            {
+              "id": "C6-no-regression",
+              "verdict": "already-satisfied",
+              "evidence": "tests/sofa/test_planner.py:194-216 HealthLabelTests untouched and patches select_model away; classifier_op tests tests/sofa/test_planner.py:18-31 untouched."
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "evidence": "Full suite green: 1609/1609 exit 0 at head ba666f (baseline 1604/1604, +5 = five new cases). Inventory lists every SelectModelRefusalTests case. Guard proof: signature mutation drops slot param, direct calls raise, case fails under it, passes at head.",
+              "id": "C1-exercise-select_model",
+              "verdict": "pass"
+            },
+            {
+              "evidence": "Case pins assertRaisesRegex Refused 'classifier not in approved pool' for unapproved slot. Guard proof: raise at src/sofa/project_planner.py:212 replaced by return {**op}; case fails under mutation, passes at head.",
+              "id": "C2-unapproved-slot-refused",
+              "verdict": "pass"
+            },
+            {
+              "evidence": "Case covers op without 'classifier_deployments'. Guard proof: op.get(..., {}) default dropped at src/sofa/project_planner.py:211; KeyError replaces Refused; case fails under mutation, passes at head.",
+              "id": "C3-missing-key-refused",
+              "verdict": "pass"
+            },
+            {
+              "evidence": "Case asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1' plus gateway_headers passthrough. Guard proof: rebase at src/sofa/project_planner.py:213 replaced by op.get('base'); case fails, passes at head.",
+              "id": "C4-approved-slot-rebases",
+              "verdict": "pass"
+            },
+            {
+              "evidence": "Runner executed git show d4c271e:208-214 \u2014 guard body identical to candidate, refusal pre-existing. Implement diff touches no src file, head guard equals base. New inspect-source case pins raise Refused plus op.get default; fails under raise-removal mutation.",
+              "id": "C5-guard-at-base",
+              "verdict": "pass"
+            },
+            {
+              "evidence": "Full unfiltered unit-tests 1609/1609 exit 0; lint and mypy exit 0, no new diagnostics vs baseline, same check commands compared. HealthLabelTests cases in head inventory, passing. Guard proof: classifier_op composition drop at src/sofa/project_planner.py:235 fails that case.",
+              "id": "C6-no-regression",
+              "verdict": "pass"
+            }
+          ],
+          "handover": {
+            "done": "Verified task sofa-7d02c3a9 pin: SelectModelRefusalTests added, 5 cases, 6/6 criteria pass; suite 1609/1609 green at head ba666f.",
+            "remains": "none this round; next step is review of the implement commit.",
+            "next": "Hand result to review step; no rework round needed.",
+            "decided": "Integrity sensors-intact: diff adds imports and one new test class only; no existing acceptance test edited or deleted. C5 accepted on runner-executed git show d4c271e \u2014 rejected alternative: demanding fresh git run, impossible without shell and record already decisive.",
+            "invariants": "src/sofa/project_planner.py unchanged by this commit; guard at :211-212 and rebase at :213-214 pinned by new cases; health() at :235 and plan() at :491 untouched.",
+            "verified": "Checks: lint exit 0, mypy exit 0, unit-tests 1609/1609 exit 0 at head vs 1604/1604 baseline. Guard proofs: all six cases fail under their declared mutations, pass at head.",
+            "assumed": "Guard proof head id 29de2004 in prose treated as runner-internal; authoritative guard_proofs all cite ba666f and report pass."
+          },
+          "retrospective": {
+            "fit": "Right-sized: test-only diff, every criterion had executed evidence.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading diff, two supplied sources, guard proofs, inventory. Most effort cross-checking new cases against inventory and counts.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Guard prose cites head 29de2004, records cite ba666f; noted, proof records remain decisive. Counts 1604\u21921609 match five added cases exactly."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "No src hunk in diff; tests only.\nEntry point: sofa.project_planner.select_model; consumers: classification steps.\nPins: refuse unapproved slot; refuse missing key; rebase gateway on approved slot; pass-through None/planner slot.\nContract cited src/sofa/project_planner.py:211-214; head body not supplied to this step.\nSignature, messages, health (src/sofa/project_planner.py:235) and plan (src/sofa/project_planner.py:491) untouched by diff.",
+            "review-test-evidence": "Real sensors: assertRaisesRegex pins type+message tests/sofa/test_planner.py:40-41,45-46.\nFalsifier C2/C3: delete guard src/sofa/project_planner.py:211-212, both cases fail.\nC4: patch.object(project_planner, 'classifier_headers'); asserts base/model/deployment plus gateway_headers tests/sofa/test_planner.py:51-54.\nMissing-key default pinned twice: runtime refusal plus inspect body check tests/sofa/test_planner.py:43-46,61-64.\nC1/C6 executable runs not executed by me; runner must run suite and paste output.\nDiff carries 5 tests vs 3-case spec; extras (pass-through tests/sofa/test_planner.py:56-59, guard-body tests/sofa/test_planner.py:61-64) serve the 'behaviour unchanged' clause.",
+            "review-readability": "One file touched; imports ordered tests/sofa/test_planner.py:2,9.\nSelf-documenting test names; docstring states why direct call tests/sofa/test_planner.py:35.\nClass placed beside ClassifierOpTests tests/sofa/test_planner.py:34.\nPatch lambda ignores 'private' arg; accepted test idiom tests/sofa/test_planner.py:51.",
+            "review-error-handling": "Error path under test is diwan.Refused; type and message text both pinned.\nNo swallowed exceptions, no error masking in new tests.\nMissing-key default op.get('classifier_deployments', {}) covered runtime plus source tests/sofa/test_planner.py:43-46,61-64.\nHappy-path headers patched to fixed dict, no state-file read tests/sofa/test_planner.py:51-52."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One file, one class, one sitting.",
+            "missing": "No head source. src/sofa/project_planner.py body absent. No suite-run log supplied.",
+            "wanted": "Wanted: head select_model source pasted. Wanted: C1/C6 run output attached.",
+            "cost": "Effort went to hunk line math. Re-derived new-file line numbers by hand. Re-checked patch.object lookup semantics.",
+            "friction": "C5 demands git show d4c271e; no git access here. Criteria cite src lines invisible to this step.",
+            "cheaper": "unsure",
+            "notes": "Diff-to-criteria match clean. Only runtime facts unverified; see handover.assumed."
+          },
+          "handover": {
+            "done": "Checklist filled: review-behavior, review-test-evidence, review-readability, review-error-handling. Diff tests/sofa/test_planner.py ee9eee62..9d74f990 mapped to criteria C1-C6. Pass probability predicted 0.85.",
+            "remains": "C1: run new test class filtered. C6: full tests/sofa suite run. C5: git show d4c271e lines 208-214. Runner merges reports for started perspectives.",
+            "next": "Run tests/sofa/test_planner.py class SelectModelRefusalTests; attach output to task sofa-7d02c3a9fc5b540b8fdac87fa619e3d9.",
+            "decided": "Read diff as complete base 94cb127..head ba666fd delta; no src hunk means production untouched. Rejected alternative: assume hidden src edits.",
+            "invariants": "Guard text src/sofa/project_planner.py:211-212 must survive. Message 'classifier not in approved pool' pinned tests/sofa/test_planner.py:40,45,63. HealthLabelTests stays passing.",
+            "verified": "Static only: diff hunks, line arithmetic, patch.object mechanics read. No command executed.",
+            "assumed": "select_model returns key 'gateway_headers' on happy path. diwan.Refused importable. Message string exact at src/sofa/project_planner.py:212. select_model undecorated so inspect.getsource works tests/sofa/test_planner.py:62."
+          }
+        },
+        "review": {
+          "base": "94cb12724c2d2bbe54b9155b916132f3f9f7049a",
+          "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
+          "stat": "tests/sofa/test_planner.py | 36 ++++++++++++++++++++++++++++++++++++\n 1 file changed, 36 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1609,
+                  "passed": 1609
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "evidence": "Full suite green: 1609/1609 exit 0 at head ba666f (baseline 1604/1604, +5 = five new cases). Inventory lists every SelectModelRefusalTests case. Guard proof: signature mutation drops slot param, direct calls raise, case fails under it, passes at head.",
+                "id": "C1-exercise-select_model",
+                "verdict": "pass"
+              },
+              {
+                "evidence": "Case pins assertRaisesRegex Refused 'classifier not in approved pool' for unapproved slot. Guard proof: raise at src/sofa/project_planner.py:212 replaced by return {**op}; case fails under mutation, passes at head.",
+                "id": "C2-unapproved-slot-refused",
+                "verdict": "pass"
+              },
+              {
+                "evidence": "Case covers op without 'classifier_deployments'. Guard proof: op.get(..., {}) default dropped at src/sofa/project_planner.py:211; KeyError replaces Refused; case fails under mutation, passes at head.",
+                "id": "C3-missing-key-refused",
+                "verdict": "pass"
+              },
+              {
+                "evidence": "Case asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1' plus gateway_headers passthrough. Guard proof: rebase at src/sofa/project_planner.py:213 replaced by op.get('base'); case fails, passes at head.",
+                "id": "C4-approved-slot-rebases",
+                "verdict": "pass"
+              },
+              {
+                "evidence": "Runner executed git show d4c271e:208-214 \u2014 guard body identical to candidate, refusal pre-existing. Implement diff touches no src file, head guard equals base. New inspect-source case pins raise Refused plus op.get default; fails under raise-removal mutation.",
+                "id": "C5-guard-at-base",
+                "verdict": "pass"
+              },
+              {
+                "evidence": "Full unfiltered unit-tests 1609/1609 exit 0; lint and mypy exit 0, no new diagnostics vs baseline, same check commands compared. HealthLabelTests cases in head inventory, passing. Guard proof: classifier_op composition drop at src/sofa/project_planner.py:235 fails that case.",
+                "id": "C6-no-regression",
+                "verdict": "pass"
+              }
+            ],
+            "handover": {
+              "done": "Verified task sofa-7d02c3a9 pin: SelectModelRefusalTests added, 5 cases, 6/6 criteria pass; suite 1609/1609 green at head ba666f.",
+              "remains": "none this round; next step is review of the implement commit.",
+              "next": "Hand result to review step; no rework round needed.",
+              "decided": "Integrity sensors-intact: diff adds imports and one new test class only; no existing acceptance test edited or deleted. C5 accepted on runner-executed git show d4c271e \u2014 rejected alternative: demanding fresh git run, impossible without shell and record already decisive.",
+              "invariants": "src/sofa/project_planner.py unchanged by this commit; guard at :211-212 and rebase at :213-214 pinned by new cases; health() at :235 and plan() at :491 untouched.",
+              "verified": "Checks: lint exit 0, mypy exit 0, unit-tests 1609/1609 exit 0 at head vs 1604/1604 baseline. Guard proofs: all six cases fail under their declared mutations, pass at head.",
+              "assumed": "Guard proof head id 29de2004 in prose treated as runner-internal; authoritative guard_proofs all cite ba666f and report pass."
+            },
+            "retrospective": {
+              "fit": "Right-sized: test-only diff, every criterion had executed evidence.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading diff, two supplied sources, guard proofs, inventory. Most effort cross-checking new cases against inventory and counts.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Guard prose cites head 29de2004, records cite ba666f; noted, proof records remain decisive. Counts 1604\u21921609 match five added cases exactly."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "No src hunk in diff; tests only.\nEntry point: sofa.project_planner.select_model; consumers: classification steps.\nPins: refuse unapproved slot; refuse missing key; rebase gateway on approved slot; pass-through None/planner slot.\nContract cited src/sofa/project_planner.py:211-214; head body not supplied to this step.\nSignature, messages, health (src/sofa/project_planner.py:235) and plan (src/sofa/project_planner.py:491) untouched by diff.",
+              "review-test-evidence": "Real sensors: assertRaisesRegex pins type+message tests/sofa/test_planner.py:40-41,45-46.\nFalsifier C2/C3: delete guard src/sofa/project_planner.py:211-212, both cases fail.\nC4: patch.object(project_planner, 'classifier_headers'); asserts base/model/deployment plus gateway_headers tests/sofa/test_planner.py:51-54.\nMissing-key default pinned twice: runtime refusal plus inspect body check tests/sofa/test_planner.py:43-46,61-64.\nC1/C6 executable runs not executed by me; runner must run suite and paste output.\nDiff carries 5 tests vs 3-case spec; extras (pass-through tests/sofa/test_planner.py:56-59, guard-body tests/sofa/test_planner.py:61-64) serve the 'behaviour unchanged' clause.",
+              "review-readability": "One file touched; imports ordered tests/sofa/test_planner.py:2,9.\nSelf-documenting test names; docstring states why direct call tests/sofa/test_planner.py:35.\nClass placed beside ClassifierOpTests tests/sofa/test_planner.py:34.\nPatch lambda ignores 'private' arg; accepted test idiom tests/sofa/test_planner.py:51.",
+              "review-error-handling": "Error path under test is diwan.Refused; type and message text both pinned.\nNo swallowed exceptions, no error masking in new tests.\nMissing-key default op.get('classifier_deployments', {}) covered runtime plus source tests/sofa/test_planner.py:43-46,61-64.\nHappy-path headers patched to fixed dict, no state-file read tests/sofa/test_planner.py:51-52."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One file, one class, one sitting.",
+              "missing": "No head source. src/sofa/project_planner.py body absent. No suite-run log supplied.",
+              "wanted": "Wanted: head select_model source pasted. Wanted: C1/C6 run output attached.",
+              "cost": "Effort went to hunk line math. Re-derived new-file line numbers by hand. Re-checked patch.object lookup semantics.",
+              "friction": "C5 demands git show d4c271e; no git access here. Criteria cite src lines invisible to this step.",
+              "cheaper": "unsure",
+              "notes": "Diff-to-criteria match clean. Only runtime facts unverified; see handover.assumed."
+            },
+            "handover": {
+              "done": "Checklist filled: review-behavior, review-test-evidence, review-readability, review-error-handling. Diff tests/sofa/test_planner.py ee9eee62..9d74f990 mapped to criteria C1-C6. Pass probability predicted 0.85.",
+              "remains": "C1: run new test class filtered. C6: full tests/sofa suite run. C5: git show d4c271e lines 208-214. Runner merges reports for started perspectives.",
+              "next": "Run tests/sofa/test_planner.py class SelectModelRefusalTests; attach output to task sofa-7d02c3a9fc5b540b8fdac87fa619e3d9.",
+              "decided": "Read diff as complete base 94cb127..head ba666fd delta; no src hunk means production untouched. Rejected alternative: assume hidden src edits.",
+              "invariants": "Guard text src/sofa/project_planner.py:211-212 must survive. Message 'classifier not in approved pool' pinned tests/sofa/test_planner.py:40,45,63. HealthLabelTests stays passing.",
+              "verified": "Static only: diff hunks, line arithmetic, patch.object mechanics read. No command executed.",
+              "assumed": "select_model returns key 'gateway_headers' on happy path. diwan.Refused importable. Message string exact at src/sofa/project_planner.py:212. select_model undecorated so inspect.getsource works tests/sofa/test_planner.py:62."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_planner.py",
+              "check": "Run project unit-test command filtered to new SelectModelRefusalTests class; see tests/sofa/test_planner.py:1",
+              "expected": "Class executes; refusal, missing-key and happy-path cases pass",
+              "id": "C1-exercise-select_model",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planner.py",
+              "check": "New case: op['classifier_deployments']={'a/x': {...}}; select_model(private, op, 'z-ai/unapproved')",
+              "expected": "Raises diwan.Refused with message 'classifier not in approved pool' (src/sofa/project_planner.py:212)",
+              "id": "C2-unapproved-slot-refused",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planner.py",
+              "check": "New case: op with no 'classifier_deployments' key; select_model(private, op, 'z-ai/unapproved')",
+              "expected": "Same Refused; pins op.get(..., {}) default at src/sofa/project_planner.py:211",
+              "id": "C3-missing-key-refused",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planner.py",
+              "check": "New case: op['classifier_deployments']={'z-ai/approved': 'dep-1'}, op['classifier_gateway']='https://gw'; select_model(private, op, 'z-ai/approved')",
+              "expected": "Returns base==op['classifier_gateway'], model=='z-ai/approved', deployment=='dep-1' (src/sofa/project_planner.py:213-214)",
+              "id": "C4-approved-slot-rebases",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/project_planner.py",
+              "check": "git show d4c271e92cd5537b08561d7aa38f63d72aacce0b:src/sofa/project_planner.py lines 208-214",
+              "expected": "Guard body identical to candidate; refusal pre-existing",
+              "id": "C5-guard-at-base",
+              "kind": "checklist",
+              "revision": "d4c271e92cd5537b08561d7aa38f63d72aacce0b"
+            },
+            {
+              "artifact": "tests/sofa/test_planner.py",
+              "check": "Run full tests/sofa suite on candidate; no new failure or diagnostic",
+              "expected": "Suite green; HealthLabelTests untouched and passing",
+              "id": "C6-no-regression",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-7d02c3a9fc5b540b8fdac87fa619e3d9",
+          "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
+          "base": "94cb12724c2d2bbe54b9155b916132f3f9f7049a",
+          "opened": true,
+          "number": 355,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/355"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Classified low. Actual risk matches.\nDiff edits tests/sofa/test_planner.py only.\nNo production hunk present.\nTouchpoints src/sofa/project_planner.py:208-214, :235, :491 referenced, not edited.\nGuard pre-existing: C5 checks base d4c271e, not candidate.\nBehavior-preserving regression pin.\nRollback: delete new test class, local, restores prior state.\nNo API, wire-format, migration or durable-format change.\nTest gap closed: direct select_model drive replaces pass-through mock tests/sofa/test_planner.py:58.\nPerspectives: whole low set; both mandatory.\nReviewers 1: low reviewers_max binds; minor severity adds no cap.",
+          "evidence": "Read full diff head ba666fd, base 94cb127.\nSole hunk: tests/sofa/test_planner.py.\nImports added: inspect, diwan.Refused.\nClass SelectModelRefusalTests: five cases.\nCase 1 pins refusal message, src/sofa/project_planner.py:212.\nCase 2 pins op.get default, src/sofa/project_planner.py:211.\nCase 3 pins gateway rebase, src/sofa/project_planner.py:213-214.\nCase 4 pins identity pass-through return.\nCase 5 pins guard body via inspect.getsource.\nFalsifiers named in criteria C2-C4.\nHealth caller src/sofa/project_planner.py:235 untouched.\nPlan caller src/sofa/project_planner.py:491 untouched.\nHealthLabelTests untouched in diff.\nNo concurrency, auth, data-loss or irreversible surface.",
+          "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4"
+        },
+        "adversarial_review": {
+          "head": "ba666fdc05f657f8fa398e75f1d16b02d5ba98e4",
+          "base": "94cb12724c2d2bbe54b9155b916132f3f9f7049a",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "d763e121c404fdb1d1c851206b12528e36604de97c0a33d4ff35fcda16b9c37c",
+        "review_posted_key": "d763e121c404fdb1d1c851206b12528e36604de97c0a33d4ff35fcda16b9c37c",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1912,
+                "passed": 1912
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "d763e121c404fdb1d1c851206b12528e36604de97c0a33d4ff35fcda16b9c37c",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (first review; previous_findings empty) for task sofa-7d02c3a9fc5b540b8fdac87fa619e3d9, review-behavior perspective; comparison boundary base 94cb127 \\u2192 head ba666f. Diff touches only tests/sofa/test_planner.py: adds import inspect, from diwan import Refused, and class SelectModelRefusalTests with exactly five cases; no src/sofa edit, so behavior is unchanged by construction. All six done criteria hold on executed evidence, judged against the supplied proofs rather than re-requesting them: full unfiltered unit-tests 1609/1609 exit 0 at head (baseline 1604/1604 \\u2014 exactly +5 for the five added cases, all five present in test_inventory_revision ba666f); lint and mypy exit 0 with no diagnostics. C2 case pins assertRaisesRegex(Refused, 'classifier not in approved pool') for an unapproved slot outside the pool; C3 pins the same refusal when 'classifier_deployments' is absent, which is only reachable via the op.get(..., {}) default at src/sofa/project_planner.py:211; C4 asserts base=='https://gw', model=='z-ai/approved', deployment=='dep-1' plus gateway_headers passthrough with classifier_headers patched to a fixed dict. Guard proofs all cite head ba666f and report pass (case fails under the declared mutation, passes at head): signature drop of the slot parameter breaks the class's direct three-arg calls (C1), raise\\u2192return at :212 (C2), .get default dropped at :211 (C3), rebase \\u2192 op.get('base') at :213 (C4), raise removal inside the inspect-source pin (C5), classifier_op composition drop in health() at :235 (C6). C5 checklist: runner-executed git show d4c271e lines 208-214 shows the guard body identical to head \\u2014 the refusal is pre-existing, consistent with a test-only diff. Scenarios traced: unapproved slot refused by exact message; missing key refused identically; approved slot rebases classifier_gateway and carries the deployment; no-slot and planner-slot return op unchanged (identity). Named falsifiers from the task each have a matching executed mutation. Adversarial reconciliation: guard evidence prose cites an implementation-internal head 29de2004 with a 1608/1608 intermediate count, while the authoritative guard_proofs records and the review-time checks all cite ba666f and agree at 1609/1609 \\u2014 stale prose, not evidence against the change, and it is neither a defect in this change nor pre-existing-unrelated code, so it is not a finding. Converged: the open set is empty, so the verdict is LGTM with zero findings. A lack of findings means only that the checked scope found none; unreviewed area: src/sofa/project_planner.py was not supplied in body and was judged via line-cited criteria plus executed guard proofs.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: single test-file diff, five cases, every criterion had executed proof already in hand.\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"Reading the diff, criteria, guard proofs and inventory; most effort went to reconciling the 1604/1609 counts and the stale 29de2004 head id inside guard prose against the authoritative ba666f records.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Guard evidence strings cite implementation head 29de2004 with a 1608/1608 intermediate count; authoritative guard_proofs and review-time checks all cite ba666f at 1609/1609. Treated as runner-internal staleness, not a finding: it is neither a defect in this change nor pre-existing-unrelated code.\"}, \"handover\": {\"done\": \"Reviewed task sofa-7d02c3a9fc5b540b8fdac87fa619e3d9 'Pin select_model refusal for unapproved classifier slot' from the review-behavior perspective, round 1: verdict LGTM, zero findings, all six criteria C1-C6 pass.\", \"remains\": \"Nothing for this perspective; the runner applies the verdict and routes per its process.\", \"next\": \"Runner: record the LGTM verdict for task sofa-7d02c3a9 and route the change to merge.\", \"decided\": \"Zero findings: every criterion holds on executed evidence (suite 1609/1609 green at head ba666f, six guard proofs pass at ba666f, base checklist executed via git show d4c271e). Rejected alternative: filing a finding on the stale 29de2004 head id in guard prose \\u2014 rejected because it is neither a defect in this test-only change nor pre-existing-unrelated code, so it cannot be a finding under the contract.\", \"invariants\": \"src/sofa/project_planner.py unchanged at head ba666f; guard at :211-212, rebase at :213-214, health() at :235 and plan() at :491 pinned or untouched; the five new SelectModelRefusalTests cases stay in the head inventory.\", \"verified\": \"Checked by reading the supplied diff against each criterion and the executed records: lint exit 0, mypy exit 0, unit-tests 1609/1609 exit 0; all six guard_proofs cite ba666f and report pass; all five new cases listed in test_inventory_revision ba666f.\", \"assumed\": \"The review-time checks and guard_proofs ran against head ba666f as their records state; the 29de2004 references inside guard evidence prose are stale implementation-internal head ids, not the reviewed head.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (previous_findings empty), perspective review-test-evidence, base 94cb127 \\u2192 head ba666fd. Converged: the open set is empty and no newcomer was raised. Scope: the diff touches only tests/sofa/test_planner.py \\u2014 two imports (inspect, diwan.Refused) and one new class SelectModelRefusalTests with five cases; no production file is edited and no existing acceptance test is weakened or deleted. Scenarios checked against the pinned guard at src/sofa/project_planner.py:211-214: unapproved slot refused with the exact message, missing 'classifier_deployments' key refused identically via the op.get default, approved slot rebased to op['classifier_gateway'] with deployment and gateway_headers passthrough, slot None / planner slot returning the op by identity, and a source-body pin of the raise plus the .get default. Evidence quality: every case has an executed mutation proof at head ba666fd (six guard_proofs pass, guard_rejections empty) \\u2014 the signature drop kills all five cases, raise-removal kills the refusal pins, dropping the .get default surfaces KeyError instead of Refused, dropping the gateway rebase fails the base assertion, and dropping the classifier_op composition fails HealthLabelTests; assertRaisesRegex pins message text and assertIs pins identity, so the sensors are not vacuous. Checks at head: lint exit 0, mypy exit 0, unit-tests 1609/1609 exit 0 against baseline 1604/1604 \\u2014 the +5 matches the five added cases exactly, confirming no existing case regressed and HealthLabelTests stayed green. C5 base identity was executed by the runner (git show d4c271e:208-214: guard body identical to candidate, refusal pre-existing), so the pin adds a sensor to pre-existing behavior with no production edit. No material gap: no removed coverage, no unrealistic doubles (the classifier_headers lambda stands in only for a passthrough that is itself asserted), boundaries and invalid inputs are all pinned. Noted but not filed: guards[].evidence prose cites declaration head 29de2004 while every executed proof record cites ba666fd; the carry-gate re-proves guards at a moved head and all proofs pass at ba666fd, so the records are decisive \\u2014 this is provenance staleness, not a defect of the change. Unreviewed/unavailable evidence: full source of project_planner.py and test_planner.py beyond the diff context and criteria was not supplied; production behavior beyond the pinned surface (e.g. bare KeyError when an approved slot lacks classifier_gateway) was not re-derived and lies outside this pin's promised contract. A lack of findings means the checked scope found none, not a guarantee of correctness.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: a test-only five-case pin where every criterion carried executed evidence, so the review was judgment over proofs and counts rather than re-derivation.\", \"missing\": \"No provenance note reconciling the guards[].evidence prose head id 29de2004 with the executed proof records, inventory stamp and checks, all at head ba666fd; I had to infer the carry-gate re-prove at the moved head from the carry-gate tests in the inventory.\", \"wanted\": \"One line per guard in the review context stating the declaration head and that proofs were re-executed at the current head, pairing with the missing note above.\", \"cost\": \"Most effort went to reading the diff and cross-checking each of the five cases against its mutation's kill logic and the 1604\\u21921609 count arithmetic; the rest reconciling the two head ids.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Counts reconcile exactly (+5 = five added cases). Zero guard rejections and C5 executed as a runner checklist made the base-identity promise checkable without a shell.\"}, \"handover\": {\"done\": \"Reviewed task sofa-7d02c3a9 pin 'Pin select_model refusal for unapproved classifier slot' from perspective review-test-evidence at head ba666fd: 5 new cases in SelectModelRefusalTests verified against 6 executed mutation proofs and criteria C1-C6 (all pass); verdict LGTM, change_risk low, zero findings.\", \"remains\": \"none for this perspective; the runner merges perspective reports and routes on the merged verdict.\", \"next\": \"Runner: merge this report with the other perspectives; on any re-review start from guard_proofs, checks and test_inventory_revision in the review context, not from guards[] prose.\", \"decided\": \"LGTM with zero open findings because all six proofs pass at head and no coverage was removed or weakened. Rejected alternatives: filing the stale 29de2004 head id in guards[].evidence as a finding (provenance staleness, not a change defect; guard_rejections empty, proofs re-executed at ba666fd) and filing the bare-KeyError path for an approved slot without classifier_gateway as pre-existing-unrelated work (no evidence the path is reachable from callers; outside the pinned contract).\", \"invariants\": \"Guard raise at src/sofa/project_planner.py:211-212 and rebase at :213-214 are pinned by SelectModelRefusalTests; message 'classifier not in approved pool' is load-bearing via assertRaisesRegex; src/ is untouched by this commit.\", \"verified\": \"lint exit 0, mypy exit 0, unit-tests 1609/1609 exit 0 at head ba666fd vs baseline 1604/1604 (+5 = the five added cases); all six guard_proofs report pass at ba666fd with each case failing under its declared mutation; C5 base identity executed by the runner via git show d4c271e:208-214.\", \"assumed\": \"The guards[].evidence head id 29de2004 is a stale declaration reference and the executed proofs at ba666fd are authoritative; select_model's early return for slot None / the planner slot is inferred from case 4 passing at head plus the C2 mutation evidence, not read from full source.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "Run project unit-test command filtered to new SelectModelRefusalTests class; see tests/sofa/test_planner.py:1 -> Class executes; refusal, missing-key and happy-path cases pass\nNew case: op['classifier_deployments']={'a/x': {...}}; select_model(private, op, 'z-ai/unapproved') -> Raises diwan.Refused with message 'classifier not in approved pool' (src/sofa/project_planner.py:212)\nNew case: op with no 'classifier_deployments' key; select_model(private, op, 'z-ai/unapproved') -> Same Refused; pins op.get(..., {}) default at src/sofa/project_planner.py:211\nNew case: op['classifier_deployments']={'z-ai/approved': 'dep-1'}, op['classifier_gateway']='https://gw'; select_model(private, op, 'z-ai/approved') -> Returns base==op['classifier_gateway'], model=='z-ai/approved', deployment=='dep-1' (src/sofa/project_planner.py:213-214)\ngit show d4c271e92cd5537b08561d7aa38f63d72aacce0b:src/sofa/project_planner.py lines 208-214 -> Guard body identical to candidate; refusal pre-existing\nRun full tests/sofa suite on candidate; no new failure or diagnostic -> Suite green; HealthLabelTests untouched and passing",
-  "master_sha256": "4e5ac7fed981e74e00d3f8fe7b46682699d731ea5cfe695c5c0e98dac3a9979c"
+  "master_sha256": "4e5ac7fed981e74e00d3f8fe7b46682699d731ea5cfe695c5c0e98dac3a9979c",
+  "notes": "Planning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }
