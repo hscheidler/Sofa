@@ -651,7 +651,7 @@ class ProfileTests(unittest.TestCase):
                                if proc["name"] == "internal-intake"), None)
                 self.assertIsNotNone(intake, f"{project}: profile has no internal-intake process")
                 entry = {proc["in"] for proc in p["processes"]
-                         if proc["name"] in PLANNING_PROCESSES}
+                         if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
                 self.assertTrue(entry, f"{project}: no planning entry queues")
                 for work_class, queue in intake["out_by_class"].items():
                     if queue.startswith("closed-"):
@@ -659,6 +659,14 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(queue, entry, f"{project}: internal-intake routes "
                                                 f"{work_class!r} to {queue!r} with no "
                                                 "planning entry step")
+
+    def test_planning_entry_queues_ignore_list_valued_compute_producers(self):
+        from sofa.profile import entry_queues
+
+        processes = [{"name": "self-improvement", "in": []},
+                     {"name": "internal-defect", "in": "internal-defects"}]
+        self.assertEqual(entry_queues(processes, {"self-improvement", "internal-defect"}),
+                         {"internal-defects"})
 
     def test_project_check_commands_copies_every_command_mapping(self):
         """The read path returns copies: neither the list nor the command
