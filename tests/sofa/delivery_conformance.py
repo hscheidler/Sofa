@@ -164,6 +164,13 @@ class CompiledDelivery(unittest.TestCase):
                         self.assertEqual(review_contexts[0]["head"], rejected_head)
                         self.assertIn("previous_findings", review_contexts[0])
                         self.assertIn("value.h", review_contexts[0]["diff"])
+                        # A first review names no prior head: neither a delta nor a fallback notice may appear,
+                        # because a fabricated prior tells reviewers to look for a change that does not exist.
+                        self.assertNotIn("delta_unavailable", review_contexts[0])
+                        # The cumulative packet is still exactly base..head: a delta must add, never replace it.
+                        self.assertEqual(review_contexts[0]["diff"], git(state / where, "diff", "--no-ext-diff",
+                                                                        meta()["delivery"]["base"],
+                                                                        review_contexts[0]["head"]))
                         self.assertIn("sofa:q-rework", store.issue(iid)["labels"])
                         self.assertEqual((store.issue(iid)["priority"], meta()["delivery"]["round"]), (0, 2))
                         self.assertEqual(len(meta()["delivery"]["open_findings"]), 1)
@@ -190,6 +197,10 @@ class CompiledDelivery(unittest.TestCase):
                         self.assertNotIn("a/value.h b/value.h", rework["delta"])
                         self.assertIn("value.h", rework["diff"])
                         self.assertTrue(rework["previous"])
+                        # Exact equality, not a substring: a wrong prior head, an inverted range or a stray file
+                        # fails this executed assertion instead of passing on a coincidental hunk header.
+                        self.assertEqual(rework["delta"], git(state / where, "diff", "--no-ext-diff",
+                                                             rejected_head, meta()["delivery"]["head"]))
                         with self.assertRaisesRegex(Refused, "waiting"):
                             worker.advance(iid)
                         g = meta()["decision"]
