@@ -198,6 +198,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
                                        if q["name"] in PLANNING_PROCESSES},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
