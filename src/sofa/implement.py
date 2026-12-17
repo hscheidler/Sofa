@@ -595,6 +595,57 @@ _ACK_PATH = re.compile(
     r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
 
 
+def _validate_noop_block(m, out, tree=None):
+    """A no-edit reply may advance only with a noop row for every linked criterion, cited at head."""
+    noop = out.get("noop")
+    if not isinstance(noop, list) or not noop:
+        return ("implement returned a noop block that is not a nonempty array; name each linked "
+                "criterion with id, path, line and excerpt")
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    seen = set()
+    for entry in noop:
+        if not isinstance(entry, dict):
+            return "each noop entry must be an object with id, path, line and excerpt"
+        ident = entry.get("id")
+        path = entry.get("path")
+        line = entry.get("line")
+        excerpt = entry.get("excerpt")
+        if not isinstance(ident, str) or not ident.strip():
+            return "each noop entry needs a done criterion id"
+        ident = ident.strip()
+        if ident not in defined:
+            return "noop names an unknown done criterion: " + ident
+        if not isinstance(path, str) or not path.strip():
+            return "each noop entry needs a nonempty path"
+        if type(line) is not int or line < 1:
+            return "each noop entry needs a positive integer line"
+        if not isinstance(excerpt, str) or not excerpt.strip():
+            return "each noop entry needs nonempty excerpt evidence"
+        path = path.strip()
+        parts = PurePosixPath(path).parts
+        if not parts or PurePosixPath(path).is_absolute() or ".." in parts or ".git" in parts:
+            return "noop entry cites an unsafe path: " + path
+        if tree is not None:
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                return "noop entry cites no existing file: " + path
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except _READ_ERRORS:
+                return "noop entry cites an unreadable file: " + path
+            lines = content.splitlines()
+            if line > len(lines):
+                return "noop entry cites no head line: %s:%d" % (path, line)
+            if excerpt.strip() not in lines[line - 1]:
+                return "noop entry excerpt does not match head line %s:%d" % (path, line)
+        seen.add(ident)
+    missing = sorted(defined - seen)
+    if missing:
+        return "noop acknowledgement is missing done criteria: " + ", ".join(missing)
+    return None
+
+
 def implement_acknowledgement_problem(m, out, tree=None):
     """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
 
@@ -605,6 +656,14 @@ def implement_acknowledgement_problem(m, out, tree=None):
         return "edits must be an array"
     if edits:
         return None
+    if "noop" in out:
+        if "criteria" in out:
+            # Both forms in one reply stored whatever the criteria array held: the noop branch returned before the
+            # legacy citability checks, so the Worker wrote unverified rows beside the verified block. Refuse the
+            # combination instead of storing evidence nothing checked (fail closed, one re-ask).
+            return ("implement returned both a noop block and a criteria array; return the checked noop block "
+                    "alone, or the edits the criteria require")
+        return _validate_noop_block(m, out, tree)
     rows = out.get("criteria")
     if not isinstance(rows, list) or not rows:
         return ("implement returned no edits and no criteria evidence; either return edits or a nonempty "
@@ -2329,7 +2388,7 @@ class Worker:
                 problem = implement_acknowledgement_problem(m, out, tree)
                 if problem:
                     return self.correct(task, m, problem)
-                impl["acknowledgement"] = {"criteria": out.get("criteria")}
+                impl["acknowledgement"] = {"criteria": out.get("criteria"), "noop": out.get("noop")}
                 if isinstance(out.get("resolved"), dict):
                     impl["review_responses"] = out["resolved"]
                 impl["referee_directive"] = None
