@@ -949,5 +949,166 @@ class RealDeployRequestWiringTests(unittest.TestCase):
                         "the resolved request action must be callable")
 
 
+class SafePointProbeFaultTests(unittest.TestCase):
+    """C5 probe leg (advance-probe-fault-unrecorded): a faulting probe leg in
+    the safe point's outer handler is recorded, never swallowed silently."""
+
+    def test_a_faulting_probe_leg_is_recorded_and_the_drain_stays_clear(self):
+        """C5: settings raising through advance() records deploy.probe_failed."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": [], "activity": []}
+        stub = _DeployStub({}, calls)
+
+        def faulting_settings(doc):
+            raise ValueError("probe fault")
+
+        def recording_activity(*args, **kwargs):
+            calls["activity"].append(args[0] if args else "")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "read_state": lambda repo: {},
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "settings",
+                                          faulting_settings, create=True))
+        patchers.append(mock.patch.object(controller_mod, "activity", recording_activity))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertFalse(fake.draining, "a faulting probe must not begin the drain")
+        self.assertEqual(calls["write"], [], "no deploying intent may be recorded")
+        self.assertIn("deploy.probe_failed", calls["activity"],
+                      "a faulting probe leg must be recorded, not swallowed")
+
+
+class SafePointRestartReconcileTests(unittest.TestCase):
+    """C5 restart leg (deploying-state-unrecoverable): a stale deploying record
+    left by a crash between record and request must not suppress the safe point."""
+
+    def test_a_restart_against_a_stale_deploying_record_re_fires(self):
+        """C5: a fresh controller consumes the stale record and re-fires."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {"state": "deploying", "target": "t" * 40}}
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(
+            controller_mod, "request_deploy",
+            lambda *args, **kwargs: calls["request"].append(args)))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertGreaterEqual(len(calls["request"]), 1,
+                                "a restart against a stale deploying record must re-fire")
+        self.assertTrue(calls["write"],
+                        "the stale record must be reconciled durably")
+
+
+class SafePointRetryBackoffTests(unittest.TestCase):
+    """C5 pacing leg (failed-request-retry-unbacked): a failed request paces
+    the next probe instead of looping at the fixed cadence."""
+
+    def test_a_failed_request_extends_the_probe_cadence_past_the_fixed_tick(self):
+        """C5: after a failed request the probe timer exceeds DEPLOY_PROBE_SECONDS."""
+        import time
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: {},
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", failing_request))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        remaining = fake.deploy_probe_at - time.monotonic()
+        self.assertEqual(len(calls["request"]), 1,
+                         "the failed request must fire exactly once here")
+        self.assertGreater(remaining, controller_mod.DEPLOY_PROBE_SECONDS,
+                           "a failed request must back the next probe off past the fixed cadence")
+
+
+class FallbackAttachBranchTests(unittest.TestCase):
+    """C5 attach branch (fallback-attach-branch-unpinned): a deploy module
+    naming neither request entry still resolves to the attached named refusal,
+    so removing the setattr cannot ship silently."""
+
+    def test_a_module_naming_neither_entry_resolves_to_the_attached_refusal(self):
+        """C5: both names absent resolves through the attach branch; refusal exact."""
+        from unittest import mock
+        from sofa import deploy as deploy_module
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C5 trigger seam must exist")
+        with mock.patch.object(deploy_module, "request_deploy", None, create=True), \
+                mock.patch.object(deploy_module, "request", None, create=True):
+            action = controller_mod._deploy_request_action()
+        self.assertIs(action, controller_mod._deploy_request_fallback,
+                      "the attached fallback must be what the disjunction resolves to")
+        with self.assertRaises(controller_mod.Refused) as caught:
+            action("REPO")
+        self.assertEqual(str(caught.exception), "deploy module has no request entry point",
+                         "the refusal must name the missing entry point exactly")
+
+
 if __name__ == "__main__":
     unittest.main()
