@@ -207,9 +207,11 @@ def check_verification(output, defined, records=None):
 
 
 def criterion_failures(output, records=None):
-    """Every non-pass criterion, and every pass an executed record contradicts, with its own evidence.
+    """Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.
 
-    A fixed "unmet criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is
+    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-the-acceptance-tests clause,
+    so the reason names the integrity problem as well as each criterion's own evidence. A fixed "unmet
+    criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is
     what the next turn or the operator needs (implement.Worker.verification_failures keeps the same shape). A
     contradicted pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case
     this change exists to catch collapsed to "no criterion verdict" — no id, no run behind it.
@@ -673,6 +675,9 @@ class Delivery:
             # records let verify-done's gate catch a verdict that contradicts what actually ran, and are bound
             # to the head that ran them. A criterion that cannot run is recorded not-run, never a pass, and no
             # criterion is run at all when the checks failed above.
+            # Resolved at call time through ``checks`` on purpose: the conformance cases patch
+            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module.
+            # Hoisting this import would silently change which call those tests intercept.
             from .checks import run_criteria
             executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
             rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
@@ -682,6 +687,10 @@ class Delivery:
             # The records check-build stored are the run behind each verdict: a pass (or unverifiable) over an
             # executed record with a nonzero exit is contradicted, never accepted as done.
             records = (d.get("criterion_records") or {}).get("records")
+            if (d.get("criterion_records") or {}).get("head") != head:
+                # Records bound to another revision describe a run that is not this head. Treat them as the
+                # absent records a caller with no run holds, so a stale cross-check never decides this revision.
+                records = None
             context.update(checks=d["precheck"], guards=d["guards"], criterion_records=records)
             out = invoke(step)
             d["verification"] = dict(out, head=head)
