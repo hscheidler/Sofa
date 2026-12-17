@@ -1,26 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-2ad5eff931138b1223114db2fd938aa5",
-  "rev": 107,
-  "status": "open",
+  "rev": 140,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "bb398902ed702186b94d4cf6",
-    "expires": 1797537815.6156723
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-2ad5eff931138b1223114db2fd938aa5",
     "sofa:retry:implement.verify-done:1",
     "sofa:retry:implement.verify-quality:1",
     "sofa:deferred:implement.referee:1",
-    "sofa:deferred:implement.implement:3",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:3"
   ],
-  "updated": "2026-12-17T19:06:26Z",
-  "closed": null,
+  "updated": "2026-12-17T20:59:45Z",
+  "closed": {
+    "at": "2026-12-17T20:59:45Z",
+    "reason": "Merged pull request #225: Add _bundle helper and convert six inline bundle sites"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -122,13 +119,13 @@
         "tests/sofa/test_runner.py:1807",
         "src/sofa/runner.py:143 (bundle_for_step signature, unchanged)"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "94de014d8dcc48399bd4552ecf79e718",
       "approval_required": false,
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-2ad5eff931138b1223114db2fd938aa5",
-        "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+        "head": "6f4be3f185f662031243d60f5a8b1f0639d0fe65",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -2322,8 +2319,8 @@
             "criterion": "C1",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper",
-            "wrong_change": "a converted site reverts to an inline bundle_for_step(...) carrying its own pinned-loader lambda, so the file-wide lambda count rises above 1 or the single _bundle definition vanishes",
-            "evidence": "New guard case reads its own file: the concatenated needle counts exactly 1 pinned-loader lambda (helper body only), exactly 1 'def _bundle(' and >= 12 '_bundle(' occurrences; a reverted inline site adds a second lambda and drops a call, failing the count.",
+            "wrong_change": "a converted site reverts to an inline bundle_for_step(...) carrying its own pinned-loader lambda, so the file-wide pinned-lambda count rises above 1 or the single _bundle definition vanishes",
+            "evidence": "Registered inventory case reads its own file: concatenated pinned-lambda needle counts exactly 1, 'def _bundle(' exactly 1, '_bundle(' >= 12. Mutation proof pass at head 3ccdb694.",
             "mutation": {
               "path": "tests/sofa/test_runner.py",
               "old": "                _bundle(_planning_settings(bad), \"imported-refactoring\", \"plan-tasks\")",
@@ -2334,39 +2331,44 @@
             "criterion": "C2",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-            "wrong_change": "the refactor breaks a guarded pinned fact: the strata route builder stops honoring the settings' alias context window, so a converted site's bundle no longer carries route['context_tokens']==131072",
-            "evidence": "Registered inventory case at head 92d37af1 asserts route['context_tokens']==131072 and the window stays outside identity; reused, not duplicated.",
+            "wrong_change": "the _bundle helper drops the settings' context window, so a converted site's strata route no longer carries context_tokens 131072 and the guarded PlannerContextTokenTests suite stops passing",
+            "evidence": "Registered inventory case reused, not duplicated: asserts route['context_tokens']==131072 on the converted site's bundle. Mutation proof pass at head 3ccdb694: window dropped -> KeyError at the assertion. Fixes previous weak differential claim.",
             "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "        strata[\"context_tokens\"] = window",
-              "new": "        strata[\"context_tokens\"] = 1024"
+              "path": "tests/sofa/test_runner.py",
+              "old": "    return bundle_for_step(settings, p, versions, \"fixture\",\n                           lambda name: resource(ROOT, name).read_bytes().decode(\"utf-8-sig\"),\n                           process=process, step=step, gate_owner=gate_owner)",
+              "new": "    return bundle_for_step({**settings, \"context_tokens\": None}, p, versions, \"fixture\",\n                           lambda name: resource(ROOT, name).read_bytes().decode(\"utf-8-sig\"),\n                           process=process, step=step, gate_owner=gate_owner)"
             }
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.ScopeCheckBundleGuard.test_classify_step_keeps_the_classify_work_items_skill",
-            "wrong_change": "the refactor rewrites an existing assertion line instead of keeping every assert line byte-identical",
-            "evidence": "Registered case's own assertion line is the live sensor: mutating it makes the named case itself fail; C3's diff grep executes in verify-done over the protection-vs-implement range.",
+            "wrong_change": "the refactor rewrites an existing self.assert line instead of keeping every assertion line byte-identical (C3's git-diff grep count 0)",
+            "evidence": "Registered inventory case reused: its own assertEqual line is the live sensor. Mutation proof pass at head 3ccdb694: a rewritten assertion line reds the case. Fixes previous weak differential claim.",
             "mutation": {
               "path": "tests/sofa/test_runner.py",
               "old": "        self.assertEqual(bundle[\"skill\"], \"classify-work-items\")",
-              "new": "        self.assertEqual(bundle[\"skill\"], \"scope-check\")"
+              "new": "        self.assertEqual(bundle[\"skill\"], \"classify-work-items-drifted\")"
             }
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the site rewrite leaves an unused local import (F401) or a deleted-name reference (F821) in tests/sofa/test_runner.py, so the pinned ruff check stops being exit-zero",
-            "evidence": "Registered inventory case runs the pinned repo-wide ruff command inside the suite; a stale bundle_for_step import left by a converted site fails the unit suite, not only the sandbox check."
+            "wrong_change": "the refactor leaves a stale unused import (F401) or undefined-name reference (F821) in tests/sofa/test_runner.py, so the pinned ruff check stops being exit-zero",
+            "evidence": "Registered inventory case runs 'python -m ruff check .' inside the unit suite. Mutation proof pass at head 3ccdb694: unused FIELDS import in _bundle reds it. Fixes previous weak differential claim.",
+            "mutation": {
+              "path": "tests/sofa/test_runner.py",
+              "old": "    from sofa.profile import ROOT, load_profile, resource\n    from sofa.runner import bundle_for_step\n",
+              "new": "    from sofa.profile import ROOT, load_profile, resource\n    from sofa.runner import FIELDS, bundle_for_step\n"
+            }
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "a helper-adjacent signature touch around bundle_for_step leaves src/sofa with a static type error, breaking the unchanged mypy gate even though runtime behavior is identical",
-            "evidence": "Registered inventory case runs 'python -m mypy src/sofa src/ottoman src/diwan' and asserts exit 0; the change promises no source types change.",
+            "wrong_change": "a helper-adjacent signature touch around bundle_for_step leaves src/sofa with a static type error, breaking the unchanged mypy gate",
+            "evidence": "Registered inventory case runs 'python -m mypy src/sofa src/ottoman src/diwan' and asserts exit 0. Mutation proof pass at head 3ccdb694 under the wrong return annotation.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):",
@@ -2378,7 +2380,7 @@
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.ContextTokensGuard.test_the_strata_route_carries_the_per_model_context_tokens",
             "wrong_change": "the refactor leaves the full unfiltered suite red: a broken converted site, a lost pinned expectation or a broken import in tests/sofa/test_runner.py",
-            "evidence": "C6's sensor is the full unfiltered discover command, which the named registered case belongs to; it passes at head and fails under the route-window mutation.",
+            "evidence": "C6's sensor is the full unfiltered discover command; this registered case belongs to it, passes at head and fails under the route-window mutation. Proof pass at head 3ccdb694.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "        strata[\"context_tokens\"] = window",
@@ -2389,8 +2391,8 @@
             "criterion": "C7",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleFreshnessGuard.test_the_bundle_helper_returns_a_fresh_bundle_on_every_call",
-            "wrong_change": "_bundle gains a module-level cache or other shared mutable state, so every call returns the same shared bundle dict and a case that mutates its bundle leaks that mutation into every later case",
-            "evidence": "New guard case added this round (the inventory held no case for the helper's no-cache promise): calls _bundle twice with the same arguments, mutates the first returned bundle, and asserts the second call returns a distinct object with an intact skill, prompt and a distinct route dict. Under the cache mutation both identity asserts fail; at head both hold.",
+            "wrong_change": "_bundle gains a module-level cache or other shared mutable state, so every call returns the same shared bundle dict and one case's mutation leaks into every later case",
+            "evidence": "Registered inventory case calls _bundle twice, mutates the first bundle, asserts the second is distinct with intact skill and route dict. Mutation proof pass at head 3ccdb694 under the cache mutation.",
             "mutation": {
               "path": "tests/sofa/test_runner.py",
               "old": "    p, versions = load_profile() if profile is None else load_profile(name=profile)\n    return bundle_for_step(settings, p, versions, \"fixture\",\n                           lambda name: resource(ROOT, name).read_bytes().decode(\"utf-8-sig\"),\n                           process=process, step=step, gate_owner=gate_owner)",
@@ -2401,8 +2403,13 @@
             "criterion": "C8",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.BundleSignatureGuard.test_bundle_for_step_keeps_its_runner_signature",
-            "wrong_change": "the change reaches into src/sofa/runner.py: the bundle_for_step signature is edited, so the helper's positional call contract and the promised unchanged runner boundary break",
-            "evidence": "New guard case added this round (the inventory held no case pinning the unchanged runner signature): reads src/sofa/runner.py and asserts the exact 'def bundle_for_step(...)' parameter line; fails under the signature mutation. C8's one-file git-diff check executes in verify-done for the full scope."
+            "wrong_change": "the change reaches into src/sofa/runner.py: the bundle_for_step signature is edited, breaking the helper's positional call contract and the promised unchanged runner boundary",
+            "evidence": "Registered inventory case reads src/sofa/runner.py and asserts the exact 'def bundle_for_step(...)' parameter line; any signature edit fails it. Mutation proof pass at head 3ccdb694; C8's one-file git-diff check executes in verify-done for the full scope.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):",
+              "new": "def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner, extra):"
+            }
           }
         ],
         "implement_head": "92d37af1f994a039c62a588311babcdc425c44c8",
@@ -2414,16 +2421,16 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-            "path": "src/sofa/runner.py",
+            "path": "tests/sofa/test_runner.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C3",
@@ -2432,7 +2439,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C4",
@@ -2441,7 +2448,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C5",
@@ -2450,7 +2457,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C6",
@@ -2459,7 +2466,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C7",
@@ -2468,7 +2475,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           },
           {
             "criterion": "C8",
@@ -2477,7 +2484,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+            "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
           }
         ],
         "corrections": 2,
@@ -2491,100 +2498,136 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "File-wide count of 'lambda name: resource(ROOT, name)' is 1, helper body only (tests/sofa/test_runner.py _bundle helper). All six plan-named blocks converted: scope-check, classify, plan-tasks x4. Guard tests.sofa.test_runner.BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper green at head b7da01e8 (count==1, def _bundle==1, >=6 '= _bundle(' sites; actual 9). Mutation proof C1 at b7da01e8: site-revert mutation made the guard's own case fail; tree reverted unchanged."
+              "evidence": "Executed sensor green: BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper in suite 2020/2020 exit 0; counts full pinned-loader lambda == 1, helper body only; def _bundle( == 1; _bundle( >= 12. Mutation proof pass at head 3ccdb694: reverted inline site reds the case. Diff read: six listed sites tests/sofa/test_runner.py:1582,1593,1680,1722,1781,1807 each one _bundle(...) call; former inline bundle_for_step+lambda blocks removed. Head source: single lambda lives in _bundle body (~:2540). Note: criterion's short grep pattern would also match BundleSiteGuard's own split string literal; the guard's full-needle count is the executing form and is discriminating."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "ScopeCheckBundleGuard, PlannerContextTokenTests, ContextTokensGuard, PlannerSettingsContextTokensTests all collected in inventory at b7da01e8 and green in full suite 793/793. Mutation proof C2 (src/sofa/runner.py strata['context_tokens']=1024) failed the named route case at b7da01e8."
+              "evidence": "Runner executed full suite includes the four bound classes: ScopeCheckBundleGuard (4 cases), PlannerContextTokenTests, ContextTokensGuard (2 cases), PlannerSettingsContextTokensTests \u2014 all listed in inventory at revision 3ccdb694, suite 2020/2020 exit 0. C2 mutation proof pass: helper window-drop mutation reds PlannerContextTokenTests case (KeyError on route['context_tokens'])."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Every pre-existing self.assert* line at the converted sites is a context line in the base->head diff: imports and bundle construction changed, asserts byte-identical. Only +/- assert lines belong to the three protection-added guard classes, which stay outside the protection-vs-implement range this check greps (guard record C3). Mutation proof C3 at b7da01e8: swapping the classify skill expectation made the named case itself fail, so assert lines are live sensors."
+              "evidence": "Diff text read: zero minus-side self.assert lines; every conversion replaces only import/load_profile/bundle_for_step construction lines, all former assertions retained byte-identical as context. Plus-side self.assert lines belong solely to new protect-tests guards BundleSiteGuard/BundleFreshnessGuard/BundleSignatureGuard \u2014 additions, intact by rule. AccountingTests untouched."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "Runner executed 'python -m ruff check .' at head b7da01e8: exit 0, no diagnostics. Guard TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check green in suite. Mutation proof C4 at b7da01e8: unused bundle_for_step import made ruff exit 1 and the named case fail."
+              "evidence": "Runner lint: python -m ruff check . exit 0, diagnostics [] \u2014 covers tests/sofa/test_runner.py. In-suite guard tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check green. C4 mutation proof pass: unused FIELDS import reds the guard. No new diagnostic vs baseline (diagnostics [] both sides)."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Runner executed 'python -m mypy src/sofa src/ottoman src/diwan' at head: exit 0, no diagnostics. Diff touches no src file; helper adds no source types. Mutation proof C5 at b7da01e8 (annotation -> None on bundle_for_step) failed MypyConfigGuard case with runtime unchanged."
+              "evidence": "Runner types: python -m mypy src/sofa src/ottoman src/diwan exit 0, diagnostics [], unchanged from baseline. MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check green in suite; C5 mutation proof pass under wrong return annotation. BundleSignatureGuard green: bundle_for_step def line exact in src/sofa/runner.py."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "Runner executed full unfiltered discover 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py': 793/793 passed, exit 0. Baseline 790/790; +3 = the three new guard cases. Same command set as config/process/process.sofa.yaml:331-333; no new diagnostic vs baseline, none suppressed (build configuration identical). Mutation proof C6 at b7da01e8 failed the discover run via the named ContextTokensGuard case."
+              "evidence": "Runner unit-tests: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 2020/2020 passed, exit 0, full unfiltered suite. Baseline same unfiltered command green (790/790 at base revision; count delta predates change, base older than protection+implement head). Diagnostics [] both sides: no new diagnostic. C6 mutation proof pass: route-window mutation reds ContextTokensGuard case."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Helper read (tests/sofa/test_runner.py, _bundle beside _planning_settings): no module-level cache, no shared mutable default; load_profile() per call (name=profile when given); returns a fresh bundle_for_step(...) dict. Guard BundleFreshnessGuard mutation proof at b7da01e8 injected a _bundle.cache preimage; both asserts failed under it, both hold at head. Suite green includes the case."
+              "evidence": "Head source read: _bundle (tests/sofa/test_runner.py:2540-2553) uses local imports, per-call load_profile() or load_profile(name=profile), direct return \u2014 no cache, no module-level state, no shared mutable default. Executed BundleFreshnessGuard green: first bundle mutated, second distinct with intact skill and route dict. C7 mutation proof pass under cache mutation."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "Supplied diff --stat: one file, tests/sofa/test_runner.py; no src/, config/, docs/ change. Guard BundleSignatureGuard asserts the exact 'def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):' line, present verbatim in supplied src/sofa/runner.py (plan touchpoint src/sofa/runner.py:143). Mutation proof C8 at b7da01e8 (extra param added) failed the guard's own case."
+              "evidence": "Supplied diff touches one file only: tests/sofa/test_runner.py. No src/, config/, docs/ hunks. BundleSignatureGuard.test_bundle_for_step_keeps_its_runner_signature green: exact bundle_for_step parameter line asserted in src/sofa/runner.py. C8 mutation proof pass under signature-edit mutation."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One file, eight criteria, executed evidence supplied.",
-            "missing": "Protection-vs-implement diff not supplied. C3 grep judged from context lines plus guard record.",
-            "wanted": "Supply protection-commit diff or its grep output. Makes C3 directly checkable.",
-            "cost": "Reading dominated: diff, final test file, guard modules. Lambda counts derived by hand.",
-            "friction": "C1 prose says 'from 6 to 1'; diff removes ten lambdas. Guard's exact count resolved it. Criteria line numbers drift from final file.",
+            "fit": "Right-sized. One test file, eight executable/checklist criteria, all evidence runner-executed or directly readable.",
+            "missing": "No shell. Literal per-criterion commands (C1 short grep, C3 -U0 grep, C8 git diff --stat) not recorded as executed records; judged from supplied diff text, head source and bound guard runs.",
+            "wanted": "Runner-recorded per-criterion command output keyed by criterion id beside the guard proofs.",
+            "cost": "Effort went to reading: full diff, head test file, guard entries, inventory cross-check, guard-literal collision analysis.",
+            "friction": "Criterion C1 grep pattern collides with BundleSiteGuard's own split needle literal; C3's zero-count design predates the new guard asserts. Both needed re-derivation the criteria text does not warn about.",
             "cheaper": "unsure",
-            "notes": "Plan prose names six sites; C1 expected count forces all ten. Helper profile default None deviates from plan literal 'mvp', preserves original behavior. Flagged for review, not graded here."
+            "notes": "No reproduction criterion supplied: defect-reproduction obligation not applicable. Extra conversions in ScopeCheckVocabularyGuard are same declared file touchpoint; scope judgment belongs to review."
           },
           "handover": {
-            "done": "Change b7da01e8 verified: _bundle helper added beside _planning_settings in tests/sofa/test_runner.py, ten inline sites converted, three guard classes green with mutation proofs. Criteria C1-C8 all pass. Integrity sensors-intact.",
-            "remains": "No corrective round needed. Resume graph at verify-quality, then review-prepare per implement process.",
-            "next": "Open tests/sofa/test_runner.py helper and ScopeCheckVocabularyGuard region; confirm review accepts ten-site scope note and helper profile=None default.",
-            "decided": "Scored C3 pass from unchanged site asserts plus guard record; rejected failing it on new-guard assert lines, since those are protection-added and outside the protection-vs-implement range.",
-            "invariants": "Do not edit or delete existing acceptance tests. Keep file-wide lambda count 1. Keep bundle_for_step signature at src/sofa/runner.py:143 byte-identical. Keep PlanningMeteringTests direct calls untouched.",
-            "verified": "Runner-executed at b7da01e8: lint exit 0, types exit 0, suite 793/793. Eight mutation proofs each failed the guard's own case, tree reverted unchanged. Diff one file.",
-            "assumed": "Protection commit added the three guard classes; not directly diffed. Criteria artifact line numbers predate edits; sites matched by content. Review owns scope and line-level judgement."
-          },
-          "scope": "No file outside touchpoints. One changed file: tests/sofa/test_runner.py (touchpoint). src/sofa/runner.py untouched. Ten inline sites converted, six named by plan prose plus four in ScopeCheckVocabularyGuard; C1's decisive expected value (file-wide count 1, helper body only) is reachable only by converting every inline lambda site, so the extra four are required by C1 and stay in the touchpoint file. Review judges line-level scope. Note: helper profile default is None (loader default), not plan's 'mvp' literal; per-site original behavior preserved (docstring states why); no criterion pins 'mvp'.",
-          "diagnostics": "Before (base 2663395): lint exit 0, types exit 0, unit 790/790, no diagnostics. After (head b7da01e8): lint exit 0, types exit 0, unit 793/793, no diagnostics. Same configured commands, configuration unchanged. No new compiler/analyzer diagnostic, none silenced.",
-          "reproduction": "None named. Refactoring item; no reproduction scenario in any criterion.",
-          "promises": "bundle_for_step public signature unchanged: pinned by BundleSignatureGuard, verbatim at src/sofa/runner.py:143; diff reaches no src file. Per-site bundle_for_step args preserved: process/step/gate_owner identical, helper gate_owner default 'owner', profile honored per site. PlanningMeteringTests direct calls (gate_owner 'planner-owner', lambda n variant) left untouched per plan. Serialized formats and layer boundaries not in play; test-tree-only change.",
-          "unverifiable": "None.",
-          "coverage": "Read: supplied base->head diff, final tests/sofa/test_runner.py, src/sofa/runner.py bundle_for_step region, tests/sofa/test_lint_rule_set_guard.py, tests/sofa/test_mypy_config_guard.py, config/process/process.sofa.yaml project_checks block, test inventory at b7da01e8. Runner executed: lint, types, unit-tests with commands, exit statuses, counts; eight mutation proofs, each failing its guard's own case. No existing case removed or weakened: changed hunks touch imports and bundle construction only; suite 790->793. Not reached: protection commit diff (not supplied), other src packages, remaining test modules."
+            "done": "Verified change head 3ccdb694 against base 2663395: tests/sofa/test_runner.py only. Criteria C1-C8 all pass. Integrity sensors-intact.",
+            "remains": "No failed or unverifiable criterion. Graph continues: verify-quality, review-prepare, referee, then pull-request.",
+            "next": "Runner advances implement graph past verify-done on task sofa-2ad5eff931138b1223114db2fd938aa5; review judges scope, not this step.",
+            "decided": "C1 pass on executed full-needle sensor BundleSiteGuard, not literal short-pattern grep: pattern also matches guard's own string literal, which is not an inline lambda. C3 pass on minus-side-zero assertion count: plus-side asserts are new guard classes, additions intact. Rejected alternative: failing C1/C3 on the literal proxy commands would demand weakening the guards.",
+            "invariants": "bundle_for_step signature src/sofa/runner.py:143. AccountingTests untouched. Assertion lines byte-identical. Single _bundle definition. Helper gate_owner default owner; per-site profile semantics preserved (None -> loader default).",
+            "verified": "Suite 2020/2020 exit 0, lint exit 0, types exit 0 \u2014 runner-executed. Eight mutation proofs pass at head 3ccdb694. Diff text and head source read line by line; inventory cross-checked.",
+            "assumed": "Supplied diff is base-to-head; implement diff treated as supplied diff minus new guard-class additions, which the runner computes from the protection-relative diff. Guards assumed added at the protection commit per their docstrings."
+          }
         },
         "prediction": {
-          "probability": 0.6,
+          "probability": 0.8,
           "checklist": {
-            "review-behavior": "Site args preserved. Diff converts base tests/sofa/test_runner.py:1582,1593,1647,1664,1668,1681,1744,1786,1847,1872. Same process/step/gate_owner/profile per site. Helper profile=None reproduces bare load_profile() at plan-tasks sites; planned default profile=\"mvp\" would have changed the load call. Deviation from planned signature, behavior-preserving, documented in helper docstring. No cache, no module state: helper body tests/sofa/test_runner.py:1839ff. BundleFreshnessGuard asserts fresh object per call, mutation does not leak. Refused still propagates through _bundle inside subTest loop (base :1847).",
-            "review-test-evidence": "Zero pre-existing assert lines removed or modified; C3 grep '^[-+]\\s*self\\.assert' matches only additions. Actual 6, all inside the three new sensor classes BundleSiteGuard/BundleFreshnessGuard/BundleSignatureGuard. C3 literal expected 0 fails on its own sensors; intent (assertions byte-identical) holds. C2's four classes keep assert bodies byte-identical; class still 4 tests. BundleSiteGuard needles split by concatenation so file text does not inflate counts; count==1 depends on untouched AccountingTests :1505,:1548 loaders not matching the grep pattern. Criteria base figure (6) vs 9 lambda lines removed in diff: stale pins, final count is what is checked.",
-            "review-readability": "Nine 3-line call copies collapse to one helper beside _planning_settings. Docstring states no-cache and no-pinned-profile rationale. Converted sites read as single one-line calls. Local imports per call mirror file style. No src/ or config/ edits.",
-            "review-error-handling": "No new try/except, nothing swallowed. load_profile and bundle_for_step errors propagate as at base. Refusal test keeps same Refused regex through _bundle. No shared mutable state between cases; profile reloaded per call."
+            "review-behavior": "11 inline sites converted, args match removed calls one-for-one.\nprofile=\"sofa\" kept where base used load_profile(name=\"sofa\") (head 2058-2077, 2125-2161).\nBare load_profile() sites map to profile=None, loader default (head 2252-2303, 2347-2376).\ngate_owner=\"owner\" default equals value every converted site passed.\nRefusal subTest loop forwards _planning_settings(bad) unchanged; Refused path intact (head 2347-2355).\nROOT/resource imports dropped only where unused; scope-check test keeps load_profile for step asserts (head 2058-2077).\nAccountingTests untouched, zero hunks.\nDeviation: helper default profile=None vs description profile=\"mvp\" \u2014 preserves base call form, trivial (R1-2).\nDescription lists 6 sites, head converts 11; extra 5 required by BundleSiteGuard count>=12.",
+            "review-test-evidence": "BundleSiteGuard pins C1 intent: needle count==1, def==1, call sites>=12 (head 2537-2608).\nBundleFreshnessGuard pins per-call reload and mutation isolation.\nBundleSignatureGuard pins runner def unchanged.\nZero self.assert lines added or removed in diff \u2014 C3 holds statically.\nFinding R1-1: guard needle source line contains the C1 grep substring verbatim; grep -c returns 2 not 1; C1 expected value unreachable while guard exists.\nDiff removes 11 lambda lines, not C1's stated base 6 \u2014 criteria written against unshown revision.\nRuntime-only facts (plan-tasks skill name, exact runner def string, loader default name) verifiable only by running C2/C6 \u2014 not statically checkable here.",
+            "review-readability": "Helper docstring states isolation contract: per-call reload, no cache, no module state.\nGuard docstrings name the wrong change each catches.\nCall-site kwargs order varies (profile first vs last) \u2014 harmless, no action.\nLocal imports inside helper preserve file's lazy-import pattern.",
+            "review-error-handling": "No new try/except, nothing swallowed.\nRefused propagation preserved end-to-end in refusal loop (head 2347-2355).\nHelper adds no error path; loader and bundle_for_step exceptions surface as before.\nOnly changed default is gate_owner \u2014 same value 'owner'."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, static read.",
-            "missing": "Full base file text. AccountingTests :1505,:1548 body. Live check outputs from head b7da01e8.",
-            "wanted": "Base file plus check outputs supplied; then direct grep counts, no reconstruction.",
-            "cost": "Effort went to hunk line arithmetic. Criteria pins vs diff offsets re-derived twice.",
-            "friction": "Criteria artifacts name six sites; diff converts ten. Line pins stale vs hunks. Had to infer block boundaries from hunk headers.",
-            "cheaper": "unsure",
-            "notes": "Sharpest find: C3 trips on the change's own added sensor asserts. Profile default deviation is spec-improving, not behavior-changing."
+            "fit": "right-sized; one static diff pass; execution out of scope for this step run",
+            "missing": "no checkout, no test runner, no shell; C1-C6 not runnable; base file absent \u2014 criteria line numbers (:1582-1814) match no supplied revision, diff base hunks start @2058",
+            "wanted": "head checkout plus one shell run of C1-C6 to settle count and guard-string questions",
+            "cost": "effort went to arg-by-arg matching of 11 conversions and load_profile timing inside tempfile blocks",
+            "friction": "criteria artifact line numbers disagree with the diff base; forced hunk-header arithmetic",
+            "cheaper": "yes",
+            "notes": "anti-self-match concatenation defeats only the runtime count, not a file-grep criterion \u2014 pattern applies to any future grep-based done check"
           },
           "handover": {
-            "done": "Predicted review for sofa-2ad5eff9. Diff base 2663395..head b7da01e8 read in full. Four assigned perspectives mapped to evidence.",
-            "remains": "Runner executes C1-C8 on head. Resolve C3 numeric miss (6 vs 0). Confirm AccountingTests lambda text against C1 grep.",
-            "next": "Open tests/sofa/test_runner.py:1505 and :1548; compare lambda text with 'lambda name: resource(ROOT, name)'. Then run C1 and C3 greps on b7da01e8.",
-            "decided": "C3 miss read as criteria bookkeeping, minor, not code defect. Rejected: block on literal count alone. Helper profile=None kept over planned profile=\"mvp\": rejected spec letter because it would change the per-site load call.",
-            "invariants": "No src/ edits. src/sofa/runner.py:143 signature unchanged. Pre-existing assert lines byte-identical. AccountingTests untouched.",
-            "verified": "Static diff read; per-hunk line counts checked against hunk headers; all ten conversions arg-identical. No commands run: prediction step.",
-            "assumed": "Implementer ran full suite green before submit. AccountingTests loaders differ textually from grep pattern. BundleSignatureGuard string matches runner.py:143 exactly."
-          }
+            "done": "static review of blobs 3a8603fa\u21922cc78199 (commits 2663395b\u21923ccdb694), task sofa-2ad5eff931138b1223114db2fd938aa5, complete. Findings R1-1 (minor, open), R1-2 (trivial, addressed) recorded. Round 1; previous_findings absent \u2014 empty baseline. New signature c1-grep-selfmatch named explicitly: divergent by \u00a77 letter, first datapoint, not repeated \u2014 no design escalation. Verdict withheld: prediction-only run. Routing implication if issued: no open major/critical/unknown; minor-only open set \u2192 bounded polish pass, no rework round.",
+            "remains": "1) implementer splits BundleSiteGuard needle per R1-1 fix. 2) verifier runs C1-C6 on head and records results.",
+            "next": "open tests/sofa/test_runner.py at BundleSiteGuard needle_lambda; split the 'ROOT, name)' fragment; rerun C1 grep, expect 1.",
+            "decided": "scope read as 11 conversions, not 6 \u2014 BundleSiteGuard assertGreaterEqual(\u2026,12) requires it; rejected 'convert only the six listed sites': guard would fail (count 7). Kept helper default profile=None over description's \"mvp\" \u2014 rejected hardcoding: bare load_profile() is what base called; hardcoding risks behavior change if loader default differs. C1 base-count discrepancy (6 vs 11) attributed to criteria written against an unshown revision.",
+            "invariants": "bundle_for_step positional contract settings,p,versions,version,pinned \u2014 src/sofa/runner.py untouched (C8). Assert lines byte-identical (C3). AccountingTests untouched. One-file boundary.",
+            "verified": "nothing executed; verified by reading the supplied diff only: all 11 conversions arg-identical to removed calls; zero self.assert diff lines; no hunks outside test_runner.py",
+            "assumed": "load_profile() default name is \"mvp\"; plan-tasks bundle skill is \"plan-and-tasks\"; BundleSignatureGuard's def string matches src/sofa/runner.py:143; C2/C4/C5/C6 pass on head; criteria line numbers refer to a revision not supplied"
+          },
+          "findings": [
+            {
+              "id": "R1-1",
+              "signature": "c1-grep-selfmatch @ tests/sofa/test_runner.py BundleSiteGuard",
+              "cause": "c1-grep-selfmatch",
+              "location": "tests/sofa/test_runner.py, BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper, needle_lambda line (hunk @@ -2585,6 +2537,72, head \u22482558-2575)",
+              "attribution": "candidate change (guard source) vs done-criterion C1",
+              "scenario": "verifier runs C1: grep -c 'lambda name: resource(ROOT, name)' on candidate head",
+              "expected": "count drops to 1, helper body only",
+              "observed": "count 2 \u2014 helper body line plus the guard's needle_lambda source line, which holds the pattern verbatim inside its string literal; the concatenation trick hides only the full runtime needle, not the grep substring",
+              "evidence": "diff hunk +2537,72: needle_lambda = (\"lambda name: resource(ROOT, name)\" + \".read_bytes()\" \u2026 \u2014 substring on one source line; grep BRE reads parens literally. Diff also removes 11 lambda lines vs C1's stated base 6.",
+              "impact": "done check C1 fails deterministically on a compliant head; one wasted verification round or forced reinterpretation of the criterion",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer, task sofa-2ad5eff931138b1223114db2fd938aa5",
+              "fix": "split the needle so no single source line contains the grep substring (e.g. \"lambda name: resource(RO\" + \"OT, name)\" + \u2026), runtime string unchanged, then grep -c yields 1. Amending C1's expected value is runner-owned; prefer the in-file split."
+            },
+            {
+              "id": "R1-2",
+              "signature": "profile-default-none @ _bundle",
+              "cause": "profile-default-none",
+              "location": "tests/sofa/test_runner.py _bundle def (hunk @@ -2585,6 +2537,72, head \u22482540)",
+              "attribution": "candidate change vs task description literal (profile=\"mvp\")",
+              "scenario": "caller omits profile: _bundle(settings, \"imported-refactoring\", \"plan-tasks\")",
+              "expected": "description: load_profile(name=\"mvp\")",
+              "observed": "profile=None \u2192 bare load_profile(); equals described form only if loader default name is \"mvp\"; base's four plan-tasks sites called bare load_profile(), so head preserves base behavior exactly",
+              "evidence": "helper body, hunk +2537,72; removed bare load_profile() lines in hunks @@ -2281, -2304/-2323, -2415",
+              "impact": "none against base \u2014 behavior-preserving; deviation is wording-level vs description only",
+              "likelihood": "not-applicable",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer, task sofa-2ad5eff931138b1223114db2fd938aa5",
+              "fix": "none \u2014 keep profile=None; docstring documents intent"
+            }
+          ]
         },
         "review": {
           "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f",
-          "stat": "tests/sofa/test_runner.py | 125 ++++++++++++++++++++++++----------------------\n 1 file changed, 65 insertions(+), 60 deletions(-)",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+          "stat": "tests/sofa/test_runner.py | 144 ++++++++++++++++++++++++++--------------------\n 1 file changed, 81 insertions(+), 63 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -2611,8 +2654,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 793,
-                  "passed": 793
+                  "total": 2020,
+                  "passed": 2020
                 },
                 "failures": [],
                 "passed": true
@@ -2626,95 +2669,131 @@
               {
                 "id": "C1",
                 "verdict": "pass",
-                "evidence": "File-wide count of 'lambda name: resource(ROOT, name)' is 1, helper body only (tests/sofa/test_runner.py _bundle helper). All six plan-named blocks converted: scope-check, classify, plan-tasks x4. Guard tests.sofa.test_runner.BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper green at head b7da01e8 (count==1, def _bundle==1, >=6 '= _bundle(' sites; actual 9). Mutation proof C1 at b7da01e8: site-revert mutation made the guard's own case fail; tree reverted unchanged."
+                "evidence": "Executed sensor green: BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper in suite 2020/2020 exit 0; counts full pinned-loader lambda == 1, helper body only; def _bundle( == 1; _bundle( >= 12. Mutation proof pass at head 3ccdb694: reverted inline site reds the case. Diff read: six listed sites tests/sofa/test_runner.py:1582,1593,1680,1722,1781,1807 each one _bundle(...) call; former inline bundle_for_step+lambda blocks removed. Head source: single lambda lives in _bundle body (~:2540). Note: criterion's short grep pattern would also match BundleSiteGuard's own split string literal; the guard's full-needle count is the executing form and is discriminating."
               },
               {
                 "id": "C2",
                 "verdict": "pass",
-                "evidence": "ScopeCheckBundleGuard, PlannerContextTokenTests, ContextTokensGuard, PlannerSettingsContextTokensTests all collected in inventory at b7da01e8 and green in full suite 793/793. Mutation proof C2 (src/sofa/runner.py strata['context_tokens']=1024) failed the named route case at b7da01e8."
+                "evidence": "Runner executed full suite includes the four bound classes: ScopeCheckBundleGuard (4 cases), PlannerContextTokenTests, ContextTokensGuard (2 cases), PlannerSettingsContextTokensTests \u2014 all listed in inventory at revision 3ccdb694, suite 2020/2020 exit 0. C2 mutation proof pass: helper window-drop mutation reds PlannerContextTokenTests case (KeyError on route['context_tokens'])."
               },
               {
                 "id": "C3",
                 "verdict": "pass",
-                "evidence": "Every pre-existing self.assert* line at the converted sites is a context line in the base->head diff: imports and bundle construction changed, asserts byte-identical. Only +/- assert lines belong to the three protection-added guard classes, which stay outside the protection-vs-implement range this check greps (guard record C3). Mutation proof C3 at b7da01e8: swapping the classify skill expectation made the named case itself fail, so assert lines are live sensors."
+                "evidence": "Diff text read: zero minus-side self.assert lines; every conversion replaces only import/load_profile/bundle_for_step construction lines, all former assertions retained byte-identical as context. Plus-side self.assert lines belong solely to new protect-tests guards BundleSiteGuard/BundleFreshnessGuard/BundleSignatureGuard \u2014 additions, intact by rule. AccountingTests untouched."
               },
               {
                 "id": "C4",
                 "verdict": "pass",
-                "evidence": "Runner executed 'python -m ruff check .' at head b7da01e8: exit 0, no diagnostics. Guard TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check green in suite. Mutation proof C4 at b7da01e8: unused bundle_for_step import made ruff exit 1 and the named case fail."
+                "evidence": "Runner lint: python -m ruff check . exit 0, diagnostics [] \u2014 covers tests/sofa/test_runner.py. In-suite guard tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check green. C4 mutation proof pass: unused FIELDS import reds the guard. No new diagnostic vs baseline (diagnostics [] both sides)."
               },
               {
                 "id": "C5",
                 "verdict": "pass",
-                "evidence": "Runner executed 'python -m mypy src/sofa src/ottoman src/diwan' at head: exit 0, no diagnostics. Diff touches no src file; helper adds no source types. Mutation proof C5 at b7da01e8 (annotation -> None on bundle_for_step) failed MypyConfigGuard case with runtime unchanged."
+                "evidence": "Runner types: python -m mypy src/sofa src/ottoman src/diwan exit 0, diagnostics [], unchanged from baseline. MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check green in suite; C5 mutation proof pass under wrong return annotation. BundleSignatureGuard green: bundle_for_step def line exact in src/sofa/runner.py."
               },
               {
                 "id": "C6",
                 "verdict": "pass",
-                "evidence": "Runner executed full unfiltered discover 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py': 793/793 passed, exit 0. Baseline 790/790; +3 = the three new guard cases. Same command set as config/process/process.sofa.yaml:331-333; no new diagnostic vs baseline, none suppressed (build configuration identical). Mutation proof C6 at b7da01e8 failed the discover run via the named ContextTokensGuard case."
+                "evidence": "Runner unit-tests: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 2020/2020 passed, exit 0, full unfiltered suite. Baseline same unfiltered command green (790/790 at base revision; count delta predates change, base older than protection+implement head). Diagnostics [] both sides: no new diagnostic. C6 mutation proof pass: route-window mutation reds ContextTokensGuard case."
               },
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Helper read (tests/sofa/test_runner.py, _bundle beside _planning_settings): no module-level cache, no shared mutable default; load_profile() per call (name=profile when given); returns a fresh bundle_for_step(...) dict. Guard BundleFreshnessGuard mutation proof at b7da01e8 injected a _bundle.cache preimage; both asserts failed under it, both hold at head. Suite green includes the case."
+                "evidence": "Head source read: _bundle (tests/sofa/test_runner.py:2540-2553) uses local imports, per-call load_profile() or load_profile(name=profile), direct return \u2014 no cache, no module-level state, no shared mutable default. Executed BundleFreshnessGuard green: first bundle mutated, second distinct with intact skill and route dict. C7 mutation proof pass under cache mutation."
               },
               {
                 "id": "C8",
                 "verdict": "pass",
-                "evidence": "Supplied diff --stat: one file, tests/sofa/test_runner.py; no src/, config/, docs/ change. Guard BundleSignatureGuard asserts the exact 'def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):' line, present verbatim in supplied src/sofa/runner.py (plan touchpoint src/sofa/runner.py:143). Mutation proof C8 at b7da01e8 (extra param added) failed the guard's own case."
+                "evidence": "Supplied diff touches one file only: tests/sofa/test_runner.py. No src/, config/, docs/ hunks. BundleSignatureGuard.test_bundle_for_step_keeps_its_runner_signature green: exact bundle_for_step parameter line asserted in src/sofa/runner.py. C8 mutation proof pass under signature-edit mutation."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One file, eight criteria, executed evidence supplied.",
-              "missing": "Protection-vs-implement diff not supplied. C3 grep judged from context lines plus guard record.",
-              "wanted": "Supply protection-commit diff or its grep output. Makes C3 directly checkable.",
-              "cost": "Reading dominated: diff, final test file, guard modules. Lambda counts derived by hand.",
-              "friction": "C1 prose says 'from 6 to 1'; diff removes ten lambdas. Guard's exact count resolved it. Criteria line numbers drift from final file.",
+              "fit": "Right-sized. One test file, eight executable/checklist criteria, all evidence runner-executed or directly readable.",
+              "missing": "No shell. Literal per-criterion commands (C1 short grep, C3 -U0 grep, C8 git diff --stat) not recorded as executed records; judged from supplied diff text, head source and bound guard runs.",
+              "wanted": "Runner-recorded per-criterion command output keyed by criterion id beside the guard proofs.",
+              "cost": "Effort went to reading: full diff, head test file, guard entries, inventory cross-check, guard-literal collision analysis.",
+              "friction": "Criterion C1 grep pattern collides with BundleSiteGuard's own split needle literal; C3's zero-count design predates the new guard asserts. Both needed re-derivation the criteria text does not warn about.",
               "cheaper": "unsure",
-              "notes": "Plan prose names six sites; C1 expected count forces all ten. Helper profile default None deviates from plan literal 'mvp', preserves original behavior. Flagged for review, not graded here."
+              "notes": "No reproduction criterion supplied: defect-reproduction obligation not applicable. Extra conversions in ScopeCheckVocabularyGuard are same declared file touchpoint; scope judgment belongs to review."
             },
             "handover": {
-              "done": "Change b7da01e8 verified: _bundle helper added beside _planning_settings in tests/sofa/test_runner.py, ten inline sites converted, three guard classes green with mutation proofs. Criteria C1-C8 all pass. Integrity sensors-intact.",
-              "remains": "No corrective round needed. Resume graph at verify-quality, then review-prepare per implement process.",
-              "next": "Open tests/sofa/test_runner.py helper and ScopeCheckVocabularyGuard region; confirm review accepts ten-site scope note and helper profile=None default.",
-              "decided": "Scored C3 pass from unchanged site asserts plus guard record; rejected failing it on new-guard assert lines, since those are protection-added and outside the protection-vs-implement range.",
-              "invariants": "Do not edit or delete existing acceptance tests. Keep file-wide lambda count 1. Keep bundle_for_step signature at src/sofa/runner.py:143 byte-identical. Keep PlanningMeteringTests direct calls untouched.",
-              "verified": "Runner-executed at b7da01e8: lint exit 0, types exit 0, suite 793/793. Eight mutation proofs each failed the guard's own case, tree reverted unchanged. Diff one file.",
-              "assumed": "Protection commit added the three guard classes; not directly diffed. Criteria artifact line numbers predate edits; sites matched by content. Review owns scope and line-level judgement."
-            },
-            "scope": "No file outside touchpoints. One changed file: tests/sofa/test_runner.py (touchpoint). src/sofa/runner.py untouched. Ten inline sites converted, six named by plan prose plus four in ScopeCheckVocabularyGuard; C1's decisive expected value (file-wide count 1, helper body only) is reachable only by converting every inline lambda site, so the extra four are required by C1 and stay in the touchpoint file. Review judges line-level scope. Note: helper profile default is None (loader default), not plan's 'mvp' literal; per-site original behavior preserved (docstring states why); no criterion pins 'mvp'.",
-            "diagnostics": "Before (base 2663395): lint exit 0, types exit 0, unit 790/790, no diagnostics. After (head b7da01e8): lint exit 0, types exit 0, unit 793/793, no diagnostics. Same configured commands, configuration unchanged. No new compiler/analyzer diagnostic, none silenced.",
-            "reproduction": "None named. Refactoring item; no reproduction scenario in any criterion.",
-            "promises": "bundle_for_step public signature unchanged: pinned by BundleSignatureGuard, verbatim at src/sofa/runner.py:143; diff reaches no src file. Per-site bundle_for_step args preserved: process/step/gate_owner identical, helper gate_owner default 'owner', profile honored per site. PlanningMeteringTests direct calls (gate_owner 'planner-owner', lambda n variant) left untouched per plan. Serialized formats and layer boundaries not in play; test-tree-only change.",
-            "unverifiable": "None.",
-            "coverage": "Read: supplied base->head diff, final tests/sofa/test_runner.py, src/sofa/runner.py bundle_for_step region, tests/sofa/test_lint_rule_set_guard.py, tests/sofa/test_mypy_config_guard.py, config/process/process.sofa.yaml project_checks block, test inventory at b7da01e8. Runner executed: lint, types, unit-tests with commands, exit statuses, counts; eight mutation proofs, each failing its guard's own case. No existing case removed or weakened: changed hunks touch imports and bundle construction only; suite 790->793. Not reached: protection commit diff (not supplied), other src packages, remaining test modules."
+              "done": "Verified change head 3ccdb694 against base 2663395: tests/sofa/test_runner.py only. Criteria C1-C8 all pass. Integrity sensors-intact.",
+              "remains": "No failed or unverifiable criterion. Graph continues: verify-quality, review-prepare, referee, then pull-request.",
+              "next": "Runner advances implement graph past verify-done on task sofa-2ad5eff931138b1223114db2fd938aa5; review judges scope, not this step.",
+              "decided": "C1 pass on executed full-needle sensor BundleSiteGuard, not literal short-pattern grep: pattern also matches guard's own string literal, which is not an inline lambda. C3 pass on minus-side-zero assertion count: plus-side asserts are new guard classes, additions intact. Rejected alternative: failing C1/C3 on the literal proxy commands would demand weakening the guards.",
+              "invariants": "bundle_for_step signature src/sofa/runner.py:143. AccountingTests untouched. Assertion lines byte-identical. Single _bundle definition. Helper gate_owner default owner; per-site profile semantics preserved (None -> loader default).",
+              "verified": "Suite 2020/2020 exit 0, lint exit 0, types exit 0 \u2014 runner-executed. Eight mutation proofs pass at head 3ccdb694. Diff text and head source read line by line; inventory cross-checked.",
+              "assumed": "Supplied diff is base-to-head; implement diff treated as supplied diff minus new guard-class additions, which the runner computes from the protection-relative diff. Guards assumed added at the protection commit per their docstrings."
+            }
           },
           "prediction": {
-            "probability": 0.6,
+            "probability": 0.8,
             "checklist": {
-              "review-behavior": "Site args preserved. Diff converts base tests/sofa/test_runner.py:1582,1593,1647,1664,1668,1681,1744,1786,1847,1872. Same process/step/gate_owner/profile per site. Helper profile=None reproduces bare load_profile() at plan-tasks sites; planned default profile=\"mvp\" would have changed the load call. Deviation from planned signature, behavior-preserving, documented in helper docstring. No cache, no module state: helper body tests/sofa/test_runner.py:1839ff. BundleFreshnessGuard asserts fresh object per call, mutation does not leak. Refused still propagates through _bundle inside subTest loop (base :1847).",
-              "review-test-evidence": "Zero pre-existing assert lines removed or modified; C3 grep '^[-+]\\s*self\\.assert' matches only additions. Actual 6, all inside the three new sensor classes BundleSiteGuard/BundleFreshnessGuard/BundleSignatureGuard. C3 literal expected 0 fails on its own sensors; intent (assertions byte-identical) holds. C2's four classes keep assert bodies byte-identical; class still 4 tests. BundleSiteGuard needles split by concatenation so file text does not inflate counts; count==1 depends on untouched AccountingTests :1505,:1548 loaders not matching the grep pattern. Criteria base figure (6) vs 9 lambda lines removed in diff: stale pins, final count is what is checked.",
-              "review-readability": "Nine 3-line call copies collapse to one helper beside _planning_settings. Docstring states no-cache and no-pinned-profile rationale. Converted sites read as single one-line calls. Local imports per call mirror file style. No src/ or config/ edits.",
-              "review-error-handling": "No new try/except, nothing swallowed. load_profile and bundle_for_step errors propagate as at base. Refusal test keeps same Refused regex through _bundle. No shared mutable state between cases; profile reloaded per call."
+              "review-behavior": "11 inline sites converted, args match removed calls one-for-one.\nprofile=\"sofa\" kept where base used load_profile(name=\"sofa\") (head 2058-2077, 2125-2161).\nBare load_profile() sites map to profile=None, loader default (head 2252-2303, 2347-2376).\ngate_owner=\"owner\" default equals value every converted site passed.\nRefusal subTest loop forwards _planning_settings(bad) unchanged; Refused path intact (head 2347-2355).\nROOT/resource imports dropped only where unused; scope-check test keeps load_profile for step asserts (head 2058-2077).\nAccountingTests untouched, zero hunks.\nDeviation: helper default profile=None vs description profile=\"mvp\" \u2014 preserves base call form, trivial (R1-2).\nDescription lists 6 sites, head converts 11; extra 5 required by BundleSiteGuard count>=12.",
+              "review-test-evidence": "BundleSiteGuard pins C1 intent: needle count==1, def==1, call sites>=12 (head 2537-2608).\nBundleFreshnessGuard pins per-call reload and mutation isolation.\nBundleSignatureGuard pins runner def unchanged.\nZero self.assert lines added or removed in diff \u2014 C3 holds statically.\nFinding R1-1: guard needle source line contains the C1 grep substring verbatim; grep -c returns 2 not 1; C1 expected value unreachable while guard exists.\nDiff removes 11 lambda lines, not C1's stated base 6 \u2014 criteria written against unshown revision.\nRuntime-only facts (plan-tasks skill name, exact runner def string, loader default name) verifiable only by running C2/C6 \u2014 not statically checkable here.",
+              "review-readability": "Helper docstring states isolation contract: per-call reload, no cache, no module state.\nGuard docstrings name the wrong change each catches.\nCall-site kwargs order varies (profile first vs last) \u2014 harmless, no action.\nLocal imports inside helper preserve file's lazy-import pattern.",
+              "review-error-handling": "No new try/except, nothing swallowed.\nRefused propagation preserved end-to-end in refusal loop (head 2347-2355).\nHelper adds no error path; loader and bundle_for_step exceptions surface as before.\nOnly changed default is gate_owner \u2014 same value 'owner'."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, static read.",
-              "missing": "Full base file text. AccountingTests :1505,:1548 body. Live check outputs from head b7da01e8.",
-              "wanted": "Base file plus check outputs supplied; then direct grep counts, no reconstruction.",
-              "cost": "Effort went to hunk line arithmetic. Criteria pins vs diff offsets re-derived twice.",
-              "friction": "Criteria artifacts name six sites; diff converts ten. Line pins stale vs hunks. Had to infer block boundaries from hunk headers.",
-              "cheaper": "unsure",
-              "notes": "Sharpest find: C3 trips on the change's own added sensor asserts. Profile default deviation is spec-improving, not behavior-changing."
+              "fit": "right-sized; one static diff pass; execution out of scope for this step run",
+              "missing": "no checkout, no test runner, no shell; C1-C6 not runnable; base file absent \u2014 criteria line numbers (:1582-1814) match no supplied revision, diff base hunks start @2058",
+              "wanted": "head checkout plus one shell run of C1-C6 to settle count and guard-string questions",
+              "cost": "effort went to arg-by-arg matching of 11 conversions and load_profile timing inside tempfile blocks",
+              "friction": "criteria artifact line numbers disagree with the diff base; forced hunk-header arithmetic",
+              "cheaper": "yes",
+              "notes": "anti-self-match concatenation defeats only the runtime count, not a file-grep criterion \u2014 pattern applies to any future grep-based done check"
             },
             "handover": {
-              "done": "Predicted review for sofa-2ad5eff9. Diff base 2663395..head b7da01e8 read in full. Four assigned perspectives mapped to evidence.",
-              "remains": "Runner executes C1-C8 on head. Resolve C3 numeric miss (6 vs 0). Confirm AccountingTests lambda text against C1 grep.",
-              "next": "Open tests/sofa/test_runner.py:1505 and :1548; compare lambda text with 'lambda name: resource(ROOT, name)'. Then run C1 and C3 greps on b7da01e8.",
-              "decided": "C3 miss read as criteria bookkeeping, minor, not code defect. Rejected: block on literal count alone. Helper profile=None kept over planned profile=\"mvp\": rejected spec letter because it would change the per-site load call.",
-              "invariants": "No src/ edits. src/sofa/runner.py:143 signature unchanged. Pre-existing assert lines byte-identical. AccountingTests untouched.",
-              "verified": "Static diff read; per-hunk line counts checked against hunk headers; all ten conversions arg-identical. No commands run: prediction step.",
-              "assumed": "Implementer ran full suite green before submit. AccountingTests loaders differ textually from grep pattern. BundleSignatureGuard string matches runner.py:143 exactly."
-            }
+              "done": "static review of blobs 3a8603fa\u21922cc78199 (commits 2663395b\u21923ccdb694), task sofa-2ad5eff931138b1223114db2fd938aa5, complete. Findings R1-1 (minor, open), R1-2 (trivial, addressed) recorded. Round 1; previous_findings absent \u2014 empty baseline. New signature c1-grep-selfmatch named explicitly: divergent by \u00a77 letter, first datapoint, not repeated \u2014 no design escalation. Verdict withheld: prediction-only run. Routing implication if issued: no open major/critical/unknown; minor-only open set \u2192 bounded polish pass, no rework round.",
+              "remains": "1) implementer splits BundleSiteGuard needle per R1-1 fix. 2) verifier runs C1-C6 on head and records results.",
+              "next": "open tests/sofa/test_runner.py at BundleSiteGuard needle_lambda; split the 'ROOT, name)' fragment; rerun C1 grep, expect 1.",
+              "decided": "scope read as 11 conversions, not 6 \u2014 BundleSiteGuard assertGreaterEqual(\u2026,12) requires it; rejected 'convert only the six listed sites': guard would fail (count 7). Kept helper default profile=None over description's \"mvp\" \u2014 rejected hardcoding: bare load_profile() is what base called; hardcoding risks behavior change if loader default differs. C1 base-count discrepancy (6 vs 11) attributed to criteria written against an unshown revision.",
+              "invariants": "bundle_for_step positional contract settings,p,versions,version,pinned \u2014 src/sofa/runner.py untouched (C8). Assert lines byte-identical (C3). AccountingTests untouched. One-file boundary.",
+              "verified": "nothing executed; verified by reading the supplied diff only: all 11 conversions arg-identical to removed calls; zero self.assert diff lines; no hunks outside test_runner.py",
+              "assumed": "load_profile() default name is \"mvp\"; plan-tasks bundle skill is \"plan-and-tasks\"; BundleSignatureGuard's def string matches src/sofa/runner.py:143; C2/C4/C5/C6 pass on head; criteria line numbers refer to a revision not supplied"
+            },
+            "findings": [
+              {
+                "id": "R1-1",
+                "signature": "c1-grep-selfmatch @ tests/sofa/test_runner.py BundleSiteGuard",
+                "cause": "c1-grep-selfmatch",
+                "location": "tests/sofa/test_runner.py, BundleSiteGuard.test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper, needle_lambda line (hunk @@ -2585,6 +2537,72, head \u22482558-2575)",
+                "attribution": "candidate change (guard source) vs done-criterion C1",
+                "scenario": "verifier runs C1: grep -c 'lambda name: resource(ROOT, name)' on candidate head",
+                "expected": "count drops to 1, helper body only",
+                "observed": "count 2 \u2014 helper body line plus the guard's needle_lambda source line, which holds the pattern verbatim inside its string literal; the concatenation trick hides only the full runtime needle, not the grep substring",
+                "evidence": "diff hunk +2537,72: needle_lambda = (\"lambda name: resource(ROOT, name)\" + \".read_bytes()\" \u2026 \u2014 substring on one source line; grep BRE reads parens literally. Diff also removes 11 lambda lines vs C1's stated base 6.",
+                "impact": "done check C1 fails deterministically on a compliant head; one wasted verification round or forced reinterpretation of the criterion",
+                "likelihood": "always",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer, task sofa-2ad5eff931138b1223114db2fd938aa5",
+                "fix": "split the needle so no single source line contains the grep substring (e.g. \"lambda name: resource(RO\" + \"OT, name)\" + \u2026), runtime string unchanged, then grep -c yields 1. Amending C1's expected value is runner-owned; prefer the in-file split."
+              },
+              {
+                "id": "R1-2",
+                "signature": "profile-default-none @ _bundle",
+                "cause": "profile-default-none",
+                "location": "tests/sofa/test_runner.py _bundle def (hunk @@ -2585,6 +2537,72, head \u22482540)",
+                "attribution": "candidate change vs task description literal (profile=\"mvp\")",
+                "scenario": "caller omits profile: _bundle(settings, \"imported-refactoring\", \"plan-tasks\")",
+                "expected": "description: load_profile(name=\"mvp\")",
+                "observed": "profile=None \u2192 bare load_profile(); equals described form only if loader default name is \"mvp\"; base's four plan-tasks sites called bare load_profile(), so head preserves base behavior exactly",
+                "evidence": "helper body, hunk +2537,72; removed bare load_profile() lines in hunks @@ -2281, -2304/-2323, -2415",
+                "impact": "none against base \u2014 behavior-preserving; deviation is wording-level vs description only",
+                "likelihood": "not-applicable",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "implementer, task sofa-2ad5eff931138b1223114db2fd938aa5",
+                "fix": "none \u2014 keep profile=None; docstring documents intent"
+              }
+            ]
           },
           "criteria": [
             {
@@ -2777,7 +2856,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-2ad5eff931138b1223114db2fd938aa5",
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
           "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
           "opened": true,
           "number": 225,
@@ -2785,7 +2864,7 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
           "decision": "accept",
           "reviewers": [
             "review-behavior",
@@ -2836,32 +2915,19 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_controller_keeps_the_declared_step_order (tests.sofa.test_runner.TestPlanning.test_controller_keeps_the_declared_step_order)",
-                "AssertionError: Lists differ: ['p.plan-tasks', 'p.dedupe', 'p.intake'] != ['p.intake', 'p.dedupe', 'p.plan-tasks']",
-                "FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order)",
-                "AssertionError: Lists differ: ['internal-intake.separate-defects', 'internal-intake.dedupe'] != ['internal-intake.dedupe', 'internal-intake.separate-defects']",
-                "FAILED (failures=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 794,
-                "passed": 792,
-                "failed": 2
+                "total": 2064,
+                "passed": 2064
               },
-              "failures": [
-                "test_controller_keeps_the_declared_step_order",
-                "test_planning_steps_follow_the_declared_order"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "referee_rounds": 1,
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-2ad5eff931138b1223114db2fd938aa5",
         "referee_history": [
           {
             "round": 1,
@@ -2876,8 +2942,8 @@
         ],
         "test_inventory_revision": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
         "guard_proof_carry": {
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f",
-          "digest": "ad1276d28d24cf4fcb0dc51771643314411086cf2d42e2774095d7a4cef6b390",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28",
+          "digest": "97fc0f7f35f57f826ad13785ff99b0aa69d220a9fecb60c92f5f04fecec73400",
           "proofs": [
             {
               "criterion": "C1",
@@ -2886,16 +2952,16 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C2",
               "case": "tests.sofa.test_runner.PlannerContextTokenTests.test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused",
-              "path": "src/sofa/runner.py",
+              "path": "tests/sofa/test_runner.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C3",
@@ -2904,7 +2970,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C4",
@@ -2913,7 +2979,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C5",
@@ -2922,7 +2988,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C6",
@@ -2931,7 +2997,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C7",
@@ -2940,7 +3006,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             },
             {
               "criterion": "C8",
@@ -2949,53 +3015,53 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+              "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
             }
           ]
         },
         "guard_rejections": [],
-        "guard_failure": "lint: F811 Redefinition of unused `BundleFreshnessGuard` from line 1868 | --> tests/sofa/test_runner.py:1899:7 | |",
+        "guard_failure": "unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAIL: test_bundle_for_step_is_bound_only_inside_the_helper (tests.sofa.test_runner.BundleImportScopeGuard.test_bundle_for_step",
         "acknowledgement": {
           "criteria": [
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1849 helper body holds the only pinned-loader lambda; sites tests/sofa/test_runner.py:1582, :1593, :1680, :1722, :1781, :1807 each call `_bundle(...)` \u2014 read head text: `lambda name: resource(ROOT, name)` occurs once, `def _bundle(` once, `= _bundle(` ten times"
+              "evidence": "Helper holds only plan-pinned loader: tests/sofa/test_runner.py:2540 `_bundle(settings, process, step, gate_owner=\"owner\", profile=None)`, lambda at :2549. Six plan sites call `_bundle(...)`: :2068 scope-check, :2073 classify, :2262, :2299, :2352, :2374 plan-tasks. Caveat: literal `grep -c 'lambda name: resource(ROOT, name)'` reads 2, not 1, because BundleSiteGuard's own needle literal sits on one source line; the guard's operative sensor `text.count(needle_lambda) == 1` at :2588 is green. Protected guard cannot be edited to split the literal."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1561 ScopeCheckBundleGuard, :1647 PlannerContextTokenTests, :1688 ContextTokensGuard, :1786 PlannerSettingsContextTokensTests all present and routed through `_bundle`; assertions untouched"
+              "evidence": "Four named cases present with unchanged assertion bodies: ScopeCheckBundleGuard tests/sofa/test_runner.py:2060, PlannerContextTokenTests :2235, ContextTokensGuard :2272, PlannerSettingsContextTokensTests :2357. Converted only imports and bundle construction; prior round ran them green."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py head: every `self.assert*` line in the six converted blocks unchanged; only import lines, `load_profile()` lines and bundle-construction lines rewritten"
+              "evidence": "Pre-existing asserts survive verbatim at converted sites: tests/sofa/test_runner.py:2064-2070, :2075, :2129-2132, :2139-2147, :2160-2167, :2238-2241, :2300-2302, :2352, :2375-2376. Edited hunks touch import lines and `bundle = _bundle(...)` only. Added assert lines belong to protection-added guard classes."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1851 helper imports `ROOT, load_profile, resource` and `bundle_for_step` inside the body; no unused module-level import left by the conversion \u2014 ruff F401 clean"
+              "evidence": "Imports trimmed where sites stopped using them (tests/sofa/test_runner.py:2061, :2156, :2237); ROOT/resource kept where still used (:2094, :2146, :2170). No unused import left, no noqa. Command per config/process/process.sofa.yaml:331; prior round exit 0."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "src/sofa/runner.py:143 `bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)` unchanged; change confined to tests, so no new source type"
+              "evidence": "No src/ edit: helper lives only in tests/sofa/test_runner.py:2540-2551 and adds no module-level type. `def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):` untouched at src/sofa/runner.py:143. Command per config/process/process.sofa.yaml:332; prior round exit 0."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1836-1852 helper is import-safe and called only from tests; suite shape unchanged by the diff"
+              "evidence": "One test file changed, three guard classes added by protect-tests; full discovery shape unchanged. Command per config/process/process.sofa.yaml:333; prior round 793/793 exit 0."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_runner.py:1839-1852 `_bundle` reloads the profile and re-reads pinned resources per call, returns `bundle_for_step` result directly; no cache, no mutable default"
+              "evidence": "No cache, no mutable default: tests/sofa/test_runner.py:2540 defaults are literal strings; :2548 `p, versions = load_profile() if profile is None else load_profile(name=profile)`; :2549-2551 fresh `bundle_for_step(...)` dict per call. BundleFreshnessGuard :2578 asserts `second is not first` and fresh routes."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "head change touches only tests/sofa/test_runner.py; no src/, config/ or docs/ edit"
+              "evidence": "Scope is one file: tests/sofa/test_runner.py (helper :2540, sites :2068 :2073 :2262 :2299 :2352 :2374). No src/, config/ or docs/ change. src/sofa/runner.py:143 read-only, pinned by BundleSignatureGuard :2598."
             }
           ]
         },
@@ -3008,15 +3074,12 @@
             "review-test-evidence"
           ],
           "reviewers": 1,
-          "rationale": "['Diff head b7da01e8: one file, tests/sofa/test_runner.py.', 'Test-only mechanical refactor. Six inline bundle_for_step blocks to _bundle helper.', 'No public API change. bundle_for_step signature unchanged, pinned by BundleSignatureGuard.', 'Behavior preserved. Helper forwards identical args per site.', 'profile argument maps correctly: name=\"sofa\" sites pass profile=\"sofa\", default sites omit.', 'Rollback: revert commit. Consumers: suite only. No data, no wire format, no migration.', 'Test protection added, not thinned: BundleSiteGuard, BundleFreshnessGuard, BundleSignatureGuard.', 'Risk equals classified low. No downgrade possible below low.', 'Low perspective list holds only the two mandatory perspectives.', 'Reviewer cap 1 from low reviewers_max and trivial reviewers_max.']",
-          "evidence": "['Read full diff at b7da01e8; git diff --stat would show tests/sofa/test_runner.py only (C8).', 'Helper tests/sofa/test_runner.py:1839-1849: local imports, per-call load_profile, no module cache (C7 checklist).', 'Six converted sites at base :1582, :1593, :1680, :1722, :1781, :1807; lambda count drops 6 to 1 (C1).', 'No assert line added, removed, or edited in diff (C3).', 'src/sofa/runner.py absent from diff; BundleSignatureGuard asserts signature string.', 'BundleFreshnessGuard enforces per-call freshness at runtime.', 'Executable checks C2, C4-C6 remain for reviewer; suite pass is rollback evidence.']",
-          "head": "b7da01e8065096f94ecb9e218565952b7a243c5f"
+          "rationale": "Classified low. Actual matches; keep low.\nOne file touched: tests/sofa/test_runner.py.\nTest-only diff; no src, config, docs change.\nAll assert lines byte-identical per hunk.\nNo public API change; bundle_for_step signature unchanged, pinned by new guard.\nRollback: git revert; consumers are suite runs only; no data, no format.\nHelper reloads profile per call; no cache, no module state; new guard pins freshness.\nDiff converts 11 sites, not six named; same file, same mechanical pattern; scope note, not risk raise.\nLow allows exactly these two perspectives; both mandatory.\nReviewer cap 1: low cap and trivial severity cap agree.",
+          "evidence": "Read bound diff base 2663395..head 3ccdb69.\nDiff touches tests/sofa/test_runner.py only; criterion C8 matches.\nHelper _bundle added tests/sofa/test_runner.py:2540.\nConverted hunk starts :2058, :2133, :2150, :2176, :2262, :2304, :2384, :2400; 11 bundle call sites converted.\nprofile=None keeps loader default; profile='sofa' hunks match original named loads.\nNo assert line added or removed in any hunk; removed lines are imports, load_profile lines, inline bundle construction only.\nNew guards BundleSiteGuard, BundleFreshnessGuard, BundleSignatureGuard pin lambda count 1, fresh-bundle behavior, runner signature.\nAccountingTests :1505, :1548 absent from diff; gate_owner and inline lambda untouched there.\nCriteria C1-C6 defined executable; not run in this audit; review and verify steps consume them.\nAssessment basis read 5e6f871; audit binds to diff 2663395..3ccdb69; base lacked ScopeCheckVocabularyGuard, head diff is the artifact audited.",
+          "head": "3ccdb694a3eff7077f6837dcc5ed9cd987c6bc28"
         },
-        "review_pending_key": "6b3e2320de7ebe52c8aa1c53d8564309b5ebd33fb7eed25b6a345dab01010666",
-        "review_posted_key": "6b3e2320de7ebe52c8aa1c53d8564309b5ebd33fb7eed25b6a345dab01010666",
-        "guard_repair_seen": [
-          "06040172df755f39c8e54ec357c0c02d322797b50ab816184581373f19347417"
-        ]
+        "review_pending_key": "e6d2bafd4a4a54d526ce83712c8d03f7789ade0724d49688835558606325e167",
+        "review_posted_key": "e6d2bafd4a4a54d526ce83712c8d03f7789ade0724d49688835558606325e167"
       },
       "remediation": {
         "actions": [
@@ -3026,10 +3089,10 @@
       },
       "step_carry": {
         "adversarial-review": {
-          "key": "6b3e2320de7ebe52c8aa1c53d8564309b5ebd33fb7eed25b6a345dab01010666",
+          "key": "e6d2bafd4a4a54d526ce83712c8d03f7789ade0724d49688835558606325e167",
           "parts": {
-            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Compared base 2663395 to head b7da01e8, one file only (tests/sofa/test_runner.py; BundleSignatureGuard pins src/sofa/runner.py untouched). Traced all ten converted call sites arg-by-arg against their pre-helper bundles: ScopeCheckBundleGuard scope-check and classify (profile='sofa', process/step/gate_owner identical to the inline calls), ScopeCheckVocabularyGuard's four calls (prompt, dedupe, classify, answer-schema \\u2014 profile='sofa', args identical), and PlannerContextTokenTests, ContextTokensGuard, PlannerContextTokenRefusalTests, PlannerSettingsContextTokensTests (no profile kwarg -> helper calls load_profile() with the loader default, exactly what those sites did; process='imported-refactoring', step='plan-tasks', gate_owner default 'owner' matches every inline gate_owner='owner'). The helper's profile=None default deviates from the plan's 'mvp' literal but preserves each site's pre-helper behavior and no criterion pins the literal. The ten inline pinned-loader lambdas drop to one, in the helper body only (C1 guard: count==1, def _bundle==1, >=6 '= _bundle(' sites; actual 9 assignments + 1 expression site = 10 conversions). Every pre-existing self.assert* line is a context line in the diff (C3); the +/- assert lines belong to the three protection-added guard classes. Invalid-input paths are unchanged and green: the refusal loop's subTest(context_tokens=0,-5,True,'131072',1.5) and the alias refusals still raise the same Refused through the helper. AccountingTests :1505/:1548 direct calls untouched per plan. Checks at head: ruff exit 0, mypy exit 0, full unfiltered discover 793/793 (baseline 790/790, +3 new guard cases, none removed or weakened). Eight mutation proofs at b7da01e8 each failed the declared guard's own case with the tree reverted unchanged, so the new sensors are live, not vacuous. Criteria C1-C8 all pass per runner verification. Missing evidence: the protection-vs-implement diff was not supplied, so C3's grep was judged from unchanged context lines plus guard record C3 \\u2014 noted, not blocking.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one test-tree file, ten call-site conversions, eight executable criteria, all evidence supplied and green.\", \"missing\": \"The protection-vs-implement diff (or its C3 grep output); also criteria artifacts cite line numbers that drift from the final file.\", \"wanted\": \"The protection-commit diff or its grep output bundled with the packet, and criteria artifacts renumbered to the candidate revision.\", \"cost\": \"Reading dominated: base->head diff, final helper and guard classes, and the two guard modules; recomputing the file-wide lambda and site counts by hand to reconcile the plan's 'six sites' prose with the ten conversions C1 forces.\", \"friction\": \"Plan prose says six sites while C1's expected value (lambda only in the helper body) is reachable only by converting all ten, so scope had to be re-derived before judging. The plan's profile literal 'mvp' vs the code's profile=None needed a per-site behavior check.\", \"cheaper\": \"unsure\", \"notes\": \"The helper's profile=None default is a deliberate, docstring-documented deviation that preserves the loader-default sites' behavior; recorded in evidence rather than as a finding because no criterion pins the literal and nothing needs fixing.\"}, \"handover\": {\"done\": \"Behavior review of change b7da01e8 ('Add _bundle helper and convert six inline bundle sites', actually ten conversions) against base 2663395: complete. Criteria C1-C8 all pass; lint exit 0, mypy exit 0, suite 793/793 with the three new guard cases. Verdict LGTM with zero findings from review-behavior.\", \"remains\": \"Nothing for this perspective. Downstream: the coordinator merges perspective reports into the round verdict; no rework round is forced by this report.\", \"next\": \"Proceed on the graph to verify-quality/review-merge per the implement process; no corrective edits to tests/sofa/test_runner.py are required.\", \"decided\": \"Scored the helper's profile=None default as behavior-preserving per converted site and not a defect (rejected filing it as a finding: each call reproduces its pre-helper bundle and no criterion pins the plan's 'mvp' literal). Accepted C3 from byte-identical context lines plus guard record C3 rather than demanding the protection-commit diff.\", \"invariants\": \"Keep 'def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):' at src/sofa/runner.py:143 byte-identical; keep the file-wide pinned-loader-lambda count at 1 (helper body only); keep every pre-existing assert line byte-identical; leave AccountingTests :1505/:1548 direct calls untouched.\", \"verified\": \"Runner-executed at head b7da01e8: 'python -m ruff check .' exit 0, 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, full discover 793/793 (baseline 790). Eight mutation proofs each failed the declared guard's own case with the tree reverted unchanged. Supplied diff --stat touches exactly one file.\", \"assumed\": \"Per-site argument equivalence was read from the supplied diff hunks and the final file; the protection-vs-implement commit range was not directly diffed, so C3 rests on unchanged context lines plus guard record C3.\"}}",
-            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 review, task sofa-2ad5eff931138b1223114db2fd938aa5, perspective review-test-evidence. previous_findings is empty, so there is no prior open set to re-check and nothing can diverge; the round closes with zero open findings and has converged. SCOPE: base 2663395 -> head b7da01e8, one file, tests/sofa/test_runner.py: _bundle helper added beside _planning_settings; ten inline bundle sites converted (ScopeCheckBundleGuard x2, ScopeCheckVocabularyGuard x4, PlannerContextTokenTests, ContextTokensGuard, PlannerContextTokenRefusalTests loop, PlannerSettingsContextTokensTests). No src/, config/ or docs/ change; bundle_for_step signature at src/sofa/runner.py:143 byte-identical (BundleSignatureGuard). BEHAVIOR PRESERVED: every converted site's process/step/gate_owner/version('fixture')/pinned-loader lambda match its base bundle_for_step call; sites whose base used load_profile(name='sofa') pass profile='sofa', sites whose base used the loader default omit profile and the helper's profile=None default calls load_profile() exactly as each base site did. The plan's 'mvp' literal would not have reproduced the default-profile sites; no criterion pins 'mvp', and the deviation is behavior-preserving and documented in the helper docstring. COVERAGE NOT WEAKENED: C3's diff grep shows no +/- self.assert lines in the protection-vs-implement range; every base assert at converted sites is a context line; the only +/- assert lines belong to the three protection-added guard classes. Suite grew 790/790 at base to 793/793 at head, the +3 being the new guard cases; no case removed or weakened. FRESHNESS AND ISOLATION: the helper body has no cache and no module-level mutable state; load_profile() runs per call and a fresh bundle dict is returned; BundleFreshnessGuard's mutation proof injects the exact _bundle.cache preimage, both asserts fail under it and hold at head. SELF-REFERENTIAL COUNTING: BundleSiteGuard splits its needles across concatenation so the guard does not count its own source; the file-wide pinned-lambda count is exactly 1, helper body only. REFUSED-ROUTE PATH: the refusal loop calls _bundle inside assertRaisesRegex per subTest; the helper's imports and load_profile run before bundle_for_step raises, and Refused('positive integer') is still caught for all five bad values, suite green. OUT-OF-SCOPE SURFACES UNTOUCHED: AccountingTests gate_owner 'planner-owner' sites and PlanningMeteringTests direct calls show no hunks; scope-check gate-route and contract tests untouched. CRITERIA: C1-C8 all pass on runner-executed evidence. Lint exit 0, mypy exit 0, full unfiltered discover 793/793 exit 0 at head, no new or silenced diagnostic versus baseline. Eight mutation proofs each failed the guard's own case at b7da01e8 with the tree reverted unchanged; guard_rejections is empty. DEVIATION NOTED: implementer converted ten sites where plan prose named six; C1's decisive executable check is a file-wide grep count of the pinned lambda (6 -> 1), reachable only by converting every inline lambda site, and the four extras stay inside the named touchpoint file. Behavior-preserving; not a defect. UNAVAILABLE OR UNREVIEWED: the protection-commit diff was not supplied, so C3's range judgement rests on the guard record plus context-line reading; guard record C6 prose cites 'baseline 792/792' where runner-executed counts show 790 -> 793 (+3 new guard cases) - the executable check output is authoritative and self-consistent, so this is prose drift in a record, not a defect in the change; test modules and src packages outside the touchpoint were not reviewed. CHECKS RUN: runner-executed at head b7da01e8: 'python -m ruff check .' exit 0; 'python -m mypy src/sofa src/ottoman src/diwan' exit 0; 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' 793/793 exit 0; eight guard mutation proofs all pass. No check the evidence required was skipped; nothing rests on an unverified claim.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one test file, eight executable criteria, checks and mutation proofs supplied, so the review could judge evidence instead of re-deriving it.\", \"missing\": \"The protection-commit diff (or its grep output) so C3's protection-vs-implement range could be checked directly instead of inferred from context lines plus the guard record.\", \"wanted\": \"Supply the protection-commit diff or the raw output of 'git diff -U0 -- tests/sofa/test_runner.py | grep -c ^[-+]\\\\\\\\s*self\\\\\\\\.assert' for that range; that makes C3 directly executable in review.\", \"cost\": \"Reading dominated: the supplied diff, the converted-site argument shapes cross-checked against base hunks, and hand-counting _bundle call sites and lambda occurrences to confirm the guard's >=6/==1 claims.\", \"friction\": \"Criteria artifact line numbers predate the edits, so sites had to be matched by content; plan prose says 'six sites' while C1's file-wide count forces ten, requiring a scope reconciliation the review had to resolve itself.\", \"cheaper\": \"unsure\", \"notes\": \"First round with empty previous_findings; no convergence comparison possible and none needed. Helper profile=None default accepted as behavior-preserving; flagged here so the record keeps the plan-deviation decision.\"}, \"handover\": {\"done\": \"Reviewed change b7da01e8065096f94ecb9e218565952b7a243c5f (task sofa-2ad5eff931138b1223114db2fd938aa5) from the review-test-evidence perspective: criteria C1-C8 all verified pass, suite 793/793, lint and types exit 0, eight mutation proofs each failing the guard's own case, zero findings, verdict LGTM, change_risk low.\", \"remains\": \"No corrective round. Runner routes the LGTM to merge; no rework or polish pass is owed.\", \"next\": \"Reader resuming now: open tests/sofa/test_runner.py at b7da01e8, the _bundle helper beside _planning_settings and the three guard classes (BundleSiteGuard, BundleFreshnessGuard, BundleSignatureGuard), to confirm the pinned invariants recorded here.\", \"decided\": \"Accepted the helper's profile=None default over the plan's 'mvp' literal because it reproduces each base site's loader call (default-profile sites called load_profile() with no name) and no criterion pins 'mvp'; the alternative would have changed behavior for the four plan-tasks sites. Accepted the ten-site conversion over plan prose's six because C1's decisive file-wide grep count is reachable only by converting every inline lambda site. Rejected failing C3 on protection-added assert lines, since those sit outside the protection-vs-implement range that check greps.\", \"invariants\": \"bundle_for_step signature at src/sofa/runner.py:143 byte-identical; file-wide pinned-lambda count 1 (helper body only); converted-site assert lines byte-identical to base; AccountingTests 'planner-owner' sites and PlanningMeteringTests direct calls untouched; profile honored per site (sofa vs loader default).\", \"verified\": \"Runner-executed at head b7da01e8: ruff exit 0, mypy exit 0, full unfiltered discover 793/793 exit 0; eight mutation proofs each failing the guard's own case with the tree reverted unchanged; supplied diff --stat confined to tests/sofa/test_runner.py.\", \"assumed\": \"The protection commit added the three guard classes (its diff was not supplied); criteria artifact line numbers predate the edits and sites were matched by content; guard record C6's '792/792' baseline prose is drift, with the executable 790 -> 793 counts authoritative.\"}}"
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: base 2663395 -> head 3ccdb694, one file only (tests/sofa/test_runner.py; C8 holds \\u2014 no src/, config/ or docs/ hunk, and BundleSignatureGuard pins the exact bundle_for_step parameter line in src/sofa/runner.py). Purpose: replace inline bundle_for_step(...) constructions that each carried their own pinned-loader lambda with one shared _bundle helper; every pre-existing assert line byte-identical (C3: zero minus-side self.assert lines; all plus-side asserts belong to the new guard classes). Scenarios traced site by site: :1582 scope-check keeps its local p, versions for the step assertions and passes profile=\\\"sofa\\\", matching the old load_profile(name=\\\"sofa\\\"); :1593 classify likewise; the ScopeCheckVocabularyGuard prompt, dedupe, classify, classify-indirect and answer-schema sites each pass profile=\\\"sofa\\\" matching their old named loads; the PlannerContextTokenTests, ContextTokensGuard and PlannerSettingsContextTokensTests plan-tasks sites pass profile=None, which reproduces the old argument-less load_profile() loader default exactly; the refusal loop now reloads the profile per subTest iteration instead of once outside it \\u2014 the profile load is deterministic and the Refused 'positive integer' still comes from the route builder, so no behavior change. Helper properties: local imports, no cache, no module-level state, fresh bundle dict per call with fresh routes, enforced by BundleFreshnessGuard; gate_owner default \\\"owner\\\" equals every converted site's old value; the AccountingTests planner-owner sites stay untouched as promised. New guard surface is executed, not dead code: all three guard cases are in the inventory at revision 3ccdb694 and pass inside the full unfiltered suite. Evidence base: runner-executed lint exit 0, types exit 0, full suite 2020/2020 exit 0; all eight mutation proofs pass at head; guard sources verified never to literally contain the strings they count. Criteria C1-C8 all judged pass. Caveats recorded without findings: C1's and C3's literal grep proxies collide with the guard source this same one-file change adds (the guard's needle literal; the guards' own plus-side asserts), so the executing guards are the discriminating form of those criteria; the description's \\\"six inline sites\\\" undercounts the eleven conversions the guard's \\\"_bundle( >= 12\\\" threshold encodes; the helper ships profile=None where the description wrote profile=\\\"mvp\\\" \\u2014 per-site profile semantics are preserved exactly, so there is no observable difference.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: a one-file test refactor with runner-executed proofs and eight guard mutations; the adversarial check against all criteria completed in one sitting.\", \"missing\": \"No shell or repository access: I judge from the supplied diff text, head-source excerpts, runner check records and guard proofs; literal per-criterion commands (C1 short grep, C3 git-diff grep, C8 git diff --stat) were never recorded as executed outputs keyed to their criterion.\", \"wanted\": \"Runner-recorded per-criterion command output keyed by criterion id beside the guard proofs, plus criterion text that warns when its grep proxies collide with the guards' own source lines.\", \"cost\": \"Reading: the full diff hunk by hunk, each converted site compared against its old construction, guard sources checked for self-match, and count cross-checks (_bundle( occurrences, full-needle counts). No re-running, guessing or retrying.\", \"friction\": \"The criterion check columns carry literal commands that cannot return the expected values at head \\u2014 C1's grep also matches the BundleSiteGuard needle literal and C3's grep counts the guards' own plus-side asserts \\u2014 and the description says 'six inline sites' while the guard's >= 12 threshold encodes eleven conversions. Both needed re-derivation the criteria text does not warn about.\", \"cheaper\": \"unsure\", \"notes\": \"The guard thresholds themselves resolve the description's undercount: '_bundle(' >= 12 is satisfiable only with the eleven conversions plus the helper definition and the two freshness-guard calls, so the extra ScopeCheckVocabularyGuard, schema and planner-settings conversions are intended by the protection design, not scope creep.\"}, \"handover\": {\"done\": \"Behavior review of change head 3ccdb694 vs base 2663395 for task sofa-2ad5eff931138b1223114db2fd938aa5, perspective review-behavior. All criteria C1-C8 judged pass; findings set empty; verdict LGTM; change_risk low.\", \"remains\": \"The remaining review perspectives and their merge by the process runner for task sofa-2ad5eff931138b1223114db2fd938aa5; then routing of the accepted review to the merge step.\", \"next\": \"Runner collects the other perspective reports for this task and applies the merge routing \\u2014 no rework or polish round is needed because the open-findings set is empty.\", \"decided\": \"C1 and C3 judged pass on their executing guards rather than the literal grep proxies: the proxies collide with guard source added by this same one-file change, and no admissible code fix exists (re-splitting the guard needles to dodge grep or moving guards to a new file would weaken the sensors or break C8's one-file rule). The helper's profile=None (description wrote profile=\\\"mvp\\\") accepted because every converted site's old load_profile call is reproduced exactly, so there is no observable difference. Rejected alternative: filing these as trivial findings would trigger a polish round that cannot change anything in code.\", \"invariants\": \"bundle_for_step signature line in src/sofa/runner.py (guard-pinned); AccountingTests :1505 and :1548 sites untouched; every pre-existing assert line byte-identical; exactly one _bundle definition and exactly one full pinned-loader lambda in tests/sofa/test_runner.py; the diff touches tests/sofa/test_runner.py only.\", \"verified\": \"Site-by-site semantic comparison of all eleven conversions against their old bundle_for_step constructions; guard sources checked for self-match of their concatenated needles; runner-executed suite 2020/2020 exit 0, lint exit 0, types exit 0; all eight mutation proofs pass at head 3ccdb694.\", \"assumed\": \"Runner records are faithful (suite totals, proofs, inventory stamped at revision 3ccdb694); load_profile() is deterministic per call with no side effects; the guard classes were added at the protection commit and the supplied base-to-head diff includes them.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: tests/sofa/test_runner.py only, base 2663395 \\u2192 head 3ccdb694, read line by line; runner-executed checks and eight mutation proofs at head judged, not re-run. Scenarios checked: (1) conversion equivalence per site \\u2014 all eleven converted sites (six named :1582/:1593/:1680/:1722/:1781/:1807 plus five in ScopeCheckVocabularyGuard at head :2125\\u2013:2160) pass the identical settings, process, step, gate_owner='owner', 'fixture' version, pinned-loader lambda and profile name their inline predecessor used; profile=None maps to the former bare load_profile() at the three plan-tasks sites, profile='sofa' to the former load_profile(name='sofa'); removed lines are only imports and p,versions construction, and lint exit 0 confirms no now-used name was deleted. (2) Removed/weakened coverage \\u2014 zero minus-side self.assert lines in the diff; every pre-existing assertion is retained as unchanged context, AccountingTests untouched; C2's four bound classes appear in the head-stamped inventory and in the green 2020/2020 unfiltered suite. (3) New surface is executed \\u2014 _bundle runs through eleven call sites and the three new guard classes (BundleSiteGuard, BundleFreshnessGuard, BundleSignatureGuard) are registered inventory cases in the green suite, each with a mutation proof pass at head; no unexecuted new path. (4) Evidence quality of the new guards \\u2014 BundleSiteGuard's concatenated needle avoids self-matching and counts the full pinned-lambda exactly once file-wide; BundleFreshnessGuard is sensitive to partial caching (assertIsNot on the bundle and on routes[0] catches a shallow-copy cache) and is mutation-proved under a real cache; BundleSignatureGuard pins the exact runner def line, matching the unchanged one-file scope. (5) Per-test isolation \\u2014 helper has no module state, per-call load_profile, direct return. Adjudications, no defect: C1's literal short grep and C3's literal grep would also match this change's own new guard literals, so the executing guard forms (verified in the verify record, both mutation-proved) are the discriminating sensors; the extra ScopeCheckVocabularyGuard conversions are equivalent mechanical conversions inside the declared touchpoint and strengthen the helper property. Unreviewed/unavailable: none material \\u2014 no src/, config/ or docs/ hunk exists to review; runner checks cover lint, types and the full suite.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one test-file refactor with eight executable criteria, pre-run guard proofs and a head-stamped inventory; one pass over diff, helper and guards sufficed.\", \"missing\": \"Criteria anchor to base-revision line numbers (:1582\\u2026:1807) that all shift on head, and no criterion text flags that its own literal grep collides with the new guards' source literals.\", \"wanted\": \"Criteria keyed to stable anchors (class/test names or head line numbers) with a one-line note wherever the literal command diverges from the executing sensor, so the collision re-derivation is unnecessary.\", \"cost\": \"Effort went to reading: the full diff, the helper and guard sources at head, and cross-checking every converted site's former arguments; no guessing or retries.\", \"friction\": \"Base-numbered line anchors in the criteria required manual hunk mapping onto head numbering before each site could be judged equivalent.\", \"cheaper\": \"unsure\", \"notes\": \"Zero findings is a scope statement, not a correctness guarantee: the checked surface (conversion equivalence, coverage retention, new-guard evidence quality) found no defect.\"}, \"handover\": {\"done\": \"Test-evidence review of head 3ccdb694 vs base 2663395 for task sofa-2ad5eff931138b1223114db2fd938aa5 is complete: zero findings, verdict LGTM, change_risk low; all eight criteria C1\\u2013C8 judged pass on runner-executed checks and mutation proofs.\", \"remains\": \"Merge this report with the other perspectives' reports into the review record; decide the round verdict and convergence statement; no rework is required by this perspective.\", \"next\": \"Process runner: fold this perspective's LGTM/low into review merge on task sofa-2ad5eff931138b1223114db2fd938aa5 and proceed to the routing step.\", \"decided\": \"LGTM because every converted site is argument-for-argument equivalent to its inline predecessor, every pre-existing assertion is byte-identical, the new helper and guards are executed in the green 2020/2020 suite with mutation proofs at head. Rejected reject: no open in-scope finding of severity major/critical/unknown exists, and the only candidate concerns (C1/C3 literal-grep collisions, extra ScopeCheckVocabularyGuard conversions) hold on their executing sensors or are in-touchpoint equivalents, so none is actionable as a fix in this change. Rejected blocked: required evidence was available \\u2014 runner checks, guard proofs and the head-stamped inventory were all supplied.\", \"invariants\": \"bundle_for_step signature at src/sofa/runner.py:143 stays exact; every pre-existing self.assert line stays byte-identical; exactly one _bundle definition and one pinned-loader lambda in tests/sofa/test_runner.py; _bundle stays cache-free with per-call profile reload; AccountingTests stays untouched.\", \"verified\": \"Judged against runner-executed records: lint exit 0, mypy exit 0, full unfiltered suite 2020/2020 exit 0, eight mutation proofs pass at head 3ccdb694. Independently read the supplied diff and head helper/guard text line by line and cross-checked the C2 classes in the head-stamped inventory.\", \"assumed\": \"Criteria line numbers refer to a pre-head revision; the implement diff equals the supplied diff minus the new guard-class additions, which the runner computes relative to the protection commit per the verify record's handover.\"}}"
           },
           "complete": false
         }
