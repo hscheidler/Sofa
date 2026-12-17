@@ -502,11 +502,12 @@ def registry_document():
     except REGISTRY_READ_ERRORS:
         raise
     except yaml.YAMLError as exc:
-        # The module carries `import yaml` because tests/sofa/test_mypy_config_guard.py pins that
-        # import line, and the parser's own class is caught by name: a hand-edited models.yaml is
-        # translated here at the one read site, so every reader below degrades on the closed
+        # The parser's own class is caught by name here, at the one read site: a hand-edited
+        # models.yaml is translated so every reader below degrades on the closed
         # REGISTRY_READ_ERRORS tuple, while an unrelated defect in the loader still raises instead
-        # of being relabelled as a bad registry file.
+        # of being relabelled as a bad registry file. tests/sofa/test_mypy_config_guard.py pins one
+        # bare `import yaml` in chufu/preflight/profile, not this import; a removed import here is
+        # caught by the pinned ruff F821 rule instead.
         raise ValueError(f"{MODELS_FILE} is not readable YAML: {exc}") from exc
 
 
@@ -807,7 +808,11 @@ def _refuse_stale_binding(binding, binding_path):
     if stale and registry_degraded():
         # The alias set came from the catalog fallback, so a member's absence is a read failure, not
         # a retirement: name the registry repair, never send the operator off to delete a valid
-        # binding (and, via the next refusal's message, its paired ledger).
+        # binding (and, via the next refusal's message, its paired ledger). The executed case for
+        # this leg is CatalogFallbackDegradedStaleCheck in
+        # tests/sofa/test_project_config_pair_guard.py: the registry read degrades, the catalog
+        # stays readable without the stored member, and the refusal must name the read failure
+        # with no delete instruction.
         raise ValueError(f"{MODELS_FILE} could not be read, so pool membership cannot be checked: "
                          + ", ".join(stale) + f"; restore {MODELS_FILE} and rerun sofa init")
     if stale:
@@ -819,7 +824,7 @@ def _refuse_stale_binding(binding, binding_path):
 def _refuse_unregistered_member(role, member, registered, *, strict=True):
     """Refuse a pool member the registry the rerun stale check reads does not list.
 
-    One refusal text for every selection site and for the pre-write backstop: the gateway only
+    One refusal family for every selection site and for the pre-write backstop: the gateway only
     advertises, so an alias it lists but the installed registry omits would be accepted here and
     then refused by the rerun's stale check, which is the loop this closes (c10).
 
@@ -830,10 +835,23 @@ def _refuse_unregistered_member(role, member, registered, *, strict=True):
     authority to compare against (fail-closed). Refusing every member such a registry omits instead
     breaks a workflow whose models are registered in the local server, not the gateway registry
     (tests/sofa/test_spec_workflow.py::SpecInitBindingTests.test_init_binds_spec).
+
+    A degraded read is named as one, never as a file that does not list the alias: an empty or
+    catalog-fallback set cannot tell a retired alias from an unreadable registry, and a reader told
+    to choose another alias would retry forever instead of repairing the registry.
     """
-    if member not in registered and (strict or not registered):
-        raise ValueError(f"{MODELS_FILE} does not list {member} for pools.{role}; "
-                         "choose a registered alias and rerun sofa init")
+    if member in registered or (not strict and registered):
+        return
+    detail = f"pools.{role}: {member}"
+    if not registered:
+        if registry_degraded():
+            raise ValueError(f"{MODELS_FILE} could not be read; no alias can be checked: {detail}; "
+                             f"restore {MODELS_FILE} and rerun sofa init")
+    elif registry_degraded():
+        raise ValueError(f"{MODELS_FILE} could not be read, so pool membership cannot be checked: {detail}; "
+                         f"restore {MODELS_FILE} and rerun sofa init")
+    raise ValueError(f"{MODELS_FILE} does not list {member} for pools.{role}; "
+                     "choose a registered alias and rerun sofa init")
 
 
 def initialize_config(repo, choice=None):

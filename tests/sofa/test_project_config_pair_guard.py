@@ -248,19 +248,46 @@ class PoolsBindingAcceptance(InitializeConfigLedgerBindingPairTest):
             self.assertEqual(pools[role], [MODEL])
 
     def test_registry_absent_selection_refused_before_any_write(self):
-        """c10-stale-binding-refused (accept side): an alias the gateway advertises
-        but the registry omits is refused at its own prompt, naming the registry
-        file and the pool role, before any write lands."""
-        with mock.patch.object(project_config, "registry_aliases", return_value=set()):
+        """c10-stale-binding-refused (accept side): an empty alias set comes from a
+        failed read, so the refusal names the unreadable registry and its repair,
+        not an alias the file never listed, before any write lands."""
+        with mock.patch.object(project_config, "registry_aliases", return_value=set()), \
+                mock.patch.object(project_config, "registry_degraded", return_value=True):
             with self.assertRaises(ValueError) as caught:
                 self._run()
         message = str(caught.exception)
-        self.assertIn("config/models/models.yaml does not list " + MODEL, message)
-        self.assertIn("pools.implementation", message)
+        self.assertIn("config/models/models.yaml could not be read; no alias can be checked", message)
+        self.assertIn("pools.implementation: " + MODEL, message)
+        self.assertIn("restore config/models/models.yaml", message)
         self.assertIn("rerun sofa init", message)
+        self.assertNotIn("does not list", message)
         self.assertFalse(self.operator.exists())
         self.assertFalse(self.project_json.exists())
         self.assertFalse(self.db.exists())
+
+
+class SelectionRefusalAttribution(unittest.TestCase):
+    """The selection refusal names a degraded read, never an unlisted alias."""
+
+    def test_catalog_fallback_omitting_member_names_the_read_failure(self):
+        with mock.patch.object(project_config, "registry_degraded", return_value=True):
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_unregistered_member(
+                    "implementation", MODEL, {"catalog-alias"}, strict=True)
+        message = str(caught.exception)
+        self.assertIn("config/models/models.yaml could not be read, so pool membership cannot be checked", message)
+        self.assertIn("pools.implementation: " + MODEL, message)
+        self.assertIn("restore config/models/models.yaml", message)
+        self.assertNotIn("choose a registered alias", message)
+
+    def test_readable_registry_omitting_member_keeps_the_choice_text(self):
+        with mock.patch.object(project_config, "registry_degraded", return_value=False):
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_unregistered_member(
+                    "implementation", MODEL, {"catalog-alias"}, strict=True)
+        message = str(caught.exception)
+        self.assertIn("does not list " + MODEL, message)
+        self.assertIn("choose a registered alias", message)
 
 
 class LegacyBindingCarry(InitializeConfigLedgerBindingPairTest):
@@ -529,3 +556,26 @@ class MalformedRegistryThroughTheRealLoader(unittest.TestCase):
                 self.assertEqual(project_config.registry_aliases(), {"catalog-alias"})
                 self.assertIsNone(chufu.pool_local_models())
                 self.assertEqual(controller.planner_providers(), {})
+
+
+class CatalogFallbackDegradedStaleCheck(unittest.TestCase):
+    """The catalog-fallback degraded leg refuses with repair text, never delete."""
+
+    def test_hosted_binding_missing_from_catalog_fallback_names_read_failure(self):
+        binding = {"base": "http://127.0.0.1:8080/v1",
+                   "pools": {"implementation": ["retired-alias"],
+                             "verification": [MODEL],
+                             "classification": [MODEL],
+                             "decision": [MODEL]}}
+        with mock.patch.object(project_config, "registry_document",
+                               side_effect=OSError("missing")), \
+                mock.patch.object(project_config, "gateway_rows",
+                                  return_value=[{"model_name": "catalog-alias"}]):
+            with self.assertRaises(ValueError) as caught:
+                project_config._refuse_stale_binding(binding, Path("/state/operator.json"))
+        message = str(caught.exception)
+        self.assertIn("config/models/models.yaml could not be read", message)
+        self.assertIn("restore config/models/models.yaml", message)
+        self.assertIn("rerun sofa init", message)
+        self.assertNotIn("delete", message.lower())
+        self.assertIn("implementation: retired-alias", message)
