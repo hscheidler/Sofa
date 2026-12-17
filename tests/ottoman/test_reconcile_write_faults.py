@@ -99,6 +99,21 @@ class ReconcileWriteFaultTest(unittest.TestCase):
             state = json.loads((Path(root) / "issues" / f"{iid}.state.json").read_text(encoding="utf-8"))
             self.assertIn(PARK, state["labels"])
 
+    def test_refusal_park_write_fault_is_named_and_no_imported_line_lands(self):
+        """A faulted park inside the invalid-status refusal arm reaches the returned report."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker, iid = self._seeded(root)
+            (Path(root) / "history" / f"{iid}.jsonl").unlink()
+            state_path = Path(root) / "issues" / f"{iid}.state.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["status"] = "draft"
+            state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+            with mock.patch("ottoman.store._atomic_write", side_effect=OSError("no write")):
+                problems = tracker.reconcile()
+            self.assertIn(f"cannot adopt {iid}: could not write {iid}.state.json: no write", problems)
+            self.assertIn(DANGLING, problems)
+            self.assertFalse((Path(root) / "history" / f"{iid}.jsonl").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

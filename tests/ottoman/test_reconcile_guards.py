@@ -181,3 +181,20 @@ class ReconcileGuardTest(unittest.TestCase):
             with mock.patch("ottoman.store.os.fsync", side_effect=OSError("no fsync")):
                 with self.assertRaises(OSError):
                     tracker.create(title="a")
+
+    def test_parked_bump_records_a_parked_history_event(self):
+        """A parked pair's rev bump lands in the log, so the next sweep reads no drift."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            (Path(root) / "issues" / f"{iid}.md").unlink()
+            tracker.reconcile()
+            _, state = _read_state(root, iid)
+            log = Path(root) / "history" / f"{iid}.jsonl"
+            events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+            self.assertEqual(events[-1]["event"], "parked")
+            self.assertEqual(events[-1]["rev"], state["rev"])
+            second = tracker.reconcile()
+            self.assertTrue(all(not p.startswith("reconcile conflict for") for p in second), second)
+            again = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+            self.assertEqual([e["event"] for e in again], ["created", "parked"])
