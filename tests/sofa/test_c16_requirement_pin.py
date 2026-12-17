@@ -1,10 +1,10 @@
 """c16-requirement-pin: the requirements prose this task cites keeps its
 contract text. docs/design/requirements.md lines 456, 457, 458 and 467 are
-the operator-confirmed anchors for the implemented failure causes, the waste
-rule, the provider backoff/failed-work split and operator visibility. The
-needles are the documented contract sentences themselves, so a rewording,
-weakening or deletion of any of them fails here before the mapping recorded
-for verify-done goes stale."""
+the execution-checked anchors for the implemented failure causes, the waste
+rule, the provider backoff/failed-work split and operator visibility: the
+case asserts the contract text at each cited line, so a rewording, weakening,
+deletion or anchor drift fails here before the mapping recorded for
+verify-done goes stale."""
 import unittest
 from pathlib import Path
 
@@ -33,10 +33,12 @@ NEEDLES = (
 class RequirementLinePinTests(unittest.TestCase):
     def test_pinned_requirement_lines_keep_their_contract_text(self):
         """Every cited contract sentence stays present verbatim in
-        docs/design/requirements.md, and the document keeps at least 467
-        lines so the cited anchor line numbers stay addressable. Red for a
-        wrong change that rewords, weakens or deletes one of the pinned
-        requirement sentences."""
+        docs/design/requirements.md, and the cited anchor lines 456, 457,
+        458 and 467 themselves carry the contract text: a reorganised
+        document whose anchors drift fails here exactly like a reworded
+        sentence. Red for a wrong change that rewords, weakens or deletes
+        one of the pinned requirement sentences, or that moves the cited
+        anchors off the contract text."""
         text = REQUIREMENTS.read_text(encoding="utf-8")
         lines = text.splitlines()
         self.assertGreaterEqual(
@@ -45,6 +47,18 @@ class RequirementLinePinTests(unittest.TestCase):
         for needle in NEEDLES:
             with self.subTest(needle=needle[:60]):
                 self.assertIn(needle, text)
+        anchors = (
+            (456, NEEDLES[0]),
+            (457, NEEDLES[1]),
+            (458, NEEDLES[2]),
+            (467, NEEDLES[3]),
+        )
+        for number, needle in anchors:
+            with self.subTest(anchor=number):
+                self.assertIn(
+                    needle, lines[number - 1],
+                    "requirements.md line %d no longer carries the "
+                    "cited contract text" % number)
 
 
 if __name__ == "__main__":
