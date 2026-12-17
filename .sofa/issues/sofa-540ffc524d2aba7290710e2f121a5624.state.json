@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-540ffc524d2aba7290710e2f121a5624",
-  "rev": 22,
-  "status": "open",
-  "assignee": null,
+  "rev": 35,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c6b6d44352e74d2b5376a339",
-    "expires": 1797514987.574506
+    "token": "665e6f2c43f95215804c5c06",
+    "expires": 1797516763.0640068
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-540ffc524d2aba7290710e2f121a5624",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-17T12:45:40Z",
+  "updated": "2026-12-17T13:12:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -122,7 +122,7 @@
         "docs/design/requirements.md:456-467",
         "config/process/process.sofa.yaml:323-325"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "6e94023571f04beaab2c56b96110cc36",
       "approval_required": true,
       "decision": {
@@ -158,7 +158,7 @@
         "base": "0cd48e6de505764077458e652faf83018ab49555",
         "branch": "sofa/task-sofa-540ffc524d2aba7290710e2f121a5624",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-540ffc524d2aba7290710e2f121a5624",
-        "head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+        "head": "f32fa9a2fba161449ef603f22378986967d5af71",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -354,7 +354,7 @@
           ],
           "passed": true
         },
-        "protection_head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+        "protection_head": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2190,14 +2190,14 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+        "test_inventory_revision": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
         "guards": [
           {
             "criterion": "c12-guard-transient",
             "path": "tests/sofa/test_failure_classifier.py",
             "case": "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
-            "wrong_change": "Retargeting the busy-forge transient branch in failure.classify so a 'temporarily unavailable'/'Please try again later' forge merge refusal classifies work_contract and is reworked with a retry charge instead of deferred without charge (src/sofa/failure.py classify, criterion promises failure.py:57 unchanged).",
-            "evidence": "Existing registered case, inventory a850c6da; referenced, not duplicated. Case pins classify('forge merge is temporarily unavailable ... Please try again later') == provider_pre_inference and classify('Merge conflict') == work_contract. Mutation fast path: flip the early transient branch's return constant to WORK_CONTRACT; case fails on the mutated tree, passes at head. Note: the phrases live in two places (early branch plus _PRE_INFERENCE_SIGNALS), so a tuple-only mutation stays green; the branch flip is the minimal wrong change the case detects.",
+            "wrong_change": "Rewriting the busy-forge branch of src/sofa/failure.py classify so 'temporarily unavailable'/'Please try again later' merge refusals return work_contract instead of provider_pre_inference, re-charging the item for a provider refusal",
+            "evidence": "Existing registered case, inventory da95ead; referenced, not duplicated. Case pins classify('forge merge is temporarily unavailable ... Please try again later') == provider_pre_inference, classify('Please try again later') == provider_pre_inference and classify('Merge conflict') == work_contract. Prior differential proof failed only because reverting this task's comment-only implementation leaves failure.py identical; the supplied exact mutation at head makes the case fail, so the fast path proves it and no stale fallback is needed.",
             "mutation": {
               "path": "src/sofa/failure.py",
               "old": "    if \"temporarily unavailable\" in folded or \"try again later\" in folded:\n        return PROVIDER_PRE_INFERENCE",
@@ -2208,83 +2208,75 @@
             "criterion": "c14-guard-profile",
             "path": "tests/sofa/test_profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged",
-            "wrong_change": "Altering the shipped sofa profile's declared infrastructure-retry contract in config/process/process.sofa.yaml: step_defaults.retry {max: 1, delays: []} changed, a per-step {max, delays} ladder altered, dropped or reordered, or the mapping shape lost at load.",
-            "evidence": "Existing registered case, inventory a850c6da; referenced, not duplicated. Case loads profile 'sofa' via load_profile and asserts step_defaults.retry == {'max': 1, 'delays': []} plus separate-defects 3x['1m','5m'], reproduce 2x['10m'], define-done 3x['5m','15m'] verbatim. Mutation fast path: bump step_defaults retry max 1 -> 2 in config/process/process.sofa.yaml; the equality fails there, passes at head.",
-            "mutation": {
-              "path": "config/process/process.sofa.yaml",
-              "old": "  retry: { max: 1, delays: [] }  # infrastructure attempts, not corrective rounds",
-              "new": "  retry: { max: 2, delays: [] }  # infrastructure attempts, not corrective rounds"
-            }
+            "wrong_change": "Editing config/process/process.sofa.yaml so step_defaults.retry stops being {max: 1, delays: []}, a per-step ladder (separate-defects 3x[1m, 5m], reproduce 2x[10m], define-done 3x[5m, 15m]) is altered, dropped or reordered, or the {max, delays} mapping shape is lost at load",
+            "evidence": "Guard case added by the prior protection commit, present at inventory da95ead. Loads the shipped sofa profile and asserts step_defaults.retry plus the three per-step {max, delays} ladders verbatim. Prior differential proof failed only because reverting this task's comment-only implementation leaves every retry value identical; the supplied exact mutation at head makes the case fail, so the fast path proves it."
           },
           {
             "criterion": "c15-build-clean",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "Editing config/process/process.sofa.yaml project_checks.sofa commands (lines 323-325) to drop a command, narrow the mypy scan, or filter the unittest discovery pattern so check-build no longer runs lint, types and the full unfiltered suite.",
-            "evidence": "Existing registered case, inventory a850c6da; referenced, not duplicated. Case asserts the three command lines verbatim. tests.sofa.test_profile.ProfileTests.test_sofa_profile_declares_memory_and_checks independently pins the ruff/mypy names. Mutation fast path: drop src/diwan from the types command; assertIn(TYPES) fails on the mutated tree, passes at head.",
-            "mutation": {
-              "path": "config/process/process.sofa.yaml",
-              "old": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
-              "new": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman\", expect: exit-zero }"
-            }
+            "wrong_change": "Editing config/process/process.sofa.yaml project_checks.sofa commands to drop lint, types or the full unfiltered unittest discovery, narrow the mypy scan, or filter the discovery pattern, so check-build no longer runs the three exit-zero commands",
+            "evidence": "Existing registered case, inventory da95ead; referenced, not duplicated. Asserts the three command lines verbatim in the shipped profile; tests.sofa.test_profile.ProfileTests.test_sofa_profile_declares_memory_and_checks independently pins the ruff/mypy names. Prior differential proof failed for the same comment-only-revert reason; the supplied exact mutation at head makes the case fail."
           },
           {
             "criterion": "c16-requirement-pin",
             "path": "tests/sofa/test_c16_requirement_pin.py",
             "case": "tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text",
-            "wrong_change": "Editing docs/design/requirements.md so one of the cited contract sentences (provider-failure causes :456-457, waste rule, interrupted-retirement clause, operator visibility :467) is reworded, weakened or deleted, leaving the recorded requirement-to-criterion mapping for c16 stale.",
-            "evidence": "Existing registered case, inventory a850c6da; referenced, not duplicated. Case asserts the five documented contract sentences verbatim plus file length >= 467 lines so the anchor line numbers stay addressable. Mutation fast path: reword the waste-rule sentence in docs/design/requirements.md; the needle assertIn fails there, passes at head.",
+            "wrong_change": "Editing docs/design/requirements.md so a cited contract sentence (provider-failure causes, waste rule, interrupted-retirement clause, operator visibility) is reworded, weakened or deleted, or the document shrinks below the anchor line 467, leaving the recorded requirement-to-criterion mapping stale",
+            "evidence": "Guard case added by the prior protection commit, present at inventory da95ead. Asserts the five documented contract sentences verbatim and length >= 467 lines. Prior differential proof failed for the same comment-only-revert reason; the supplied exact mutation at head deletes a pinned sentence and makes the case fail.",
             "mutation": {
               "path": "docs/design/requirements.md",
-              "old": "Waste is the cost of all failed task steps.",
-              "new": "Waste is the cost of all failed task steps attributed to subscriptions."
+              "old": "  - Waste is the cost of all failed task steps.\n",
+              "new": ""
             }
           }
         ],
-        "implement_head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+        "implement_head": "f32fa9a2fba161449ef603f22378986967d5af71",
         "guard_proofs": [
           {
             "criterion": "c12-guard-transient",
             "case": "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
             "path": null,
-            "head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+            "head": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
             "proof": "fail",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 099c1c228127"
+            "detail": "the guard stayed green with the implementation reverted to a850c6da347b"
           },
           {
             "criterion": "c14-guard-profile",
             "case": "tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged",
             "path": null,
-            "head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+            "head": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
             "proof": "fail",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 099c1c228127"
+            "detail": "the guard stayed green with the implementation reverted to a850c6da347b"
           },
           {
             "criterion": "c15-build-clean",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "path": null,
-            "head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+            "head": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
             "proof": "fail",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 099c1c228127"
+            "detail": "the guard stayed green with the implementation reverted to a850c6da347b"
           },
           {
             "criterion": "c16-requirement-pin",
             "case": "tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text",
             "path": null,
-            "head": "a850c6da347b0ae209c9c4e8897e72d98f0464af",
+            "head": "da95ead9b3cad0d69892ebf216df1cb4bec94fd8",
             "proof": "fail",
             "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 099c1c228127"
+            "detail": "the guard stayed green with the implementation reverted to a850c6da347b"
           }
         ],
         "guard_rejections": [],
         "guard_repair_seen": [
-          "7f0162f68378f8270d84b4256bf2cfa8cef5b0fe8cae2dc92ababbaf0c41a91e"
+          "7f0162f68378f8270d84b4256bf2cfa8cef5b0fe8cae2dc92ababbaf0c41a91e",
+          "e8696cb9a90070ce79830a0174a348be19cb3c98483f54cf3ab47e90a36d385e",
+          "7f7e9fbd8dff84d54d02fff4624317077f4c68d225d6c9d98787ffc44e991ed9"
         ],
-        "last_correction": "guard proof failed: c12-guard-transient (tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient, None): the guard stayed green with the implementation reverted to 099c1c228127 | and 3 more line(s)"
+        "last_correction": "guard proof failed: c12-guard-transient (tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient, None): the guard stayed green with the implementation reverted to a850c6da347b | and 3 more line(s)"
       }
     }
   },

@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-c2rf5fxiqzfqv37k",
-  "rev": 22,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 28,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "dc673f4bdc5290bb1ca49171",
-    "expires": 1797514819.550414
+    "token": "277fb46854db7daadb081f84",
+    "expires": 1797515871.4174335
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-define-done",
-    "sofa:deferred:enhancement.define-done:2"
+    "sofa:deferred:enhancement.define-done:3"
   ],
-  "updated": "2026-12-17T12:40:19Z",
+  "updated": "2026-12-17T12:59:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -35,11 +33,13 @@
         "0144ccd18c2b49af99f0588144e6dd63",
         "e67e7d7f1df843b4850c7fd01224b9f5",
         "16dabe41004e4c149253a6da87463fd1",
-        "cdb8ad3aa2004f5bbbb783df7e1320e8"
+        "cdb8ad3aa2004f5bbbb783df7e1320e8",
+        "25a05592f3694e709b36705217aac00c",
+        "0d715f8742aa4dfb9d4fd2a2e8d5c6dd"
       ],
-      "last_step_run": "7ba9e63c182a4c938184895ca741b722",
+      "last_step_run": "af673cc7d3c04e97bfc86aca4360baa1",
       "process_version": "fb2a527a5a27669940c6720149a88eb9470d4e032d1e18d0596d4a3426b5c9ca",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Criterion-count reconciliation pass absent at head. verify-done scores criteria from executed evidence only (config/skills/process/verify-done/SKILL.md:41-44), no text-vs-head check. Base-citation gate exists but path/range/symbol only, no counts: src/sofa/citations.py:51 resolve, :21 RANGE_PAST_EOF, :124 _check_range, called at src/sofa/planning.py:531 refuse_unresolved. Citation collection strips :start-end, keeps paths: src/sofa/implement.py:181. Guard staleness covers mutation preimage only: src/sofa/promote.py:269 stale_guards_at_head. Grep 'count drift|numeric count|criterion.*reconcile' in src tests config: no hits. Reporter examples (3 vs 2, 917 vs 918, promote.py:554-562 vs 1437-1536) are reporter sightings, not reproduced here.",
@@ -78,7 +78,7 @@
         "in_scope": true,
         "reason": "Criterion text is this project's own artifact: planning writes done_criteria (src/sofa/planning.py:68-69, optional revision pin recorded, not enforced), verify-done scores them (config/skills/process/verify-done/SKILL.md:5-8, :41-44). Staleness machinery exists for guards only (src/sofa/promote.py:269 stale_guards_at_head); no pass compares criterion counts/line refs to head. Removing that blind spot changes behaviour this pipeline owns, not another product."
       },
-      "design": "Chosen approach: a deterministic, read-only criterion staleness pass in src/sofa/citations.py (new function `staleness(tree, criteria, records=None, guards=())`) that returns annotation notes, never rewrites criterion text. It runs where the verification context is assembled, so verify-done and review both see the notes. Detection only, plus head excerpts: 'refreshed' means the packet shows the head value, the criterion keeps its wording.\n\nParts and interfaces:\n1. `citations.staleness(tree, criteria, records=None, guards=()) -> dict` in src/sofa/citations.py. Reuses existing token helpers: `_tokens` (citations.py:56), `_is_citation` (:66), `_is_safe` (:100), `_RANGE_RE` (:46), `_check_range` (:124). Returns `{\"head\": none, \"notes\": [{criterion, field, kind, text, head, reason}], \"checked\": int, \"skipped\": [{path, reason}]}`. Empty `notes` is normal and key always present.\n2. Three note kinds:\n   - `range`: a `path:start-end` token in `artifact|check|expected` that resolves but whose declared identifier/symbol no longer falls inside the range at head. `citations._check_range` only refuses past-EOF (citations.py:124); this adds the content check the 554-562 vs 1437-1536 sighting needs.\n   - `count`: `X/Y` or `X passed` tokens in criterion text compared against the runner's recorded counts for the same check command (candidate_checks.py:106 record, surfaced as `impl[\"last_check\"][\"checks\"][*][\"counts\"]`). Disagreement yields a note naming both numbers. No count recomputation here; the runner-recorded number is the oracle.\n   - `literal`: all-caps `NAME = N` token in criterion text whose name occurs in a cited/head file with a different integer literal. Covers BYTES_PER_TOKEN_FLOOR = 3 vs head 2.\n3. Wire-in points:\n   - verify-done context: implement.py:1813-1816 already sets `ctx[\"sources\"]` and `ctx[\"citation_gaps\"]` for protect-tests/implement/verify-done. Add `ctx[\"criterion_staleness\"] = self.criterion_staleness(tree, m)` beside them (method on Worker, calls citations.staleness with `impl.get(\"last_check\")`).\n   - review packet: promote.py:296-298 refreshes guards via `stale_guards_at_head` before building the packet. Add `impl[\"criterion_staleness\"]` there so adversarial review reads the same notes. Guard mutation-preimage staleness stays with `stale_guards_at_head` (promote.py:269); not duplicated.\n   - persisted verification record: when verify-done accepts, store `out[\"criterion_staleness\"]` next to `impl[\"verification\"]` (implement.py:2259-2270 area) so the review sees the verifier's own view.\n4. Prompt contract: config/skills/process/verify-done/SKILL.md step 5 (lines 41-50) gains one bullet: a criterion flagged in `criterion_staleness` is scored on its executed evidence as before, and the note is reported with the verdict; the note never flips a pass to fail by itself. Same one-line rule added to the review side where the packet is described.\n5. Tests: new tests/sofa/test_criterion_staleness.py with cases (a) count drift: criterion says 1127 passed, record says 918 -> note `count`; (b) line drift: `promote.py:554-562` token whose symbol only occurs at 1437 -> note `range`; (c) contradictory criterion text: `NAME = 3` while head has `NAME = 2` -> note `literal`; (d) clean criterion -> empty notes, keys present; (e) absent/past-EOF path is skipped or already refused by `refuse_unresolved` (planning.py:531), not raised from staleness; (f) done_criteria bytes unchanged after the pass.\n\nData flow: planning writes `done_criteria` (planning.py:698-701, persisted at :1074 and child_task :846). Delivery assembles context from the worktree at head (implement.py:1792-1816). Staleness reads the same tree, emits notes into ctx and later into `impl`. No new persisted schema; notes are derived and recomputable, so a replay recomputes them.\n\nThird-party dependencies: none. Standard library only (`re`, `os`), matching citations.py:17-19. No license cost, nothing to carry.\n\nUser surface: the users are the verify-done model (no shell, SKILL.md:22), the review model, and the operator reading the issue packet. States: (1) empty - notes [] and the block still present, so a clean criterion is visibly checked, not silently skipped; (2) stale-found - one line per note with criterion id, field, the criterion token and the head value/excerpt, so the reader can act without a shell; (3) unreadable - path listed under skipped with the reason, never a crash (citations.py:9-10 promises resolve never raises; same promise kept here); (4) huge - capped at 40 cited paths (CITATION_MAX, implement.py:186) and 200KB per file (implement.py:1568). Primary flow: verifier opens packet, sees the stale note beside the criterion, scores on executed evidence, reports the note. No new CLI, no new subcommand; comparator is the existing `citation_gaps` block (implement.py:1572-1589) - same shape, same place, proven pattern, deliberately reused.\n\nSecurity: no new external surface. Untrusted inputs are criterion text (model-written), guard records, and the worktree. Paths go through `_is_safe` (citations.py:100) which rejects absolute, `..`, `.git`; reads refuse symlinks (`sources`, implement.py:1563; `citation_gaps` :1576); reads capped. Regexes are bounded literals, no nested quantifier, applied to bounded text (40 criteria). No shell execution added - counts come from already-executed runner records, never from a new run. Threats resisted: path traversal, SSRF (no network), ReDoS (bounded patterns), resource exhaustion (caps).\n\nPerformance budget: one pass per context assembly; O(criteria x anchors) with <=40 file reads of <=200KB, all already read by `sources` in the same call path - so the marginal cost is regex work, not I/O. Compare against the full suite run (minutes) it is noise. Degrades gracefully: skip on unreadable, note on absent, never raises.\n\nRejected alternatives: (a) rewrite done_criteria in place - rejected: silently changes the contract verify-done scores (planning.py:714) and a stale count can be the intended target value; the requirement forbids it. (b) Make `refuse_unresolved` (planning.py:531) refuse stale counts at define-done/plan-tasks - rejected: the check runs before the change exists, so a criterion that legitimately expects a NEW count (918 after the fix) would be refused, blocking the work that makes it true. (c) A new model step for reconciliation - rejected: nondeterministic, extra spend, and verify-done has no shell (SKILL.md:22) so the runner is the only place that can read head. (d) Fold into `stale_guards_at_head` alone - rejected: that covers guard mutation preimages only (promote.py:269-322), not criterion counts or criterion line ranges.\n\nTrade-offs and risks: annotate-not-enforce leaves the operator/model to judge, so a stale note can be ignored - accepted because enforcing would break (b) above. False positives on counts that are expectations: mitigated by wording the note as 'differs at head; may be the intended change'. Literal matching can hit common all-caps names: mitigated by requiring the name to appear in a cited/head file with an exact integer assignment. Count comparison depends on the record carrying `counts`; if absent the note is skipped, not guessed. Guard 'evidence carries stale counts' is only partly covered: mutation-preimage staleness is existing behaviour, not new work - recorded as a correction.\n\nRequirement reconciliation: 'stale count/line references detected or refreshed deterministically' - met by detection plus head excerpt, refresh-in-packet only. 'semantic criteria are not silently changed' - met, done_criteria are never written. 'verify/review packets expose stale criteria explicitly' - met via ctx key and impl packet key. 'regression tests cover count drift, line drift and contradictory criterion text' - met by the three named cases. Correction: 'guard evidence' counts - narrowed to existing `stale_guards_at_head`, because a second guard reconciler would duplicate promote.py:269. Deferred: automatic text rewrite, rejected above.\n\nAssumptions: explicit - candidate check records carry `counts` with the same totals the criterion quotes; criterion text uses `X/Y` or `NAME = N` for the numbers at issue; the comparison target is head, not the optional revision pin recorded at planning (planning.py:67-69, unenforced). Implicit - verify-done and review context assembly stay the single place criteria are read (implement.py:1813-1816, promote.py:296-298); if a future step reads criteria elsewhere, it needs the same call. If the counts shape differs, only the `count` kind goes quiet; range and literal kinds still work.\n\nConstraints: build and full unit suite green with no new diagnostic; no public API or wire-format change (notes are additive context keys); existing tests test_citation_resolution.py, test_implement_sources.py and test_criterion_revision_guard.py stay green; citations.resolve keeps its 'never raises' promise.\n\nResearch consulted: none - no network question decided this design; all evidence is from /source at the item revision.\n\nCoverage: read citations.py:1-160; planning.py:1-120, 466-560, 698-880, 1040-1113; implement.py:150-240, 780-830, 1550-1620, 1660-1880, 2250-2280; promote.py:240-330; delivery.py:200-330; config/skills/process/verify-done/SKILL.md; tests/sofa/test_criterion_checks.py; tests/sofa/test_implement_sources.py (grep). Not reached: full `counts` schema in candidate_checks.py beyond its `run_checks` signature, the whole of promote.py review context, and the planning revision-pin persistence path beyond its contract text. Research budget ran out before those; flagged as assumptions, not facts.",
+      "design": "Deterministic read-only criterion staleness pass. New function `staleness(tree, criteria, records=None, guards=())` in src/sofa/citations.py. Returns notes; never rewrites criterion text.\n\nDesign:\n- Reuse existing helpers in src/sofa/citations.py: `_tokens`, `_is_citation`, `_is_safe`, `_RANGE_RE`, `_check_range`.\n- Return `{head, notes:[{criterion, field, kind, text, head, reason}], checked, skipped}`. `notes: []` always present.\n- Three note kinds: `range` (cited path:start-end resolves but declared symbol not inside range at head; `_check_range` today only refuses past-EOF), `count` (`X/Y` or `X passed` vs runner-recorded counts in `impl[\"last_check\"][\"checks\"][*][\"counts\"]`, parsed by `evidence` in src/sofa/baseline.py; no recomputation), `literal` (all-caps `NAME = N` in criterion text vs different integer in a cited/head file).\n- Never raises; unreadable path goes to `skipped` with reason (keeps citations.py's documented promise).\n- Caps reuse CITATION_MAX=40 (src/sofa/implement.py) and 200KB per file.\n\nWire-in:\n- verify-done/implement/protect-tests context in `Worker.context` (src/sofa/implement.py, beside `ctx[\"sources\"]` / `ctx[\"citation_gaps\"]`): add `ctx[\"criterion_staleness\"]`.\n- review packet in `Worker.review` (src/sofa/promote.py, where `stale_guards_at_head` refreshes guards): add `impl[\"criterion_staleness\"]`.\n- persisted verification: store `out[\"criterion_staleness\"]` when verify-done accepts (src/sofa/implement.py, `impl[\"verification\"] = out`).\n- config/skills/process/verify-done/SKILL.md step 5: one bullet \u2014 flagged criterion still scored on executed evidence; note reported, never flips pass to fail by itself.\n\nBoundaries:\n- `done_criteria` bytes never written; semantic expectations unchanged.\n- `stale_guards_at_head` (src/sofa/promote.py) stays the only guard mutation-preimage reconciler; not duplicated.\n- No new CLI, no subcommand, no wire-format change; keys are additive context.\n- `citations.resolve` behaviour unchanged; existing tests test_citation_resolution.py (17 tests, green at 164c96cbaab5a6b55b25dc41b99b976374f2a3b7), test_criterion_checks.py (5 tests, green), test_implement_sources.py stay green.\n\nRejected:\n- (a) rewrite done_criteria in place \u2014 changes the contract verify-done scores; a stale count can be the intended post-fix target.\n- (b) make `refuse_unresolved` (src/sofa/planning.py) refuse stale counts at define-done/plan-tasks \u2014 runs before the change exists, would block a criterion legitimately expecting the new count.\n- (c) new model step \u2014 nondeterministic, extra spend, and verify-done has no shell (SKILL.md) so only the runner can read head.\n- (d) fold into `stale_guards_at_head` \u2014 covers guard mutation preimages only, not criterion counts or ranges.\n\nTrade-offs:\n- Annotate-not-enforce: a stale note can be ignored; accepted because enforcing breaks (b).\n- Count kind depends on records carrying `counts`; absent -> skipped, not guessed.\n- Literal matching can hit common names; require exact integer assignment in a cited file.\n\nAssumptions:\n- last_check rows carry `counts` with same totals the criterion quotes.\n- Criterion text uses `X/Y` or `NAME = N` forms.\n- Comparison target is head, not the unenforced `revision` pin (src/sofa/planning.py REVISION).\n\nRisk: medium (one component, several files, tests extended not rewritten). Acceptance_tests_pre_implementation=false for medium: no pre-implementation acceptance tests written here; protect-tests writes them.",
       "assessment": {
         "basis": "Class enhancement. Reporter asks new capability. No such pass exists at head. Confirmed: verify-done scores from executed evidence only, no text-vs-head check, config/skills/process/verify-done/SKILL.md:41-46. Closest machinery is guards-only, src/sofa/promote.py:269 stale_guards_at_head, called promote.py:325. Citation helpers are path-only, src/sofa/implement.py:165-181 touchpoint_path strips suffix, CITATION_MAX=40. Grep: no criterion_staleness anywhere in src. Reporter examples (3 vs 2, 917 vs 918, promote.py:554-562 vs 1437-1536) not reproduced, recorded as sightings. Not a defect: nothing contradicts a stated expectation; drift is tolerated today.",
         "change_risk": "medium",
@@ -98,9 +98,188 @@
         "source_trust": "confirmed-in-code",
         "value": "worth-it"
       },
-      "research_carry": "pectives=audit[\"perspectives\"], reviewers=audit[\"reviewers\"]) if audit[\"raised\"]: self.log(\"implement.risk_raised\", issue=task[\"id\"], classified=audit[\"classified_risk\"], actual=audit[\"change_risk\"], reason=audit[\"rat\n- `cd /source && PYTHONPATH=src timeout 120 python -m unittest tests.sofa.test_citation_resolution tests.sofa.test_implement_sources tests.sofa.test_criterion_revision_guard 2>&1 | grep -E \"^(ERROR|FAIL):\" | head -10; echo ====; PYTHONPATH=src timeout 120 python -m unittest tests.sofa.test_citation_resolution 2>&1 | grep -B2 -A8 \"ERROR:\" | head -30` -> ERROR: test_citation_gaps_names_absent_citations_for_promised_steps (tests.sofa.test_implement_sources.CriterionCitationTests.test_citation_gaps_names_absent_citations_for_promised_steps) ERROR: test_citation_line_suffix_is_stripped_from_the_source_key (tests.sofa.test_implement_sources.CriterionCitationTests.test_citation_line_suffix_is_stripped_from_the_source_key) ERROR: test_citation_set_is_ca\n- `cd /source && sed -n '120,200p' src/sofa/citations.py; echo ====; sed -n '140,200p' src/sofa/implement.py; echo ====; ls tests/sofa | head -40` -> return _check_range(token, rest, source) return _check_symbol(token, path, source, rest, tests_only) def _check_range(token: str, rest: str, source: str) -> str: match = _RANGE_RE.match(rest) if match is None: return \"\" try: start = int(match.group(1)) end = int(match.group(2)) if match.group(2) else start except ValueError: # A digit string past CPython's int-string conversion limit (4300 # digit\n- `cd /source && PYTHONPATH=src timeout 120 python -m unittest tests.sofa.test_implement_sources 2>&1 | grep -A12 \"ERROR: test_citation_line_suffix\" | head -20; echo ====; sed -n '200,240p' src/sofa/implement.py` -> ERROR: test_citation_line_suffix_is_stripped_from_the_source_key (tests.sofa.test_implement_sources.CriterionCitationTests.test_citation_line_suffix_is_stripped_from_the_source_key) ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/sofa/test_implement_sources.py\", line 36, in setUp self._git(\"init\") ~~~~~~~~~^^^^^^^^ File \n- `cd /source && sed -n '105,140p' src/sofa/checks.py; echo ====; grep -rn \"run_criteria\\|per_criterion\\|criterion_results\\|criteria_results\" src/sofa/*.py config/process/*.yaml config/skills/process/*/SKILL.md | head -20` -> except (OSError, ValueError): pass # the pipes are already gone; the context manager still reaps the child below raise return p.returncode, (out or \"\") + (err or \"\") def run(tree, commands, *, timeout=1800, execute=_subprocess): \"\"\"Run each configured command in order in `tree`; stop at the first failure and return the report.\"\"\" report = {\"checks\": [], \"passed\": False} for c in commands: timed_ou\n- `cd /source && PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_implement_sources 2>&1 | grep -E \"CalledProcessError|fatal|error:\" | head -5; echo ====; git -C /source status --short | head -3; git -C /source log -1 --format=%H` -> raise CalledProcessError(retcode, process.args, subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmp8o8ya6qp/tree', 'init']' returned non-zero exit status 1. raise CalledProcessError(retcode, process.args, subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmpv8xfwrnl/tree', 'init']' returned non-zero exit status 1. raise CalledProcessError(retcode, process.args, ==== D .sofa/h\n- `cd /source && grep -rn \"run_criteria\\|criteria_records\\|per_criterion\\|criterion_runs\\|criteria_runs\" src/sofa/implement.py src/sofa/delivery.py src/sofa/profile.py src/sofa/referee.py 2>/dev/null | head -20; echo ====; grep -rn \"run_criteria\" src tests config | head -20` -> src/sofa/profile.py:96: group per key, as `verify-done` does (`integrity`, `per_criterion`), and its ==== src/sofa/checks.py:6:model; run_criteria() runs only the `check` strings of kind=executable done criteria in the candidate tree src/sofa/checks.py:200:def run_criteria(tree, criteria, *, timeout=1800, budget=1800, execute=_subprocess): src/sofa/planning.py:70: \"run_criteria, which still runs t\n- `cd /source && sed -n '1855,1885p' src/sofa/implement.py; echo ====; grep -n \"last_check\\|checks\" src/sofa/delivery.py | sed -n '1,30p'` -> ctx[\"previous_verification\"] = impl[\"verification\"] if step == \"related-tasks\": cands = self.candidates(task) impl[\"candidate_ids\"] = ctx[\"candidate_ids\"] = [c[\"id\"] for c in cands] ctx[\"candidates\"] = cands if step in (\"protect-tests\", \"verify-done\"): ctx[\"checks\"], ctx[\"guards\"] = impl.get(\"last_check\"), impl.get(\"guards\", []) ctx[\"guard_proofs\"] = impl.get(\"guard_proofs\", []) if step == \"verify\n- `cd /tmp && rm -rf gtest && mkdir gtest && git -C /tmp/gtest init; echo rc=$?; git --version; echo ====; cd /source && PYTHONPATH=src timeout 60 python -m unittest tests.sofa.test_citation_resolution 2>&1 | tail -3` -> /git/hooks/: Read-only file system rc=1 git version 2.54.0 ==== Ran 17 tests in 0.010s OK\n- `cd /source && sed -n '1,60p' tests/sofa/test_criterion_checks.py; echo ====; sed -n '40,75p' src/sofa/checks.py` -> \"\"\"Acceptance guards for sofa.checks.run_criteria (criteria C2-C6). Red until run_criteria exists; the implementing step makes them green and may not edit this file. Every case pins the documented contract, not current output. \"\"\" import subprocess import tempfile import unittest from pathlib import Path from sofa import checks PROSE = \"Confirm by hand that the marker file exists.\" class Execution\n- `cd /source && grep -n \"def review\\b\" -A 8 src/sofa/promote.py | head -12; echo ====; sed -n '330,352p' src/sofa/promote.py` -> 316: def review(self, task, m): 317- tree = self.tree_of(m) 318- impl = m.setdefault(\"impl\", {}) 319- previous = impl.get(\"adversarial_review\") or {} 320- base, head = impl.get(\"base\"), self.git(tree, \"rev-parse\", \"HEAD\") 321- self._review_head = head 322- names, _reviewers = self.perspectives(m) 323- if impl.get(\"guards\"): 324- # The reviewer judges live sensors, so each guard is read at head bef"
+      "research_carry": "- `cd /source && grep -rn \"last_check\" src/sofa/*.py | head -30; echo ====; grep -rn \"run_criteria\\|def counts\" src/sofa/*.py | head -20; echo ====; sed -n '1850,1880p' src/sofa/implement.py` -> src/sofa/implement.py:1861: ctx[\"checks\"], ctx[\"guards\"] = impl.get(\"last_check\"), impl.get(\"guards\", []) src/sofa/implement.py:1878: ctx[\"checks\"], ctx[\"guards\"] = impl.get(\"last_check\"), impl.get(\"guards\", []) src/sofa/implement.py:1904: impl[\"last_check\"] = report src/sofa/implement.py:1908: # check-build runs overwrite last_check, so it would otherwise be lost. src/sofa/implement.py:1919: impl\n- `cd /source && sed -n '1,70p' src/sofa/citations.py; echo ====; sed -n '95,150p' src/sofa/citations.py; echo ====; sed -n '155,205p' src/sofa/citations.py` -> \"\"\"Resolve citation tokens against a read-only snapshot tree. Why: an answer that cites ``src/x.py:1-3`` or ``tests/t.py:Case.test_x`` is a claim about the base revision. A citation the tree refutes must not reach a gate as if it were checked, so the scanner returns the first refusal and lets the caller act on it. The scanner never raises: an unreadable file is a skip, not a crash in the middle of",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.CountDriftCase -v",
+          "expected": "count note emitted: criterion quoting '1127 passed' against record counts 918 yields kind=count naming both numbers; no exception",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.RangeDriftCase -v",
+          "expected": "range note emitted when cited path:start-end resolves but the declared symbol appears only outside the range at head; head excerpt included",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.LiteralDriftCase -v",
+          "expected": "literal note emitted when criterion says 'BYTES_PER_TOKEN_FLOOR = 3' and cited file assigns 2; head value quoted",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.CleanCase -v",
+          "expected": "clean criterion yields notes == [] and keys head, notes, checked, skipped all present",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.NoRewriteCase -v",
+          "expected": "done_criteria list deep-equals its input after the pass (notes only, no semantic edit)",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ContextCase -v",
+          "expected": "Worker.context for verify-done sets ctx['criterion_staleness'] with notes for a stale criterion and notes == [] for a clean one",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ReviewPacketCase -v",
+          "expected": "review path sets impl['criterion_staleness'] beside refreshed guards; stale criterion visible in packet",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_criterion_staleness.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.SkippedCase -v",
+          "expected": "absent, symlinked or undecodable cited path lands in skipped with a reason; no exception raised",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_citation_resolution.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_citation_resolution tests.sofa.test_criterion_checks tests.sofa.test_implement_sources -v",
+          "expected": "all green; resolve() never-raises contract and cited-body attachment unchanged",
+          "id": "c9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit zero on all three: no new ruff or mypy diagnostic, full unfiltered unit suite passes with zero failures",
+          "id": "c10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/skills/process/verify-done/SKILL.md",
+          "check": "git diff shows config/skills/process/verify-done/SKILL.md gained one rule: flagged criterion scored on executed evidence, note reported, never flips a pass to fail alone",
+          "expected": "rule present; no other step semantics changed",
+          "id": "c11",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/planning.py",
+          "check": "git diff --stat shows done_criteria persistence paths (src/sofa/planning.py) untouched",
+          "expected": "no write to done_criteria text; no schema change to stored criteria",
+          "id": "c12",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c8",
+            "c9"
+          ],
+          "depends_on": [],
+          "description": "Add `staleness(tree, criteria, records=None, guards=())` to src/sofa/citations.py beside `resolve` (citations.py:51). Reuse `_tokens`, `_is_citation`, `_is_safe`, `_RANGE_RE`, `_check_range`, `_read_text`. Return `{head, notes, checked, skipped}`; `notes: []` always present. Note kinds: `range` (cited path:start-end resolves but declared symbol outside range at head; today `_check_range` only refuses past-EOF, citations.py:124-149), `count` (`X/Y` or `X passed` vs `counts` in records; absent counts -> skipped, never guessed), `literal` (`NAME = N` vs different integer in cited head file). Never raises; unreadable/symlinked/absent path -> `skipped` with reason. Cap paths at CITATION_MAX=40 (implement.py:173), 200KB per file. Never write criterion text. Tests in new tests/sofa/test_criterion_staleness.py: CountDriftCase, RangeDriftCase, LiteralDriftCase, CleanCase, NoRewriteCase, SkippedCase.",
+          "key": "t1",
+          "title": "Add deterministic staleness() to citations.py",
+          "touchpoints": [
+            "src/sofa/citations.py:51",
+            "src/sofa/citations.py:124",
+            "tests/sofa/test_criterion_staleness.py",
+            "tests/sofa/test_citation_resolution.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c6"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "In src/sofa/implement.py call `staleness` on the worktree head and set `ctx[\"criterion_staleness\"]` in the `protect-tests`/`verify-done` branch beside `ctx[\"sources\"]`/`ctx[\"citation_gaps\"]` (implement.py:1813-1815) and the checks branch (implement.py:1860-1862). Pass `impl[\"last_check\"][\"checks\"]` counts and `impl.get(\"guards\", [])`. On verify-done accept, persist `out[\"criterion_staleness\"]` into `impl[\"verification\"]` (implement.py:2275). Add ContextCase to tests/sofa/test_criterion_staleness.py: stale criterion -> notes nonempty, clean -> `[]`.",
+          "key": "t2",
+          "title": "Expose criterion_staleness in verify-done context",
+          "touchpoints": [
+            "src/sofa/implement.py:1813",
+            "src/sofa/implement.py:1860",
+            "src/sofa/implement.py:2275",
+            "tests/sofa/test_criterion_staleness.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c7"
+          ],
+          "depends_on": [
+            "t2"
+          ],
+          "description": "In src/sofa/promote.py `Worker.review` (promote.py:331-348) compute `impl[\"criterion_staleness\"]` from `m[\"done_criteria\"]`, `impl[\"last_check\"][\"checks\"]`, `impl[\"guards\"]` and head, beside the `stale_guards_at_head` refresh (promote.py:333-336). Add it to the review context dict (promote.py:338-355). Do not duplicate guard mutation reconciliation. Add ReviewPacketCase to tests/sofa/test_criterion_staleness.py: stale criterion visible in packet, keys additive.",
+          "key": "t3",
+          "title": "Carry criterion_staleness into review packet",
+          "touchpoints": [
+            "src/sofa/promote.py:331",
+            "src/sofa/promote.py:338",
+            "tests/sofa/test_criterion_staleness.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c11"
+          ],
+          "depends_on": [],
+          "description": "Add one bullet to config/skills/process/verify-done/SKILL.md step 5 (SKILL.md:41-46): a flagged criterion is still scored on executed evidence; the staleness note is reported and never flips a pass to fail by itself. No other step semantics change.",
+          "key": "t4",
+          "title": "Document staleness note in verify-done skill",
+          "touchpoints": [
+            "config/skills/process/verify-done/SKILL.md:41"
+          ]
+        },
+        {
+          "criteria": [
+            "c10",
+            "c12"
+          ],
+          "depends_on": [
+            "t3",
+            "t4"
+          ],
+          "description": "Run ruff, mypy, full unfiltered unit suite; fix any new diagnostic. Confirm `git diff --stat` leaves src/sofa/planning.py done_criteria persistence untouched (planning.py:68-69, planning.py:531). No wire-format or CLI change.",
+          "key": "t5",
+          "title": "Final gate: lint, types, full suite, no criteria writes",
+          "touchpoints": [
+            "src/sofa/planning.py:68",
+            "src/sofa/planning.py:531",
+            "config/process/process.sofa.yaml"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9ff5924c5e206a7989b93f8959361a76",
+        "sofa-4adf69cbaf68a70f80675bf26c5cd39e",
+        "sofa-1ef1857c66bfae51342926aae66f95f2",
+        "sofa-86d3d2b07523a14212af053b6ec9ad0f",
+        "sofa-4bef28cb79acce8d5e2a2be7b4f6640b"
+      ]
     }
   },
   "master_sha256": "493eb217d7b1486f55df11cff217bb3af44a1599fb75160ee52b59d04e019662",
-  "notes": "Planning paused: Refused: cited path absent at base revision: verify-done/SKILL.md:41-50; deferred 1; no retry charged\nPlanning paused: Refused: cited path absent at base revision: tests/sofa/test_criterion_staleness.py; deferred 2; no retry charged"
+  "notes": "Planning paused: Refused: cited path absent at base revision: verify-done/SKILL.md:41-50; deferred 1; no retry charged\nPlanning paused: Refused: cited path absent at base revision: tests/sofa/test_criterion_staleness.py; deferred 2; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 3; no retry charged"
 }
