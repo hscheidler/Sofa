@@ -22,7 +22,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker
+from .implement import Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -219,20 +219,24 @@ def reanchor(findings, tree=None, head=None):
 
 class Promoter(Worker):
     def perspectives(self, m):
-        """The review perspectives the task's risk and severity select, and the reviewer cap."""
-        assessment = m.get("assessment") or {}
-        risk = self.risk.get(assessment.get("change_risk"), {})
-        severity = self.severity.get(assessment.get("severity"), {})
-        names = list(dict.fromkeys([*risk.get("review_perspectives", []),
-                                    *severity.get("review_extra_perspectives", [])]))
-        if not names:
-            names = ["review-behavior", "review-test-evidence"]
-        reviewers = min(risk.get("reviewers_max") or 1, severity.get("reviewers_max") or len(names))
-        return names, max(1, reviewers)
+        """The review perspectives the task's risk and severity select, and the reviewer cap.
+
+        A valid risk-audit record for the reviewed head narrows this to its approved subset; without one the
+        profile's risk/severity defaults remain authoritative.
+        """
+        from .improvements import review_perspectives_for
+        policy = {"risk": self.risk, "severity": self.severity}
+        audit = (m.get("impl") or {}).get("risk_audit")
+        head = getattr(self, "_review_head", None)
+        if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
+            audit = None
+        return review_perspectives_for(policy, m.get("assessment") or {}, audit)
 
     def validate(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
+        if step == "risk-audit":
+            return self.risk_audit(task, m)
         if step == REVIEW:
             return self.review(task, m)
         if step == MERGE:
@@ -241,12 +245,86 @@ class Promoter(Worker):
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
+    def risk_audit(self, task, m):
+        """Verify actual change risk against classification and select the sufficient review subset."""
+        from .improvements import validate_risk_audit
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        head = self.git(tree, "rev-parse", "HEAD")
+        context = dict(self.context(task, m, "risk-audit", tree),
+                       assessment=m.get("assessment") or {},
+                       risk=self.risk, severity=self.severity)
+        out, run = self.model_turn(task, "risk-audit", context, process="validate-and-merge")
+        self.finalize(run, out)
+        audit = validate_risk_audit(self.risk, self.severity, m.get("assessment") or {}, out)
+        audit["head"] = head
+        impl["risk_audit"] = audit
+        self.log("implement.risk_audit", issue=task["id"], head=head,
+                 classified=audit["classified_risk"], actual=audit["change_risk"],
+                 raised=audit["raised"], perspectives=audit["perspectives"], reviewers=audit["reviewers"])
+        if audit["raised"]:
+            self.log("implement.risk_raised", issue=task["id"], classified=audit["classified_risk"],
+                     actual=audit["change_risk"], reason=audit["rationale"][:300])
+        return self.project_validate(task, m, REVIEW)
+
+    def stale_guards_at_head(self, guards, tree, head, proofs=()):
+        """Mark each guard whose declared optional mutation preimage is absent at head.
+
+        A guard whose deterministic differential proof passed is live regardless of an optional textual
+        mutation; a stale fast path is ignored, not presented as a stale sensor. Without a passing proof
+        an absent/unreadable preimage is still annotated with the head text for a reader.
+        """
+        proven = {(str(p.get("case") or ""), str(p.get("criterion") or ""))
+                  for p in (proofs or []) if isinstance(p, dict) and p.get("proof") == "pass"}
+        annotated = []
+        for guard in guards or []:
+            if not isinstance(guard, dict):
+                annotated.append(guard)
+                continue
+            guard = dict(guard)
+            for key in ("stale", "head_excerpt", "stale_against"):
+                guard.pop(key, None)
+            if (str(guard.get("case") or ""), str(guard.get("criterion") or "")) in proven:
+                annotated.append(guard)
+                continue
+            mutation = guard.get("mutation")
+            raw = mutation.get("path") if isinstance(mutation, dict) else None
+            old = mutation.get("old") if isinstance(mutation, dict) else None
+            path = touchpoint_path(raw) if isinstance(raw, str) and raw.strip() else ""
+            if not (isinstance(old, str) and old and path and not path.startswith("/")
+                    and ".." not in path.split("/")):
+                annotated.append(guard)
+                continue
+            fp = Path(tree) / path
+            try:
+                content = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
+            except (OSError, UnicodeDecodeError):
+                content = None
+            if content is not None and old in content:
+                annotated.append(guard)
+                continue
+            excerpt = line_excerpt(content, "%s:1-20" % path) if content is not None else ""
+            # A readable file can still yield no excerpt (it is empty, or every line is blank), and telling the
+            # reader it is unreadable sends the re-declaration against a file state that is not the one at head.
+            note = ("no readable `%s` at head %s" % (path, head or "unknown") if content is None
+                    else "no content in `%s` at head %s" % (path, head or "unknown"))
+            guard["head_excerpt"] = excerpt or note
+            guard["stale"] = True
+            guard["stale_against"] = head or ""
+            annotated.append(guard)
+        return annotated
+
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
-        names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        self._review_head = head
+        names, _reviewers = self.perspectives(m)
+        if impl.get("guards"):
+            # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
+                                                       impl.get("guard_proofs") or [])
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -279,12 +357,34 @@ class Promoter(Worker):
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
                        previous_findings=reanchor(previous_open, tree, head))
+        # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
+        # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
+        # at the first unfinished perspective instead of paying for the finished ones again.
+        from . import carry
+        review_key = carry.input_key(
+            REVIEW, head=head, base=base, names=list(names),
+            checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True))
+        carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
+            raw = carried.get(name)
+            if isinstance(raw, str):
+                try:
+                    reports[name] = json.loads(raw)
+                    continue
+                except (TypeError, ValueError):
+                    pass
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
+            if hasattr(self.store, "update"):
+                try:
+                    carry.put(self.store, task, REVIEW, review_key, name, json.dumps(out), cap=200000)
+                except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
+                    self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
+                             error=str(exc)[:200])
         decision, in_scope, out_of_scope = self.decide(reports, names)
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
@@ -302,7 +402,7 @@ class Promoter(Worker):
             # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
             # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
             # stricter of the two makes that explicit and never drops an adjustment decide() applied.
-            rerouted = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            rerouted = self.route_review(in_scope, {n: reports[n].get("verdict") for n in names})
             decision = self.stricter(decision, rerouted)
         if m.get("operator_merge_approved") and decision != "accept":
             # The operator already approved merging this task as-is through a review gate. Subsequent
@@ -314,7 +414,7 @@ class Promoter(Worker):
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
-        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
+        follow_ups = [self.record_observation(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
@@ -453,6 +553,17 @@ class Promoter(Worker):
                 ident = bead.get("id") if isinstance(bead, dict) else bead
                 lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
                                                   (" — `%s`" % ident) if ident else ""))
+        stale = [g for g in (m.get("impl") or {}).get("guards") or []
+                 if isinstance(g, dict) and g.get("stale")]
+        if stale:
+            lines += ["", "Stale guard(s): the declared mutation preimage is absent at head, so the guard no "
+                      "longer guards this change and must be re-declared against it."]
+            for g in stale:
+                mutation = g.get("mutation") if isinstance(g.get("mutation"), dict) else {}
+                lines.append("- **%s** (%s) `%s` is stale against `%s` (guard `%s`): %s" % (
+                    g.get("case"), g.get("criterion"), mutation.get("path") or g.get("path"),
+                    g.get("stale_against") or review.get("head") or "head", g.get("path"),
+                    " ".join(str(g.get("head_excerpt") or "").split())[:600]))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -523,6 +634,22 @@ class Promoter(Worker):
                     self.log("review.followup_legacy_ref_matched", ref=r["external_ref"], item=r["id"])
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
+
+    def record_observation(self, task, m, key, finding):
+        """Record an out-of-scope observation in the cited source file's memory.
+
+        Real Ottoman stores carry file-scoped observation notes; lightweight test doubles without the memory
+        API keep the legacy follow-up filing path so the review projection remains testable.
+        """
+        from .improvements import record_review_finding
+        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+            return self.file_followup(task, m, key, finding)
+        observation = record_review_finding(self.store, task, finding, key=key)
+        if observation is None:
+            return self.file_followup(task, m, key, finding)
+        self.log("review.observation_recorded", issue=task["id"], path=observation["path"],
+                 observation=observation["id"])
+        return {"id": "observation:" + observation["id"], "title": observation.get("scenario", "")[:120]}
 
     def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
@@ -607,11 +734,12 @@ class Promoter(Worker):
         DECISIONS: accept < polish < rework < gate."""
         return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
 
-    def route(self, in_scope, verdicts):
+    def route_review(self, in_scope, verdicts):
         """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
         or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
         mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
-        gate the change after the route split."""
+        gate the change after the route split. This must not be named `route`: Worker.route(step, meta) selects
+        the model route model_turn calls before inference."""
         open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
         if "blocked" in verdicts or "critical" in open_severities:
@@ -671,7 +799,7 @@ class Promoter(Worker):
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
         verdicts = {reports[n].get("verdict") for n in names}
-        return self.route(in_scope, verdicts), in_scope, out_of_scope
+        return self.route_review(in_scope, verdicts), in_scope, out_of_scope
 
     def scope_by_base(self, findings, base):
         """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
@@ -1166,7 +1294,7 @@ class Promoter(Worker):
                     and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
             self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
             return self.project_validate(task, m, MERGE)
-        return self.project_validate(task, m, REVIEW)
+        return self.project_validate(task, m, "risk-audit")
 
     def merge_main_after_resolution(self, tree, paths):
         """Complete the real merge with origin/main after the resolver committed its resolution.

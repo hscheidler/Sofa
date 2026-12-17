@@ -683,7 +683,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
         self.assertIn("src/sofa/x.py", log["comments"][0])       # the pull request is told, with the paths
 
-    def test_resolved_conflict_reenters_review_not_merge(self):
+    def test_resolved_conflict_reenters_risk_audit_not_merge(self):
         # c2: a resolved conflict is applied, committed, re-checked, pushed and re-reviewed — never
         # forge-merged or closed behind the reviewers' backs. Also pins integrate_main's capture: base is
         # the merge-base, ours is HEAD, theirs is origin/main.
@@ -709,7 +709,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
         p.close_item = lambda *a, **kw: closed.append(a)
         p.merge_pull_request = lambda *a, **kw: forged.append(a)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(len(writes), 1)                             # its edits were applied
         # Pin the call shape Worker.write actually takes: (tree, [edits]). A per-path (tree, path, old, new)
@@ -731,7 +731,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["test_inventory"], ["tests.sofa.test_x.FreshCase"])
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         labels = store.calls[-1]["add"]
-        self.assertIn("sofa:next-adversarial-review", labels)
+        self.assertIn("sofa:next-risk-audit", labels)
         self.assertIn("sofa:q-pull-request", labels)
 
     def test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only(self):
@@ -753,7 +753,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         step, ctx = turns[0]
         self.assertEqual(step, "merge-conflict")
         text = json.dumps(ctx, default=str)
@@ -855,7 +855,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS,
                          "the record survives the hand-off")   # same 5-key record after the hand-off
@@ -1064,7 +1064,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda tree, edits: writes.extend(e["path"] for e in edits)
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(writes, ["src/sofa/x.py"])                       # never the unconflicted path
         self.assertIn("implement.merge_conflict_edit_refused", log["logs"])
         self.assertTrue(any(a[:2] == ["add", "--"] for a in log["git"]))  # staged explicitly
@@ -1089,7 +1089,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # no stale replay
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1113,7 +1113,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # resumed at the checks, not replayed
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1227,7 +1227,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda *a, **kw: None
         p.run_checks = lambda tree: {"passed": True}
         p.git = fake(True)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
 
         # reject turn: a clean integration, then the forge refuses; the task returns to implement
         store2, log2 = FakeStore(), {}
@@ -1494,7 +1494,7 @@ class MergeConflictTests(unittest.TestCase):
         p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
         p.test_inventory_revision = lambda tree: "RESOLVED1"
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         # No no-main assertion here: push_branch is stubbed to a no-op above, so this case records no push
         # argv and such a check would pass vacuously. The push guarantee lives in
@@ -1635,6 +1635,193 @@ class PullRequestLookupTests(unittest.TestCase):
             self.assertIsNone(p.find_pull_request("absent"))
         finally:
             impl_mod.local_json = original
+
+
+class AbandonIdempotencyTests(unittest.TestCase):
+    """c6: abandon_pull_request is idempotent through the impl.pull_request.abandoned marker.
+
+    Written red before Worker.abandon_pull_request existed; green since the method landed. The marker is
+    stored only after the forge call succeeds, and a missing pull-request number or token is a no-op.
+    The resume twin executes every branch of Worker.resume_pull_request.
+    """
+
+    @staticmethod
+    def worker():
+        from sofa.implement import Worker
+
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        return w
+
+    def test_abandon_is_idempotent(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        task = {"id": "sofa-1", "title": "T"}
+        pr = {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request(task, m)          # first abandon: the marker is stored
+            self.assertTrue(pr.get("abandoned"), "abandon must store impl.pull_request.abandoned")
+            self.assertGreater(len(calls), before, "the first abandon closes the pull request on the forge")
+            self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls), "close targets the recorded number")
+            # The first abandon already closed the pull request, so the zero-call baseline for the second
+            # call is the count after it, not the pre-abandon count (0).
+            before = len(calls)
+            w.abandon_pull_request(task, m)          # second abandon: marker present
+            self.assertEqual(len(calls), before, "second abandon with the marker present made forge calls")
+
+    def test_abandon_without_a_token_is_a_noop_that_stores_no_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        w.forge_token = lambda: None
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(calls), before, "a tokenless abandon makes no forge call")
+        self.assertNotIn("abandoned", pr, "a no-op must not block the retry once a token exists")
+
+    def test_abandon_without_a_number_is_a_noop_that_stores_no_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"branch": "sofa/task-sofa-1", "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(calls), before, "a numberless abandon makes no forge call")
+        self.assertNotIn("abandoned", pr, "nothing was opened, so there is no marker to store")
+        self.assertEqual(set(pr), {"branch", "opened"}, "the no-op writes no extra pull_request key")
+
+    def test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        def refuse(*args, **kwargs):
+            calls.append(args)
+            raise Refused("forge refused the close")
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=refuse):
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertNotIn("abandoned", pr, "a refused close must not store the marker")
+        self.assertEqual(len(calls), 1)
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
+        # forge.close makes two local_json round-trips (state, then reason comment), so one close is not one
+        # call: count only calls that target the pull request after the refused attempt.
+        self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
+                        "the retry reached the forge again")
+
+    def test_resume_reopens_once_and_clears_the_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertGreater(len(calls), before, "resume reopens the pull request on the forge")
+            self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls),
+                            "resume targets the recorded number, not another pull request")
+            self.assertTrue(any(len(c) > 2 and c[2] == {"state": "open"} for c in calls),
+                            "resume sends state=open, not a close")
+            self.assertNotIn("abandoned", pr, "resume clears the marker after the reopen succeeds")
+            before = len(calls)
+            w.resume_pull_request(m)                 # no marker left: a no-op
+            self.assertEqual(len(calls), before, "a second resume makes no forge call")
+
+    def test_resume_without_a_number_clears_the_marker_without_a_forge_call(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"opened": True, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertEqual(len(calls), before, "no number means no forge call")
+        self.assertNotIn("abandoned", pr, "the marker has nothing left to protect")
+
+    def test_resume_without_a_token_keeps_the_marker_for_a_retry(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        w.forge_token = lambda: None
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertEqual(len(calls), before, "a tokenless resume makes no forge call")
+        self.assertTrue(pr.get("abandoned"), "the marker survives so a later resume retries")
+
+    def test_a_refused_reopen_keeps_the_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+
+        def refuse(*args, **kwargs):
+            raise Refused("forge refused the reopen")
+
+        with patch.object(forge_module, "local_json", side_effect=refuse):
+            with self.assertRaises(Refused):
+                w.resume_pull_request(m)
+        self.assertTrue(pr.get("abandoned"), "a refused reopen must keep the marker")
 
 
 class FollowupRevisionAnchorTests(unittest.TestCase):
@@ -2351,6 +2538,118 @@ class ReworkReanchorTests(unittest.TestCase):
         self.assertEqual(captured["findings"]["a"]["head_location"], "src/a.py:2")
 
 
+class StaleGuardReportTests(unittest.TestCase):
+    """C8: a guard whose mutation preimage is absent at head is marked stale with the head
+    excerpt, a guard whose preimage is present is not, and the review report names each
+    stale guard as 'stale against <head sha>' so a reader sees which head it was declared at."""
+
+    def test_stale_guards_marked_against_head_in_the_review_report(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: tmp.name
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.git = lambda tree, *args: "HEAD9" if args[:1] == ("rev-parse",) else "SHA0"
+        p.log = lambda event, **kw: None
+        bodies = []
+        p.comment = lambda number, body: bodies.append(body)
+
+        def model_turn(task, step, context, **kw):
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "pull_request": {"number": 9}, "guards": [
+            {"criterion": "C8", "case": "GoneCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/sofa/gone.py", "old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "HereCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/a.py", "old": "KEEPME", "new": "x"}}]}
+        self.assertEqual(p.review(t, m), "merge")
+        guards = m["impl"]["guards"]
+        gone = next(g for g in guards if g["case"] == "GoneCase")
+        here = next(g for g in guards if g["case"] == "HereCase")
+        self.assertIs(gone.get("stale"), True)            # absent preimage: stale=true
+        self.assertTrue(gone.get("head_excerpt"))        # ...and the head lines to copy
+        self.assertNotIn("stale", here)                   # present preimage: no stale mark
+        body = "\n".join(bodies)
+        self.assertIn("stale against", body)
+        self.assertIn("HEAD9", body)                      # the head the guard is stale against
+        self.assertIn("GoneCase", body)
+        self.assertNotIn("HereCase", body)                # a fresh guard is never marked stale
+
+    def test_unexecutable_or_unsafe_mutations_pass_through_unannotated(self):
+        # The skip branch the docstring promises: a guard with no executable {path,old,new} mutation, or one
+        # whose path is absolute/traversal-shaped, carries nothing to check here and is returned unmarked (and
+        # without touching the filesystem), never wrongly annotated stale.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src").mkdir()
+        (root / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        p = promoter(FakeStore())
+        guards = [
+            "not a record",
+            {"criterion": "C8", "case": "NoMutation"},
+            {"criterion": "C8", "case": "ProseMutation", "mutation": "replace the call"},
+            {"criterion": "C8", "case": "NoPath", "mutation": {"old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "NoOld", "mutation": {"path": "src/a.py", "old": "", "new": "x"}},
+            {"criterion": "C8", "case": "Absolute",
+             "mutation": {"path": str(root / "src" / "a.py"), "old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "Traversal",
+             "mutation": {"path": "../src/a.py", "old": "ABSENT", "new": "x"}},
+        ]
+        out = p.stale_guards_at_head(guards, tmp.name, "HEAD9")
+        self.assertEqual(out[0], "not a record")
+        self.assertEqual([g["case"] for g in out[1:]],
+                         ["NoMutation", "ProseMutation", "NoPath", "NoOld", "Absolute", "Traversal"])
+        for guard in out[1:]:
+            self.assertNotIn("stale", guard)
+            self.assertNotIn("head_excerpt", guard)
+            self.assertNotIn("stale_against", guard)
+
+    def test_missing_unreadable_and_empty_targets_carry_the_right_note(self):
+        # Each new error/skip branch is pinned by its own note: a missing target and an unreadable one are
+        # stale with 'no readable', a readable-but-empty one says 'no content in' (not a false unreadable
+        # claim), and none of them raises out of Promoter.review.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src").mkdir()
+        (root / "src" / "empty.py").write_text("", encoding="utf-8")
+        (root / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        p = promoter(FakeStore())
+        missing = {"criterion": "C8", "case": "Missing",
+                   "mutation": {"path": "src/missing.py", "old": "ABSENT", "new": "x"}}
+        empty = {"criterion": "C8", "case": "Empty",
+                 "mutation": {"path": "src/empty.py", "old": "ABSENT", "new": "x"}}
+        out = p.stale_guards_at_head([missing, empty], tmp.name, "HEAD9")
+        self.assertIs(out[0].get("stale"), True)
+        self.assertIn("no readable `src/missing.py` at head HEAD9", out[0]["head_excerpt"])
+        self.assertEqual(out[0]["stale_against"], "HEAD9")
+        self.assertIs(out[1].get("stale"), True)
+        self.assertIn("no content in `src/empty.py` at head HEAD9", out[1]["head_excerpt"])
+        target = root / "src" / "a.py"
+        real_read = Path.read_text
+
+        def deny(self, *args, **kwargs):
+            if self == target:
+                raise PermissionError("denied")
+            return real_read(self, *args, **kwargs)
+
+        with patch.object(Path, "read_text", deny):
+            out = p.stale_guards_at_head([{"criterion": "C8", "case": "Denied",
+                                           "mutation": {"path": "src/a.py", "old": "ABSENT", "new": "x"}}],
+                                         tmp.name, "HEAD9")
+        self.assertIs(out[0].get("stale"), True)
+        self.assertIn("no readable `src/a.py` at head HEAD9", out[0]["head_excerpt"])
+
+
 class ReworkDispatchExecutedTests(unittest.TestCase):
     """The executed dispatch wrapper: a head read from the worktree, and a refused head read tolerated."""
 
@@ -2526,7 +2825,7 @@ class ScopeByBaseTests(unittest.TestCase):
         self.assertEqual(moved["attribution"], "introduced")
         self.assertEqual(moved["reclassified_from"], "pre-existing-unrelated")
         self.assertEqual(moved["status"], "open")
-        self.assertEqual(w.route(in_scope, ["LGTM"]), "rework")
+        self.assertEqual(w.route_review(in_scope, ["LGTM"]), "rework")
         self.assertEqual(store.calls, [])
         event, payload = events[-1]
         self.assertEqual(event, "implement.review_base_probe")
@@ -2725,8 +3024,8 @@ class RerouteGuardTests(unittest.TestCase):
         p.model_turn = lambda task, step, context, **kw: (
             {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
         calls = []
-        original = p.route
-        p.route = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
+        original = p.route_review
+        p.route_review = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         t["title"], t["description"] = "T", "d"
         m = {"impl": {"base": "a" * 40}}
@@ -2850,11 +3149,19 @@ class RouteMappingTests(unittest.TestCase):
     def test_route_reads_a_verdict_mappings_values(self):
         w = promoter()
         minor = {**finding("minor"), "status": "open"}
-        self.assertEqual(w.route({"k": minor}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({"k": minor}, {"p": "reject"}), "rework")
-        self.assertEqual(w.route({"k": minor}, {"p": "LGTM"}), "polish")
-        self.assertEqual(w.route({}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({}, {"p": "LGTM"}), "accept")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "reject"}), "rework")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "LGTM"}), "polish")
+        self.assertEqual(w.route_review({}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({}, {"p": "LGTM"}), "accept")
+
+    def test_promoter_model_route_is_not_shadowed_by_review_routing(self):
+        # Worker.model_turn calls self.route(step, meta) before inference; Promoter's review router must stay
+        # named route_review so risk-audit and every other promoted model step can resolve their route.
+        from sofa.implement import Worker
+        w = promoter()
+        self.assertIs(Promoter.route, Worker.route)
+        self.assertEqual(w.route("risk-audit")["model"], OP["verifier_model"])
 
 
 class StricterOutcomeTests(unittest.TestCase):

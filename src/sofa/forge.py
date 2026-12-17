@@ -15,9 +15,12 @@ answer, and ``_send`` also checks a returned status, so ``close`` and
 ``reopen`` surface a forge refusal to the caller instead of reporting success.
 """
 
+import os
 import re
+from pathlib import Path
 
 from .gateway import local_json
+from diwan import Refused
 
 # A longer reason is how a work-item title turns a park into a forge error, so
 # the text is cut here rather than at the forge's own limit.
@@ -93,3 +96,36 @@ def reopen(api: str, token: str, number: int) -> None:
     """Reopen pull request ``number`` so a parked change stays visible on the forge."""
     number = _number(number)
     _state(api, token, number, "open")
+
+
+def api_base(remote):
+    """The forge API base for a parsed remote, so the URL scheme lives in one module."""
+    return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+
+
+def remote(git, repo):
+    """The origin remote parsed into host/owner/repo, or None when it does not parse."""
+    try:
+        url = git(repo, "remote", "get-url", "origin")
+    except Refused:
+        return None
+    match = re.search(r"(?:git@|https?://)([^/:]+)[/:](.+?)(?:\.git)?$", url)
+    if not match:
+        return None
+    parts = match[2].split("/")
+    return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+
+
+def forge_token(op):
+    """The forge token from the environment or the operator's private token file."""
+    if token := os.environ.get("SOFA_FORGE_TOKEN"):
+        return token.strip()
+    name = op.get("forge_token_file")
+    if not name:
+        return None
+    path, uid = Path(name), os.getuid() if hasattr(os, "getuid") else None
+    info = path.stat()
+    if (not path.is_file() or path.is_symlink() or (uid is not None and info.st_uid != uid)
+            or info.st_mode & 0o077):
+        raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
+    return path.read_text(encoding="utf-8").strip()

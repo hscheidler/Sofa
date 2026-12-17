@@ -84,6 +84,16 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
+    if gate.get("status") != "open":
+        # A task can hit the same gate title again after an earlier answer (for example a repeated guard-repair
+        # no-progress gate). Reusing the closed gate leaves a waiting decision attached to a closed prerequisite,
+        # so decide() refuses with "native gate closed outside the decision protocol". Reopen the native gate
+        # before writing the fresh waiting record.
+        if hasattr(store, "tracker"):
+            store.tracker.reopen(gate["id"])
+            gate = store.issue(gate["id"])
+        else:
+            gate = {**gate, "status": "open"}
     if deadline is None:
         # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
         # whose deadline has already passed, and a second decision on a long-lived item would get no window at
@@ -444,14 +454,14 @@ def validate_task(store, task, *, resume=False):
     required = {tuple(e) for e in m["required_links"]}
     need((m["parent"], "discovered-from" if diagnostic else "parent-child") in required
          and required <= edges(store, task["id"]), "required task links missing")
-    sensors = [store.issue(i)["metadata"]["sofa"]["criterion"] for i, k in required if k == "validates"]
-    need(criteria(sensors) == criteria(m["done_criteria"]), "task criteria do not match linked sensors")
+    task_criteria = criteria(m["done_criteria"])
     if not diagnostic:
         t, = [t for t in parent["plan"] if derived(m["parent"], "task", t["key"]) == task["id"]]
         need(all((derived(m["parent"], "task", d), "blocks") in required for d in t["depends_on"])
              and m["assessment"] == parent["assessment"], "task diverged from classified plan")
         defined = criteria(parent["done_criteria"])
-        need({c["id"] for c in sensors} == set(t["criteria"]) and all(defined.get(c["id"]) == c for c in sensors),
+        need(set(task_criteria) == set(t["criteria"])
+             and all(defined.get(key) == c for key, c in task_criteria.items()),
              "criteria differ from issue definition")
 
 
