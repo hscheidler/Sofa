@@ -131,3 +131,43 @@ class ScanGuards(unittest.TestCase):
         for bad in (0, -1, True, "3", None):
             with self.assertRaises(ValueError):
                 scan([_retro(missing="a finding that must not be swallowed")], {}, bad)
+
+    def test_c5_self_improvement_compute_steps_are_bound(self):
+        """c5: planner binds self-improvement compute legs; others stay dropped."""
+        from unittest.mock import patch
+
+        from sofa import project_planner
+
+        profile = {
+            "project": "chufu",
+            "processes": [
+                {"name": "self-improvement", "in": ["internal-enhancements"],
+                 "graph": "scan-retrospectives"},
+                {"name": "internal-intake", "in": None, "graph": "classify"},
+            ],
+            "steps": {"scan-retrospectives": {"mechanism": "compute"},
+                      "classify": {"mechanism": "model"}},
+        }
+        template = {"profile": "chufu",
+                    "processes": ["self-improvement", "internal-intake"]}
+        bindings = project_planner.Bindings(
+            {"timeout": 60}, profile, {}, {}, "stamp", "chufu", "chufu")
+        with patch.object(project_planner, "bindings", return_value=bindings), \
+                patch.object(project_planner, "project_models", return_value={}):
+            emitted = project_planner.steps(
+                None, {"models": {}, "skills": {}}, template)
+        self.assertIn("self-improvement.scan-retrospectives", emitted)
+        spec = emitted["self-improvement.scan-retrospectives"]
+        self.assertEqual(spec["type"], "chore")
+        self.assertEqual(spec["process"], "self-improvement")
+        self.assertEqual(spec["stamp"], "stamp")
+        self.assertGreaterEqual(spec["timeout_seconds"], 600)
+        command = spec["command"]
+        self.assertIsInstance(command, list)
+        self.assertTrue(str(command[-2]).endswith("self_improvement.py"))
+        self.assertEqual(command[-1], "--scan")
+        # A compute leg is not a queue-served model turn.
+        self.assertNotIn("queue", spec)
+        self.assertNotIn("cursor", spec)
+        # Other producers with a non-string `in` stay dropped.
+        self.assertNotIn("internal-intake.classify", emitted)
