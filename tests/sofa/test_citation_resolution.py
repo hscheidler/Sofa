@@ -161,6 +161,23 @@ class ExemptAndLimitCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "README"), "")
 
 
+class ProseSlashTokenCase(unittest.TestCase):
+    def test_relative_prose_word_pairs_and_existing_dirs_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
+                     "see src/", "touch src/sofa/"):
+            with self.subTest(text=text):
+                self.assertEqual(resolve(tree, text), "")
+
+    def test_real_unsafe_and_dotted_paths_still_refuse(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for token in ("/etc/passwd", "x/.git/config", "src/absent.py"):
+            with self.subTest(token=token):
+                self.assertEqual(resolve(tree, token), "cited path absent at base revision: " + token)
+
+
 class NullBytePathCase(unittest.TestCase):
     def test_unencodable_path_is_refused_not_raised(self):
         tree = _make_tree({"f.py": "a\n"})
