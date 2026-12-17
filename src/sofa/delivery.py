@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
-from diwan import CorrectionLimit, Refused, encode
+from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -23,9 +23,12 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
-    "reproduce": "Return edits: the minimal test that reproduces the defect, as {path,old,new} (empty old creates a "
-                 "new test file), plus scenario, expected, observed, and diagnostic_gaps (array of text). The runner "
-                 "runs the project checks on your test: a test that does not fail is not a reproduction. " + EDIT,
+    "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
+                 "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
+                 "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
+                 "test: a test that does not fail is not a reproduction. For not-reproduced return edits: [] and "
+                 "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
+                 "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
                      "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
@@ -37,6 +40,10 @@ DELIVERY_CONTRACTS = {
                      "for the criterion, return protected and reference that case instead of adding a duplicate. "
                      "Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
+               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
+               "grant paths unrelated to the criteria and never weaken a regression guard.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
                       "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
                       "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "
@@ -48,22 +55,36 @@ DELIVERY_CONTRACTS = {
     "verify-quality": "Return probability (0 to 1 or null), and checklist mapping each assigned item to evidence. "
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
-                          "change_risk (low, medium, high or extreme), evidence and findings: records with attribution,location,scenario,expected,observed,"
+                          "change_risk (low, medium, high or extreme), evidence and findings: records with cause,attribution,location,scenario,expected,observed,"
                           "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,status,owner,fix. "
                           "Every finding must be one of two actionable things, never a bare observation: a "
                           "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
-                          "here, so the verdict is reject; or a problem in pre-existing code this change did "
+                          "here; or a problem in pre-existing code this change did "
                           "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
                           "and is never part of this pull request. A finding you cannot state as a fix or as a "
-                          "new item does not belong in the report. Set each finding's status: open when the "
+                          "new item does not belong in the report. The open findings decide your verdict: reject "
+                          "only when at least one open in-scope finding has severity major, critical or unknown "
+                          "(rate an unexecuted new path major or unknown when it must block); return LGTM when "
+                          "nothing is open or only minor/trivial findings remain - the runner routes those to a "
+                          "bounded polish pass and merge without another review; return blocked only when required "
+                          "evidence or a perspective could not run. Never return reject for minor/trivial-only or "
+                          "already-addressed findings. When implementer_responses is supplied, verify each prior "
+                          "finding against head and the response: mark it addressed or follow-up when the demanded "
+                          "change is present in head or it needs no implementer action (for example a runner-executed "
+                          "measurement or a separate work item). Set each finding's status: open when the "
                           "implementer must still act on it; addressed when it is already fixed in head, no "
                           "longer applies, or needs no further action; follow-up when it is filed as its own "
                           "item. Only open findings force a rework, so an addressed or follow-up finding must "
                           "not be left open. When the input carries the previous round's findings, match each "
                           "one you still see to its original signature and report it under that same signature "
                           "— never a rephrased new one — with its current status (open or addressed), noting in "
-                          "observed/evidence what changed; use a new signature only for a problem the previous "
-                          "round did not report, and call that out as divergence.",
+                          "observed/evidence what changed. Copy the `cause` from previous_findings and re-state "
+                          "under that same cause: the cause is the reviewer-declared stable token for the "
+                          "problem, not the wording of a scenario, so a new cause is only for a problem the "
+                          "previous round did not report, and call that out as divergence. When that previous "
+                          "finding carries no `cause` (a round stored before this field existed), re-state it "
+                          "without a cause so the signature falls back to attribution, location and scenario "
+                          "and reproduces the stored signature.",
 }
 
 
@@ -244,6 +265,22 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
 
 
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+# "unknown" must stay in SEVERITY for validation, but it is a missing rating, not a severity. The
+# worse-findings gate ranks known levels only, so an unrated re-review finding can never outrank a rated
+# previous one and force the adversarial-review human gate (defect sofa-dde4e475).
+SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}
+
+
+def sev_rank(severity):
+    """Known-only rank: an unrated finding sits below every known severity, never above them."""
+    return SEVERITY_RANK.get(severity, -1)
+
+
+def worsened(previous, findings):
+    """True when this round's worst known severity outranks the previous round's worst known severity."""
+    return bool(previous and findings
+                and max(sev_rank(f["severity"]) for f in findings.values())
+                > max(sev_rank(f["severity"]) for f in previous))
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -251,7 +288,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
     verdict itself."""
     need(set(reports) == set(perspectives), "missing required perspective")
-    findings = {}
+    occurrences = {}
     blocked = False
     for p in perspectives:
         r = reports[p]
@@ -268,9 +305,34 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
                 text(f[k], k)
             need(f["severity"] in SEVERITY and f["attribution"] in
                  ("introduced", "newly-exposed", "pre-existing-unrelated"), "invalid finding classification")
-            key = digest([f[k] for k in ("attribution", "location", "scenario")])
-            if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
-                findings[key] = dict(f, signature=key)
+            # Deduplicate by the reviewer-declared `cause`, not by the scenario wording: a restated finding that
+            # copies the previous round's cause must land on the same signature, or the rework round reads its
+            # own history as new work and never converges. A report that carries no cause keeps the scenario
+            # component, so a stored finding from an earlier round still aggregates instead of being refused.
+            cause = f.get("cause")
+            if cause is not None:
+                text(cause, "finding cause")
+            # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
+            # finding on that signature even when its prose location was reworded; otherwise every restated
+            # finding would look new and the rework loop would never converge.
+            provided = f.get("signature")
+            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
+                key = provided
+            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
+                key = cause
+            else:
+                key = digest([f["attribution"], f["location"],
+                              cause if cause is not None else f["scenario"]])
+            occurrences.setdefault(key, []).append(dict(f, signature=key))
+    # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
+    # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
+    # severe report. The verdict is still the reviewer's own; this only preserves the finding they named.
+    from .promote import finding_status
+    findings = {}
+    for key, items in occurrences.items():
+        open_items = [f for f in items if finding_status(f) == "open"]
+        pool = open_items or items
+        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -357,7 +419,12 @@ class Delivery:
                              "AND state IN ('publishing','done')", (key,)).fetchone()
         from .recovery import current_operation
         op = current_operation.get()
-        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)])
+        # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
+        # delivery_key must remain byte-identical or the replay lookup above stops matching stored
+        # publishing/done runs and this run re-admits a second metered turn.
+        run = old[0] if old else self.ledger.admit(
+            [dict(pin, delivery_key=key, recovery_event=op.id if op else None,
+                  claim_actor=PROJECT_ACTOR)])
         if not old:
             try:
                 if op:
@@ -671,8 +738,7 @@ class Delivery:
             required |= limit is not None and (size >= limit or any(s.startswith("-\t") for s in stats))
             d["review"] = dict(head=head, verdict=verdict, reports=reports, findings=findings, approval_required=required)
             d["open_findings"] = findings
-            worse = previous and findings and max(SEVERITY.index(f["severity"]) for f in findings.values()) > max(
-                SEVERITY.index(f["severity"]) for f in previous)
+            worse = worsened(previous, findings)
             if verdict == "blocked" or worse:
                 self.gate(task, "adversarial-review", "Resolve missing review evidence or worsening findings for")
                 return "human-gate"

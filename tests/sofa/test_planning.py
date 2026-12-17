@@ -245,6 +245,31 @@ class PlanningRules(unittest.TestCase):
         out = checked_output(pin, item, {}, {})
         self.assertEqual(out["tasks"], [])
 
+    def test_an_assess_finding_result_is_accepted_and_preserves_fields(self):
+        # An imported-ktlo item starts at assess-finding: the planner must accept that planning step instead of
+        # refusing it as unknown, and keep the finding-record contract fields for the classify-indirect step.
+        pin = {"step": "assess-finding", "policy": self.policy}
+        raw = {"impact": "indirect", "likelihood": "rare", "evidence_strength": "confirmed-by-check",
+               "source-trust": "confirmed-in-code", "disposition": "assessed",
+               "check": {"command": "grep legacy_signature src", "where": "project suite"},
+               "risk": {"impact": "indirect", "likelihood": "rare"}}
+        out = checked_output(pin, {"metadata": {"sofa": {}}}, dict(raw), {})
+        self.assertEqual(out["impact"], "indirect")
+        self.assertEqual(out["evidence-strength"], "confirmed-by-check")
+        self.assertEqual(out["source-trust"], "confirmed-in-code")
+        self.assertEqual(out["check"], "command: grep legacy_signature src\nwhere: project suite")
+        self.assertEqual(out["risk"], "impact: indirect\nlikelihood: rare")
+        with self.assertRaisesRegex(Refused, "finding check"):
+            checked_output(pin, {"metadata": {"sofa": {}}},
+                           {k: v for k, v in raw.items() if k != "check"}, {})
+
+    def test_the_assess_finding_answer_schema_requires_the_finding_fields(self):
+        from sofa.runner import answer_schema
+        schema = answer_schema({"step": "assess-finding", "policy": {"ranks": {}}})
+        required = set(schema["required"])
+        self.assertGreaterEqual(required, {"impact", "likelihood", "evidence-strength", "source-trust",
+                                           "disposition", "check", "risk"})
+
     def test_every_model_step_has_a_contract(self):
         from sofa.delivery import DELIVERY_CONTRACTS
         from sofa.planning import CONTRACTS

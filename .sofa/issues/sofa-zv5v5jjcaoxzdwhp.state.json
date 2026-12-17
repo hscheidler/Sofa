@@ -1,0 +1,339 @@
+{
+  "schema": 1,
+  "id": "sofa-zv5v5jjcaoxzdwhp",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:3"
+  ],
+  "updated": "2026-12-15T15:14:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
+        "entry_sha256": "85cb1319ce3ad9183fa5252257ee2d29c6253f21c742199f9e68844f55c9e9de"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-ad3cb255c1954347a75688c01c117e74",
+        "pull_request": 208,
+        "signature": "e9f713a373aa0b36a908721a44212e10f2852b13429fc1e9ec8ffd1e96f136fc",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/project_config.py:66-69 (gateway_rows return contract) interacting with the unguarded loop at src/sofa/project_config.py:87"
+      },
+      "research_carry": "- `sed -n '1,120p' /source/src/sofa/project_config.py\n</parameter>\n</function >\n<function=inspect_source>\n<parameter=command>\ngrep -rn \"gateway_rows\\|route_parallel_caps\\|cap_unavailable\" /source/src /source/tests 2>/dev/null | head -40\n</parameter>\n</function >\n</function>\n</invoke>\n\nfunction_calls<function=inspect_source>\n<parameter=command>\nsed -n '55,100p' /source/src/sofa/project_config.py; echo ---; grep -rn \"gateway_rows\\|route_parallel_caps\\|cap_unavailable\" /source/src /source/tests 2>/dev/null | head -40\n</parameter>\n</function >\n<function=inspect_source>\n<parameter=command>\nsed -n '55,100p' /source/src/sofa/project_config.py; echo ---; grep -rn \"gateway_rows\\|route_parallel_caps\\|cap_unavailable\" /source/src /source/tests 2>/dev/null | head -40\n</parameter>\n</function >\n<function=inspect_source>\n<parameter=command>\nsed -n '55,100p' /source/src/sofa/project_config.py; echo ---; grep -rn \"gateway_rows\\|route_parallel_caps\\|cap_unavailable\" /source/src /source/tests 2>/dev/null | head -40\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\narchitecture` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\" import getpass import hashlib import json import os import re import shutil import tempfile from http.client import HTTPException from pathlib import Path from urllib.error import HTTPError from urllib.parse import urlsplit from diwan import Refused from .gateway import local_json LIB = Path(__f",
+      "duplicate_sources": {
+        "sofa-vldjngl3oeo7lrx5": "Independently found by the review of sofa-ad3cb255c1954347a75688c01c117e74 (pull request #208) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py load_yaml/gateway_rows read path (gateway_rows at project_config.py:66-69; load_yaml definition not supplied in this review's inputs)\nscenario: A malformed YAML catalog (text that PyYAML cannot parse) is saved to SHARED/config/gateway/strata.yaml. If load_yaml surfaces PyYAML's yaml.YAMLError directly rather than wrapping it as ValueError, gateway_rows() raises a type outside route_parallel_caps()'s caught tuple (OSError, ValueError, KeyError, TypeError) and the degradation to {} silently does not hold for the most common real-world catalog corruption.\nexpected: Either load_yaml's parse failures are raisable as one of the four caught types (then the existing tuple is correct and this item closes), or the catalog read path raises a stable documented error family that read-side consumers can contain uniformly.\nobserved: Not establishable from the supplied evidence: load_yaml's definition is not in the diff or the supplied head-source excerpts; the guard pins only ValueError; the codebase precedent gateway_binding() (project_config.py:267-271) catches bare Exception on its read path, which suggests read paths here tolerate unstable failure types rather than pinning them.\nevidence: The catch tuple and the ValueError-only guard are confirmed in the diff; the load_yaml failure type is not. The check that decides it: read load_yaml's definition or add a guard that gateway_rows surfaces a malformed-YAML body as one of the types route_parallel_caps catches; if it leaks YAMLError, either wrap it in load_yaml or catch Exception in route_parallel_caps as gateway_binding() does.\nsuggested fix: Pin load_yaml's parse-failure signal (guard: malformed YAML text through gateway_rows raises one of the documented types) and align route_parallel_caps' tuple with it; do not hold this pull request for it - the change neither weakens nor widens the pre-existing leak."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reporter cites src/sofa/project_config.py:66-69 and unguarded loop at :87. I read the checkout at revision 2599ae3.\n\nVerified myself:\n- gateway_rows returns load_yaml(...)['model_list'] verbatim (project_config.py:66-69).\n- load_yaml is bare yaml.load, no wrapping (src/sofa/profile.py:24-25).\n- Ran python: yaml.load('model_list:') -> {'model_list': None}. So gateway_rows returns None, loop raises TypeError.\n- Ran python: malformed text raises yaml.scanner.ScannerError, isinstance(e, ValueError) False. So the OSError/ValueError/KeyError/TypeError tuple does not contain it.\n- Degrade precedents exist: gateway_binding catches bare Exception -> {} (project_config.py:131-137); model_inventory validates isinstance(rows, list) (project_config.py:370 area).\n\nReporter's guard claim: only test patching gateway_rows found is tests/sofa/test_gateway_price_headroom.py:120-121, which returns a list.\n\nNot verified: route_parallel_caps and route.cap_unavailable are absent from /source at 2599ae3 (grep over repo, excluding .sofa/history, zero hits). git log -S failed: 'unable to read 0fe42d0...'. origin/sofa-ad3cb255c1954347a75688c01c117e74 not present. So the loop, its try tuple and its docstring were never read here; they exist only on the PR #208 branch. No test was run.",
+      "step_runs": [
+        "786f7c36847742feadb9ce435a33efc2",
+        "5ae94fd7cc9b416bb1aad760647c9701",
+        "d4dc0b071e614000ba0f70f096bbd58b",
+        "64b7cc4b1c804291b0c37762a1273dc3",
+        "5d39f079ff664858aa01bfd9eb69de2d",
+        "b434df86b44143d7aa75552c0388a2dc",
+        "cdda91c810834ff8951625600b595800"
+      ],
+      "last_step_run": "2e4802985e6b4dc1a182e9ecc95b167f",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Reporter's fault is gateway_rows returning non-iterable. Verified at rev 2599ae3: gateway_rows returns load_yaml(...)['model_list'] verbatim, no isinstance guard (src/sofa/project_config.py:66-69). load_yaml is bare yaml.load with a SafeLoader subclass, no wrapping (src/sofa/profile.py:15-25). Read-path degrade precedent: gateway_binding catches bare Exception -> {} (src/sofa/project_config.py:131-137). Only gateway_rows patch found returns a list (tests/sofa/test_gateway_price_headroom.py:120-121). route_parallel_caps absent from checkout: grep over src/tests zero hits; origin/sofa-ad3cb255c1954347a75688c01c117e74 absent (git rev-parse --verify exit 1), so loop at :87 and its try tuple unread here. Closest candidate sofa-vldjngl3oeo7lrx5 is same PR #208 and same gateway_rows read path, but different failure class: yaml.YAMLError escaping the caught tuple vs a None rows value reaching a loop placed outside the try. Fixes differ: widening the except tuple fixes only YAMLError; guarding or relocating the loop fixes only the non-iterable. Neither one fix resolves both, so related, not duplicate.",
+        "compared": [
+          "sofa-2xsdg4orugader5w",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-bhouflyewhnttwiy",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hbtqhnfo2xpbqssz",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-imtcwf5n2acfol7x",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-omaer24plpef7iga",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-s77tibyevllszmib",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-v6synokymga3jxen",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-za2sby55lkc7etfb",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "impl": {
+        "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
+        "branch": "sofa/task-sofa-zv5v5jjcaoxzdwhp",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-zv5v5jjcaoxzdwhp",
+        "head": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_none_rows_degrades_to_empty (tests.sofa.test_route_parallel_caps_guard.RouteParallelCapsNonListRowsGuard.test_none_rows_degrades_to_empty)",
+                "AttributeError: module 'sofa.project_config' has no attribute 'route_parallel_caps'",
+                "ERROR: test_scalar_rows_degrades_to_empty (tests.sofa.test_route_parallel_caps_guard.RouteParallelCapsNonListRowsGuard.test_scalar_rows_degrades_to_empty)",
+                "AttributeError: module 'sofa.project_config' has no attribute 'route_parallel_caps'",
+                "FAILED (errors=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1040,
+                "passed": 1038,
+                "failed": 2
+              },
+              "failures": [
+                "test_none_rows_degrades_to_empty",
+                "test_scalar_rows_degrades_to_empty"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_route_parallel_caps_guard.py",
+        "observation": "the added test module fails: test_none_rows_degrades_to_empty, test_scalar_rows_degrades_to_empty",
+        "scenario": "PYTHONPATH=src python -m unittest tests.sofa.test_route_parallel_caps_guard -v ; each case patches sofa.project_config.gateway_rows (return_value None, then 5) and calls route_parallel_caps() directly; no filesystem, OS or build-configuration dependence.",
+        "expected": "route_parallel_caps() returns {} when gateway_rows() yields no usable row sequence (None or non-iterable scalar), per the degradation contract the function documents: an unreadable catalog degrades to {} like every other catalog-read failure. Source: the documented contract on route_parallel_caps, cited in the defect record.",
+        "observed": "route_parallel_caps() raises TypeError from the unguarded for-loop at src/sofa/project_config.py:87 ('NoneType' object is not iterable); the try at :83-86 covers only the gateway_rows() call, so the caller's route.cap_unavailable degrade never runs. Marginal harm: the catalog is already broken (no deployments), so the tick fails anyway; the missing degrade record and a less clear error are the visible delta. Source: static reading plus the guard test, which fails red before the fix and must go green after it (fails for this defect and nothing else: only gateway_rows is patched, only the loop can raise).",
+        "diagnostic_gaps": [
+          "No guard case feeds gateway_rows a non-list value; all four existing route_parallel_caps cases feed a list or a raising side_effect, so the None/scalar return contract was untested.",
+          "The degrade-to-{} contract lives only in the docstring; an API contract assertion covering 'rows must be a usable sequence, else {}' is missing.",
+          "When this fails, the operator sees a bare TypeError with no catalog path or key; a log field naming SHARED/config/gateway/strata.yaml:model_list would make the bad operator edit diagnosable from the system's own output.",
+          "Reproducing needed no reporter-supplied log, dump or manual inspection; the guard test alone pins it, so no operations trigger from this reproduction."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Change: sofa-ad3cb255c1954347a75688c01c117e74 (PR #208). Attribution: pre-existing-unrelated.\n- New behavior line introduced by change: unguarded loop at src/sofa/project_config.py:87, outside try at :83-86 (per defect record; line unread here, function absent from checkout).\n- Pre-existing hazard: gateway_rows returns load_yaml(...)['model_list'] verbatim, no isinstance guard.\n  - src/sofa/project_config.py:66-69, blamed to a2a4cc6b (2026-12-11), before PR #208.\n  - load_yaml is bare yaml.load (src/sofa/profile.py), so empty 'model_list:' yields None.\n- Degrade precedent: model_inventory validates isinstance(rows, list) at src/sofa/project_config.py:277; gateway_binding catches broad Exception (project_config.py:131-137 area).\n- So PR #208 did not create the null-rows contract; it exposed it by placing the loop outside the read try. Fix belongs to PR #208 code (guard rows or move loop into try).",
+        "handover": {
+          "assumed": "Record is right-sized; PR #208 is sole introducer of the loop. Not run.",
+          "decided": "blamed, not not-determinable: function is new in PR #208, so no older revision can own the loop. Rejected: not-determinable on bisect alone, because bound is known statically.",
+          "done": "Bisect-blame for sofa-zv5v5jjcaoxzdwhp. gateway_rows blamable: git blame -> a2a4cc6b, project_config.py:66-69. Absence checks: route_parallel_caps, cap_unavailable, guard test absent at 2599ae3; origin/sofa-ad3cb255c1954347a75688c01c117e74 absent (rev-parse exit 1); src/sofa/project_config.py absent from base ab8c54b.",
+          "invariants": "Reproduction = PYTHONPATH=src python -m unittest tests.sofa.test_route_parallel_caps_guard -v. Guard test file tests/sofa/test_route_parallel_caps_guard.py must stay. Change attribution stays pre-existing-unrelated. Degrade contract: unreadable catalog -> {}.",
+          "next": "Runner: mark sofa-ad3cb255c1954347a75688c01c117e74 defective with attribution pre-existing-unrelated; no store tool in this step. Then fix step: add isinstance list guard in route_parallel_caps or move loop into try at src/sofa/project_config.py:87.",
+          "remains": "1) Record defective change in store (runner). 2) Implementation: guard non-list rows, add None case to guard test. 3) Rerun reproduction; expect green.",
+          "verified": "git rev-parse HEAD = 2599ae3fe. git blame -L 66,69 -> a2a4cc6b. grep route_parallel_caps/cap_unavailable over src+tests -> 0 hits (inspect_source, exit 0, no grep lines). ls guard test -> absent. git show ab8c54b:src/sofa/project_config.py -> path not in commit. git rev-parse --verify origin/branch -> exit 1. Not verified: loop line :87, try tuple :83-86, TypeError raise. Not run: reproduction, any build."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Most time: confirming function absent at HEAD, base, remote. Three repeated grep/sed rounds from prior attempt wasted budget.",
+          "fit": "Right-sized: one finding, one attribution. Bisect blocked by sandbox, not by size.",
+          "friction": "Carried evidence block held triple-duplicated shell invocations, unusable as research. Base revision lacks src/sofa/project_config.py, so base tree not comparable.",
+          "missing": "PR #208 branch tree (src/sofa/project_config.py at base revision, loop at :87, guard test). Store write tool for the defective-change record.",
+          "notes": "Blame rests on static absence plus git blame, not a build bisect.",
+          "wanted": "Expose PR-head tree read-only (work tree or origin ref) so loop/try lines are readable and the guard test is runnable; expose store mark tool."
+        }
+      },
+      "diagnostics": [
+        "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+      ],
+      "assessment": {
+        "basis": "- gateway_rows returns load_yaml(...)['model_list'] verbatim, confirmed src/sofa/project_config.py:66-69 at HEAD 2599ae3.\n- load_yaml bare yaml.load, confirmed src/sofa/profile.py. Empty 'model_list:' -> None.\n- Degrade precedents confirmed: gateway_binding catches Exception -> {} src/sofa/project_config.py:131-137; isinstance(rows, list) guard at :277.\n- route_parallel_caps, cap_unavailable: zero hits grep over /source src+tests. Loop :87 and try :83-86 unread; PR #208 branch out of sandbox.\n- origin/sofa/task-sofa-zv5v5jjcaoxzdwhp absent: git rev-parse --verify exit 1.\n- impl block: guard test tests/sofa/test_route_parallel_caps_guard.py fails red, but with AttributeError 'no attribute route_parallel_caps', not TypeError. Reproduction claim not matched by observed failure.\n- Reporter severity minor adopted: catalog already broken, gateway tick fails anyway; delta is missing cap_unavailable record and unclear error. Matches minor criteria: diagnostics-class harm, rare occurrence, localized blast radius.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "tests/sofa/test_route_parallel_caps_guard.py (reproduction step; red via AttributeError, not TypeError)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Loop at project_config.py:87 unread here. Confirm loop sits outside try and guard test reaches TypeError once function exists. Does reproduction red need re-basing onto PR #208 head?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert guard patch. One file, no data, no consumers. Prior state fully restored.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Hardening. Restores documented degrade-to-{} contract. Better error naming for bad operator edit."
+      },
+      "design": "Defect: gateway_rows() returns load_yaml(...)['model_list'] verbatim (src/sofa/project_config.py:66-69). load_yaml = bare yaml.load with SafeLoader subclass (src/sofa/profile.py:17-25). Empty 'model_list:' -> None. route_parallel_caps (PR #208 branch; absent at 2599ae3) iterates it outside its try (defect record :83-87), TypeError escapes, documented degrade-to-{} contract broken. Best fix: in route_parallel_caps, treat non-list rows as unreadable catalog - place the for-loop inside the existing try, or guard `if not isinstance(rows, list): return {}` before the loop. This is the narrowest change that restores the function's own documented contract; the degrade record (cap_unavailable) is the caller's, unchanged. Rejected alternative A: guard inside gateway_rows() returning [] - changes the shared contract for six other callers (openrouter_rates :75, gateway_providers :90, local_models :103, project_models :332/:349, classifier_deployments :370), silently hides an operator error as an empty catalog, and turns project_models' alias validation into a misleading 'distinct aliases' ValueError. Rejected alternative B: catch bare Exception around the loop - matches gateway_binding precedent (:129-137) but swallows unrelated row bugs the current tuple already narrows. Boundaries: gateway_rows() return contract unchanged; route_parallel_caps signature and its list-rows result unchanged; raising-side_effect cases unchanged; only None/scalar rows change from TypeError to {}. Impact scope: at a broken catalog the gateway tick already fails (no deployments), so marginal harm is the missing cap_unavailable record and a bare TypeError naming no path; minor severity stands.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_route_parallel_caps_guard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_route_parallel_caps_guard -v",
+          "expected": "both cases pass: gateway_rows -> None and gateway_rows -> 5 make route_parallel_caps() return {}, no TypeError",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_route_parallel_caps_guard.py (red now), branch route_parallel_caps cases",
+          "check": "same module now; after fix the four existing route_parallel_caps cases (list rows, raising side_effect) stay green",
+          "expected": "list-rows and raising-catalog cases keep returning their prior values; only None/scalar change from TypeError to {}",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py:104-136",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v",
+          "expected": "CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact still passes; classifier_deployments unchanged",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml, config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit 0, mypy exit 0, suite 1040 passed 0 failed; no new analyzer diagnostic",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "diff of src/sofa/project_config.py on branch sofa/task-sofa-zv5v5jjcaoxzdwhp",
+          "check": "review diff: non-list rows guarded (isinstance(rows, list)) or the for-loop moved inside the try at :83-86",
+          "expected": "guard present before loop or loop covered by try; gateway_rows() at :66-69 unchanged; no signature change",
+          "id": "C5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:9x caller path (PR #208 only, unread at 2599ae3)",
+          "check": "read caller: route.cap_unavailable recorded when route_parallel_caps returns {}",
+          "expected": "caller sees {} and records cap_unavailable instead of TypeError escaping",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "In route_parallel_caps (src/sofa/project_config.py, new in PR #208), make a non-list gateway_rows() result degrade to {}. Either move the for-loop into the existing try (report: try :83-86, loop :87) or add `if not isinstance(rows, list): return {}` before the loop. None and scalars return {}; no TypeError escapes. Keep list-rows and raising-side_effect cases unchanged. Do not edit gateway_rows() (:66-69). Do not edit tests/sofa/test_route_parallel_caps_guard.py (protected). Precondition: confirm route_parallel_caps present on branch sofa/task-sofa-zv5v5jjcaoxzdwhp; if absent the tree is not the PR #208 base, stop and report \u2014 do not recreate the function from the report.",
+          "key": "T1",
+          "title": "Guard non-list rows in route_parallel_caps",
+          "touchpoints": [
+            "src/sofa/project_config.py:80-95 (route_parallel_caps loop/try)"
+          ]
+        },
+        {
+          "criteria": [
+            "C3",
+            "C4",
+            "C6"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Evidence-only pass on T1's diff. Run the guard test, the price-headroom test, ruff, mypy and full suite. Confirm T1 changed only route_parallel_caps: gateway_rows() return contract intact, signature intact, no new analyzer diagnostic. Read the PR #208 caller of route_parallel_caps and confirm a {} return records route.cap_unavailable instead of leaking TypeError; if the caller is unreadable in the sandbox, mark C6 unverifiable with that reason, do not change code.",
+          "key": "T2",
+          "title": "Regression and caller-degrade evidence",
+          "touchpoints": [
+            "tests/sofa/test_route_parallel_caps_guard.py (run only)",
+            "tests/sofa/test_gateway_price_headroom.py (run only)",
+            "src/sofa/project_config.py:95-110 caller read (PR #208 only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
+        "sofa-ecc24f79156586fb2cc11a36423193d8"
+      ]
+    }
+  },
+  "master_sha256": "d9e1f4b306c810118e80b9d6763b25b8c4aa020c5a7ca72ac37f903920815abb",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: Command '['unshare', '--user', '--map-current-user', '--pid', '--fork', '--kill-child=KILL', '--mount-proc', '--', '/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns', '--cap-drop', 'ALL', '--die-with-parent', '--new-session', '--clearenv', '--dir', '/dev', '--dev-bind', '/dev/null', '/dev/null', '--ro-bind', '/usr/bin', '/usr/bin', '--symlink', 'usr/bin', '/bin', '--ro-bind', '/usr/lib', '/usr/lib', '--symlink', 'usr/lib', '/lib', '--ro-bind', '/usr/lib64', '/usr/lib64', '--symlink', 'usr/lib64', '/lib64', '--ro-bind', '/home/vscode/devtools/bin', '/home/vscode/devtools/bin', '--ro-bind', '/home/vscode/devtools/lib', '/home/vscode/devtools/lib', '--ro-bind', '/home/vscode/devtools/lib64', '/home/vscode/devtools/lib64', '--ro-bind', '/home/vscode/devtools/libexec', '/home/vscode/devtools/libexec', '--ro-bind', '/home/vscode/devtools/include', '/home/vscode/devtools/include', '--ro-bind', '/home/vscode/devtools/share', '/home/vscode/devtools/share', '--ro-bind', '/home/vscode/devtools/x86_64-pc-linux-gnu', '/home/vscode/devtools/x86_64-pc-linux-gnu', '--ro-bind', '/home/vscode/devtools/nvptx-none', '/home/vscode/devtools/nvptx-none', '--setenv', 'PATH', '/home/vscode/devtools/bin:/usr/bin:/bin', '--setenv', 'LC_ALL', 'C', '--setenv', 'HOME', '/nonexistent', '--setenv', 'PYTHONDONTWRITEBYTECODE', '1', '--setenv', 'LD_LIBRARY_PATH', '/home/vscode/devtools/lib:/home/vscode/devtools/lib64', '--symlink', '/usr/bin/gawk', '/etc/alternatives/awk', '--remount-ro', '/', '/usr/bin/prlimit', '--', '/bin/sh', '-ec', \"test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; git --version >/dev/null\"]' timed out after 5 seconds; deferred 3; no retry charged"
+}
