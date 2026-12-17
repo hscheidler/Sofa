@@ -461,6 +461,10 @@ class SafePointTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o777, 0o600)
         self.assertEqual(payload.get("state"), "deploying")
         self.assertIn("target", payload)
+        self.assertTrue(calls["request"],
+                        "the safe point must issue a deploy request")
+        self.assertEqual(payload.get("target"), "t" * 40,
+                         "the recorded target must be the head revision")
 
     def test_state_deploying_makes_no_second_request(self):
         """C5: deploy.json already deploying must not re-fire the safe-point."""
