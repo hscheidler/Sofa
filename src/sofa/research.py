@@ -22,7 +22,8 @@ _SEARCH_ARGS = "invalid search_issues arguments"
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
 # claims to describe.
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
-                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
+                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding",
+                                "review-file-memory", "review-low-value-candidates"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
 # that branch against the revision, so the snapshot carries it when the item names one that still exists. The
@@ -50,7 +51,7 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+    "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. "
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
@@ -67,7 +68,7 @@ SEARCH = {"type": "function", "function": {
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
                    "closed": {"type": "string", "enum": ["only", "exclude"]},
-                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "closed_within_seconds": {"type": "integer"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 

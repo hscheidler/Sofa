@@ -1,20 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ef4a9f6cab769159d5b60312130db2e0",
-  "rev": 195,
-  "status": "open",
+  "rev": 210,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-ef4a9f6cab769159d5b60312130db2e0",
-    "sofa:deferred:implement.implement:10",
-    "sofa:deferred:implement.review-prepare:2",
-    "sofa:deferred:implement.protect-tests:2",
-    "sofa:q-failed-work"
+    "sofa:task-sofa-ef4a9f6cab769159d5b60312130db2e0"
   ],
-  "updated": "2026-12-16T14:29:15Z",
-  "closed": null,
+  "updated": "2026-12-17T04:58:13Z",
+  "closed": {
+    "at": "2026-12-17T04:58:13Z",
+    "reason": "Superseded by 75cc5d2e: guard proofs are now deterministic differential proofs with an optional textual mutation fast path; the proof='skipped' record design is obsolete. Closed by operator; worktree and branch preserved."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -126,50 +125,6 @@
         [
           "sofa-wplk5wfhevr746dg",
           "parent-child"
-        ],
-        [
-          "sofa-6a683f87d1d131b2f3d37b13055e6724",
-          "validates"
-        ],
-        [
-          "sofa-fb790a3a0aa1cf31e1ab1b31aff214b3",
-          "validates"
-        ],
-        [
-          "sofa-847e06541d244fb40ec85179462c87f5",
-          "validates"
-        ],
-        [
-          "sofa-d057435c9840cb55ed3ff3d149b22c2a",
-          "validates"
-        ],
-        [
-          "sofa-b67a328a3d4ee995da18d59b78b1d493",
-          "validates"
-        ],
-        [
-          "sofa-cc26dbb391b9deb7cf43e718978e7f01",
-          "validates"
-        ],
-        [
-          "sofa-b359f6288e05075618bde6b2eaa2a144",
-          "validates"
-        ],
-        [
-          "sofa-99b154c4d09b3160767e60eb84463135",
-          "validates"
-        ],
-        [
-          "sofa-92a7f04383f51a5f291fb0550f48b8a4",
-          "validates"
-        ],
-        [
-          "sofa-1391f839e6f5bad928df632c6f88c085",
-          "validates"
-        ],
-        [
-          "sofa-a1fd322d2ec8ae84349687ece07bcd17",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -178,7 +133,7 @@
         "src/sofa/implement.py:702-706",
         "tests/sofa/test_implement.py:180-211"
       ],
-      "next_step": "parked",
+      "next_step": "closed",
       "released_by": "db568153d92640698789ac27caa3fde7",
       "approval_required": false,
       "remediation": {
@@ -2175,10 +2130,10 @@
           "59384e4d6b19dec12d81e55e5f765b6b45bc33da257f5544820462b31e70214b": "Fixed per the suggested fix: heads-predicate gate keeps the decisive never-present verdict; proof_needs_protection untouched (fail/weak plus rejected stale-old only); new pin test covers the no-heads fallback so the branch cannot silently widen."
         }
       },
-      "park_reason": "Correction limit 2 reached: stale guard proof: case-registered-fallback-converts-never-pinned-guard-rejections-to-skips (tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_never_pinned_stale_old_stays_rejected_with_production_metadata, src/sofa/implement.py) at head 7b99e75a6d9f368434bc5923af189283f6dceec4: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor"
+      "operator_answer": "Operator update 2026-12-17: closed as superseded by 75cc5d2e guard-proof redesign (proof='skipped' no longer part of the design)."
     }
   },
   "acceptance_criteria": "git -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards' -> no output: `def prove_guards(self, tree, m)` byte-identical, no `rejected` parameter added\ngit -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*(proof\\\"?\\\"? in \\(.fail., .weak.)|proof_failures)' -> no output: both filters still enumerate only fail/weak, so proof='skipped' cannot trigger a protect-tests correction\ngit -C /source diff -U0 src/sofa/implement.py src/sofa/promote.py | grep -E '^[-+].*(guard_proofs|self\\\\.prove_guards)' -> only the `impl['guard_proofs'] = self.prove_guards(tree, m)` line may appear if unchanged in content; no new context key, call site still two args at :1009, promote.py:118 still `impl.get('guard_proofs', [])`\nreview diff: the `stale =` predicate keeps the `in pending` conjunct and the `proof == 'fail'` + 'did not apply' conjuncts -> non-pending guard with 'did not apply' still yields proof='fail' and routes to protect-tests; only pending stale guards become 'skipped'\nTMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v (the updated test at tests/sofa/test_implement.py:180-211) -> OK; out has 3 records in declared order, out[0] case test_stale with proof='skipped' and reason='stale-old' and detail containing 'did not apply'; test_applies/test_green still pass\nsame test asserts `len(out) == len(m['impl']['guards'])` and the set of cases equals declared cases -> record count equals declared guard count; no declared guard absent from impl['guard_proofs']\nread prove_guards docstring after change -> states a non-applying mutation is expected and recorded with a reason, not 'skipped' silently\nPYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full unfiltered suite green (baseline recorded 646 cases at a20ad68a; count may rise if protect-tests adds guards)\npython3 -m ruff check . -> exit 0, no new diagnostic\npython3 -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic\nreview diff: impl['guard_proofs'] remains a list of dicts; no new stored key or migration; readers enumerate the list -> existing task metadata with fewer entries still readable; new entries add optional keys reason and proof value 'skipped' only",
-  "master_sha256": "b63e6271a0d8bb6df26af21a5791409a89faa6ec9e10a5ed9d33f8e21b6cadcd",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 9; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 10; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged"
+  "master_sha256": "25726fd7f2d184881a885c2c251813119fcf3792ce69c6b109d7ddef2bea401c",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 9; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 10; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nOperator remediation 2026-12-17: closed as superseded by 75cc5d2e guard-proof redesign (proof='skipped' no longer part of the design)."
 }

@@ -11,8 +11,6 @@ external_ref: sofa:task:sofa-4daffbba708dfd7ead7735ed4e385999
 links:
 - type: discovered-from
   target: sofa-vizn4k7mse2mshug
-- type: validates
-  target: sofa-e0d78335c25f04987bbcf4bb960f25d9
 attachments: []
 ---
 

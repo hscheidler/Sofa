@@ -15,9 +15,12 @@ answer, and ``_send`` also checks a returned status, so ``close`` and
 ``reopen`` surface a forge refusal to the caller instead of reporting success.
 """
 
+import os
 import re
+from pathlib import Path
 
 from .gateway import local_json
+from diwan import Refused
 
 # A longer reason is how a work-item title turns a park into a forge error, so
 # the text is cut here rather than at the forge's own limit.
@@ -52,7 +55,7 @@ def _headers(token: str) -> dict:
     return {"Authorization": "token " + token, "Accept": "application/json"}
 
 
-def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
+def _send(api: str, token: str, path: str, body: dict, timeout: int, *, method: str | None = None) -> None:
     """One forge request whose refusal is never swallowed.
 
     ``local_json`` raises on a non-2xx answer; a returned non-2xx status raises
@@ -60,7 +63,10 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
     raising cannot make a park, a reopen or a reason comment look applied. Both
     calls go through here so neither result is discarded unread.
     """
-    result = local_json(api + path, _headers(token), body, timeout)
+    if method is None:
+        result = local_json(api + path, _headers(token), body, timeout)
+    else:
+        result = local_json(api + path, _headers(token), body, timeout, method=method)
     status = result[1] if isinstance(result, tuple) and len(result) > 1 else None
     if isinstance(status, int) and not 200 <= status < 300:
         raise RuntimeError("forge refused %s: HTTP %s" % (path, status))
@@ -68,7 +74,7 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
 
 def _state(api: str, token: str, number: int, state: str) -> None:
     """Send one state change to the pull request itself; never to /merge."""
-    _send(api, token, "/pulls/%d" % number, {"state": state}, 30)
+    _send(api, token, "/pulls/%d" % number, {"state": state}, 60, method="PATCH")
 
 
 def close(api: str, token: str, number: int, reason: str = "") -> None:
@@ -86,10 +92,43 @@ def close(api: str, token: str, number: int, reason: str = "") -> None:
     # An empty reason drops the clause: substituting it into the template left
     # "Reason: " dangling at the end of the audit comment this module produces.
     body = CLOSE_TEMPLATE % text if text else CLOSE_BARE
-    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 30)
+    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 60)
 
 
 def reopen(api: str, token: str, number: int) -> None:
     """Reopen pull request ``number`` so a parked change stays visible on the forge."""
     number = _number(number)
     _state(api, token, number, "open")
+
+
+def api_base(remote):
+    """The forge API base for a parsed remote, so the URL scheme lives in one module."""
+    return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+
+
+def remote(git, repo):
+    """The origin remote parsed into host/owner/repo, or None when it does not parse."""
+    try:
+        url = git(repo, "remote", "get-url", "origin")
+    except Refused:
+        return None
+    match = re.search(r"(?:git@|https?://)([^/:]+)[/:](.+?)(?:\.git)?$", url)
+    if not match:
+        return None
+    parts = match[2].split("/")
+    return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+
+
+def forge_token(op):
+    """The forge token from the environment or the operator's private token file."""
+    if token := os.environ.get("SOFA_FORGE_TOKEN"):
+        return token.strip()
+    name = op.get("forge_token_file")
+    if not name:
+        return None
+    path, uid = Path(name), os.getuid() if hasattr(os, "getuid") else None
+    info = path.stat()
+    if (not path.is_file() or path.is_symlink() or (uid is not None and info.st_uid != uid)
+            or info.st_mode & 0o077):
+        raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
+    return path.read_text(encoding="utf-8").strip()

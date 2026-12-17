@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-c5e2043ae563d45457e26940a11f2903",
-  "rev": 48,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,10 +9,9 @@
   "labels": [
     "sofa:task-sofa-c5e2043ae563d45457e26940a11f2903",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-16T17:20:34Z",
+  "updated": "2026-12-17T16:33:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,10 +58,6 @@
           "parent-child"
         ],
         [
-          "sofa-7ec5e757eac231be4d0260fea03af7dc",
-          "validates"
-        ],
-        [
           "sofa-396b547206e8b13883de055530227ab0",
           "blocks"
         ]
@@ -72,14 +67,14 @@
         "src/sofa/report.py:recent_runs",
         "src/sofa/report.py:97-108"
       ],
-      "next_step": "protect-tests",
+      "next_step": "human-gate",
       "released_by": "b30b9fedd5474d98a54d9e7c68039650",
       "approval_required": false,
       "impl": {
         "base": "f53bfb9875e334ef7e4904160a4d8c779712c7ec",
         "branch": "sofa/task-sofa-c5e2043ae563d45457e26940a11f2903",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-c5e2043ae563d45457e26940a11f2903",
-        "head": "f06fbe4862d3bf5920dcd51dfef955b30912726d",
+        "head": "3a08f4b9d9c280eea9885d21dc1b98ddcfc48700",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -264,7 +259,7 @@
           ],
           "passed": true
         },
-        "protection_head": "85138965463ebfed5cbe1a2866fb0520d241f078",
+        "protection_head": "f06fbe4862d3bf5920dcd51dfef955b30912726d",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1138,27 +1133,29 @@
             "criterion": "C6",
             "path": "src/sofa/report.py:_read_only",
             "case": "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
-            "wrong_change": "Wrong rewrite of the single connect site while routing recent_runs through it: '?mode=ro' dropped from _read_only, so the ledger opener becomes a write handle and the read-only opener property C6 pins is gone.",
+            "wrong_change": "Wrong rewrite of the single connect site while routing recent_runs through it: '?mode=ro' dropped from _read_only, so the ledger opener becomes a write handle and the read-only opener property C6 pins is gone; equivalently the resolved-opener routing undone, so recent_runs('ledger.db', 5) raises ValueError instead of yielding rows.",
+            "evidence": "Registered inventory case already carries C6; referenced, not duplicated, so no new test added. Corrected pairing: prior old was stale, carried .resolve() inside _read_only, head line never had it. Corrected old matches head src/sofa/report.py:143 exactly once. Proof rerun on scratch copy of merged head f06fbe48: mutation applied once, project command PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' run, guard case test_the_readonly_write_sensor_stays_intact FAILED with mutation, scratch reverted, suite green again 866/866, lint+mypy clean. Strong proof recorded. Differential proof (case at head vs implementation reverted to base f53bfb98) covers the recent_runs resolved-opener property.",
             "mutation": {
               "path": "src/sofa/report.py",
               "old": "    return sqlite3.connect(Path(path).as_uri() + \"?mode=ro\", uri=True)",
               "new": "    return sqlite3.connect(Path(path).as_uri(), uri=True)"
-            },
-            "evidence": "Corrected pairing. Prior old was stale: carried .resolve() inside _read_only; head line never had it. Corrected preimage matches head src/sofa/report.py:143 exactly once. Proof rerun on scratch copy of merged head report.py: mutation applied once, project command PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' run, guard case test_the_readonly_write_sensor_stays_intact FAILED with mutation, scratch reverted, suite green again (866, lint+mypy clean). Strong proof recorded. Existing registered case carries C6; no duplicate added; protected tree untouched (edits empty)."
+            }
           }
         ],
-        "implement_head": "f06fbe4862d3bf5920dcd51dfef955b30912726d",
+        "implement_head": "3a08f4b9d9c280eea9885d21dc1b98ddcfc48700",
         "guard_proofs": [
           {
             "criterion": "C6",
             "case": "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
             "path": "src/sofa/report.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "head": "3a08f4b9d9c280eea9885d21dc1b98ddcfc48700",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to f06fbe4862d3; mutation fast path: the suite failed, but not on the guard's own case"
           }
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: C6 (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact, src/sofa/report.py): the suite failed, but not on the guard's own case",
+        "last_correction": "guard proof failed: C6 (tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact, src/sofa/report.py): the guard stayed green with the implementation reverted to f06fbe4862d3; mutation fast path: the suite failed, but not on the guard's own case",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1172,18 +1169,31 @@
             "at": "2026-12-16T00:05:57Z"
           }
         ],
-        "test_inventory_revision": "f06fbe4862d3bf5920dcd51dfef955b30912726d",
-        "guard_rejections": []
+        "test_inventory_revision": "3a08f4b9d9c280eea9885d21dc1b98ddcfc48700",
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "bec69ad20f4a71d3ce2e0b3f44e664ca7ad1a17b4c8bcb6c8e47009af2e714ad"
+        ]
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
+      },
+      "decision": {
+        "id": "sofa-7vls7vfnqeetzhde",
+        "run": "sofa-c5e2043ae563d45457e26940a11f2903",
+        "owner": "vscode",
+        "question": "Protection reports a touchpoint cannot be guarded for sofa-c5e2043ae563d45457e26940a11f2903: Baseline green. Head 3a08f4b9: unit-tests 866/866, lint 0, types 0 (checks block).\nCommands run: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\nProof method: runner differential \u2014 guard case at head vs implementation reverted to base f53bfb98; exact mutation fast path only.\nSTOP RULE HIT. C6 artifact on origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6: absent checkout, unread here (criteria block). Task rule: branch still unresolvable -> stop, report C6 provisional. Done.\nPrior pairing rejected. Case test_the_readonly_write_sensor_stays_intact (tests/sofa/test_dashboard_sensor_retarget_gu. Provide a guard strategy or accept the risk; the worktree and branch are preserved.",
+        "deadline": "2026-12-24T15:35:41+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "protect-tests"
       }
     }
   },
   "acceptance_criteria": "diff property: recent_runs path reaches the same resolved opener -> recent_runs('ledger.db', 5) yields rows, not ValueError",
-  "master_sha256": "e1996ad9f7198eb25de6e3189ae80cdd49b4f047613ddf78a83458aad5d4b6cb",
+  "master_sha256": "e120ab7f3862777a8197542b50bfdbb3183e58cc479508e3ae196bf541f8a4bd",
   "notes": "Planning paused: Refused: missing text: unprotected evidence; deferred 1; no retry charged\nPlanning paused: Refused: missing text: unprotected evidence; deferred 2; no retry charged"
 }
