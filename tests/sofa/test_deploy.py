@@ -1110,5 +1110,275 @@ class FallbackAttachBranchTests(unittest.TestCase):
                          "the refusal must name the missing entry point exactly")
 
 
+class DeployOrderTests(unittest.TestCase):
+    """C6 guards: the drained serve finally releases the instance and runs the
+    deploy once, and deploy.run syncs origin main, installs, then re-execs."""
+
+    def test_serve_releases_the_instance_then_runs_the_deploy_once(self):
+        """C6: after the drain, the finally releases the instance and then
+        calls deploy.run(repo, env) exactly once; this layer never re-execs."""
+        import shutil
+        import socket as socket_module
+        import threading
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        from sofa import controller as controller_module
+        from sofa import instance as instance_module
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        events = []
+
+        def fake_tick(inner, force=False):
+            inner.draining = True
+            return None
+
+        def fake_run(*args, **kwargs):
+            events.append(("run", args, kwargs))
+            return None
+
+        def fake_execv(path, argv):
+            events.append(("execv", path, argv))
+
+        def record_activity(name, *args, **kwargs):
+            events.append(("activity", name))
+
+        def fake_claim(a_repo, known_address):
+            events.append(("claim",))
+
+        def fake_release(a_repo):
+            events.append(("release",))
+
+        bound = socket_module.socket(socket_module.AF_INET)
+        bound.bind(("127.0.0.1", 0))
+        env = {"SOFA_LAUNCH_VERSION": controller_module.version({}),
+               "SOFA_CONTROLLER_LOG": str(Path(tmp) / "controller.log"),
+               "SOFA_STEP_LOG_DIR": str(Path(tmp) / "steps"),
+               "SOFA_PROJECT_ROOT": tmp,
+               "PATH": os.environ.get("PATH", "")}
+        patchers = [
+            mock.patch.object(controller_module.Controller, "tick", fake_tick),
+            mock.patch.object(controller_module, "workflow", lambda *a, **k: {}),
+            mock.patch.object(controller_module, "activity", record_activity),
+            mock.patch.object(instance_module, "claim", fake_claim),
+            mock.patch.object(instance_module, "release", fake_release),
+            mock.patch.object(controller_module, "run", fake_run, create=True),
+            mock.patch.object(deploy_module, "run", fake_run, create=True),
+            mock.patch("os.execv", fake_execv),
+        ]
+        failures = []
+
+        def serve_target():
+            try:
+                controller_module.serve(Path(tmp), env, Path(tmp) / "project.json",
+                                        lambda status: events.append(("notify",)),
+                                        bound.fileno())
+            except BaseException as exc:  # recorded below, never kills the test thread
+                failures.append(exc)
+
+        worker = threading.Thread(target=serve_target, daemon=True)
+        for patcher in patchers:
+            patcher.start()
+        try:
+            worker.start()
+            worker.join(timeout=30)
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+            try:
+                bound.close()
+            except OSError:
+                pass
+        self.assertFalse(failures, "serve raised: %r" % (failures,))
+        self.assertFalse(worker.is_alive(), "serve never returned from the drained loop")
+        kinds = [event[0] for event in events]
+        self.assertIn("run", kinds, "the drained serve never reached the deploy run")
+        self.assertEqual(kinds.count("run"), 1, "the deploy must run exactly once per drain")
+        run_event = next(event for event in events if event[0] == "run")
+        run_args, run_kwargs = run_event[1], run_event[2]
+        self.assertTrue(run_args and str(run_args[0]) == str(Path(tmp)),
+                        "the deploy run must receive the project root")
+        self.assertTrue(len(run_args) > 1 or "env" in run_kwargs,
+                        "the deploy run must receive the launch environment")
+        self.assertLess(kinds.index("release"), kinds.index("run"),
+                        "the instance must be released before the deploy run")
+        self.assertEqual([event for event in events if event[0] == "execv"], [],
+                         "the serve layer must not re-exec itself")
+
+    def test_run_fetches_merges_installs_and_reexecs_in_order(self):
+        """C6: deploy.run fetches origin main, merges --ff-only, installs, then
+        one os.execv with an absolute list argv; no shell, no --force, .sofa
+        untouched."""
+        import shutil
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        events = []
+        env = {"SOFA_CONTROLLER_LOG": str(Path(tmp) / "controller.log"),
+               "SOFA_STEP_LOG_DIR": str(Path(tmp) / "steps")}
+
+        def argv_of(args):
+            if args and isinstance(args[0], (list, tuple)):
+                return [str(part) for part in args[0]]
+            return [str(part) for part in args]
+
+        def record_git(*args, **kwargs):
+            events.append(("git", argv_of(args), kwargs))
+            return subprocess.CompletedProcess(list(args), 0, b"", b"")
+
+        def record_install(*args, **kwargs):
+            events.append(("install", args, kwargs))
+            return str(Path(tmp) / "libexec" / "sofa")
+
+        def record_execv(path, argv):
+            events.append(("execv", path, argv))
+
+        def record_state(a_repo, state):
+            events.append(("state", dict(state)))
+
+        def record_activity(name, *args, **kwargs):
+            events.append(("activity", name))
+
+        patchers = [
+            mock.patch.object(deploy_module, "_git", record_git, create=True),
+            mock.patch("subprocess.run", record_git),
+            mock.patch("subprocess.check_output", lambda *a, **k: b""),
+            mock.patch.object(deploy_module, "install", record_install, create=True),
+            mock.patch.object(deploy_module, "read_state",
+                              lambda a_repo: {"state": "deploying", "target": "t" * 40}),
+            mock.patch.object(deploy_module, "write_state", record_state),
+            mock.patch.object(deploy_module, "activity", record_activity, create=True),
+            mock.patch("os.execv", record_execv),
+        ]
+        for patcher in patchers:
+            patcher.start()
+        try:
+            deploy_module.run(Path(tmp), env)
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+        kinds = [event[0] for event in events]
+        fetches = [i for i, event in enumerate(events)
+                   if event[0] == "git" and event[1][-3:] == ["fetch", "origin", "main"]]
+        merges = [i for i, event in enumerate(events)
+                  if event[0] == "git" and "merge" in event[1]
+                  and "--ff-only" in event[1] and "origin/main" in event[1]]
+        self.assertTrue(fetches, "deploy.run must fetch origin main")
+        self.assertTrue(merges, "deploy.run must merge origin/main with --ff-only")
+        self.assertLess(min(fetches), min(merges), "the ff-only merge must follow the fetch")
+        self.assertIn("install", kinds, "deploy.run must install the synced tree")
+        self.assertEqual(kinds.count("execv"), 1, "deploy.run must re-exec exactly once")
+        install_i = kinds.index("install")
+        exec_i = kinds.index("execv")
+        self.assertGreater(install_i, min(merges), "the install must follow the merge")
+        self.assertLess(install_i, exec_i, "the re-exec must follow the install")
+        exec_event = next(event for event in events if event[0] == "execv")
+        argv = exec_event[2]
+        self.assertIsInstance(argv, list, "the launcher argv must be a list, not a shell string")
+        self.assertTrue(Path(argv[0]).is_absolute(), "the launcher must be absolute")
+        self.assertEqual(argv[1:], ["launch", str(Path(tmp))], "the launcher must launch the project")
+        for event in [event for event in events if event[0] == "git"]:
+            self.assertFalse(event[2].get("shell"), "git must run through a list argv, not a shell")
+            self.assertNotIn("--force", event[1], "the sync must never merge with --force")
+            self.assertFalse(any(".sofa" in part for part in event[1]),
+                             "the sync must never touch .sofa")
+            self.assertFalse(any(part in ("reset", "checkout") for part in event[1]),
+                             "the sync must never reset or check out files")
+
+
+class FailureTests(unittest.TestCase):
+    """C8 guards: a failed install keeps state=failed with the target, execs
+    nothing, logs deploy.failed, and a kept failed record retries the install."""
+
+    def _run_under_fakes(self, read_state_value, install_behavior, events, tmp):
+        """Call the real deploy.run once under fakes; a re-raise is captured."""
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        env = {"SOFA_CONTROLLER_LOG": str(Path(tmp) / "controller.log"),
+               "SOFA_STEP_LOG_DIR": str(Path(tmp) / "steps")}
+
+        def argv_of(args):
+            if args and isinstance(args[0], (list, tuple)):
+                return [str(part) for part in args[0]]
+            return [str(part) for part in args]
+
+        def record_git(*args, **kwargs):
+            events.append(("git", argv_of(args), kwargs))
+            return subprocess.CompletedProcess(list(args), 0, b"", b"")
+
+        def record_install(*args, **kwargs):
+            events.append(("install", args, kwargs))
+            install_behavior()
+            return str(Path(tmp) / "libexec" / "sofa")
+
+        def record_execv(path, argv):
+            events.append(("execv", path, argv))
+
+        def record_state(a_repo, state):
+            events.append(("state", dict(state)))
+
+        def record_activity(name, *args, **kwargs):
+            events.append(("activity", name))
+
+        patchers = [
+            mock.patch.object(deploy_module, "_git", record_git, create=True),
+            mock.patch("subprocess.run", record_git),
+            mock.patch("subprocess.check_output", lambda *a, **k: b""),
+            mock.patch.object(deploy_module, "install", record_install, create=True),
+            mock.patch.object(deploy_module, "read_state",
+                              lambda a_repo: dict(read_state_value)),
+            mock.patch.object(deploy_module, "write_state", record_state),
+            mock.patch.object(deploy_module, "activity", record_activity, create=True),
+            mock.patch("os.execv", record_execv),
+        ]
+        error = None
+        for patcher in patchers:
+            patcher.start()
+        try:
+            deploy_module.run(Path(tmp), env)
+        except Exception as exc:  # a re-raise after the failed-state record is allowed
+            error = exc
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+        return error
+
+    def test_a_failed_install_keeps_the_failed_state_and_never_execs(self):
+        """C8: install raising records state=failed with the target kept, execs
+        nothing, and logs deploy.failed."""
+        import shutil
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        events = []
+
+        def failing_install():
+            raise RuntimeError("install failed")
+
+        self._run_under_fakes({"state": "deploying", "target": "t" * 40},
+                              failing_install, events, tmp)
+        self.assertEqual([event for event in events if event[0] == "execv"], [],
+                         "a failed install must not re-exec")
+        states = [event[1] for event in events if event[0] == "state"]
+        failed = [state for state in states if state.get("state") == "failed"]
+        self.assertTrue(failed, "a failed install must record state=failed")
+        self.assertEqual(failed[-1].get("target"), "t" * 40,
+                         "the failed record must keep the recorded target")
+        activities = [event[1] for event in events if event[0] == "activity"]
+        self.assertIn("deploy.failed", activities,
+                      "a failed install must be logged as deploy.failed")
+
+    def test_a_failed_record_retries_the_install(self):
+        """C8: with state=failed and the target kept, a fresh run reaches the
+        install again, so the next launch retries."""
+        import shutil
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        events = []
+        self._run_under_fakes({"state": "failed", "target": "t" * 40},
+                              lambda: None, events, tmp)
+        installs = [event for event in events if event[0] == "install"]
+        self.assertTrue(installs, "a kept failed record must reach the install again")
+
+
 if __name__ == "__main__":
     unittest.main()
