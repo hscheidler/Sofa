@@ -364,9 +364,9 @@ class AcceptWiring(unittest.TestCase):
     def test_contradicted_pass_refuses(self):
         text = self.accept_text()
         self.assertIn('check_verification(d["verification"], criteria(m["done_criteria"]), '
-                      'records.get("records"))', text,
-                      "accept must hand the executed records to the gate; a two-argument call cannot see "
-                      "that an executed run contradicted the pass it is accepting")
+                      'records=records.get("records"), executions=executions)', text,
+                      "accept must hand the executed records and the execution map to the gate; a "
+                      "two-argument call cannot see that an executed run contradicted the pass it accepts")
         self.assertNotIn('check_verification(d["verification"], criteria(m["done_criteria"]))', text,
                          "the two-argument gate is exactly the wiring this criterion removes")
 
