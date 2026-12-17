@@ -1078,14 +1078,24 @@ class Controller:
         try:
             store = _store(self.repo)
             row = store.issue(item)
-            if not isinstance(row, dict) or row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
+            if not hasattr(row, "get"):
+                # A seam that answers in a shape nothing here can read is a failed release, not a no-op:
+                # name it below instead of leaving the item claimed with no trace in the controller log.
+                raise ValueError("unreadable issue record for " + str(item))
+            if row.get("status") != "in_progress" or row.get("assignee") != ACTOR:
                 return False
             note = "Orphaned controller step; inspect partial effects before retrying"
             current = row.get("notes") or ""
-            store.update(item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
-                         set={"assignee": None, "status": "open",
-                              "notes": (current + "\n" + note).strip("\n") if current else note})
-        except (ERRORS, AttributeError, KeyError, TypeError) as exc:
+            released = store.update(
+                item, guard={"assignee": ACTOR, "status": "in_progress", "notes": row.get("notes")},
+                set={"assignee": None, "status": "open",
+                     "notes": (current + "\n" + note).strip("\n") if current else note})
+            if hasattr(released, "get") and (released.get("status") == "in_progress"
+                                             or released.get("assignee") == ACTOR):
+                # A guarded update that still reports the claim held did not free the item, so the C9 promise
+                # (offered again with no operator call) is unmet: name it instead of logging a release.
+                raise ValueError("claim release did not take effect for " + str(item))
+        except (*ERRORS, AttributeError, KeyError, TypeError) as exc:
             # No readable store here is not a reason to keep the factory paused: the run is already retired,
             # but name the failed release so the operator can find the item still claimed. A store seam that
             # answers in an unexpected shape lands here too, instead of aborting the sweep that frees the pool.
