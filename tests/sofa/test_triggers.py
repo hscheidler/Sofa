@@ -1950,6 +1950,39 @@ class QualityScanScheduleGuardTests(unittest.TestCase):
       scheduled in this build) stays present and inert (c8)
     """
 
+    def test_historical_inert_producer_declaration_is_kept(self) -> None:
+        """Done criterion c8: the inert producer entry survives unchanged.
+
+        Dedicated case so criterion c8 carries its own executed guard proof:
+        the producer declaration must still parse as the one inert, unnamed,
+        at-less schedule entry beside the three named quality-scan entries.
+        """
+        import yaml
+
+        from sofa.triggers import parse_triggers
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        schedule = [
+            entry
+            for entry in config["scheduling"]["triggers"]
+            if entry.get("kind") == "schedule"
+        ]
+        parsed, diagnostics = parse_triggers(schedule)
+        producers = [
+            trigger
+            for trigger in parsed
+            if trigger.processes
+            == ["ktlo-producer", "refactoring-producer", "self-improvement"]
+        ]
+        self.assertEqual(len(producers), 1)
+        self.assertTrue(producers[0].inert)
+        self.assertIsNone(producers[0].name)
+        self.assertIsNone(producers[0].at)
+        # The kept producer entry is the only inert declaration, so its
+        # missing `at` stays the single trigger.unconfigured diagnostic.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
     def test_named_schedule_entries_parse_non_inert_with_unique_names(self) -> None:
         import yaml
 
