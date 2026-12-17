@@ -240,8 +240,11 @@ class RunnerDoesNotReopenGateTests(unittest.TestCase):
         ledger.get.return_value = {"pin": json.dumps(pin)}
         store = mock.MagicMock()
         store.issue.return_value = item
-        route = {"provider": "strata", "model": "m", "max_output_tokens": 10,
-                 "input_usd_per_token": 0, "output_usd_per_token": 0}
+        # A pinned route carries the identity fields diwan.identity reads (provider/model/version/options):
+        # without them runner.dispatch aborts in `alias = ... identity(route)` with KeyError 'version'
+        # before the transport runs, which is what the first attempt failed on.
+        route = {"provider": "strata", "model": "m", "version": "m", "options": {},
+                 "max_output_tokens": 10, "input_usd_per_token": 0, "output_usd_per_token": 0}
         bundle = {"step": "separate-defects", "queue": "internal-issues",
                   "process": "internal-intake", "next": None, "version": "v1",
                   "skill": "s", "skill_version": "sv", "tokens": 1, "iterations": 1,
@@ -250,6 +253,12 @@ class RunnerDoesNotReopenGateTests(unittest.TestCase):
                   "host_limits": {"cpu": 0, "memory_bytes": 0, "min_free_memory_bytes": 0,
                                   "workspace_bytes": 0, "min_free_disk_bytes": 0},
                   "classes": ["defect"], "dispositions": ["evidence-needed"]}
+        seen = {}
+
+        def transport(**kwargs):
+            seen.update(kwargs)
+            return "{}"
+
         with tempfile.TemporaryDirectory() as root, \
                 mock.patch("sofa.decisions.open_decision") as open_decision, \
                 mock.patch("sofa.runner.worktree", return_value=Path(root)), \
@@ -265,9 +274,13 @@ class RunnerDoesNotReopenGateTests(unittest.TestCase):
             runner_module.dispatch(
                 ledger, store, mock.MagicMock(), mock.MagicMock(), bundle,
                 routes=[route], output_cap=10, checkout=Path(root), state=Path(root),
-                transport=lambda **kwargs: "{}",
+                transport=transport,
                 owned=("sofa-answered", "sofa-run-1"))
         open_decision.assert_not_called()
+        # C12: the resumed thread keeps its own recorded session and hands the work item to the step, so the
+        # approved thread runs on its answer instead of asking the same question behind a second gate.
+        self.assertEqual(seen["session"], "ses_answered")
+        self.assertIn("Resumed thread", seen["prompt"])
 
 
 if __name__ == "__main__":
