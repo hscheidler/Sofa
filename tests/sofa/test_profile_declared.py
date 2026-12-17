@@ -224,23 +224,16 @@ class DeclaredProfileNameHelperTest(unittest.TestCase):
     the change adds beside `profile_name`. Pins the requirement, never the
     current output: `profile` wins, `planner` is the fallback, and a missing
     or empty declaration resolves to None -- no 'mvp' default, no ValueError.
-    Until the helper exists at the protection base, the same contract is
-    exercised through `profile_name`, whose ValueError the helper contract
-    replaces with None; at head, `declared_profile_name` is resolved with
-    getattr and called directly, so a wrong rewrite of either surface --
-    mvp fallback, raise-on-empty, planner-first -- fails here.
+    The helper symbol is imported inside the test body, so the runner's
+    differential proof fails at the protection base -- the helper does not
+    exist there yet and every case here is a pending red -- and passes at
+    head, where each case pins the contract directly.
     """
 
     def _declared(self, template):
-        import sofa.profile as profile_module
+        from sofa.profile import declared_profile_name
 
-        helper = getattr(profile_module, "declared_profile_name", None)
-        if helper is not None:
-            return helper(template)
-        try:
-            return profile_name(template)
-        except ValueError:
-            return None
+        return declared_profile_name(template)
 
     def test_profile_key_wins(self):
         self.assertEqual(self._declared({"profile": "x"}), "x")
