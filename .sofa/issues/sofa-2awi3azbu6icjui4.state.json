@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-2awi3azbu6icjui4",
-  "rev": 22,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a377bfcee2519b87e73b2333",
@@ -14,10 +14,10 @@
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-classify",
-    "sofa:deferred:enhancement.classify:2"
+    "sofa:deferred:enhancement.classify:2",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T12:46:00Z",
+  "updated": "2026-12-17T12:47:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -35,11 +35,12 @@
         "0cb11456761b42cabfde421249f20a12",
         "032084601b5f4d45b5ded2250f645f06",
         "650c96dd7923476d812c2bced575c3f4",
-        "b3c0ad1fec2946349dc746da3e718f38"
+        "b3c0ad1fec2946349dc746da3e718f38",
+        "9f1ee471ba3c41a282e1b138fe3efb06"
       ],
-      "last_step_run": "cfd12a8f74d64d809b43d43d2c0df2fb",
+      "last_step_run": "48ffebb6fa6140ae92b1c50b505560e4",
       "process_version": "fb2a527a5a27669940c6720149a88eb9470d4e032d1e18d0596d4a3426b5c9ca",
-      "next_step": "classify",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": ">- Closest wording: sofa-zx72oqbvfux2oeii (closed 2026-12-15) also reports permitted-files rule blocking guard edits, plus Rule-7 assertion correction. Candidate asks make registration rule and permitted set explicit; item asks new permission: auto-include declared guard paths, edit broken declared guard test without gate. Different fix surface.\n>- sofa-rfllymf7vvyjsagt: stale guard preimage vs head. Different root cause (declaration staleness), not permission.\n>- sofa-onq6um3q7lzyr7zu: differential proofs replacing mutations/preimage burden. Different root cause (proof mechanism).\n>- sofa-6soail7ayfjkvuuh: runner executes mutation proofs instead of static reasoning. Different root cause (proof execution).\n>- sofa-k4nhlqzykaayiquv: cited source bodies absent from protection/review input. Different root cause (context bundle).\n>- sofa-axnlylrzmvp7o36q: implement no-op acknowledgement when head already satisfies. Different step and surface.\n>- sofa-z44uaorgrpg3vokw: gate raised only after common-sense review. Broader gate policy; not protect-tests guard repair.\n>- sofa-6nq4cbb25jovs4ic: provenance of DELIVERY_CONTRACTS permitted-set sentence. Ownership record, not permission behavior.\n>- Code: protect-tests may only write under tests/ (src/sofa/implement.py:156-162). Touchpoints gate implement via edit_in_scope (src/sofa/implement.py:2226-2251). No declared-guard auto-include found in protect path.\n>- No candidate names fresh requirement: declared guard path auto-permitted; regression test for broken guard repaired without operator intervention.",
@@ -164,7 +165,26 @@
         "reason": "This is a Sofa runner defect fix: it changes how the protect-tests step's own test edits are permitted and when guard repair escalates to an operator gate. That behaviour lives in this project. guard_edits already restricts protection edits to tests/ (src/sofa/implement.py:156-161); test_integrity already judges test edits separately (src/sofa/implement.py:1742-1765); repair_guard already routes guard-only failures to protect-tests (src/sofa/implement.py:2326-2345). The item adds auto-inclusion of declared guard paths and a regression test, without touching the implement-can't-edit-protected-tests rule. No scope change needed."
       },
       "design": "Chosen approach: in `src/sofa/delivery.py`, extend `commit_edits(tree, head, edits, scope, *, guards=False, guard_paths=())` (delivery.py:167). In guards mode (delivery.py:180) replace the flat rule `path not in current and path.startswith(\"test/\")` with: new file under `tests/`, or existing file whose path is in `guard_paths`. Protect-tests branch (delivery.py:706-709) computes `guard_paths = {g[\"path\"] for g in guards if builtin_sensor(g[\"path\"])}` from the step's own validated guards and passes it. Each declared path is re-validated: must start with `tests/` and satisfy `builtin_sensor` (delivery.py:212), so a model-declared `src/` path can never widen the set. The model-visible skill text and verdict contract do not change; the step reuses `repair_guard` routing already present (implement.py:2326-2345, out-of-scope-test route implement.py:2226-2240). The older runner path in implement.py already allows editing existing `tests/` files: `guard_edits` is prefix-only (implement.py:156-161) and is followed by `self.write` (implement.py:2114-2117), so only the delivery `guards=True` clause blocks self-service repair.\n\nAlternatives considered, rejected: (a) allow guards mode to edit any existing file under `tests/` \u2014 rejected, any sensor could be rewritten to pass and implement's protection boundary would erode; (b) auto-answer or suppress the operator gate in `open_guard_gate` (implement.py:2347) \u2014 rejected, leaves the permission collision in place and hides stalls; (c) add declared guard paths to `integrity_verdict`'s `declared` set (implement.py:225-234, test_integrity implement.py:1742-1764) so the diff shows `sensors-intact` \u2014 rejected, it would hide the guard-test diff from verify-done, violating the acceptance that integrity still sees it.\n\nRisks/trade-offs accepted: a repaired guard could be weakened to green; mitigated because verify-done still reports `sensors-touched` for the edit and the reviewer reads the diff, and `prove_guards` (delivery.py:717) must still fail on the wrong change. A declared guard path that is deleted/renamed still routes to repair or gate. No change to implement's inability to edit protected tests.\n\nRequirement reconciliation: 'protect-tests can edit a broken declared guard test and re-prove it in one episode' \u2014 met by the guard_paths clause plus existing proof run. 'implement still cannot edit protected tests' \u2014 met, `edit_in_scope`/`commit_edits` non-guards path unchanged (delivery.py:178-180, implement.py:2226). 'verify-done integrity/review still sees the test diff' \u2014 met by deliberately not declaring guard paths in `integrity_verdict`. 'regression test covers repair without operator intervention' \u2014 new test in tests/sofa/test_implement.py beside the existing guards-mode test (test_implement.py:93-116). 'Auto-include declared guard test paths in the permitted set' \u2014 met, but corrected: the existing guards-mode check tests the prefix `test/` (singular, delivery.py:180) while this repo's tree is `tests/`; the new rule must use `tests/`, otherwise legitimate new guards are refused. Detection of 'test itself is wrong' needs no change: `guard_only_failures` (implement.py:281) and `repair_guard` routing already send guard-only failures to protect-tests.",
-      "research_carry": "- `sed -n '167,215p' src/sofa/delivery.py; echo ---; sed -n '700,720p' src/sofa/delivery.py; echo ---; grep -n \"builtin_sensor\\|guards=True\\|guard_paths\" src/sofa/delivery.py src/sofa/implement.py | head -20; echo ---; ls tests/sofa/test_implement.py 2>/dev/null; sed -n '93,120p' tests/sofa/test_implement.py 2>/dev/null | head -20` -> def commit_edits(tree, head, edits, scope, *, guards=False): \"\"\"Build an isolated Git index. Invalid model output cannot partially edit a worktree.\"\"\" clean(tree, head) current = files_at(tree, head) edits = seq(edits, \"edits\", empty=guards) if not edits: return head updates = {} for e in edits: path = checked_path(e[\"path\"]) old, new = e[\"old\"], e[\"new\"] need(path not in updates and isinstance(ol\n- `git -C /source log --oneline -1; grep -c \"guards=True\" src/sofa/delivery.py; grep -n \"startswith(\\\"test/\\\")\\|startswith(\\\"tests/\\\")\" src/sofa/delivery.py src/sofa/implement.py | head` -> 164c96c Save the live work-item store 1 src/sofa/delivery.py:179: and (path in scope or path.startswith(\"test/\")), \"edit outside scope or duplicate: \" + path) src/sofa/delivery.py:180: need(not guards or (path not in current and path.startswith(\"test/\")), \"protection may only add new tests\") src/sofa/delivery.py:213: return (path.startswith(\"test/\") or path.endswith((\".sh\", \".cmake\", \"CMakeLists.t\n- `search_issues` -> \n- `then=1; grep -n \"sofa-\" /dev/null; echo ok` -> ok"
+      "research_carry": "- `sed -n '167,215p' src/sofa/delivery.py; echo ---; sed -n '700,720p' src/sofa/delivery.py; echo ---; grep -n \"builtin_sensor\\|guards=True\\|guard_paths\" src/sofa/delivery.py src/sofa/implement.py | head -20; echo ---; ls tests/sofa/test_implement.py 2>/dev/null; sed -n '93,120p' tests/sofa/test_implement.py 2>/dev/null | head -20` -> def commit_edits(tree, head, edits, scope, *, guards=False): \"\"\"Build an isolated Git index. Invalid model output cannot partially edit a worktree.\"\"\" clean(tree, head) current = files_at(tree, head) edits = seq(edits, \"edits\", empty=guards) if not edits: return head updates = {} for e in edits: path = checked_path(e[\"path\"]) old, new = e[\"old\"], e[\"new\"] need(path not in updates and isinstance(ol\n- `git -C /source log --oneline -1; grep -c \"guards=True\" src/sofa/delivery.py; grep -n \"startswith(\\\"test/\\\")\\|startswith(\\\"tests/\\\")\" src/sofa/delivery.py src/sofa/implement.py | head` -> 164c96c Save the live work-item store 1 src/sofa/delivery.py:179: and (path in scope or path.startswith(\"test/\")), \"edit outside scope or duplicate: \" + path) src/sofa/delivery.py:180: need(not guards or (path not in current and path.startswith(\"test/\")), \"protection may only add new tests\") src/sofa/delivery.py:213: return (path.startswith(\"test/\") or path.endswith((\".sh\", \".cmake\", \"CMakeLists.t\n- `search_issues` -> \n- `then=1; grep -n \"sofa-\" /dev/null; echo ok` -> ok",
+      "assessment": {
+        "basis": "- Guard mode blocks edit of existing test files: src/sofa/delivery.py:180 need(not guards or (path not in current and path.startswith(\"test/\")), ...). Confirmed by check. Collision is real.\n- Protect-tests branch calls commit_edits(..., guards=True): src/sofa/delivery.py:709. Single guards=True caller. Confirmed.\n- builtin_sensor prefix is test/ singular: src/sofa/delivery.py:213. Repo tree is tests/ (ls shows tests only). Prefix mismatch exists.\n- repair_guard/open_guard_gate routing exists: src/sofa/implement.py:2326-2340. Repair-to-protect-tests path already wired.\n- Reporter cites operator touchpoint edits for runs 05d18, 679a, d519c8; gates on tests 10cd9b, 40ea2d. Not reproduced; reporter-only.\n- Reporter-named files tests/sofa/test_review_resume_sandbox_guards.py, test_calibration_floor_guard.py absent at revision (earlier ls grep exit=1). Examples stale; rule shape still matches.\n- Severity criteria: blocked repair loop with manual workaround (operator adds touchpoint), regular occurrence in 24h -> major boundary 'broken secondary path with regular occurrence -> major'. Not critical: workaround exists, no corruption.\n- Risk criteria: one component (delivery.py), internal behavior correction, existing guard tests pin delivery (tests/sofa/test_delivery.py:113). Medium. Not low: behavior change to protection boundary needs new regression test. Not high: no public contract, no coordinated rollback.\n- Cost criteria: touchpoints src/sofa/delivery.py:167,180,709 + new regression test; tests extended not rewritten; guards=True keyword add is API-compatible -> m (s boundary fails: tests extend beyond local coverage).\n- Priority: impact raises (recurring operator gate stalls protection step, workaround manual); effort m lowers slightly; risk medium lowers slightly; workflow has workaround so not high -> normal (documented benefit to supported workflow).\n- Not performance: benefit is removing operator gate blocking, not speeding existing workload. value_threshold median_cost_usd=0.048013 (695 items): expected benefit of removing recurring manual gates exceeds overhead; not not-worth-it.\n- Work class: enhancement. New permission rule requested (auto-include declared guard paths). Ambiguity: readable as defect (repair should work); item frames change request, prior triage same; no operator-visible contract broken.\n- Coverage: read src/sofa/delivery.py:167-216,700-726; src/sofa/implement.py:155-165,2226-2350 (prior attempt); tests/sofa listing. Could not access: run logs 05d18/679a/d519c8, operator gate enforcement site outside delivery/implement.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "measurement": "- null (runner value_threshold supplied: median_cost_usd 0.048013; no measurement references this item)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Is test/ prefix at src/sofa/delivery.py:180,213 deliberate (repo has only tests/) or a defect to fix alongside? Affects whether new rule uses tests/ only or both.",
+        "reversibility": "readily-reversible",
+        "rollback": "- git revert restores flat guards-mode rule at src/sofa/delivery.py:180; prior state fully restored. - No data, migration or consumer state; guards re-derived from head each run (src/sofa/delivery.py:709-717). - Residual: repaired guard tests already committed stay; revert does not un-apply them.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "reported-only",
+        "value": "above-overhead-floor"
+      }
     }
   },
   "master_sha256": "5062061857eb07cbaea7cd5be6db8f00ab3cd0c9e705befdd412cc537418cb20",

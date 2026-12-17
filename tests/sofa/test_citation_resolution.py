@@ -37,6 +37,10 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
+        self.assertEqual(resolve(tree, "see ./f.py"), "")
+        self.assertEqual(resolve(tree, "/etc/passwd"),
+                         "cited path absent at base revision: /etc/passwd")
 
 
 class PastEofCase(unittest.TestCase):
@@ -50,6 +54,8 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3:"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3: and more"), "")
         self.assertEqual(resolve(tree, "f.py:1,3"), "")
         self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
