@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from typing import Any, NamedTuple
 from functools import partial
@@ -112,11 +113,23 @@ def steps(repo, cfg, template):
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
+        # A compute-only producer runs its graph as subprocess chores, not queue-served model turns, so its
+        # list-valued `in` is admitted here; every other non-string `in` stays dropped. The command names the
+        # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
+        compute_producer = proc["name"] == "self-improvement"
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not isinstance(proc.get("in"), str)):
+                or not (isinstance(proc.get("in"), str) or compute_producer)):
             continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
+            if compute_producer:
+                # No queue or cursor: nothing serves this leg, a subprocess runs it.
+                if spec is None or spec.get("mechanism") != "compute":
+                    continue
+                result[proc["name"] + "." + step] = dict(
+                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"], stamp=stamp,
+                    command=[sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--scan"])
+                continue
             if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
                 # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.
                 continue
