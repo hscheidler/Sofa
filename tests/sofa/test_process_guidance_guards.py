@@ -42,6 +42,10 @@ class ProcessGuidanceTests(unittest.TestCase):
         )
         self.assertNotRegex(text, r"Ran [0-9]+ tests")
 
+    def test_define_done_guidance_carries_no_pinned_suite_count(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertNotRegex(text, r"Ran [0-9]+ tests")
+
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
         self.assertIn("the change's own new path is not executed by any check", text)
