@@ -184,11 +184,14 @@ class SpecInitBindingTests(unittest.TestCase):
             self.assertTrue((repo / ".sofa" / "spec-driven.json").is_file())
 
     def test_init_refusal_and_prompt_list_spec_with_display_names(self):
-        """C13-display-names: the init workflow prompt names sofa as
+        """C13-display-names: the runtime init prompt names sofa as
         `Lights-out Software Factory` and spec as
-        `Specification driven development`, and the refusal message lists
-        sofa, spec, chufu, none with the sofa/chufu keys unchanged. Wrong
-        change: keeping the old prompt and refusal that omit spec."""
+        `Specification driven development`, each doc file carries each name
+        on its own, WORKFLOW_CHOICES is exactly chufu/sofa/spec, and the
+        refusal message lists sofa, spec, chufu, none. Wrong change:
+        dropping a display name from the runtime prompt, renaming a
+        WORKFLOW_CHOICES key, or keeping the old prompt and refusal that
+        omit spec."""
         import tempfile
         from pathlib import Path
         from unittest import mock
@@ -196,13 +199,34 @@ class SpecInitBindingTests(unittest.TestCase):
         from sofa.project_config import initialize_config
 
         root = Path(__file__).resolve().parents[2]
-        source = (root / "src" / "sofa" / "project_config.py").read_text(encoding="utf-8")
-        self.assertIn("Lights-out Software Factory", source)
-        self.assertIn("Specification driven development", source)
-        docs = ((root / "README.md").read_text(encoding="utf-8")
-                + (root / "docs" / "design" / "requirements.md").read_text(encoding="utf-8"))
-        self.assertIn("Lights-out Software Factory", docs)
-        self.assertIn("Specification driven development", docs)
+        # Each doc file is read on its own: the earlier union assertion let a name that
+        # survived in one file satisfy the check for the other.
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        requirements = (root / "docs" / "design" / "requirements.md").read_text(encoding="utf-8")
+        for name, text in (("README.md", readme),
+                           ("docs/design/requirements.md", requirements)):
+            with self.subTest(doc=name):
+                self.assertIn("Lights-out Software Factory", text)
+                self.assertIn("Specification driven development", text)
+        # The key set is the contract the prompt and the refusal name; the refusal text is
+        # a literal, so a renamed or dropped key would leave the message assertion green.
+        from sofa.project_config import WORKFLOW_CHOICES
+        self.assertEqual(sorted(WORKFLOW_CHOICES), ["chufu", "sofa", "spec"])
+        # The prompt only fires on a tty, so isatty is forced and the prompt is captured:
+        # the assertion reads the text a real `sofa init` shows, not a module substring.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, home = Path(tmp) / "repo", Path(tmp) / "home"
+            repo.mkdir()
+            home.mkdir()
+            with mock.patch.dict("os.environ", {"HOME": str(home),
+                                                "XDG_STATE_HOME": str(home / "state")}), \
+                    mock.patch("sys.stdin", mock.Mock(isatty=lambda: True)), \
+                    mock.patch("sofa.project_config.prompt", side_effect=["none"]) as asked:
+                initialize_config(repo, None)
+        asked_once, = asked.call_args_list
+        workflow_prompt = asked_once.args[0]
+        self.assertIn("Lights-out Software Factory", workflow_prompt)
+        self.assertIn("Specification driven development", workflow_prompt)
         with tempfile.TemporaryDirectory() as tmp:
             repo, home = Path(tmp) / "repo", Path(tmp) / "home"
             repo.mkdir()
