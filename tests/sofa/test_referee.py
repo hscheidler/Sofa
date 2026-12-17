@@ -48,11 +48,32 @@ class RefereeDecisionTests(unittest.TestCase):
             self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "implement")
         self.assertIn("tests/sofa/test_a.py", m["touchpoints"])
         self.assertIn("src/sofa/a.py", m["touchpoints"])
-        self.assertEqual(m["impl"]["corrections"], 0)
+        # A referee exception grants exactly one focused extra round, not a full budget reset.
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
         self.assertIn("tests/sofa/test_a.py", m["impl"]["referee_directive"]["paths"])
         self.assertIsNone(m["impl"].get("referee_request"))
         self.assertTrue(m["impl"]["referee_history"])
+
+    def test_protected_test_exception_also_gets_one_bounded_extra_round(self):
+        # Triage creates protected_test_exception requests with corrections already over the cap. The
+        # allowed continuation must grant one focused round, not leave the task immediately over budget.
+        w = worker()
+        t = task(touchpoints=["src/sofa/a.py"],
+                 impl={"corrections": 6, "last_correction": "the guard test(s) tests/sofa/test_a.py "
+                                                            "are protected and outside this task's permitted files"})
+        m = t["metadata"]["sofa"]
+        self._request(m, kind="protected_test_exception", resume="protect-tests")
+        out = {"decision": "allow_exception", "root_cause": "extend the guard",
+               "allowed_paths": ["tests/sofa/test_a.py"], "instruction": "edit the guard in protect-tests"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "protect-tests")
+        self.assertIn("tests/sofa/test_a.py", m["touchpoints"])
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
+        self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
 
     def test_retry_resets_corrections_and_returns_the_requested_cursor(self):
         w = worker()
@@ -62,7 +83,7 @@ class RefereeDecisionTests(unittest.TestCase):
         out = {"decision": "retry", "root_cause": "stale guard mutation preimage",
                "allowed_paths": [], "instruction": "re-declare the guard mutation against the current line"}
         self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "protect-tests")
-        self.assertEqual(m["impl"]["corrections"], 0)
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "retry")
 
     def test_park_sets_a_referee_reason_without_resuming(self):
@@ -76,6 +97,21 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertTrue(m["park_reason"].startswith("referee: "))
         self.assertIn("reviewer rejects", m["park_reason"])
         self.assertIsNone(m["impl"].get("referee_request"))
+
+    def test_allowed_path_line_suffix_is_normalized(self):
+        w = worker()
+        t = task(touchpoints=[], impl={"corrections": 1})
+        m = t["metadata"]["sofa"]
+        self._request(m)
+        out = {"decision": "allow_exception", "root_cause": "x",
+               "allowed_paths": ["tests/sofa/test_a.py:71-77"],
+               "instruction": "edit"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "implement")
+        self.assertIn("tests/sofa/test_a.py", m["touchpoints"])
 
     def test_unsafe_or_missing_referee_path_is_refused(self):
         w = worker()
@@ -112,6 +148,8 @@ class CorrectionRoutingTests(unittest.TestCase):
 
         def git(tree, *args):
             calls.append(args)
+            if args[:2] == ("-c", "core.sshCommand=ssh -F /dev/null"):
+                args = args[2:]
             if args[0] == "rev-parse" and args[-1] == "HEAD":
                 return "a" * 40
             if args[0] == "rev-parse" and args[-1] == "origin/main":
@@ -129,6 +167,7 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["base"], "b" * 40)
         self.assertEqual(m["impl"]["head"], "b" * 40)
         self.assertIn("--ff-only", [a for c in calls for a in c])
+        self.assertTrue(any(c[:2] == ("-c", "core.sshCommand=ssh -F /dev/null") for c in calls))
 
 
 class FakeStore:

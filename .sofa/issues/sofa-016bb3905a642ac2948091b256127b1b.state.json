@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-016bb3905a642ac2948091b256127b1b",
-  "rev": 34,
-  "status": "open",
+  "rev": 53,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "41acc922d89dff1e95111c28",
-    "expires": 1797372717.319089
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-016bb3905a642ac2948091b256127b1b",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.verify-quality:3",
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-15T21:15:07Z",
-  "closed": null,
+  "updated": "2026-12-17T02:20:42Z",
+  "closed": {
+    "at": "2026-12-15T22:29:30Z",
+    "reason": "Merged pull request #264: Review evidence carries revision"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -61,10 +60,6 @@
           "parent-child"
         ],
         [
-          "sofa-7790d521b83df199438b024adcde5f83",
-          "validates"
-        ],
-        [
           "sofa-b772952f3d175b5b296fe595394464d6",
           "blocks"
         ]
@@ -73,13 +68,12 @@
         "src/sofa/promote.py:130-140",
         "tests/sofa/test_promote.py:523-530"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "9fbb53331bb741b6b866c19c45d3509f",
       "approval_required": false,
       "impl": {
         "base": "44fbe612ea8b79aa3aac50797241b0555fc545ef",
         "branch": "sofa/task-sofa-016bb3905a642ac2948091b256127b1b",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-016bb3905a642ac2948091b256127b1b",
         "head": "39867166db55fe9c48981641f12609ff410dc7d1",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1469,11 +1463,203 @@
             "verified": "C2 by executed evidence only: case in runner inventory, suite green, mutation proof fails guard under test_inventory_revision=\"\". diagnostics baseline 1134 vs current 1137, same check commands.",
             "assumed": "head 39867166 is the checked head; guard proof 'pass' read as mutation-killed per its detail text."
           }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "additive only: one context key added beside test_inventory at src/sofa/promote.py:150; existing keys, merge/rework routing untouched; test asserts all-LGTM round still routes merge (tests/sofa/test_promote.py:1074)",
+            "review-test-evidence": "new ReviewInventoryRevisionTests: revision present beside inventory (test:1077-1083), missing defaults empty (1085-1087), explicit null -> '' not None (1089-1093); fake model_turn captures context per pattern :523-530",
+            "review-readability": "comment at promote.py:148-149 explains stale-vs-fresh rationale; str(... or '') intent stated; test names match behavior; no dead code",
+            "review-error-handling": "None and missing key both coerce to '' via str(impl.get('test_inventory_revision') or '') (promote.py:150); pinned by null test (test:1089-1093); KeyError-free assertion via ctx.get"
+          },
+          "retrospective": {
+            "fit": "right-sized: one-line production change plus three focused tests; one pass sufficed",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "reading diff and test pattern at test_promote.py:523-530; minimal",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "C2 satisfied exactly as stated; invariant (context keys, routing) holds by inspection of additive diff"
+          },
+          "handover": {
+            "done": "reviewed C2 change: promote.py review context gains test_inventory_revision next to test_inventory (src/sofa/promote.py:150); three tests added in tests/sofa/test_promote.py ReviewInventoryRevisionTests (1054-1093)",
+            "remains": "runner-level review steps: verify round, merge decision per verdict rules",
+            "next": "run tests/sofa/test_promote.py ReviewInventoryRevisionTests plus existing review tests to confirm green before routing",
+            "decided": "treat change as low risk: single file context field, additive, pinned by tests; rejected reading it as API change \u2014 model_turn prompt context is not a public contract",
+            "invariants": "review context keys and merge/rework decisions unchanged; existing review tests stay green (task description)",
+            "verified": "diff inspected line-by-line against C2 criterion and stated invariant; coercion branch None/missing traced",
+            "assumed": "no existing review test asserts exact context key set; not checked against full test file"
+          }
+        },
+        "review": {
+          "base": "44fbe612ea8b79aa3aac50797241b0555fc545ef",
+          "head": "39867166db55fe9c48981641f12609ff410dc7d1",
+          "stat": "src/sofa/promote.py        |  4 ++++\n tests/sofa/test_promote.py | 49 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 53 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1137,
+                  "passed": 1137
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "production line present: src/sofa/promote.py:153 test_inventory_revision=str(impl.get(...) or \"\") beside test_inventory in Promoter.review context. bound check executed: guard case tests.sofa.test_promote.ReviewInventoryRevisionTests.test_review_context_carries_the_collecting_revision_beside_the_inventory in runner inventory (test_inventory_revision == head 39867166); full suite 1137/1137 green (baseline 1134 -> 1137 = exactly the 3 new cases). mutation proof: old preimage kwarg line -> test_inventory_revision=\"\" at src/sofa/promote.py:153; guard case failed under mutation (assertEqual 'REV42' got ''); companions test_a_missing_inventory_revision_defaults_to_empty + test_an_explicit_null_inventory_revision_is_an_empty_string_not_none expect '' and stayed green, so failure localizes to guard; proof=pass. lint + types clean both revisions, same commands, no new diagnostic. merge/rework decisions unchanged: decide()/review_convergence() untouched by diff; all existing review cases still in inventory and green."
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized. one criterion, small additive diff.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "reading promote.py context block and new test class. matching guard case to inventory. low.",
+              "friction": "touchpoint line ranges stale vs merged file (promote.py declared 130-140, edit lands ~148-153). forced re-derivation.",
+              "cheaper": "yes",
+              "notes": "correction round: previous proof was stale mutation; current proof preimage-verified at head 39867166."
+            },
+            "handover": {
+              "done": "verified task sofa-016bb3905a642ac2948091b256127b1b: review context now carries test_inventory_revision beside test_inventory (src/sofa/promote.py:153) + 3 guard cases in tests/sofa/test_promote.py (ReviewInventoryRevisionTests). C2 pass. suite 1137/1137, lint+types clean.",
+              "remains": "no corrective work. runner owns next routing.",
+              "next": "runner: advance task sofa-016bb3905a642ac2948091b256127b1b per pass verdict.",
+              "decided": "sensors-intact: diff purely additive, no existing test edited/deleted; rejected flagging test file edit as touched (additions are intact). scope: both touched files are declared touchpoints; line offsets shifted, review judges scope.",
+              "invariants": "existing review context keys unchanged; decide()/review_convergence() untouched; full unfiltered suite command unchanged (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py').",
+              "verified": "C2 by executed evidence only: case in runner inventory, suite green, mutation proof fails guard under test_inventory_revision=\"\". diagnostics baseline 1134 vs current 1137, same check commands.",
+              "assumed": "head 39867166 is the checked head; guard proof 'pass' read as mutation-killed per its detail text."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "additive only: one context key added beside test_inventory at src/sofa/promote.py:150; existing keys, merge/rework routing untouched; test asserts all-LGTM round still routes merge (tests/sofa/test_promote.py:1074)",
+              "review-test-evidence": "new ReviewInventoryRevisionTests: revision present beside inventory (test:1077-1083), missing defaults empty (1085-1087), explicit null -> '' not None (1089-1093); fake model_turn captures context per pattern :523-530",
+              "review-readability": "comment at promote.py:148-149 explains stale-vs-fresh rationale; str(... or '') intent stated; test names match behavior; no dead code",
+              "review-error-handling": "None and missing key both coerce to '' via str(impl.get('test_inventory_revision') or '') (promote.py:150); pinned by null test (test:1089-1093); KeyError-free assertion via ctx.get"
+            },
+            "retrospective": {
+              "fit": "right-sized: one-line production change plus three focused tests; one pass sufficed",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "reading diff and test pattern at test_promote.py:523-530; minimal",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "C2 satisfied exactly as stated; invariant (context keys, routing) holds by inspection of additive diff"
+            },
+            "handover": {
+              "done": "reviewed C2 change: promote.py review context gains test_inventory_revision next to test_inventory (src/sofa/promote.py:150); three tests added in tests/sofa/test_promote.py ReviewInventoryRevisionTests (1054-1093)",
+              "remains": "runner-level review steps: verify round, merge decision per verdict rules",
+              "next": "run tests/sofa/test_promote.py ReviewInventoryRevisionTests plus existing review tests to confirm green before routing",
+              "decided": "treat change as low risk: single file context field, additive, pinned by tests; rejected reading it as API change \u2014 model_turn prompt context is not a public contract",
+              "invariants": "review context keys and merge/rework decisions unchanged; existing review tests stay green (task description)",
+              "verified": "diff inspected line-by-line against C2 criterion and stated invariant; coercion branch None/missing traced",
+              "assumed": "no existing review test asserts exact context key set; not checked against full test file"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_promote.py (new case, fake model_turn capturing context)",
+              "check": "test: Promoter.review builds context; assert test_inventory_revision present next to test_inventory",
+              "expected": "review evidence carries the collecting revision, not just a bare list",
+              "id": "C2",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-016bb3905a642ac2948091b256127b1b",
+          "head": "39867166db55fe9c48981641f12609ff410dc7d1",
+          "base": "44fbe612ea8b79aa3aac50797241b0555fc545ef",
+          "opened": true,
+          "number": 264,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/264"
+        },
+        "adversarial_review": {
+          "head": "39867166db55fe9c48981641f12609ff410dc7d1",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1184,
+                "passed": 1184
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "test: Promoter.review builds context; assert test_inventory_revision present next to test_inventory -> review evidence carries the collecting revision, not just a bare list",
-  "master_sha256": "4b9e4f5883174e470a40bb14065c53810051258348da08b9e1a47db574236b7a",
-  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
+  "master_sha256": "e7ac8fcb940d562da1e4c23bb61fe7db67a92ff467882a228bdb41e391cbe00b",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

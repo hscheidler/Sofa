@@ -56,6 +56,19 @@ criteria, stop and report a configuration error instead of choosing.
    Human instead of choosing one: guessing lets a test assert the symptom and
    stay green through a fix.
 
+   A criterion whose check asserts the state of a named commit carries
+   `revision`: the 40-hex, lowercase sha it was pinned to. Pin when the claim
+   is about that commit ("the guard is red at <sha>"); leave `revision` out
+   when the claim is about the candidate tree the step runs in ("the suite is
+   green here"). The field is optional, and recording it does not move the
+   check: `run_criteria` still runs every executable check in the candidate
+   worktree, so the pin is evidence a later step reads, not enforcement.
+
+   A value that is not 40 lowercase hex - a short sha, an abbreviation, a
+   mixed-case or non-string value - is refused by name when the answer is
+   validated: such a value would read as pinned while resolving against
+   nothing, which is worse than no pin at all.
+
 5. Write the pre-implementation acceptance tests. These run before the code
    changes: they define what a change must prove.
    - a reproduced defect already has its failing test from the reproduce step:

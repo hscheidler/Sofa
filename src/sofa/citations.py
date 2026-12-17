@@ -4,7 +4,10 @@ Why: an answer that cites ``src/x.py:1-3`` or ``tests/t.py:Case.test_x`` is a
 claim about the base revision. A citation the tree refutes must not reach a
 gate as if it were checked, so the scanner returns the first refusal and lets
 the caller act on it. The scanner never raises: an unreadable file is a skip,
-not a crash in the middle of a gate.
+not a crash in the middle of a gate. ``strict=True`` turns the skips that hide
+an unverified claim — an unreadable source and an unparseable one — into
+refusals: a caller that must not publish an unchecked citation cannot read
+"could not check" as "nothing wrong".
 
 Limits (documented, not bugs): a token with no ``/`` and no known file suffix
 is not treated as a citation, and a dotted symbol only has its first component
@@ -21,6 +24,8 @@ ABSENT_PATH = "cited path absent at base revision: "
 RANGE_PAST_EOF = "cited range past EOF: "
 SYMBOL_UNDEFINED = "cited symbol not defined: "
 TEST_CASE_MISSING = "cited test case not found: "
+UNREADABLE = "cited source unreadable at base revision: "
+UNPARSEABLE = "cited source unparseable at base revision: "
 
 _EXEMPT_PREFIXES = (
     ".sofa/issues",
@@ -48,14 +53,28 @@ _TRIM_LEAD = "`'\"([{"
 _RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 
 
-def resolve(tree: str | None, text: str, *, tests_only: bool = False) -> str:
-    """Return "" when every citation resolves, else the first refusal message."""
+def resolve(
+    tree: str | None,
+    text: str,
+    *,
+    tests_only: bool = False,
+    strict: bool = False,
+) -> str:
+    """Return "" when every citation resolves, else the first refusal message.
+
+    ``strict`` decides what a check that cannot be made means. By default an
+    unreadable or unparseable source is a skip; in strict mode it is a refusal
+    (UNREADABLE, UNPARSEABLE), so a gate that must not pass an unverified
+    citation sees the uncheckable case as a refusal instead of a pass. A range
+    that cannot be counted (MemoryError) refuses as UNREADABLE too; the default
+    ``False`` keeps every existing caller on the documented skip.
+    """
     if not tree or not text:
         return ""
     for token in _tokens(text):
         if not _is_citation(token):
             continue
-        refusal = _check(tree, token, tests_only)
+        refusal = _check(tree, token, tests_only, strict)
         if refusal:
             return refusal
     return ""
@@ -89,7 +108,7 @@ def _is_safe(path: str) -> bool:
     return all(part not in ("", ".", "..", ".git") for part in path.split("/"))
 
 
-def _check(tree: str, token: str, tests_only: bool) -> str:
+def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
     path, _, rest = token.partition(":")
     if not path or _is_exempt(path):
         return ""
@@ -115,13 +134,13 @@ def _check(tree: str, token: str, tests_only: bool) -> str:
         return ""
     source = _read_text(full)
     if source is None:
-        return ""
+        return UNREADABLE + token if strict else ""
     if is_range:
-        return _check_range(token, rest, source)
-    return _check_symbol(token, path, source, rest, tests_only)
+        return _check_range(token, rest, source, strict)
+    return _check_symbol(token, path, source, rest, tests_only, strict)
 
 
-def _check_range(token: str, rest: str, source: str) -> str:
+def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
     match = _RANGE_RE.match(rest)
     if match is None:
         return ""
@@ -137,19 +156,25 @@ def _check_range(token: str, rest: str, source: str) -> str:
         total = len(source.splitlines())
     except MemoryError:
         # A file that cannot be split into lines is a skip, not a crash: the
-        # module promises resolve() never raises for any snapshot content.
-        return ""
+        # module promises resolve() never raises for any snapshot content. In
+        # strict mode the citation stays unverified, so refuse it instead.
+        return UNREADABLE + token if strict else ""
     if start < 1 or end < start or end > total:
         return RANGE_PAST_EOF + token
     return ""
 
 
 def _check_symbol(
-    token: str, path: str, source: str, rest: str, tests_only: bool
+    token: str,
+    path: str,
+    source: str,
+    rest: str,
+    tests_only: bool,
+    strict: bool,
 ) -> str:
     module = _parse(source)
     if module is None:
-        return ""
+        return UNPARSEABLE + token if strict else ""
     if tests_only and path.startswith("tests/"):
         return _check_test_case(token, module, rest)
     head = rest.split(".", 1)[0]

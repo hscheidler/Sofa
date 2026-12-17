@@ -46,6 +46,9 @@ class DeliveryModelDescriptorTests(unittest.TestCase):
             got = project_planner.steps(Path("/repo"), {"models": {}}, template)
         self.assertEqual(got["validate-and-merge.adversarial-review"]["model"], "z-ai/verifier")
         self.assertEqual(got["validate-and-merge.merge-conflict"]["model"], "deepseek/implementer")
+        for spec in got.values():
+            self.assertEqual(spec["declared_profile"], "sofa")
+            self.assertEqual(spec["resolved_profile"], "sofa")
 
 
 class HealthLabelTests(unittest.TestCase):
