@@ -377,7 +377,7 @@ def validate_step(pin, item, bundle, context, text):
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
-    (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
+    check is strict about exactly those. Run both here and surface the planning refusal as a
     ValueError so the research loop re-asks it in-context instead of failing the step.
     """
     value = result(text, bundle)
@@ -788,9 +788,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                      max_output_tokens=cap, timeout=timeout)
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")
-                # One policy copy: validate_step is result() + the separate-defects gate + checked_output,
-                # and it raises ValueError so a spent-budget final answer fails by name (Refused is not
-                # re-asked there) with the same text the corrective loop already surfaces.
+                # One policy copy: validate_step is result() + the separate-defects gate + the planning
+                # contract, and it raises ValueError so a spent-budget final answer fails by name (Refused
+                # is not re-asked there) with the same text the corrective loop already surfaces.
                 output = validate_step(pin, item, bundle, context, text)
                 ledger.complete(run, output)
                 break
