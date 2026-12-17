@@ -39,6 +39,28 @@ def stamp_bytes(payload):
     return payload.encode()
 
 
+DECLARED_PROFILE_ENV = "SOFA_DECLARED_PROFILE"
+
+
+def declared_profile(declared):
+    '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
+
+    The runner stamps the profile it launched a step for; a workflow file on disk that names another profile, or
+    none at all, is a stale descriptor. Refuse by name instead of letting a later lookup raise KeyError (or,
+    worse, run another project's graph). The comparison is against the recomputed declared name, never against
+    the profile's project: a project name and a profile name are different axes. The signature takes only the
+    declared name; the gate reads the ambient environment, so no caller injects one.
+    '''
+    launched = str(os.environ.get(DECLARED_PROFILE_ENV) or "").strip()
+    if not launched:
+        raise Refused("SOFA_DECLARED_PROFILE is unset but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor whose declared profile it cannot confirm" % (declared,))
+    if launched != declared:
+        raise Refused("SOFA_DECLARED_PROFILE is %r but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor from another profile" % (launched, declared))
+    return declared
+
+
 def bindings(repo, cfg, template):
     private = state_dir(repo)
     op = read_json(local_file(private, "operator.json"))
@@ -80,6 +102,8 @@ def bindings(repo, cfg, template):
 
 def steps(repo, cfg, template):
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    declared = profile_name(template) if ("profile" in template or "planner" in template) else str(p.get("project") or "")
+    resolved = str(p.get("project") or "")
     daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
@@ -132,11 +156,12 @@ def steps(repo, cfg, template):
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
-                # Only adversarial-review is a verifier turn; merge-conflict edits the branch and runs on
-                # the implementer model, matching Worker.route's VERIFY set. The controller uses this field
-                # to label the active step and to defer the model that actually timed out.
-                desc["model"] = ((op.get("verifier_model") or op["model"])
-                                 if step == "adversarial-review" else op["model"])
+                # Review and risk audit are independent verifier turns; merge-conflict edits the branch and
+                # runs on the implementer model, matching Worker.route's VERIFY set. The controller uses this
+                # field to label the active step and to defer the model that actually timed out.
+                model = ((op.get("verifier_model") or op["model"])
+                         if step in ("adversarial-review", "risk-audit") else op["model"])
+                desc["model"] = model
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
     if "internal-defect" in template["processes"]:
@@ -147,11 +172,17 @@ def steps(repo, cfg, template):
             type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
-    declared = (p.get("scheduling") or {}).get("planning_order")
+    # Every emitted step carries the workflow's declared profile name and the resolved
+    # profile so the controller can pass them into the worker env. Without these keys the
+    # worker env receives empty strings and every step refuses its profile gate.
+    for spec in result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    planning_order = (p.get("scheduling") or {}).get("planning_order")
     # Only an absent (or explicitly null) key means "no declared order": a present but
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
-    return result if declared is None else ordered(result, declared)
+    return result if planning_order is None else ordered(result, planning_order)
 
 
 def ordered(result, declared):
@@ -454,6 +485,9 @@ def plan(repo, private, log, path):
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Before the stamp: a pin mismatch is the expected state during a drain and would otherwise mask a
+    # descriptor that belongs to another profile (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")

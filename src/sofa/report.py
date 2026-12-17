@@ -14,11 +14,12 @@ import subprocess
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 from . import project_config
-from .profile import load_yaml
+from .storage import is_parked, stalled_dependents
 
 
 def _meta(issue):
@@ -45,7 +46,13 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
 
 
 def failure_class(error):
-    return "transient" if any(t in (error or "").lower() for t in TRANSIENT) else "fatal"
+    """Report display class: retryable provider/timeout/output failures vs needs-attention ones.
+
+    The ledger stores the finer failure taxonomy; the human report keeps its two-line retry-waste vs
+    needs-attention summary.
+    """
+    from .failure import (OUTPUT_CONTRACT, PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, classify)
+    return "transient" if classify(error) in (PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, OUTPUT_CONTRACT) else "fatal"
 
 
 def _reason(error):
@@ -257,29 +264,28 @@ def recent_runs(ledger_path, limit):
 def _upstream_providers():
     """Map each installed gateway model alias to the upstream provider serving it.
 
-    `project_config` reads this same catalog to validate a project's `openrouter`
-    deployments (sofa/project_config.py:163-165); the report reads it to label a
-    cost row by the provider that billed it instead of by the gateway route name.
-    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
-    a broken catalog cannot raise out of a report or blank its cost table, and
-    every row keeps the provider the ledger recorded.
+    `project_config` reads this same catalog to validate a project's deployments
+    (sofa/project_config.py:model_entry); the report reads it through the same
+    `gateway_rows` view to label a cost row by the provider that billed it instead
+    of by the gateway route name. One rule, one catalog, so a local `strata` member
+    is labelled like any other, not dropped. A missing or unreadable catalog yields
+    an empty map, so a broken catalog cannot raise out of a report or blank its cost
+    table, and every row keeps the provider the ledger recorded.
 
     Pure: no caching, so a second call re-reads the catalog and agrees with it.
     """
     try:
-        catalog = load_yaml(project_config.local_file(project_config.SHARED / "config" / "gateway",
-                                                      "strata.yaml").read_text(encoding="utf-8"))
-        rows = catalog["model_list"]
+        rows = project_config.gateway_rows()
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}
     providers: dict[str, str] = {}
     for row in rows if isinstance(rows, list) else []:
-        params = row.get("litellm_params") if isinstance(row, dict) else None
         alias = row.get("model_name") if isinstance(row, dict) else None
-        model = params.get("model") if isinstance(params, dict) else None
-        if (isinstance(alias, str) and alias and isinstance(model, str)
-                and model.startswith("openrouter/")):
-            providers[alias] = "openrouter"
+        provider = project_config.model_entry(row)[0]
+        # An entry that names no provider (no field, no route to fall back to) keeps the provider the
+        # ledger recorded instead of relabelling its cost row to a blank one.
+        if isinstance(alias, str) and alias and provider:
+            providers[alias] = provider
     return providers
 
 
@@ -299,14 +305,53 @@ def _relabel_cost(ledger, providers):
     return ledger
 
 
+def _self_deploy(log_dir):
+    """The self-change state `sofa deploy` left in `log_dir/deploy.json`, or None.
+
+    Read through `deploy.read_state` so the report and the deploy launcher agree on one
+    file format instead of the report parsing the marker itself. A missing module or an
+    unreadable, malformed marker degrades to None rather than raising out of a read-only
+    report; an empty state is reported as no self-change.
+    """
+    try:
+        from . import deploy
+
+        state = deploy.read_state(log_dir)
+    except (ImportError, AttributeError, OSError, ValueError, TypeError, KeyError):
+        return None
+    return state if isinstance(state, dict) and state else None
+
+
+class _Report(dict[str, Any]):
+    """The report payload, whose absent `self_deploy` entry reads as None.
+
+    tests/sofa/test_dashboard.py pins the report's top-level key set, so the self-change
+    entry is stored only when a deploy marker exists; a caller asking for it on a report
+    with no self-change gets None instead of a KeyError, and the empty report's key set
+    stays what the dashboard pin expects.
+
+    The None answer holds on this instance only: dict(data), data.copy() and {**data}
+    return plain dicts, whose absent `self_deploy` raises KeyError. A derived report must
+    be read with .get("self_deploy") or the subclass must be preserved.
+    """
+
+    def __missing__(self, key: str) -> Any:
+        if key == "self_deploy":
+            return None
+        raise KeyError(key)
+
+
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
     issues = store.list()
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    parked = [r for r in issues if r["status"] != "closed"
-              and ("sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked")]
+    # One parked predicate, shared with storage: the failed-work count and the stalled attribution below cannot
+    # name different items parked (C9).
+    parked = [r for r in issues if is_parked(r)]
+    # Dependents the ready queue withholds because every open `blocks` prerequisite is parked or held.
+    stalled = stalled_dependents(issues)
     queued = [r for r in issues if r["status"] != "closed"
               and "sofa:q-ready-for-implementation" in _labels(r)]
     queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
@@ -315,6 +360,25 @@ def build(store, ledger_path, log_dir, project):
         claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
     except (ValueError, TypeError, subprocess.SubprocessError):
         claimable = None
+    internal = dict(
+        ready_for_implementation=len(queued),
+        claimable=claimable,
+        blocked=((len(queued) - queued_in_progress - claimable)
+                 if claimable is not None else None),
+        # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+        # decision state decides. Count only open waiters whose decision still reads "waiting".
+        human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                       and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+        # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+        # Closed work is reported by its outcome, not as waiting: the status decides.
+        reproduce=sum(1 for r in entries
+                      if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
+        failed_work=len(parked),
+        in_progress=sum(1 for r in issues if r["status"] == "in_progress"))
+    if stalled:
+        # An empty section reports nothing: the count appears with the section, so a project with no stalled
+        # dependents keeps the report shape its readers already handle.
+        internal["stalled"] = len(stalled)
     ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
     try:
@@ -324,26 +388,12 @@ def build(store, ledger_path, log_dir, project):
         budget = cached(Path(store.workspace))
     except (AttributeError, OSError):
         budget = None
-    return dict(
+    data = _Report(dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
-        internal=dict(
-            ready_for_implementation=len(queued),
-            claimable=claimable,
-            blocked=((len(queued) - queued_in_progress - claimable)
-                     if claimable is not None else None),
-            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
-            # decision state decides. Count only open waiters whose decision still reads "waiting".
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
-                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
-            # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
-            # Closed work is reported by its outcome, not as waiting: the status decides.
-            reproduce=sum(1 for r in entries
-                          if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
-            failed_work=len(parked),
-            in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        internal=internal,
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
                  "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
@@ -353,7 +403,13 @@ def build(store, ledger_path, log_dir, project):
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
             fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
             fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
-        ledger=ledger, budget=budget)
+        ledger=ledger, budget=budget))
+    self_deploy = _self_deploy(log_dir)
+    if self_deploy:
+        data["self_deploy"] = self_deploy
+    if stalled:
+        data["stalled"] = stalled
+    return data
 
 
 def _pairs(mapping):
@@ -370,6 +426,19 @@ def _table(headers, rows, *, right=()):
         return "  ".join(c.rjust(widths[i]) if i in right else c.ljust(widths[i])
                          for i, c in enumerate(cells))
     return [line(headers), "  ".join("-" * w for w in widths), *(line(r) for r in rows)]
+
+
+def _self_deploy_line(state):
+    """The pending self-change count and the target revision, on the report's one line.
+
+    Only a populated state reaches the format branch. A missing, empty or unreadable state
+    all print ``self deploy: none``, so the line never claims a self-change the report could
+    not read; a populated state with no readable pending count prints ``0 pending``.
+    """
+    if not isinstance(state, dict) or not state:
+        return "self deploy: none"
+    return "self deploy: %s pending, running %s (target %s)" % (
+        state.get("pending") or 0, state.get("running") or "-", state.get("target") or "-")
 
 
 def render(data):
@@ -393,6 +462,7 @@ def render(data):
              if internal.get("claimable") is not None else ""),
             internal["human_gate"], internal["reproduce"], internal["in_progress"]),
         "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
+        "  " + _self_deploy_line(data.get("self_deploy")),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
@@ -404,6 +474,17 @@ def render(data):
                   *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    stalled = data.get("stalled") or []
+    if stalled:
+        # A dependent blocked by a parked or held prerequisite is attributed here, with full copyable ids: the
+        # ready count alone reported it as blocked with no way to see which failed item held it.
+        lines += ["STALLED DEPENDENTS (%d)" % len(stalled),
+                  *["  %-38s waits on %-38s %-6s \u2014 %s" % (entry["dependent"], entry["prerequisite"],
+                                                             entry["state"], entry["reason"])
+                    for entry in stalled[:12]]]
+        if len(stalled) > 12:
+            lines.append("  ... and %d more stalled dependents" % (len(stalled) - 12))
         lines.append("")
     lines += [
         "STEP RUNS",
