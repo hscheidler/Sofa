@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-bg6lzt77tfongyvc",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 16,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "364c970a7595773406afbc6c",
@@ -13,10 +13,10 @@
   "labels": [
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-classify",
-    "sofa:deferred:enhancement.classify:1"
+    "sofa:deferred:enhancement.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T01:05:24Z",
+  "updated": "2026-12-17T01:07:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,11 +43,12 @@
         "19abe740f5b04cffa5f7e42b74209501",
         "5f8c5c60b2e3464eb597c254cf60c26b",
         "f679d7f0c94e4e22b54be338f0caaa30",
-        "4bbd23fa9c8b442da799b81016114071"
+        "4bbd23fa9c8b442da799b81016114071",
+        "6dd600eea86e4ad9a46875cf3a62a80d"
       ],
-      "last_step_run": "8011160e15c54a798c997e567415ef16",
+      "last_step_run": "36e73970c9e644c0a2c1abe97a8ee3d2",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "classify",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": ": No candidate same work. sofa-dcyzyc37shzmlnr4 touches same function, different root problem (missing rate rebase, not missing refusal pin); one fix does not resolve both. Guard exists at src/sofa/project_planner.py:212; no test pins it (only pass-through mock, tests/sofa/test_planner.py:58). grep of src+tests for message -> one hit, source only.",
@@ -170,7 +171,26 @@
         "in_scope": true,
         "reason": "Guard lives in this project's code. Request adds a regression pin to this project's test suite. Guard protects unapproved slot names from gateway rebase. Removing defect surface belongs here. No other product owns it."
       },
-      "design": "Pin select_model's unapproved-slot refusal with one behavior test. No production change.\n\nMechanism: new unittest class in tests/sofa/test_planner.py (next to ClassifierOpTests) calling project_planner.select_model directly. Case: slot='z-ai/unapproved' absent from op['classifier_deployments'] -> assertRaises(Refused), message 'classifier not in approved pool'. Second case: slot absent and op has no classifier_deployments key at all (:211 `op.get(...)`) -> same refusal, pins the .get default. Third case pins happy path: approved slot rebases base to classifier_gateway (:213-214) and carries the deployment, so the test fails if someone deletes only the return.\n\nGuard under pin: src/sofa/project_planner.py:208-214. Refused imported from diwan, src/sofa/project_planner.py:14; diwan/__init__.py:14 Refused(RuntimeError).\n\nCallers protected: health() project_planner.py:235, plan() project_planner.py:491; plan() also refuses a slot/workflow mismatch at :487-489 before select_model. Guard unchanged at base d4c271e (git show, identical body).\n\nTest file: tests/sofa/test_planner.py; existing mock at :58 patches select_model away, so nothing today reaches the real function \u2014 that is the gap."
+      "design": "Pin select_model's unapproved-slot refusal with one behavior test. No production change.\n\nMechanism: new unittest class in tests/sofa/test_planner.py (next to ClassifierOpTests) calling project_planner.select_model directly. Case: slot='z-ai/unapproved' absent from op['classifier_deployments'] -> assertRaises(Refused), message 'classifier not in approved pool'. Second case: slot absent and op has no classifier_deployments key at all (:211 `op.get(...)`) -> same refusal, pins the .get default. Third case pins happy path: approved slot rebases base to classifier_gateway (:213-214) and carries the deployment, so the test fails if someone deletes only the return.\n\nGuard under pin: src/sofa/project_planner.py:208-214. Refused imported from diwan, src/sofa/project_planner.py:14; diwan/__init__.py:14 Refused(RuntimeError).\n\nCallers protected: health() project_planner.py:235, plan() project_planner.py:491; plan() also refuses a slot/workflow mismatch at :487-489 before select_model. Guard unchanged at base d4c271e (git show, identical body).\n\nTest file: tests/sofa/test_planner.py; existing mock at :58 patches select_model away, so nothing today reaches the real function \u2014 that is the gap.",
+      "assessment": {
+        "basis": "- Work class enhancement. New test capability. No production behavior change asked. Reporter label `work_class: enhancement` matches.\n- Guard confirmed by me. src/sofa/project_planner.py:208 select_model. :211 `op.get(\"classifier_deployments\", {})`. :212 raise Refused('classifier not in approved pool').\n- Refused real class. src/diwan/__init__.py:14 Refused(RuntimeError). Import at src/sofa/project_planner.py:14.\n- Callers confirmed. health src/sofa/project_planner.py:235. plan src/sofa/project_planner.py:491.\n- Coverage gap confirmed by grep. Only test reference is pass-through mock patching select_model away, tests/sofa/test_planner.py:58. String 'classifier not in approved pool' has one hit, source only.\n- Severity criteria matched minor. 'dead test coverage' clause. Behavior correct today. Blast radius one module. Boundary check. No wrong results today, so not major.\n- Impact indirect. No customer path broken. Damage only if guard later deleted unnoticed.\n- Likelihood not-applicable. Enhancement class. No occurrence frequency.\n- Risk low criteria matched. One file. Tests added not rewritten. No public API change. Rollback local. Boundary. No API or contract touch, so low holds.\n- Cost s criteria matched. One touchpoint, tests/sofa/test_planner.py. Three cases per design. No test rewrite.\n- Priority impact factor. No blocked workflow. Guards two live callers.\n- Priority effort factor. s band. Lowers any pull upward little.\n- Priority risk factor. Low. Test-only. No gate driver.\n- Balance. Prefer higher on boundary for small low-risk change. Chose normal over low.\n- Backlog override not applied. Not performance. No measurement needed.\n- Not checked. I did not run the test suite. I did not read plan() refusal at :487-489. Design's happy-path rebase claim read only at source, not executed.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Test-only change. Rollback = delete new test class in tests/sofa/test_planner.py. No production file, no data, no consumer touched. Evidence: guard and callers unchanged at src/sofa/project_planner.py:208-214, :235, :491. No migration, no restore needed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Add regression pin. Guard at src/sofa/project_planner.py:208-214 stops unapproved slot silent gateway rebase. Zero tests reach it. Pin makes rewrite break suite instead of silently dropping refusal. Customer workflow unchanged today. Value is future-proofing only."
+      }
     }
   },
   "master_sha256": "7235e72a2e6981cd754e119c3ad6341d5fe36e404389f41f44225e8be5a8c7c6",

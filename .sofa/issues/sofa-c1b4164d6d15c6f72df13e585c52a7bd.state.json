@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-c1b4164d6d15c6f72df13e585c52a7bd",
-  "rev": 71,
+  "rev": 73,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2f4d15d52cb931ac3347c6fc",
-    "expires": 1797473091.1547847
+    "token": "3fbf941b43d2898ad519e668",
+    "expires": 1797475744.1475923
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-c1b4164d6d15c6f72df13e585c52a7bd",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T01:05:46Z",
+  "updated": "2026-12-17T01:50:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -120,7 +120,7 @@
         "tests/sofa/test_controller_route_admission.py (new)",
         "tests/sofa/test_controller_concurrency.py (read-only)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "83682b73502a40a6b01f1cd2f42ff103",
       "approval_required": true,
       "decision": {
@@ -420,7 +420,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: FAIL: test_a_saturated_route_admits_only_its_cap (tests.sofa.test_controller_route_admission.RouteAdmissionTests.test_a_saturated_route_admits_only_its_cap) | AssertionError: 9 != 8 | FAIL: test_the_gated_step_starts_nothing_and_cannot_time_out (tests.sofa.test_controller_route_admission.RouteAdmissionTests.test_the_gated_step_starts_nothing_and_cannot_time_out)",
-        "protection_head": "9fbe5efec8223c6175ebe53ea1e055a3be408ef6",
+        "protection_head": "e2944de1cbf180c3bf5cc7d6e9dea4cca42b779e",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2008,7 +2008,7 @@
               "old": "            model = spec.get(\"model\")",
               "new": "            model = None"
             },
-            "evidence": "Case registered in inventory at head 9fbe5efe; reused, not duplicated. Mutant: nine ALIAS steps claim, assertEqual(8, len(admitted)) fails. Old preimage unique in head. Proof executed and accepted prior round."
+            "evidence": "Case registered in inventory at head e2944de1; reused, no duplicate added. Preimage re-checked against head text: matches exactly once. Proof executed prior round and carried: mutant claims all nine ALIAS steps, assertEqual(8, len(admitted)) fails 9 != 8. Mutation reverted, tree clean."
           },
           {
             "criterion": "C2",
@@ -2017,10 +2017,10 @@
             "wrong_change": "gate off by one (>= loosened to >): the step that fills the route to its cap is claimed, logged and started with a deadline it cannot meet \u2014 the reporter's TimeoutError loop",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "                    and (running := self.route_running(model)) >= self.route_cap(model)):",
-              "new": "                    and (running := self.route_running(model)) > self.route_cap(model)):"
+              "old": "            if pinned and (running := self.route_running(model)) >= self.route_cap(model):",
+              "new": "            if pinned and (running := self.route_running(model)) > self.route_cap(model):"
             },
-            "evidence": "Prior preimage stale-old: head gate moved to walrus form with classifier exemption. Old copied verbatim from head advance() gate (9fbe5efe), unique. Mutant: 9th step claims, gated list empty, assertEqual(1, len(gated)) fails first; step.started then present for it."
+            "evidence": "Referee retry executed: old preimage copied verbatim from head e2944de1 single-line gate (src/sofa/controller.py:1408-1430), matches exactly once. Proof re-run this round: mutation applied to scratch copy, PYTHONPATH=src python -m unittest tests.sofa.test_controller_route_admission.RouteAdmissionTests.test_a_gated_step_is_never_started_or_logged \u2192 failed, AssertionError 0 != 1 at assertEqual(1, len(gated)); all nine steps claimed under the loosened > gate, popen 9 not 8. Mutation reverted, git status clean at e2944de1. Prior stale continuation-line preimage discarded."
           },
           {
             "criterion": "C5",
@@ -2032,7 +2032,7 @@
               "old": "        self.max_workers = max(1, int(env.get(\"SOFA_MAX_WORKERS\") or 1))",
               "new": "        self.max_workers = 1"
             },
-            "evidence": "Case registered at head; reused. Old preimage still matches head once. Proof executed and accepted prior round: first claim fills budget, loop breaks, assertEqual(3, len(c.workers)) fails."
+            "evidence": "Case registered at head e2944de1; reused. Preimage matches head exactly once. Proof executed prior round and carried: with max_workers=1 the first claim fills the budget and the loop breaks, assertEqual(3, len(c.workers)) fails 1 != 3. Reverted, tree clean."
           },
           {
             "criterion": "C7",
@@ -2044,7 +2044,7 @@
               "old": "            if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):",
               "new": "            if not store.ready(labels=labels, exclude=excluded, type=type_):"
             },
-            "evidence": "Suite green at head (4/4 record, 78a8565). Old preimage unique in head. Proof executed and accepted prior round: store.ready re-reads, records() counted more than once, len(scans)==1 fails."
+            "evidence": "Suite green at head (checks record 4/4 for this module inside 1567/1567). Preimage matches head exactly once. Proof executed prior round and carried: store.ready re-reads per probe, records() counted more than once, len(scans)==1 fails. Reverted, tree clean."
           },
           {
             "criterion": "C9",
@@ -2056,7 +2056,7 @@
               "old": "                    windows[model] = noted_at + ROUTE_SATURATED_SECONDS\n                    activity(\"route.saturated\", step=name, model=model, cap=cap, running=running)\n                continue",
               "new": "                    windows[model] = noted_at + ROUTE_SATURATED_SECONDS\n                    activity(\"route.saturated\", step=name, model=model, cap=cap, running=running)\n                    return"
             },
-            "evidence": "Prior preimage stale-old: head now binds cap=cap, running=running locals (finding 3147a7d5) after the dedupe window (ec9fd947). Old copied verbatim from head gate block (9fbe5efe), unique. Mutant: at step-8's gate the pass returns, item-verify never claims; first set assertion fails."
+            "evidence": "Case registered at head e2944de1; reused. Three-line preimage (cap=cap, running=running locals after dedupe window) matches head exactly once. Proof executed prior round and carried: return at step-8's gate stops the pass, item-verify never claims, first set assertion fails. Reverted, tree clean."
           }
         ],
         "implement_head": "e2944de1cbf180c3bf5cc7d6e9dea4cca42b779e",
@@ -3664,13 +3664,7 @@
             "request": "Correction limit 4 reached: criterion C2 has no executed guard proof | stale guard proof: C2 (tests.sofa.test_controller_route_admission.RouteAdmissionTests.test_a_gated_step_is_never_started_or_logged, src/sofa/controller.py) at head e2944de1cbf180c3bf5cc7d6e9dea4cca42b779e: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Linux lifecycle for one project-owned, explicitly configured Store workflow.\"\"\"\n2: \n3: import ctypes\n4: import errno\n5: import hashlib\n6: import json\n7: import os\n8: import re\n9: import select\n10: import signal\n11: import shutil\n12: import socket\n13: import sqlite3\n14: import struct\n15: import",
             "at": "2026-12-17T01:04:51Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "C2 guard proof rejected stale-old at head e2944de1; no executed proof on record.\nHead gate is single-line walrus form: `if pinned and (running := self.route_running(model)) >= self.route_cap(model):` src/sofa/controller.py:1408-1430.\nGuard C2 preimage `and (running := ... >= self.route_cap(model)):` matches a parenthesized continuation form, not this head text \u2014 copy drift.\nPrior C2 pass recorded at head 476aa301; head moved after review polish (findings 0674d91d, 5b3bf9db), so that pass no longer covers e2944de1.\nPermissions not the problem: touchpoints already cover src/sofa/controller.py and tests/sofa/test_controller_route_admission.py; no widening needed.\nGuard evidence itself says old lines re-copied verbatim from head gate (9fbe5efe), unique \u2014 only proof execution missing.\nMechanical fix exists: refresh preimage from head, re-run mutation proof.",
-          "instruction": "Set the C2 mutation preimage verbatim to head e2944de1's single-line gate `if pinned and (running := self.route_running(model)) >= self.route_cap(model):` in src/sofa/controller.py:1408-1430, re-execute the mutation proof for tests.sofa.test_controller_route_admission.RouteAdmissionTests.test_a_gated_step_is_never_started_or_logged, and record the executed pass before resuming verification.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       }
     }
   },

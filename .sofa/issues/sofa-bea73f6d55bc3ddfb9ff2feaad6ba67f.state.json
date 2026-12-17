@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "0514c85699e775d442d3aa86",
@@ -13,9 +13,9 @@
   "labels": [
     "sofa:task-sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T01:05:13Z",
+  "updated": "2026-12-17T01:07:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +72,7 @@
         "src/sofa/decisions.py",
         "tests/sofa/test_stalled_dependents.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "0f6ad9d9990f43cf8a0318844c634f25",
       "approval_required": false,
       "impl": {
@@ -305,7 +305,7 @@
         "pending_guard_cases": [
           "test_offers_reason_names_parked_prerequisite"
         ],
-        "protection_head": "cc9437c62412e019c279c32c88428f194d8a468e",
+        "protection_head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1874,13 +1874,13 @@
             "criterion": "C4",
             "path": "tests/sofa/test_stalled_dependents.py",
             "case": "tests.sofa.test_stalled_dependents.StalledDependentsTests.test_offers_reason_names_parked_prerequisite",
-            "wrong_change": "offers blocker reason for a ready-queue dependent withheld by an open blocks prerequisite regresses to (or keeps) the bare sorted open-blocker id list at src/sofa/decisions.py:199-203, dropping the prerequisite id + park_reason / 'held' citation the T1 shared helper supplies.",
+            "wrong_change": "offers() blocker reason for a ready-queue dependent withheld by an open blocks prerequisite regresses to the bare sorted open-blocker id list, dropping the prerequisite id + park_reason / 'held' citation that _prerequisite_reason supplies (src/sofa/decisions.py, ready-queue branch of offers).",
             "mutation": {
               "path": "src/sofa/decisions.py",
-              "old": "sorted(i for i, k in edges(store, item[\"id\"]) if k == \"blocks\" and\n                                           store.issue(i)[\"status\"] != \"closed\") or item[\"status\"]})",
-              "new": "item[\"status\"]})"
+              "old": "_blocking_reasons(store, item) or item[\"status\"]})",
+              "new": "sorted(i for i, k in edges(store, item[\"id\"]) if k == \"blocks\" and store.issue(i)[\"status\"] != \"closed\") or item[\"status\"]})"
             },
-            "evidence": "Named wrong change per touchpoint; existing set has no case asserting offers reason content (six stalled-dependents cases cover report.build only), so guard added, pinned to the C4 criterion text, not current output. Guard red at base: current arm emits the bare list, so assertNotEqual(reason, [prereq_id]) fails -- the named wrong change is the status quo the implement step removes. Post-merge proof: apply the declared mutation at head, the case must fail again, revert leaves the tree unchanged. Preimage is the base bare-list arm; if the merged head renames that arm the stale preimage comes back as a correction and is refreshed against the actual head text."
+            "evidence": "Case already registered in head inventory (revision cfd5195e), so no duplicate test added and edits stay empty. Old preimage is the head call site in the ready-queue branch of offers() and matches exactly once: the def line lacks the ' or item[\"status\"]})' suffix and the upstream branch uses sorted(...), not the helper. Mutation restores the exact pre-change bare-list arm; then reasons[d_parked_id] == [parked_id], so assertNotEqual fails (held arm fails the same way). Case red at base 95b4ad5 where the bare list was the status quo, green at head, red again under the mutation; revert leaves the tree unchanged."
           }
         ],
         "implement_head": "cfd5195e2c65907fc95a61a08a009ec6708315fb",

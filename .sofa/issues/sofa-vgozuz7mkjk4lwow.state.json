@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-vgozuz7mkjk4lwow",
-  "rev": 20,
-  "status": "open",
-  "assignee": null,
+  "rev": 24,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "899b43e008b2bf088188b711",
-    "expires": 1797471674.994417
+    "token": "9b624110aa22580c75a7e64e",
+    "expires": 1797476022.180742
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:7",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
   ],
-  "updated": "2026-12-17T00:42:33Z",
+  "updated": "2026-12-17T01:53:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,11 +40,40 @@
       "disposition": "assessed",
       "evidence": "Reporter observation confirmed in source. src/sofa/implement.py:1990 Worker.forge_token: line 1996 `info = path.stat()` runs unconditionally once forge_token_file set; is_file/symlink/st_uid/st_mode checks and `raise Refused(... mode 600 ...)` are at implement.py:1997-1999. A configured-but-missing path therefore raises raw FileNotFoundError, not the module's named Refused contract. Verified tests: only tests/sofa/test_promote.py:96,168,978 mention forge_token, all stub `p.forge_token = lambda: \"t\"` plus a park-note test; no case drives a configured missing file. src/sofa/forge.py at revision 76ff2d5 holds only close/reopen (grep \"def forge_token\" src/sofa/forge.py: no match), and `git rev-parse --verify --quiet origin/sofa-186d64fbb89e9be00342b7dfa681b761` exits 1, so the moved body's home is outside this checkout. Reporter says body moved verbatim from implement.py; consistent with the implement.py:1990-2000 text I read. Not verified: how failure.py classifies a raw OSError (grep found only `except (OSError, ValueError)` at src/sofa/failure.py:151,171, no Refused/FileNotFoundError entry). No test was executed.",
       "step_runs": [
-        "fd2202ef0bc84558a262c38249ec7663"
+        "fd2202ef0bc84558a262c38249ec7663",
+        "ba899b56b3b2483ba7e030fe1ae7d472"
       ],
-      "last_step_run": "a0ff9c6c86454e3f9bc606f946f7de5d",
+      "last_step_run": "fdf19c7efa7b481aaf9f6d8e4d3166d9",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "dedupe"
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-kzrmf7xo33kdhryk same PR #300, same function forge_token, different defect: symlink/mode swap between stat and read_text (TOCTOU). Fix there: os.open + fstat + read fd. This item: missing configured file -> raw FileNotFoundError instead of Refused. Fix here: try/except OSError around stat/read_text. Different root problem, different fix, one patch does not close both. Other candidates unrelated components: sofa-hvok4yaplgap6dqy src/sofa/research.py subprocess timeout; sofa-uzki6545icvlhump research.py json.loads; sofa-wop32zb54sngsuhs implement.py:self.git. Confirmed in source: src/sofa/implement.py:1996 `info = path.stat()` unguarded; Refused only at src/sofa/implement.py:1998-1999 for is_file/symlink/owner/mode. src/sofa/forge.py holds no `def forge_token` at HEAD 76ff2d5, so moved body's home is outside checkout.",
+        "compared": [
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-7kueaaqm4bpan52l",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-bg6lzt77tfongyvc",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-kzrmf7xo33kdhryk",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-s3n27z4u2aacmdce",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-uzki6545icvlhump",
+          "sofa-vooxgszba4eqsvb7",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wop32zb54sngsuhs",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-za2sby55lkc7etfb",
+          "sofa-zt3wz7z5aidgsumc"
+        ]
+      }
     }
   },
   "master_sha256": "956dc43732da827340b51d045ca7607e152928948a37ac4ae54f2996051fad37",
