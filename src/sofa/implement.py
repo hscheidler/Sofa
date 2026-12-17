@@ -1633,7 +1633,9 @@ class Worker:
                 return {"proof": "pass", "method": "differential",
                         "detail": "the guard case failed with the implementation reverted to " + label}
             return {"proof": "weak", "method": "differential",
-                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case"}
+                    "detail": "the suite failed with the implementation reverted, but not on the guard's own case; "
+                              "check the guard reaches its assertion for the declared wrong_change; the guard "
+                              "test itself may be broken"}
         finally:
             try:
                 self.git(self.repo, "worktree", "remove", "--force", str(scratch))
@@ -1691,8 +1693,8 @@ class Worker:
             return dict(entry, proof="rejected", reason="stale-old",
                         head_excerpt=self.mutation_hint(tree, guard, mutation))
         return dict(entry, proof="fail",
-                    detail="the guard has no executable proof: no implementation diff to revert and no "
-                           "{path,old,new} mutation fallback")
+                    detail="the guard has no executable proof: declare wrong_change for the criterion; "
+                           "differential proof needs an implementation diff to revert")
 
     @staticmethod
     def proof_needs_protection(proof):
