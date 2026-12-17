@@ -8,8 +8,8 @@ from diwan import Ledger, Refused
 
 
 def token_estimate(text):
-    """Mirror of the documented ceil seam: one token per four bytes, rounded up."""
-    return (len(text) + 3) // 4
+    """Mirror of the gateway's documented ceil seam: one token per two bytes, rounded up."""
+    return (len(text) + 1) // 2
 
 
 ROUTE = {"provider": "strata", "model": "local-metered", "version": "v1", "options": {},
@@ -55,7 +55,7 @@ class MaxInputUnitsTests(unittest.TestCase):
         # slot before the next call: a refused attempt must start from a free slot, or the refusal would
         # come from the pending-request check instead of the bound the assertion message names.
         run = self.reserve(iterations=3)
-        # 4000 bytes at the documented ceil seam is 1000 tokens; 4400 bytes is its 1100-token ceiling.
+        # 4000 bytes at the documented ceil seam is 2000 tokens; 4400 bytes is its 2200-token ceiling.
         # Both fit a 2500-token run once the 256-token output reservation is added.
         for byte_count in (4000, 4400):
             booked = self.ledger.begin_request(run, dict(ROUTE), token_estimate("x" * byte_count), 256)

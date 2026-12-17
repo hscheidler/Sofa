@@ -3,6 +3,102 @@
 Sofa runs a project's workflow on eligible project issues. Each Git project owns
 its configuration and its issue database; one controller runs per project.
 
+## What this project does
+
+Sofa is a software factory for agentic programming. It carries a work item from
+an issue tracker through classification, deduplication, design, definition of
+done and task planning, then implements and verifies each task and merges the
+result. Models make the inferential decisions; a thin process runner makes the
+deterministic ones - claims, worktrees, checks, gates, budgets and the ledger.
+
+The [requirements](docs/design/requirements.md) state what the factory must do,
+and the [process definition](docs/design/process-definition.md) gives the
+concrete form: the queues, the step registry, the graphs, the gates and the
+budgets. The MVP in this repository runs one project on one installation.
+
+## Why it is useful
+
+- **One loop from issue to merged change.** Intake, triage, planning,
+  implementation, verification and review are configured steps, so an operator
+  does not drive each one by hand.
+- **Verification is not optional.** The project's own checks, a per-criterion
+  verification and an adversarial review run under a different model than the
+  implementer, and a test that encodes "done" cannot be edited by the agent it
+  verifies.
+- **Effort follows risk.** A trivial change skips reviewers and gates; a risky
+  one waits for a human gate, and the budget is spent on the most valuable work
+  first.
+- **Nothing is silently dropped.** Work discovered during a step is filed as a
+  new work item linked to its origin, and every refusal, pause and metered
+  request leaves a record.
+
+## Getting started
+
+Sofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.
+The controller needs Git, `unshare` with user/PID namespaces, and OpenCode for
+model workflows; offline source inspection additionally needs Bubblewrap with
+`--disable-userns`, `prlimit`, `sed` and `awk`.
+
+```bash
+python3 src/install/install.py --prefix "$HOME/devtools"
+```
+
+Put the prefix's `bin` on `PATH`, then, in the project to run:
+
+```bash
+sofa init .
+sofa status .
+sofa launch .
+```
+
+`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API
+base, picks a model from its `/models` inventory and records the decision owner
+and the step timeout. `sofa launch .` authorises processing with that saved
+binding, and `sofa status .` reports the workflow, the eligible count, the
+active steps, the log path and health. The first-run walkthrough, the log and
+transcript locations, the file layout and the classifier pool models are kept in
+the [operations runbook](docs/design/process-definition.md#8-operations-runbook).
+
+## Contributing
+
+Every change reaches the code base the same way, whoever writes it:
+
+- File the work as a work item in `.sofa/issues/`; the pipeline classifies,
+  deduplicates, designs and plans it, and the plan's tasks carry their own done
+  criteria as executable checks where possible.
+- Tests are sensors, not the thing to change: never edit an assertion, delete a
+  test, add a skip or widen a tolerance to make a check pass - fix the code, and
+  report a check that cannot pass without weakening it.
+- Run the project's checks before proposing a change: `python -m ruff check .`,
+  `python -m mypy src/sofa src/ottoman src/diwan`, and
+  `PYTHONPATH=src python -m unittest discover -s tests -t . -p "test_*.py"`.
+- Delivery - push, pull request, merge - belongs to the merge step, not to the
+  change that implements the work.
+
+The [project structure](docs/design/project-structure.md) document says where
+code, tests and configuration live.
+
+## Support
+
+- **A step failed.** Start with `sofa status .`, which names the health, the log
+  and any active step, then read the controller log and that step's transcript.
+- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the
+  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker
+  trees and holds interrupted issues for inspection.
+- **File what you found.** A defect, an improvement or a diagnostic gap found
+  while working is filed as a new work item linked to the task and step run it
+  came from, never fixed silently and never dropped.
+- **Open questions.** Design gaps are listed under "Gaps exposed by writing this
+  down" in the [process definition](docs/design/process-definition.md).
+
+## Who maintains Sofa
+
+Sofa is maintained by the operators of the installation that runs it: they
+answer the human gates, set the concurrency, budget and step limits, and keep the
+project memory current. The factory's own backlog lives in the project's issue
+store under `.sofa/issues/`, so its defects and improvements are recorded the
+same way as any other work item.
+
 ## Use it in Chufu
 
 In Bash inside the Linux devcontainer:
@@ -27,13 +123,12 @@ needed. To select this workflow in another project or change a model, use
 `sofa init . --workflow none`.
 
 The planner takes imported `sofa:q-internal-issues` directly through the
-[Chufu planning graphs](Project%20Configuration/process.mvp.yaml); no relabelling
+Chufu planning graphs; no relabelling
 is necessary. Steps request concise answers; OpenCode and the local model
 handle response length. Sofa records actual usage and local traces. To replace
 a token cap saved by an older wizard, rerun `sofa init . --workflow chufu`. Defects needing
 reproduction evidence wait. Planning can produce implementation tasks; it does
-**not** enable code delivery, an unapproved hosted model or the separate
-[Appendix B experiment](appendix-b-runbook.md).
+**not** enable code delivery or an unapproved hosted model.
 
 ### From issue to "ready for implementation"
 
@@ -201,10 +296,12 @@ controller archives, transcripts or retrospectives.
 | `<project>/.sofa/issues/` | Project-owned ottoman issue store |
 | `$XDG_STATE_HOME/sofa/projects/<id>/` | Operator-approved endpoint, ledger, worktrees, traces and log; defaults under `~/.local/state` |
 
-In the project config, `workflow` can be `shared:chufu-intake.json` or a JSON
-filename relative to `.sofa/`. A custom planning template selects named planning
+In the project config, `workflow` can be `shared:chufu-intake.json`,
+`shared:sofa-native.json` (the Lights-out Software Factory),
+`shared:spec-driven.json` (Specification driven development), or a JSON filename
+relative to `.sofa/`. A custom planning template selects named planning
 processes; command workflows reference an installed single-command template by
-`action` rather than supplying shell commands. The [whitespace example](examples/check-staged-workflow.json)
+`action` rather than supplying shell commands. The whitespace example
 is an explicit alternative, never the Chufu default. `skills` maps skill IDs
 to files under `.sofa/` or `shared:<skill-id>`; an empty mapping uses installed
 skills. `models` can name the approved planner, a local JSON file or
@@ -229,7 +326,7 @@ To register hosted gateway models without changing the live planner, add
 `sofa status .` reports these under `health.planner.registered_providers`;
 they are catalog entries, not fallbacks or a claim that the gateway is running.
 Registration alone leaves planning and source research on the approved local model.
-OpenRouter aliases must exist in the [gateway catalog](gateway/strata.yaml)
+OpenRouter aliases must exist in the gateway catalog
 installed under `share/sofa/gateway`. Its two `:free` entries above have a
 zero price ceiling; DeepSeek 1017 is paid. The gateway reads
 `OPENROUTER_API_KEY` from its own environment, never from the project file.
@@ -298,5 +395,5 @@ Launch checks that the isolated shell can run `sed`, `awk` and `git` and redirec
 If isolation is unavailable, launch reports the failed check;
 Sofa never falls back to running a command in the live checkout.
 
-[Requirements](Requirements.md) · [Process definition](Process%20Definition.md) ·
-[Implementation plan](Appendix%20B%20Implementation%20Plan.md)
+[Requirements](docs/design/requirements.md) · [Process definition](docs/design/process-definition.md) ·
+[Project structure](docs/design/project-structure.md)

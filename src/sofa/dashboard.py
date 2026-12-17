@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import html
 import json
+import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from http import server as http_server
@@ -99,6 +100,43 @@ def _project_name(project: Any) -> str:
     return str(getattr(project, "name", "") or "")
 
 
+MISSING_SCHEMA_MARKERS = ("no such table",)
+
+
+def _missing_schema_reason(reason: str) -> bool:
+    """True when a reader failure names only an absent table.
+
+    Only the proven shape counts: ``runs`` present, ``requests`` absent, the
+    shape ``report.build`` degrades to an empty cost table. A missing column,
+    or any other reason, keeps the unreadable marker -- no check shows the
+    report surface treating that shape as readable, so the dashboard must not
+    vouch for it either.
+
+    One predicate answers for both shapes the reader produces: an exception
+    it raises and an ``error`` mapping it returns. Two copies of the marker
+    check drift, and the dashboard would then degrade one shape and mark the
+    other for the same ledger.
+    """
+    return any(marker in reason for marker in MISSING_SCHEMA_MARKERS)
+
+
+def _missing_schema_error(exc: BaseException) -> bool:
+    """True when the reader raised only because the requests table is absent.
+
+    A runs-only ledger (``runs`` without ``requests``) is readable data, so
+    the dashboard shows zero cost figures for it, as ``report.build`` does on
+    the cost side; the unreadable marker stays for a file that cannot be read
+    at all. Runs-derived figures are not shown for this shape: the reader
+    raises mid-read, so ``build`` cannot recover the runs table through it and
+    ``failed`` reads zero here where ``sofa report`` still counts the run.
+    An ``isinstance`` check keeps a lookalike message on another exception
+    type out of the readable branch, which a class-name comparison let in.
+    """
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    return _missing_schema_reason(str(exc))
+
+
 def _ledger_data(ledger_path: Path | str) -> dict[str, Any]:
     """Read the ledger once through the read-only reader.
 
@@ -106,12 +144,27 @@ def _ledger_data(ledger_path: Path | str) -> dict[str, Any]:
     renderer can say it is unreadable instead of showing zero figures that
     look like a genuinely empty project.
     """
+    path = Path(ledger_path)
     try:
-        data = report._ledger(Path(ledger_path))
+        data = report._ledger(path)
     except Exception as exc:
+        # A runs-only ledger is readable: report.build already degrades it to
+        # an empty cost table, so the dashboard must not turn the same shape
+        # into the unreadable marker. An absent table is that shape; a missing
+        # column or any other failure keeps the reason.
+        if _missing_schema_error(exc):
+            return {"runs": [], "requests": [], "cost": []}
         return {"error": str(exc) or type(exc).__name__}
     if isinstance(data, Mapping):
-        return dict(data)
+        result = dict(data)
+        error = result.get("error")
+        if error:
+            # The reader can also surface the missing table as an error mapping
+            # instead of raising; the same missing-table shape is readable and
+            # must show zero figures, not the marker.
+            if _missing_schema_reason(str(error)):
+                return {"runs": [], "requests": [], "cost": []}
+        return result
     return {"error": "ledger reader returned no mapping"}
 
 
