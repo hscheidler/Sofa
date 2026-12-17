@@ -67,6 +67,12 @@ class VerifyDoneStepFivePinsStay(unittest.TestCase):
         self.assertIn("execute, is unverifiable: report it as such", text)
         self.assertIn("fast path) is not a sensor: say so", text)
         self.assertIn("score the criterion for the task it belongs to", text)
+        self.assertIn(
+            "a criterion the runner flags as stale is still scored on the "
+            "executed evidence",
+            text,
+            "step 5 gains the staleness bullet; a reverted change fails here",
+        )
 
     def test_steps_outside_five_keep_their_own_semantics(self) -> None:
         text = VERIFY_DONE.read_text(encoding="utf-8")
@@ -82,3 +88,9 @@ class VerifyDoneStepFivePinsStay(unittest.TestCase):
             "10. Emit per-criterion signals",
         ):
             self.assertIn(heading, text)
+        joined = " ".join(text.split())
+        self.assertEqual(
+            joined.count("never flips a pass to fail"),
+            1,
+            "the staleness rule lives only in step 5",
+        )
