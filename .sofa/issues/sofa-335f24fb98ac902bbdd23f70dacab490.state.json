@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-335f24fb98ac902bbdd23f70dacab490",
-  "rev": 25,
+  "rev": 52,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "124ba2b6ce8a4544e02f2647",
-    "expires": 1797530580.0892265
+    "token": "94a42d883580530d9adc72be",
+    "expires": 1797534009.1969726
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-335f24fb98ac902bbdd23f70dacab490",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:2",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-17T17:05:09Z",
+  "updated": "2026-12-17T18:00:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,21 +82,18 @@
         "tests/sofa/test_planning.py",
         "tests/sofa/test_self_improvement.py"
       ],
-      "next_step": "implement",
+      "next_step": "human-gate",
       "released_by": "13c08fea390a4c17814b8388d6b84802",
       "approval_required": true,
       "decision": {
-        "id": "sofa-3ptutj52utoq23tp",
-        "run": "13c08fea390a4c17814b8388d6b84802",
+        "id": "sofa-55yjsa6vufwv2fwb",
+        "run": "sofa-335f24fb98ac902bbdd23f70dacab490",
         "owner": "vscode",
-        "question": "Approve high risk for Add planning contract and idempotent projection for findings? Rollback: git revert of new module, planner and config edits. Restores prior state. Emitted internal-enhancements items persist after revert. Close by id. Residual noise only. No persistent format change. No migration.",
-        "deadline": "2026-12-23T20:31:21+00:00",
-        "state": "approved",
+        "question": "Guard/test repair made no progress for sofa-335f24fb98ac902bbdd23f70dacab490; a human must decide. Resume cursor: protect-tests. Last failure: check-build failed: unit-tests: ERROR: test_aggregated_findings_keep_their_head_label (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_aggregated_findings_keep_their_head_label) | TypeError: unhashable type: 'list' | ERROR: test_an_unlabelled_finding_keeps_its_own_signature (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_an_unlabelled_finding_keeps_its_ow",
+        "deadline": "2026-12-24T18:00:51+00:00",
+        "state": "waiting",
         "queue": "ready-for-implementation",
-        "resume": "worktree",
-        "actor": "vscode",
-        "answer": "Approved. Rollback is verified and readily reversible: git revert of the new module, planner, and profile config edits restores the prior state; no persistent format change or migration is involved. Any emitted internal-enhancements items can be closed by id as residual noise. Proceed to worktree/implementation.",
-        "at": "2026-12-16T20:46:10.049773+00:00"
+        "resume": "protect-tests"
       },
       "decisions": [
         {
@@ -2429,37 +2425,60 @@
         "test_inventory_revision": "af660ef3c38c2df93b4420c90e83ee0eda4b8497",
         "guards": [
           {
-            "criterion": "c3-projection-dedup",
-            "path": "tests/sofa/test_planning.py",
             "case": "tests.sofa.test_planning.PlanningRules.test_c3_projection_of_the_same_finding_is_idempotent",
-            "wrong_change": "project() files a second internal-enhancements issue for an already-persisted finding, skips the seen_count bump on a new-trace repeat, or mutates state when the same run trace replays",
-            "evidence": "Case already in inventory at head af660ef3 (added by the prior attempt; referenced, not duplicated). Reverted implementation (src/sofa/planning.py at base 6bf81df9): no projection branch, so store.issue(fid) raises StoreError and the case fails via self.fail. Head: real Store double; exactly one issue with label sofa:q-internal-enhancements, full metadata set (producer, finding_kind, step, finding_key, first_run, last_run, watermark, seen_count), run-2 with a new trace bumps seen_count by 1, record set stays {parent, finding}, replayed trace-1 is a no-op. Mutation preimage omitted; differential proof."
-          },
-          {
-            "criterion": "c6-planning-contract",
+            "criterion": "c3-projection-dedup",
+            "evidence": "Case in inventory at head af660ef3; referenced, not duplicated, so no edit. Green in injected run (absent from failure list). Reverted base 6bf81df9: project() has no scan-retrospectives branch, store.issue(fid) raises StoreError, case self-fails. Head asserts: one issue, label sofa:q-internal-enhancements, metadata keys producer/finding_kind/step/finding_key/first_run/last_run/watermark/seen_count, trace-2 bumps seen_count once, id set stays {parent,fid}, replayed trace-1 no-op. Proof: differential, head vs reverted base. Mutation preimage omitted; no exact fast path supplied.",
             "path": "tests/sofa/test_planning.py",
-            "case": "tests.sofa.test_planning.PlanningRules.test_c6_self_improvement_planning_steps_have_registered_contracts",
-            "wrong_change": "PLANNING_PROCESSES or CONTRACTS omits self-improvement / scan-retrospectives / compare-actual-to-estimate, or checked_output refuses the new steps with 'not a planning step' or accepts a findings entry missing a required field or a non-list findings value",
-            "evidence": "Case already in inventory at head. Reverted implementation: PLANNING_PROCESSES lacks self-improvement (base planning.py:19-20), so the first assertIn fails; checked_output falls to the else branch raising Refused 'not a planning step: scan-retrospectives'. Head: both contracts registered, a valid findings list is accepted and echoed with its key, empty object and non-list findings refused with Refused. Mutation preimage omitted; differential proof."
+            "wrong_change": "project() files a second internal-enhancements issue for a finding already persisted (derived id ignored or kind/key drift), skips the seen_count bump on a new-trace repeat, or a replayed identical run trace creates or rewrites rows."
           },
           {
-            "criterion": "c9-build-full-suite",
-            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_planning.PlanningRules.test_c6_self_improvement_planning_steps_have_registered_contracts",
+            "criterion": "c6-planning-contract",
+            "evidence": "Case in inventory; referenced, not duplicated. Green in injected run. Reverted base: PLANNING_PROCESSES lacks self-improvement (src/sofa/planning.py:19-20 at base), first assertIn fails; without the CONTRACTS entries checked_output falls to else, raises Refused 'not a planning step'; empty-dict entry and non-list value refusals pin the shared FINDING_SHAPE validation. Proof: differential, head vs reverted base. Mutation preimage omitted.",
+            "path": "tests/sofa/test_planning.py",
+            "wrong_change": "PLANNING_PROCESSES omits self-improvement, CONTRACTS omits scan-retrospectives or compare-actual-to-estimate, or checked_output refuses the new steps ('not a planning step') or accepts a findings entry missing a required field or a non-list findings value."
+          },
+          {
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "Weakened project checks: suite run filtered or a lint/types leg dropped from config/process/process.sofa.yaml, so a broken candidate passes the build rule",
-            "evidence": "Existing inventory case; no addition made and no duplicate. Statically pins the three configured commands (lint, types, full unfiltered unit discovery). Dropping or filtering any line fails the guard. No mutation preimage; static pin plus the runner's own checks block."
+            "criterion": "c9-build-full-suite",
+            "evidence": "Existing inventory case; no addition, no duplicate. Green in injected run. Statically pins the three configured commands (lint, types, full unfiltered discovery); dropping or filtering any line fails the guard. Pins the commands, not suite greenness \u2014 suite is red today, filed as its own item. Companion sensor: tests.sofa.test_self_improvement.ScanGuards.test_c9_full_suite_sensor_is_discovered_unfiltered keeps this guard module inside the unfiltered discovery. Proof: static pin plus runner checks block; no mutation preimage.",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "Weakened project checks: suite run filtered or a lint/types command dropped from config/process/process.sofa.yaml, so a broken candidate passes the build rule."
           }
         ],
         "implement_head": "af660ef3c38c2df93b4420c90e83ee0eda4b8497",
         "guard_repair_seen": [
           "78e82cdc9d9a74cf5d92a7335ddd9a5b8adc021a649425f021fb72d5b797cb16",
-          "73973830ba13208ce4dabca87a8b2a3b643c49314e52c38a43812fe3c529dad5"
+          "73973830ba13208ce4dabca87a8b2a3b643c49314e52c38a43812fe3c529dad5",
+          "a63793aae3136753213953b658b552d60f69e446c6593f8cb59259dfed341255",
+          "d249131fbe37ff2a815a2255962969f067ac5cf9e52b05fd10497b6ee1c773ab",
+          "2989e9ea5b823899a29d98f510208555494e6e0c1fb301bf5eec095ecb10770f",
+          "0f7942b8081a9304b6ca89bdae84b06f46453dad129853e3f552ec9c8b499cdb"
         ],
-        "guard_failure": "unit-tests: ERROR: test_aggregated_findings_keep_their_head_label (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_aggregated_findings_keep_their_head_label) | TypeError: unhashable type: 'list' | ERROR: test_an_unlabelled_finding_keeps_its_own_signature (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_an_unlabelled_finding_keeps_its_own_signature)"
+        "guard_failure": "unit-tests: ERROR: test_aggregated_findings_keep_their_head_label (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_aggregated_findings_keep_their_head_label) | TypeError: unhashable type: 'list' | ERROR: test_an_unlabelled_finding_keeps_its_own_signature (tests.sofa.test_c4_artifacts_carry_head.ArtifactsCarryHeadTests.test_an_unlabelled_finding_keeps_its_own_signature)",
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c3-projection-dedup",
+              "verdict": "satisfied",
+              "evidence": "Head already carries the idempotent projection: src/sofa/planning.py:1143 opens the scan-retrospectives/compare-actual-to-estimate branch; src/sofa/planning.py:1150 derives one id per distinct finding via derived('sofa-self-improvement','finding',[kind,key]); src/sofa/planning.py:1155-1171 ensure() files it into queue internal-enhancements with label sofa:q-internal-enhancements and metadata producer, finding_kind, step, finding_key, first_run, last_run, watermark, seen_count=1; src/sofa/planning.py:1172-1177 bumps seen_count once on a repeat and leaves the body untouched; src/sofa/planning.py:1129 skips the branch when the trace is already in step_runs, so replay files nothing. Sensor present at tests/sofa/test_planning.py:649 test_c3_projection_of_the_same_finding_is_idempotent, which asserts one issue, seen_count+1 on a new trace, and no new id on replay."
+            },
+            {
+              "id": "c6-planning-contract",
+              "verdict": "satisfied",
+              "evidence": "Head already registers the contract: src/sofa/planning.py:22 has 'self-improvement' in PLANNING_PROCESSES; src/sofa/planning.py:33 defines FINDING_SHAPE; src/sofa/planning.py:120 registers scan-retrospectives and src/sofa/planning.py:124 registers compare-actual-to-estimate over that shape; src/sofa/planning.py:756-774 validates and bounds the findings list in checked_output (empty list allowed, named refusal for a malformed entry, title <=120, body <=1000, policy finding_limit default 50); src/sofa/planning.py:1177 routes both steps in project(). Sensor present at tests/sofa/test_planning.py:692 test_c6_self_improvement_planning_steps_have_registered_contracts."
+            },
+            {
+              "id": "c9-build-full-suite",
+              "verdict": "not-run-this-step",
+              "evidence": "No source changed in this reply, so nothing new can redden the gate; the check itself was not executed here because this step cannot issue tool calls. The three commands and their full, unfiltered form are pinned at tests/sofa/test_process_check_commands_guard.py:1-24 and must be run by the verify step from the repo root: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'."
+            }
+          ]
+        }
       }
     }
   },
   "acceptance_criteria": "Red test: project same finding twice through scan-retrospectives projection; assert one store issue created, second pass bumps sofa:repeat-count/seen_count, items in internal-enhancements stay 1. -> One item per distinct finding; repeat bumps seen_count; no duplicate issue ids\nRed test: PLANNING_PROCESSES lacks self-improvement (planning.py:19-20); checked_output for step scan-retrospectives raises 'not a planning step'. After change: contract exists and output validated. -> self-improvement in PLANNING_PROCESSES; scan-retrospectives and compare-actual-to-estimate have CONTRACTS; project() handles them\n`python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passes unfiltered. -> No new ruff or mypy diagnostic; full suite green",
-  "master_sha256": "7fd14ebce6f6e0698b8765227de3d835407fb19168b9d69a4b9372f23bf83655",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "master_sha256": "37f24bed7807f89f1de8c1627eddce156a89f76bfaa17ff9f1f448de11b2421a",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 2; no retry charged"
 }

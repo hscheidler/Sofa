@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-87d17101756640027e244e9abfaccc82",
-  "rev": 46,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 63,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c13a77a8ad9ad138a84b5439",
-    "expires": 1797530612.6192644
+    "token": "5f755fdbfdbc219a2132bfe2",
+    "expires": 1797534302.6786623
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-87d17101756640027e244e9abfaccc82",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:6"
+    "sofa:deferred:implement.implement:8",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-17T17:03:32Z",
+  "updated": "2026-12-17T18:05:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -103,14 +102,14 @@
         "src/sofa/runner.py:110",
         "config/process/process.sofa.yaml:341"
       ],
-      "next_step": "implement",
+      "next_step": "parked",
       "released_by": "e2634eeb3ce74d768054cc0d0bad597f",
       "approval_required": false,
       "impl": {
         "base": "05454bb97a97b9e47cd3db262490b86adf1660d9",
         "branch": "sofa/task-sofa-87d17101756640027e244e9abfaccc82",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-87d17101756640027e244e9abfaccc82",
-        "head": "15e465fa01128cee6937c076ebddcff52f526207",
+        "head": "58f6cb67e8d6d717e43c9c88930c0b6404f25ebe",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -2053,9 +2052,9 @@
             "evidence": "existing inventory case runs the pinned ruff check over the repository; mypy scan of src/sofa src/ottoman src/diwan untouched because the driver lives under tests/"
           }
         ],
-        "implement_head": "15e465fa01128cee6937c076ebddcff52f526207",
-        "corrections": 2,
-        "referee_rounds": 1,
+        "implement_head": "58f6cb67e8d6d717e43c9c88930c0b6404f25ebe",
+        "corrections": 3,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -2066,12 +2065,23 @@
             "allowed_paths": [],
             "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | FAILED (failures=1)",
             "at": "2026-12-17T13:30:35Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Round-1 dump instruction landed: driver now asserts with inner traceback (tests/sofa/test_delivery_rework_runtime.py:153-156).\nInner error visible in check diagnostics: KeyError: 'item'.\nRaised inside compiled case, not harness: testsRun==1 green, lint and mypy exit 0, discovery green.\nDriver writes only six frozen bundles as fixture.json (build_bundles, tests/sofa/test_delivery_rework_runtime.py:118-134).\nCanonical fixture setup evidently also carries real-claim item; case runs it through review, rework rounds, idempotent merge (case at tests/sofa/delivery_conformance.py:77, pins :154,161,189).\nRoot cause: fixture.json shape incomplete in driver \u2014 missing claim-item entry the case reads.\nFix confined to already-declared driver file. No path widening. No guard touched. Park unjustified: cause visible and fixable.",
+            "instruction": "In tests/sofa/test_delivery_rework_runtime.py, read tests/sofa/delivery_conformance.py to learn the exact fixture.json schema the compiled case consumes, then extend build_bundles() to write that full shape \u2014 the six frozen bundles plus the real-claim item entry its KeyError: 'item' read expects \u2014 and rerun the c1 unittest command green while keeping src/sofa/delivery.py, tests/sofa/delivery_conformance.py and tests/sofa/m14_sandbox.py byte-identical.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | KeyError: 'item'",
+            "at": "2026-12-17T17:48:36Z"
           }
         ]
-      }
+      },
+      "park_reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | KeyError: 'item'"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_rework_runtime -v; exit 0 and testsRun>=1 -> Runner-executed module imports tests/sofa/delivery_conformance.py, builds delivery bundles in-process and runs CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge: q-rework label (delivery_conformance.py:154,176), round 2 then 3 (:161,176), stale-head merge refusal (:189)\nApply controlled mutation dropping the sofa:q-rework label on reject, run c1 command, expect nonzero; revert -> Mutation makes tests.sofa.test_delivery_rework_runtime fail; unmutated revision passes\nTest file name matches test_*.py; python -m unittest discover -s tests -t . -p 'test_*.py' collects it -> New module is inside configured discovery; no HELPERS entry needed; tests/sofa/test_suite_integrity.py DiscoveryGuardTests stays green\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full unfiltered unit suite passes on candidate revision, no new failure\nPYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards tests.sofa.test_delivery -v -> Existing static pins and delivery unit module still pass unchanged\npython -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan exit 0 -> No new ruff or mypy diagnostic from the new module",
   "master_sha256": "8a6fd9a40c15dbf40fa650938ac910957ebd4009099f5e9ee1665c1d6e75e220",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged"
 }
