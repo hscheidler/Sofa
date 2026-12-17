@@ -86,7 +86,9 @@ criteria, stop and report a configuration error instead of choosing.
    the full unfiltered suite, zero failures, no new compiler, analyzer or
    sanitizer diagnostic - and never as an absolute suite count. An absolute count
    drifts with every added test and turns a correct pass into a recorded fail;
-   the runner records the counts, so the prose never pins one. A change that
+   the runner records the counts, so the prose never pins one. Quote a count
+   only as a counter-example outside the unittest output form this file
+   forbids, never as the expected result. A change that
    "stops crashing" without that run is unproven: the diagnostic is what shows
    whether the defect moved or hid, and every level keeps this rule on.
 
