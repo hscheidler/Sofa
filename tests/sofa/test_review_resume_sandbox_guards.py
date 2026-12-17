@@ -154,9 +154,10 @@ class ReviewResumeEvidenceGuard(unittest.TestCase):
         self.assertIsNotNone(method, "the review-resume case must stay registered in the fixture")
         for w in (node for node in ast.walk(method)
                   if isinstance(node, ast.Call) and call_name(node) == "write_text"):
-            if not (isinstance(w.func, ast.Attribute) and isinstance(w.func.value, ast.Call)):
+            if not (isinstance(w.func, ast.Attribute) and isinstance(w.func.value, ast.Call)
+                    and w.args):
                 continue
-            dump = w.func.value
+            dump = w.args[0]
             if call_name(dump) != "dumps" or not dump.args:
                 continue
             record = dump.args[0]
