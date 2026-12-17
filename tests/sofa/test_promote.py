@@ -683,7 +683,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
         self.assertIn("src/sofa/x.py", log["comments"][0])       # the pull request is told, with the paths
 
-    def test_resolved_conflict_reenters_review_not_merge(self):
+    def test_resolved_conflict_reenters_risk_audit_not_merge(self):
         # c2: a resolved conflict is applied, committed, re-checked, pushed and re-reviewed — never
         # forge-merged or closed behind the reviewers' backs. Also pins integrate_main's capture: base is
         # the merge-base, ours is HEAD, theirs is origin/main.
@@ -709,7 +709,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
         p.close_item = lambda *a, **kw: closed.append(a)
         p.merge_pull_request = lambda *a, **kw: forged.append(a)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(len(writes), 1)                             # its edits were applied
         # Pin the call shape Worker.write actually takes: (tree, [edits]). A per-path (tree, path, old, new)
@@ -731,7 +731,7 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["test_inventory"], ["tests.sofa.test_x.FreshCase"])
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         labels = store.calls[-1]["add"]
-        self.assertIn("sofa:next-adversarial-review", labels)
+        self.assertIn("sofa:next-risk-audit", labels)
         self.assertIn("sofa:q-pull-request", labels)
 
     def test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only(self):
@@ -753,7 +753,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         step, ctx = turns[0]
         self.assertEqual(step, "merge-conflict")
         text = json.dumps(ctx, default=str)
@@ -813,7 +813,13 @@ class MergeConflictTests(unittest.TestCase):
                                        "theirs": "THEIRS0", "round": 2}
         p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
         self.assertEqual(p.merge(t, m), "parked")
-        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)   # capped, not incremented again
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        # c2: the cap spread copies the prior record, so the seeded three-way values survive the park.
+        # A mutant spread carrying "base": None fails on the base line below (None vs 'BASE0').
+        self.assertEqual(mc["base"], "BASE0")
+        self.assertEqual(mc["ours"], "OURS0")
+        self.assertEqual(mc["theirs"], "THEIRS0")
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
@@ -833,6 +839,11 @@ class MergeConflictTests(unittest.TestCase):
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
         self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        # c2: the park spread copies the prior record, so the seeded three-way values survive the cap.
+        # A mutant spread carrying "base": None fails on the base line below (None vs 'BASE0').
+        self.assertEqual(mc["base"], "BASE0")
+        self.assertEqual(mc["ours"], "OURS0")
+        self.assertEqual(mc["theirs"], "THEIRS0")
         self.assertEqual(mc["paths"], ["src/sofa/x.py"])
         self.assertIn("merge conflict", m["park_reason"])
 
@@ -855,7 +866,7 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS,
                          "the record survives the hand-off")   # same 5-key record after the hand-off
@@ -1064,7 +1075,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda tree, edits: writes.extend(e["path"] for e in edits)
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(writes, ["src/sofa/x.py"])                       # never the unconflicted path
         self.assertIn("implement.merge_conflict_edit_refused", log["logs"])
         self.assertTrue(any(a[:2] == ["add", "--"] for a in log["git"]))  # staged explicitly
@@ -1089,7 +1100,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # no stale replay
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1113,7 +1124,7 @@ class MergeConflictTests(unittest.TestCase):
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(turns, [])                                       # resumed at the checks, not replayed
         self.assertIn("implement.merge_conflict_resume", log["logs"])
 
@@ -1227,7 +1238,7 @@ class MergeConflictTests(unittest.TestCase):
         p.write = lambda *a, **kw: None
         p.run_checks = lambda tree: {"passed": True}
         p.git = fake(True)
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
 
         # reject turn: a clean integration, then the forge refuses; the task returns to implement
         store2, log2 = FakeStore(), {}
@@ -1494,7 +1505,7 @@ class MergeConflictTests(unittest.TestCase):
         p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
         p.test_inventory_revision = lambda tree: "RESOLVED1"
         p.push_branch = lambda tree, im: None
-        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(p.validate(t), "risk-audit")
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
         # No no-main assertion here: push_branch is stubbed to a no-op above, so this case records no push
         # argv and such a check would pass vacuously. The push guarantee lives in
@@ -2825,7 +2836,7 @@ class ScopeByBaseTests(unittest.TestCase):
         self.assertEqual(moved["attribution"], "introduced")
         self.assertEqual(moved["reclassified_from"], "pre-existing-unrelated")
         self.assertEqual(moved["status"], "open")
-        self.assertEqual(w.route(in_scope, ["LGTM"]), "rework")
+        self.assertEqual(w.route_review(in_scope, ["LGTM"]), "rework")
         self.assertEqual(store.calls, [])
         event, payload = events[-1]
         self.assertEqual(event, "implement.review_base_probe")
@@ -3024,8 +3035,8 @@ class RerouteGuardTests(unittest.TestCase):
         p.model_turn = lambda task, step, context, **kw: (
             {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
         calls = []
-        original = p.route
-        p.route = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
+        original = p.route_review
+        p.route_review = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         t["title"], t["description"] = "T", "d"
         m = {"impl": {"base": "a" * 40}}
@@ -3149,11 +3160,19 @@ class RouteMappingTests(unittest.TestCase):
     def test_route_reads_a_verdict_mappings_values(self):
         w = promoter()
         minor = {**finding("minor"), "status": "open"}
-        self.assertEqual(w.route({"k": minor}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({"k": minor}, {"p": "reject"}), "rework")
-        self.assertEqual(w.route({"k": minor}, {"p": "LGTM"}), "polish")
-        self.assertEqual(w.route({}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({}, {"p": "LGTM"}), "accept")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "reject"}), "rework")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "LGTM"}), "polish")
+        self.assertEqual(w.route_review({}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({}, {"p": "LGTM"}), "accept")
+
+    def test_promoter_model_route_is_not_shadowed_by_review_routing(self):
+        # Worker.model_turn calls self.route(step, meta) before inference; Promoter's review router must stay
+        # named route_review so risk-audit and every other promoted model step can resolve their route.
+        from sofa.implement import Worker
+        w = promoter()
+        self.assertIs(Promoter.route, Worker.route)
+        self.assertEqual(w.route("risk-audit")["model"], OP["verifier_model"])
 
 
 class StricterOutcomeTests(unittest.TestCase):
@@ -3167,6 +3186,242 @@ class StricterOutcomeTests(unittest.TestCase):
         self.assertEqual(w.stricter("accept", "rework"), "rework")
         self.assertEqual(w.stricter("polish", "accept"), "polish")
         self.assertEqual(w.stricter("polish", "polish"), "polish")
+
+
+class RefreshMainTests(unittest.TestCase):
+    """refresh_main recovers a store-only local commit, and never hides a real divergence."""
+
+    class Helper:
+        SCOPE = ["store/"]
+
+        def __init__(self, error=None):
+            self.synced = []
+            self.error = error
+
+        def sync(self, repo):
+            self.synced.append(repo)
+            if self.error:
+                raise self.error
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.calls = []
+        self.events = []
+        self.merge_failures = 1
+        self.diff_text = "store/notes.txt\n"
+        self.ahead = "1"
+        self.p = promoter()
+        self.p.repo = self.tmp.name
+        self.p.log = lambda event, **kw: self.events.append((event, kw))
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            self.calls.append(a)
+            if "fetch" in a:
+                return ""
+            if a[0] == "merge" and "--ff-only" in a:
+                if self.merge_failures:
+                    self.merge_failures -= 1
+                    raise Refused("Not possible to fast-forward")
+                return ""
+            if a[0] == "rev-list":
+                return self.ahead
+            if a[0] == "diff":
+                return self.diff_text
+            if a[0] == "rev-parse" and "--git-path" in a:
+                return str(Path(self.tmp.name) / "absent")
+            return ""
+
+        self.p.git = git
+
+    def refresh(self, helper):
+        with patch("sofa.promote.importlib.import_module", return_value=helper):
+            self.p.refresh_main()
+
+    def failures(self):
+        return [e for e in self.events if e[0] == "merge.main_refresh_failed"]
+
+    def test_store_only_local_commit_syncs_once_then_fast_forwards(self):
+        helper = self.Helper()
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [self.tmp.name])
+        merges = [a for a in self.calls if a[0] == "merge" and "--ff-only" in a]
+        self.assertEqual(len(merges), 2)
+        self.assertEqual(self.failures(), [])
+        diff_calls = [a for a in self.calls if a[0] == "diff"]
+        self.assertTrue(diff_calls)
+        self.assertTrue(all("--no-renames" in a for a in diff_calls))
+
+    def test_the_scope_diff_is_three_dot_from_the_merge_base(self):
+        # A two-dot diff also lists origin/main's own paths, so merged non-store work would block a
+        # store-only recovery. Three-dot reads only the local commits' changes.
+        helper = self.Helper()
+        self.refresh(helper)
+        diffs = [a for a in self.calls if a[0] == "diff"]
+        self.assertTrue(diffs)
+        for a in diffs:
+            self.assertIn("origin/main...HEAD", a)
+            self.assertNotIn("origin/main..HEAD", a)
+
+    def test_store_only_ahead_reads_real_git_output(self):
+        # Real git output: the count probe and the three-dot scope diff, not a fake's hash text.
+        repo = Path(self.tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout
+
+        git("init", "-q")
+        (repo / "store").mkdir()
+        (repo / "store" / "notes.txt").write_text("base\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD").strip())
+        (repo / "store" / "notes.txt").write_text("local\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "store")
+        w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        self.assertTrue(w.store_only_ahead(self.Helper()))
+        (repo / "notes.txt").write_text("outside\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "outside")
+        self.assertFalse(w.store_only_ahead(self.Helper()))
+
+    def test_non_store_local_commit_keeps_the_failure_and_skips_sync(self):
+        helper = self.Helper()
+        self.diff_text = "notes.txt\n"
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [])
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("fast-forward", failures[0][1]["error"])
+
+    def test_a_rename_source_outside_scope_keeps_the_failure_path(self):
+        helper = self.Helper()
+        self.diff_text = "notes.txt\nstore/notes.txt\n"
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [])
+        self.assertEqual(len(self.failures()), 1)
+
+    def test_a_second_refusal_logs_and_returns(self):
+        helper = self.Helper()
+        self.merge_failures = 2
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [self.tmp.name])
+        self.assertEqual(len(self.failures()), 1)
+
+    def test_a_sync_conflict_is_logged_not_raised(self):
+        helper = self.Helper(error=RuntimeError("rebase conflict"))
+        self.p.rebase_in_progress = lambda: True
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [self.tmp.name])
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("rebase in progress", failures[0][1]["error"])
+
+    def test_a_real_stopped_rebase_is_named_in_the_logged_error(self):
+        # The probe itself must run: a stubbed rebase_in_progress proves only the hint's formatting.
+        helper = self.Helper(error=RuntimeError("rebase conflict"))
+        marker = Path(self.tmp.name) / "rebase-merge"
+        marker.mkdir()
+        base_git = self.p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and "--git-path" in a:
+                self.calls.append(a)
+                return str(marker)
+            return base_git(tree, *args)
+
+        self.p.git = git
+        self.refresh(helper)
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("rebase in progress", failures[0][1]["error"])
+
+    def test_an_absent_helper_module_keeps_the_ordinary_failure(self):
+        self.merge_failures = 1
+        absent = ModuleNotFoundError("No module named 'sofa.store_commit'")
+        absent.name = "sofa.store_commit"
+        with patch("sofa.promote.importlib.import_module", side_effect=absent):
+            self.p.refresh_main()
+        self.assertEqual(len(self.failures()), 1)
+        self.assertNotIn("merge.store_helper_import_failed", [e[0] for e in self.events])
+
+    def test_a_broken_helper_import_is_named_in_its_own_event(self):
+        self.merge_failures = 1
+        with patch("sofa.promote.importlib.import_module", side_effect=ImportError("broken helper")):
+            self.p.refresh_main()
+        events = [e for e in self.events if e[0] == "merge.store_helper_import_failed"]
+        self.assertEqual(len(events), 1)
+        self.assertIn("broken helper", events[0][1]["error"])
+
+    def test_no_local_commits_ahead_skips_sync_and_keeps_the_failure(self):
+        helper = self.Helper()
+        self.ahead = "0"
+        self.refresh(helper)
+        self.assertEqual(helper.synced, [])
+        self.assertEqual(len(self.failures()), 1)
+
+    def test_a_helper_without_a_sync_callable_keeps_the_ordinary_failure(self):
+        # An in-tree helper that ships SCOPE but no sync() must not retry the merge: the recovery
+        # is only the sync, so the single refusal keeps today's log-and-return behaviour.
+        class ScopeOnly:
+            SCOPE = ["store/"]
+
+        self.refresh(ScopeOnly())
+        merges = [a for a in self.calls if a[0] == "merge" and "--ff-only" in a]
+        self.assertEqual(len(merges), 1)                 # no sync ran, so no second attempt
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("fast-forward", failures[0][1]["error"])
+        self.assertEqual([e for e in self.events if e[0] == "merge.store_helper_import_failed"], [])
+
+    def test_a_repo_relative_git_path_answer_is_anchored_to_the_checkout(self):
+        # `git rev-parse --git-path` answers relative to git's own working directory - the checkout root -
+        # while Path.exists() resolves against the process CWD, which is not the task checkout. The relative
+        # answer must be anchored to self.repo, or the abort hint is silently dropped in production. The
+        # existing real-probe case answers an absolute path, so it pinned only the hint's formatting.
+        helper = self.Helper(error=RuntimeError("rebase conflict"))
+        (Path(self.tmp.name) / "rebase-merge").mkdir()
+        base_git = self.p.git
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and "--git-path" in a:
+                self.calls.append(a)
+                return "rebase-merge"                 # repo-root relative, as real git answers from the root
+            return base_git(tree, *args)
+
+        self.p.git = git
+        self.refresh(helper)
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("rebase in progress", failures[0][1]["error"])
+
+    def test_the_rebase_apply_marker_is_also_anchored_to_the_checkout(self):
+        # The second loop name must be probed the same way: only rebase-apply exists, and only as a
+        # repo-relative answer, so a fix that anchored just the first name leaves this red.
+        helper = self.Helper(error=RuntimeError("rebase conflict"))
+        (Path(self.tmp.name) / "rebase-apply").mkdir()
+        base_git = self.p.git
+        asked = []
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse" and "--git-path" in a:
+                self.calls.append(a)
+                asked.append(a[-1])
+                return a[-1]                          # both answers are checkout-relative
+            return base_git(tree, *args)
+
+        self.p.git = git
+        self.refresh(helper)
+        failures = self.failures()
+        self.assertEqual(len(failures), 1)
+        self.assertIn("rebase in progress", failures[0][1]["error"])
+        self.assertEqual(asked, ["rebase-merge", "rebase-apply"])
 
 
 if __name__ == "__main__":

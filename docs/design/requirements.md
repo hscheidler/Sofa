@@ -1,6 +1,6 @@
 # Sofa - Software Factory
 
-Sofa is a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through spec-driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
+Sofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
 
 ## Goals
 
@@ -54,7 +54,7 @@ Software is replaced when it is no longer useful or when it becomes a maintenanc
 | Term | Definition |
 | --- | --- |
 | Issue | Requirement or problem that is tracked through the entire factory. It is broken down into several tasks. |
-| Task | A part of an issue. An issue is broken down into tasks to keep changes small and to verify "done" criteria early. |
+| Task | A complete, self-contained work order for one bounded part of an issue. Its criteria are part of the work order; tasks are not broken into tracker sub-tasks or todo items. |
 | Queue | Storage where issues or tasks wait for an agent. |
 | Process | Has one or more input queues, one or more output queues and a workflow of steps to transform items from input to output. |
 | Step | One run on an issue or task within a process. An inferential step is one prompt given to an agent; it requires a skill and a model. A computational step is a command or script that runs existing software (git, lint, ...). |
@@ -165,7 +165,7 @@ A step can host several sensors; they are listed below the step. Each sensor rep
 
 - **Input queue:** Unreproducible defects. Goal: keep this queue empty.
 - **Step:** Interview the reporter to obtain helpful information. If the defect becomes reproducible, return it to External defects.
-- **Step:** If reproduction fails, identify improvements in error detection, error reporting, logging, operational metrics, API contract assertions or other diagnostics that give better insight the next time the defect occurs at the customer. Create tasks for these in the Operations queue. Close the issue as unsuccessful.
+- **Step:** If reproduction fails, identify improvements in error detection, error reporting, logging, operational metrics, API contract assertions or other diagnostics that give better insight the next time the defect occurs at the customer. An obvious, cheap improvement may be created as a task in the Operations queue; speculative, expensive, or unconfirmed gaps are recorded as file-memory observations for scheduled review instead of forcing a task. Close the issue as unsuccessful.
 - No output queue; every issue either returns or closes.
 - The interview has a generous time limit. If the reporter does not answer in time, the process continues with the second step.
 
@@ -204,13 +204,18 @@ Requirements:
 
 - Each task gets an isolated workspace that is created by a computational step, reused when the same task comes back as rework, and removed after the task closes.
 - Formatting, lint, build and unit tests run as computational steps before any model-based verification. Their output is fed back to the implementing agent. *(sensors)*
-- The number of implement-and-verify rounds and of CI rounds per task is limited by a configurable maximum.
-- The verification steps check that existing tests were not removed or weakened *(sensor)*. Tests that encode the "done" criteria cannot be changed by the implementing agent.
+- The number of implement-and-verify rounds and of CI rounds per task is limited by a configurable maximum, and that maximum counts only candidate (`work_contract`) corrections. Gateway, provider, timeout, output-contract and guard/test-repair failures never consume it.
+- Provider failures are classified separately: pre-inference 429/5xx/connection and timeouts use bounded exponential backoff and defer the item without a retry charge; 401/403/404 configuration faults and 402/credit budget faults fail fast at controller/provider level with a pause and alarm instead of per-item retry. A timeout retires pending requests as interrupted and resumes the same task and durable/logged context.
+- Non-load-bearing output fields (retrospective and handover) normalize to safe defaults; a missing load-bearing field or semantic item gets one more request in the already-open model session to supply it before an output-contract failure defers the step.
+- The verification steps check that existing tests were not removed or weakened *(sensor)*. Tests that encode the "done" criteria cannot be changed by the implementing agent. `protect-tests` owns the tests/guards it adds or edits; the implementer owns production code and new test files it adds. Ownership is derived from guards, the protection commit and the diff the review already sees, with no extra ownership metadata.
+- Guards are proven deterministically by running each guard at head and against the implementation reverted to the protection base (differential proof); an exact textual mutation is an optional fast path only and a stale one falls back automatically. Guard/test-only failures use the protection repair path, have no fixed repair budget, never park in `failed-work`, and escalate to a human gate on repeated or non-progressing failure states while preserving the worktree and branch.
+- Small observations discovered in the code already being changed may be folded into the task's rework only when they stay within the task touchpoints, do not add public behavior/config/dependency or risk, and fit a strict small-edit budget; otherwise they go to file memory for scheduled review.
 - The pull request carries its evidence: test results, a checklist of the "done" criteria, a summary of the changes, and links to the task and its step runs.
 
 ### 1g. Pull Request Validation
 
 - **Input queue:** Pull request.
+- **Step (sensor):** Risk audit. Verify independently that the actual implementation matches the classified risk (never downgrading it) and select the sufficient subset of review perspectives for that risk, always preserving behavior and test-evidence review.
 - **Step (sensor):** Adversarial code review. On failure, send to rework. On repeated failure, trigger the message board or a human. The step hosts these sensors; the list is configured per project:
   - Formatting style
   - Naming style
@@ -312,6 +317,12 @@ The process:
 - **Input queue:** Refactoring, and KTLO items that require work in the code base. A `ktlo` item is processed like a refactoring item — indirect-value classification, definition of done, task plan, implementation, review — and keeps its own work class and cause label so audits can tell the two apart.
 - **Step (guide):** Generate issues and tasks, classify, prioritize, estimate. This requires a different skill than classifying defects or enhancements, because refactoring and KTLO usually have no direct customer value.
 - **Output queue:** Ready for implementation.
+
+Improvement observations and value gating:
+
+- Nit-picks and improvement ideas discovered during work are stored as structured observations in the memory of the cited source file, not as tracker chores. A scheduled review step (monthly by default, quarterly optional) scans these observations, removes stale/already-fixed entries, and promotes only coherent groups whose benefit clears the system's measured resolution overhead.
+- Classification can reject work as not worth the estimated effort against that measured overhead (which adapts automatically as the system's own runs/requests/cost change). Rejected items park in `low-value-candidates`; a scheduled review groups related candidates into one complete work order when the aggregate value clears the bar. This is not a concurrency or WIP cap; capacity remains a business decision through model request limits.
+- Unrelated findings discovered during research are filed as separate issues (or memory observations) rather than subtasks of the current work order; a task is one complete work order without a todo list of tracker subtasks.
 
 Requirements:
 
@@ -527,7 +538,7 @@ The project memory is a repository that lets agents navigate quickly to relevant
 - A short entry document serves as a table of contents that points to the detailed documents. Agents load details on demand instead of loading everything.
 - An agent can add a memory entry during any step. Relevant entries are provided to an agent at the start of a step.
 - The memory is versioned together with the code base and changed through the same review process. Each entry records its source (task, step run) and date.
-- A scheduled step checks the memory against the code and corrects or removes entries that are out of date. It can also consolidate entries or rephrase them to reduce their context impact.
+- A scheduled step checks the memory against the code and corrects or removes entries that are out of date. It can also consolidate entries or rephrase them to reduce their context impact. File-scoped improvement observations are memory entries consumed by that scheduled review: it removes stale entries and promotes or ignores them, so observation locations need not be kept current between runs.
 - Old closed work items are summarized, so that history stays searchable without filling an agent's context.
 
 ## 8. Interfaces
@@ -575,7 +586,7 @@ See the [implementation plan and milestone tests](Appendix%20B%20Implementation%
 - Import each actionable TODO entry, including its context, into Beads as an **unclassified internal issue**. Retrying an import of the same entries must not create duplicates. Skip only external-input processing: classify the kind, check for duplicates, reproduce defects, classify impact (indirect value for refactoring), risk, cost and priority, define done, then create tasks with dependency links for triage. No imported entry goes straight to implementation. There is no need for a scheduled refactoring producer.
 - The process runner and Coordinator manage Git worktrees, scheduling and a durable budget ledger. Use Beads for work records and project memory (`bd remember`); SQLite is the fallback if Beads is unsuitable. Use OpenCode headless, LiteLLM for Copilot and local Strata, and self-hosted Langfuse for traces. Record hand-overs and retrospectives. Run definition of done and verification under models different from the implementer, including on fallback.
 - One shared Chufu budget covers defects, enhancements, imported refactoring, diagnostics, review and rework. No class reservation or Sofa-self budget in this milestone. Strata handles one request at a time and shares CPU and memory with the runner; meter its tokens and iterations locally. The operator supplies spending limits and the six Copilot variants (two per price tier) with rates before activation.
-- Protect tests, implement, run checks, verify each criterion, then review. Correct pre-review failures in the same workspace; a failed review or merge check sends the **same task** to urgent rework. Every corrective round, even a test-only change, uses one of the task's risk-based allowance. At exhaustion park for operator review. Agent iterations within a step are a separate cost-band limit.
+- Protect tests, implement, run checks, verify each criterion, then review. Correct candidate pre-review failures in the same workspace; a failed review or merge check sends the **same task** to urgent rework. Every candidate correction uses one of the task's risk-based allowance; at exhaustion the referee decides and then the item parks for operator review. Provider/gateway/timeout/output-contract failures never use that allowance, and guard/test-only repair has no fixed budget: it stays with `protect-tests`, preserves the worktree/branch, never parks in `failed-work`, and opens a human gate when failure states stop progressing. Agent iterations within a step are a separate cost-band limit.
 - Record a required decision or risk approval as a manual Beads gate. Record the question, owner, deadline and answer; release the worker slot while waiting. A timeout parks the item and never grants approval. The operator can answer in Beads; other eligible work continues without an inbox or an expert agent.
 - **Successful merge (experiment metric): Chufu builds and all unit tests pass on the candidate revision.** Record revision, commands and results. A failed, missing or partial run is not success. No Codeberg PR, push, hosted CI, batch bisection or deployment is required to count it. Earlier review and approval gates are still prerequisites. The exact local checks are in the [M1 profile](Project%20Configuration/process.mvp.yaml).
 
