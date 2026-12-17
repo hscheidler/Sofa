@@ -227,6 +227,36 @@ class StrictVerifiedCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "f.py:1-3", strict=True), "")
 
 
+class DocstringStrictCase(unittest.TestCase):
+    """C7: docstrings name the strict switch and which skips become refusals."""
+
+    def test_docstrings_name_strict_and_the_refusing_skips(self):
+        import sofa.citations as citations_module
+
+        module_doc = citations_module.__doc__ or ""
+        self.assertIn("``strict=True`` turns the skips", module_doc)
+        self.assertIn("an unreadable source and an unparseable one", module_doc)
+        self.assertIn("an unreadable file is a skip,", module_doc)
+        resolve_doc = resolve.__doc__ or ""
+        self.assertIn(
+            "``strict`` decides what a check that cannot be made means", resolve_doc
+        )
+        self.assertIn(
+            "unreadable or unparseable source is a skip; in strict mode it is a refusal",
+            resolve_doc,
+        )
+
+
+class NoGateSymbolCase(unittest.TestCase):
+    """C8: the change stays in the scanner; no citation_gate symbol here."""
+
+    def test_no_citation_gate_symbol_is_introduced(self):
+        import sofa.citations as citations_module
+
+        self.assertFalse(hasattr(citations_module, "citation_gate"))
+        self.assertTrue(callable(citations_module.resolve))
+
+
 class ReadFailureCase(unittest.TestCase):
     def test_read_failure_degrades_to_skip(self):
         tree = _make_tree({"f.py": "a\nb\nc\n"})
