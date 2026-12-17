@@ -365,11 +365,12 @@ def result(text, bundle):
 def _tree_checked_output(checked, pin, item, value, context, tree):
     """Call `checked_output` with the snapshot tree when it declares that keyword.
 
-    This change is bounded to runner.py, and planning.checked_output may not declare `tree` yet: an undeclared
-    keyword raises TypeError, which is not the ValueError the corrective loop re-asks, so every research
-    planning step would fail as soon as a snapshot is mounted. Forward `tree` only to a callee that declares it
-    (or takes **kwargs, as a patched double does) and keep the four-argument call otherwise
-    (tests/sofa/test_planning.py:57, tests/sofa/test_output_contract.py:46-52).
+    Forward `tree` only to a callee that declares it (or takes **kwargs, as a patched double does). This change
+    is bounded to runner.py and planning.checked_output may not declare the keyword yet: an undeclared keyword
+    raises TypeError, which is not the ValueError the corrective loop re-asks, so every research planning step
+    would fail as soon as a snapshot is mounted. Caller compatibility belongs to validate_step's `tree=None`
+    default, never to this branch (tests/sofa/test_planning.py:57,
+    tests/sofa/test_output_contract.py:46-52).
     """
     try:
         parameters = dict(inspect.signature(checked).parameters)
@@ -388,11 +389,12 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
     (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
-    ValueError so the research loop re-asks it in-context instead of failing the step. `tree` stays optional
-    with a None default so a caller passing the five original arguments keeps working
+    ValueError so the research loop re-asks it in-context instead of failing the step.
+
+    `tree` keeps a None default: a caller passing the five original arguments stays green
     (tests/sofa/test_runner.py:1028-1029, tests/sofa/test_planning.py:57,
-    tests/sofa/test_output_contract.py:46-52); `_tree_checked_output` forwards the tree only to a
-    checked_output that declares the keyword, so the four-argument callers keep their call shape.
+    tests/sofa/test_output_contract.py:46-52), and `_tree_checked_output` decides whether the callee accepts
+    the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
