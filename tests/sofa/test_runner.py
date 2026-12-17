@@ -1029,6 +1029,81 @@ class AccountingTests(unittest.TestCase):
         out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
         self.assertEqual(out["design"], "Define the trigger graph")
 
+    def test_the_final_block_fails_after_the_corrective_budget_is_spent(self):
+        # C1/C4 sensor for the delegated final block. Dispatch's closing planning check must surface the
+        # checked_output refusal as ValueError (validate_step's conversion), the corrective loop must
+        # re-ask the slip while budget lasts (gateway.py catches ValueError only), and the spent-budget
+        # final answer must fail the step without another re-ask. Red at base: the inline final block
+        # raises bare diwan.Refused for the same text.
+        from unittest.mock import Mock
+
+        import hashlib
+
+        from sofa.gateway import local_json
+        from sofa.runner import dispatch
+
+        route = {**FREE, "max_output_tokens": 10000}
+        bad = json.dumps({**answer(), "design": "  "})
+        rounds, asks = [], []
+
+        def infer(request, route_, messages, cap, **kwargs):
+            rounds.append(len(messages))
+            asks.append(" ".join(m.get("content") or "" for m in messages if m.get("role") == "user"))
+            if len(rounds) == 1:
+                call = {"id": "call-1", "type": "function", "function": {"name": "inspect_source",
+                        "arguments": json.dumps({"command": "ls", "then_answer": True})}}
+                return request, route_, 5, 5, [dict(finish_reason="tool_calls",
+                                                    message=dict(role="assistant", tool_calls=[call]))]
+            return request, route_, 5, 5, [dict(finish_reason="stop",
+                                                message=dict(role="assistant", content=bad))]
+
+        def transport(**kwargs):
+            body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
+                                 {"model": kwargs["model"], "max_tokens": 64,
+                                  "messages": [{"role": "user", "content": "Go."}]}, 5)
+            return body["choices"][0]["message"]["content"]
+
+        gateway = Mock(infer=infer)
+        bundle = {"step": "design", "process": "internal-intake", "queue": "fixture", "next": None,
+                  "version": "fixture", "skill": "fixture", "skill_version": "fixture", "tokens": 100000,
+                  "iterations": 8, "allowance": 2, "source_path": "fixture", "reserve_usd": 0,
+                  "prompt": "Define done.", "routes": [route],
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
+                                      min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
+        row = {"status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Delegate the final block", "description": "fixture description",
+               "labels": ["sofa:q-fixture"],
+               "metadata": {"sofa": {"schema_version": 1, "next_step": "design",
+                                     "source": {"path": "fixture", "revision": "0" * 40,
+                                                "entry_sha256": hashlib.sha256(
+                                                    b"fixture description").hexdigest()}}}}
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'),
+              patch("sofa.runner.planning_input", return_value=""),
+              patch("sofa.planning.step_context", lambda *args, **kwargs: {}),
+              patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": ""}, True))):
+            with self.assertRaisesRegex(ValueError, "missing text: design"):
+                dispatch(self.ledger, FakeStore(row), Mock(), gateway, bundle, routes=[route],
+                         output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=transport, owned=("task", PROJECT_ACTOR))
+        self.assertEqual(len(rounds), 4)   # tool round + two corrective re-asks; the failure is not re-asked
+        self.assertTrue(any("was rejected" in text and "missing text: design" in text for text in asks[1:]))
+        with self.ledger.transaction() as db:
+            run_id, state = db.execute("SELECT id, state FROM runs").fetchone()
+        self.assertNotEqual(state, "done")
+        usage = self.ledger.usage(run_id)
+        self.assertEqual(len(usage), 4)
+        self.assertTrue(all(row["state"] == "settled" for row in usage))
+
+    def test_checked_output_keeps_one_call_site_inside_validate_step(self):
+        # C3 sensor: the delegation leaves exactly one checked_output import and one call in runner.py,
+        # both inside validate_step, so the corrective loop and the final answer share one policy copy.
+        # Red at base: dispatch still carries its own inline import + call of checked_output.
+        text = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("from .planning import checked_output"), 1)
+        self.assertEqual(text.count("checked_output("), 1)
+        self.assertGreater(text.index("checked_output("), text.index("def validate_step"))
+
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
         # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
