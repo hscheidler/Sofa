@@ -1,3 +1,5 @@
+"""Delivery sandbox drills. Host-only; operator accepted residual risk."""
+
 import unittest
 
 from m12_sandbox import sandbox_case

@@ -134,6 +134,9 @@ class ReviewResumeLoudFailureGuard(unittest.TestCase):
         text = (TESTS / "m12_sandbox.py").read_text(encoding="utf-8")
         self.assertIn("sys.exit('review-evidence.json missing for ' + sys.argv[1])", text,
                       "the stage must exit loudly naming the pattern when the mandatory record is absent")
+        self.assertIn("if not rc and sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):",
+                      text,
+                      "the mandatory-record check must run only for a green drill")
         self.assertIn("sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review)", text,
                       "delivery_conformance.py must be pinned as the pattern that must emit the record")
 

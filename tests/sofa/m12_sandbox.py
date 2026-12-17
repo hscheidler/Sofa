@@ -25,6 +25,9 @@ REVIEW_RECORD_KEYS = ("kind", "perspectives", "replayed", "totals")
 
 def checked_review(record, pattern):
     """The forwarded review record, refused loudly (naming the pattern) when its shape drifts."""
+    if not isinstance(record, dict):
+        raise SystemExit("review evidence for " + pattern + " must be a JSON object, saw "
+                         + type(record).__name__)
     if set(record) != set(REVIEW_RECORD_KEYS):
         raise SystemExit("review evidence for " + pattern + " must carry exactly "
                          + ", ".join(REVIEW_RECORD_KEYS) + "; saw " + ", ".join(sorted(record)))
