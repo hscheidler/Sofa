@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
-  "rev": 19,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 20,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "78613835a825bdafd6d41e05",
@@ -13,9 +13,9 @@
   "labels": [
     "sofa:task-sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T11:14:57Z",
+  "updated": "2026-12-17T11:16:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,7 +92,7 @@
         "src/sofa/triggers.py:167-171",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "6aba2b93f2e54ad88ea5b01e6c95e53a",
       "approval_required": false,
       "impl": {
@@ -309,7 +309,7 @@
           "test_monthly_cadence_is_a_note_not_an_interval_key",
           "test_named_schedule_entries_parse_non_inert_with_unique_names"
         ],
-        "protection_head": "2555d040b4c7e69b6e864a73353a1d4f2f4db425",
+        "protection_head": "ab4d9e686f37bf1c169134a66e340fbd3525b2f7",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2036,22 +2036,27 @@
             "criterion": "c3",
             "path": "tests/sofa/test_triggers.py",
             "case": "tests.sofa.test_triggers.QualityScanScheduleGuardTests.test_named_schedule_entries_parse_non_inert_with_unique_names",
-            "wrong_change": "a new schedule entry added without at, or with unquoted at (YAML 1.1 reads 01:00 as sexagesimal int 60), or a duplicate name: parse_triggers marks it inert, emits trigger.unconfigured, and the named-entry set mismatches",
-            "evidence": "differential: case fails on reverted tree (scheduling.triggers holds only the inert unnamed producer entry: len(parsed)==1, names absent) and passes at head with the three entries; no mutation preimage copied, post-implement config does not exist yet"
+            "wrong_change": "a new schedule entry lands without at, with an unquoted at (YAML 1.1 reads 01:00 as sexagesimal 60), with a duplicated name, or with the three named scans dropped: parse_triggers marks the entry inert, emits trigger.unconfigured, and the named-entry set/at/processes assertions fail",
+            "evidence": "differential proof already executed and passing: the case fails with the implementation reverted to 2555d040b4c7 (schedule set holds only the inert unnamed producer entry, so len(parsed)==1 and the named-name set mismatches) and passes at head ab4d9e68 where the three named entries parse non-inert with at set; case already present at head from the prior protection pass, so this run adds no edit"
           },
           {
             "criterion": "c4",
             "path": "tests/sofa/test_triggers.py",
             "case": "tests.sofa.test_triggers.QualityScanScheduleGuardTests.test_monthly_cadence_is_a_note_not_an_interval_key",
             "wrong_change": "monthly cadence written as every: 30d or a new month key on a schedule entry, or _INTERVAL_UNITS widened beyond s/m/h/d (src/sofa/triggers.py:139)",
-            "evidence": "differential: case fails on reverted tree (the three names absent from the schedule set) and passes at head; pins note-beside-at, key set <= {kind,at,name,processes,note}, unit map exactly {s,m,h,d}, and interval entry improvement-review/30d untouched"
+            "evidence": "differential proof already executed and passing: the case fails at the reverted tree (the three names absent from the schedule set) and passes at head; it pins note-beside-at, key set <= {kind,at,name,processes,note}, the unit map exactly {s,m,h,d} with d=86400, and the untouched improvement-review/30d interval entry"
           },
           {
             "criterion": "c9",
             "path": "tests/sofa/test_triggers.py",
             "case": "tests.sofa.test_triggers.TriggerParserTests.test_parses_interval_schedule_condition_event_manual",
-            "wrong_change": "TRIGGER_KINDS gains or loses a kind, or REQUIRED_TIME drops interval->every / schedule->at, or the unknown-kind raise is removed",
-            "evidence": "inventory case already pins the exact five-kind set and the REQUIRED_TIME mapping; tests.sofa.test_triggers.TriggerParserTests.test_unknown_trigger_kind_is_rejected pins the raise; both pass at base and head, so referenced, not duplicated"
+            "wrong_change": "TRIGGER_KINDS gains or loses a kind, REQUIRED_TIME drops interval->every or schedule->at, or the unknown-kind raise is removed (src/sofa/triggers.py:33-42)",
+            "evidence": "existing inventory case referenced, not duplicated: it pins the five-kind set, the REQUIRED_TIME mapping and the parsed fields; tests.sofa.test_triggers.TriggerParserTests.test_unknown_trigger_kind_is_rejected pins the raise. The prior differential proof came back weak because this task must not touch src/sofa/triggers.py, so the case passes at both base and head by design and a config revert cannot discriminate; the exact head preimage below is the proof: removing schedule from REQUIRED_TIME fails the case's REQUIRED_TIME assertion, so any implement edit to the vocabulary turns red",
+            "mutation": {
+              "path": "src/sofa/triggers.py",
+              "old": "REQUIRED_TIME: dict[str, str] = {\"interval\": \"every\", \"schedule\": \"at\"}",
+              "new": "REQUIRED_TIME: dict[str, str] = {\"interval\": \"every\"}"
+            }
           }
         ],
         "implement_head": "ab4d9e686f37bf1c169134a66e340fbd3525b2f7",
