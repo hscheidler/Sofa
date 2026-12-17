@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-55f8455a48c57ee20dd0799e7e0edd60",
-  "rev": 26,
+  "rev": 29,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b88ae840aadc341d1c526196",
-    "expires": 1797460380.6260757
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-55f8455a48c57ee20dd0799e7e0edd60",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-referee",
-    "sofa:deferred:implement.referee:1"
+    "sofa:deferred:implement.referee:1",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T21:33:12Z",
+  "updated": "2026-12-16T23:19:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -128,7 +124,7 @@
         "config/skills/review/review-change-coordinator/SKILL.md:32-48",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "referee",
+      "next_step": "protect-tests",
       "released_by": "472437c96f59426282ed3da3752a8eaa",
       "approval_required": false,
       "impl": {
@@ -1585,7 +1581,7 @@
           "tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused"
         ],
         "test_inventory_revision": "a1873588b07f380b7dbf78ea3fab741f057a83dd",
-        "corrections": 4,
+        "corrections": 2,
         "last_correction": "guard proof failed: C1 no consumer, producer or probe of the retired dedupe key at candidate revision (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
         "guard_pending": "unit-tests: FAIL: test_no_file_in_src_tests_config_carries_the_retired_dedupe_key (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key) | AssertionError: Lists differ: ['/home/vscode/devtools/state/sofa/project[134 chars].py'] != [] | FAILED (failures=1)",
         "pending_guard_cases": [
@@ -1753,11 +1749,23 @@
         ],
         "guard_rejections": [],
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: guard proof failed: C1 no consumer, producer or probe of the retired dedupe key at candidate revision (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
-          "resume": "protect-tests",
-          "round": 1
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Implementation is not the failure: base green at fb95d973 (lint, types, 1179 tests) and criteria C2-C6 hold executed passing guard proofs. Only C1 proof is weak: recorded detail says the suite failed, but not on the guard's own case. RetiredDedupeKeyScanTests reads promote.py by repo-root path from Path(__file__).parents[2]; under the C1 mutation the suite failure came from other cases (FollowupRevisionAnchorTests raising Refused), so the scan never saw the mutated copy. Root cause: the scan guard targets a path the mutation harness does not mutate, so it detects nothing itself; fixable at the protect-tests cursor without widening permissions, not a criteria or code gap.",
+            "instruction": "Rework RetiredDedupeKeyScanTests in tests/sofa/test_promote.py to scan the source of the loaded module (for example Path(promote.__file__).read_text() or inspect.getsource) instead of a repo-root file read, so the case itself fails under the recorded C1 mutation, then rerun its guard proof.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: guard proof failed: C1 no consumer, producer or probe of the retired dedupe key at candidate revision (tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_no_file_in_src_tests_config_carries_the_retired_dedupe_key, src/sofa/promote.py): the suite failed, but not on the guard's own case | criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
+            "at": "2026-12-16T22:18:43Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Implementation is not the failure: base green at fb95d973 (lint, types, 1179 tests) and criteria C2-C6 hold executed passing guard proofs. Only C1 proof is weak: recorded detail says the suite failed, but not on the guard's own case. RetiredDedupeKeyScanTests reads promote.py by repo-root path from Path(__file__).parents[2]; under the C1 mutation the suite failure came from other cases (FollowupRevisionAnchorTests raising Refused), so the scan never saw the mutated copy. Root cause: the scan guard targets a path the mutation harness does not mutate, so it detects nothing itself; fixable at the protect-tests cursor without widening permissions, not a criteria or code gap.",
+          "instruction": "Rework RetiredDedupeKeyScanTests in tests/sofa/test_promote.py to scan the source of the loaded module (for example Path(promote.__file__).read_text() or inspect.getsource) instead of a repo-root file read, so the case itself fails under the recorded C1 mutation, then rerun its guard proof.",
+          "decision": "retry",
+          "paths": []
         }
       }
     }

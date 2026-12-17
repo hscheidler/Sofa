@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-149376b75bc2f7eb9c27fd8a39b1671c",
-  "rev": 153,
+  "rev": 155,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "52540e4c74ddb23a6e30288c",
+    "expires": 1797471865.2218792
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-149376b75bc2f7eb9c27fd8a39b1671c",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T15:17:04Z",
+  "updated": "2026-12-17T00:46:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -120,7 +124,7 @@
         "tests/sofa/test_define_done_surface.py",
         "tests/sofa/test_citation_gate.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "26d046dd7f0f47a9a534115acc340c94",
       "approval_required": false,
       "decision": {
@@ -484,7 +488,7 @@
           ],
           "passed": true
         },
-        "protection_head": "538e83ab87ab3e96b15cfc635e54367a69ef18e7",
+        "protection_head": "62875de17193004c4278eb37d30086bdb36f83c8",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1629,19 +1633,19 @@
               "old": "    if step in GATED_STEPS and not tree:\n        raise Refused(CITATION_TREE_REQUIRED)\n    m = item[\"metadata\"][\"sofa\"]",
               "new": "    m = item[\"metadata\"][\"sofa\"]"
             },
-            "evidence": "Preimage matches head exactly once (raise appears once). Mutant: gated step with tree=None falls through to citation_gate(None,...); resolve(None,...) returns '' so no refusal is raised, define-done proceeds and plan-tasks proceeds, so assertRaises(Refused) fails for both subTests. Note: C0's literal pre-implementation observable ('both fixture modules refuse') was superseded by the design decision to wire the fixture callers with seeded trees (tests/sofa/test_planning.py:86-104, tests/sofa/test_define_done_surface.py:27-63) while keeping one explicit unwired case asserting the fail-closed message; that surviving contract is exactly this registered case, so C0 is protected by reference, no duplicate added."
+            "evidence": "Preimage matches head exactly once (checked_output gate arm). Mutant: tree=None falls through to citation_gate(None,...); resolve(None) answers '' so no refusal; define-done and plan-tasks both return output, so assertRaises(Refused) fails for both subTests. C0's literal pre-implementation observable was superseded by the design decision to wire the fixture callers with seeded trees (tests/sofa/test_planning.py:86-104, tests/sofa/test_define_done_surface.py:27-63) while keeping one explicit unwired case asserting the fail-closed message; that surviving contract is exactly this registered case, so C0 is protected by reference, no duplicate added."
           },
           {
             "criterion": "C1-in-tree",
             "path": "src/sofa/planning.py",
             "case": "tests.sofa.test_planning.CitationGateTests.test_a_design_citation_resolving_against_the_seeded_tree_is_accepted_with_text_unchanged",
-            "wrong_change": "the snapshot bound to the step never reaches the gate (explicit tree argument ignored by bound_tree), so a citation that resolves against the seeded tree is refused as fail-closed instead of accepted with design text unchanged",
+            "wrong_change": "the snapshot bound to the step never reaches the gate (bound_tree ignores the explicit tree argument), so a citation resolving against the seeded tree is refused fail-closed instead of accepted with design text unchanged",
             "mutation": {
               "path": "src/sofa/planning.py",
               "old": "    if tree is not None:\n        return tree\n    for holder in (pin, ctx):",
               "new": "    for holder in (pin, ctx):"
             },
-            "evidence": "Preimage matches head exactly once (bound_tree's explicit-argument branch). Mutant: tree kwarg dropped, pin/ctx hold no 'tree', bound_tree returns None, checked_output raises Refused(CITATION_TREE_REQUIRED); the acceptance case expects output with design text unchanged, so it fails. Caught only by acceptance cases: gate-removal mutants keep this case green, which is why the case pins over-blocking, not under-blocking."
+            "evidence": "Preimage matches head exactly once (bound_tree explicit-argument branch). Mutant: tree kwarg dropped, pin/ctx hold no 'tree', bound_tree returns None, checked_output raises CITATION_TREE_REQUIRED; the acceptance case expects output with design text unchanged, so it fails. Caught only by acceptance cases: gate-removal mutants keep this case green, which is why it pins over-blocking, not under-blocking."
           },
           {
             "criterion": "C2-absent",
@@ -1653,7 +1657,7 @@
               "old": "    for value in texts:\n        refusal = resolve(tree, value)\n        need(not refusal, refusal)",
               "new": "    for value in texts:\n        resolve(tree, value)"
             },
-            "evidence": "Preimage matches head exactly once (refuse_unresolved body). Mutant: resolver still called, refusal message discarded, need() never raised; the case asserts Refused with the absent-path message and gets none, so it fails. The case carries C2: the resolver's own message names the missing path, not a generic refusal."
+            "evidence": "Preimage matches head exactly once (refuse_unresolved body). Mutant keeps the resolver call, discards the refusal message, never raises; the case asserts Refused with the absent-path message and gets none, so it fails. Carries C2: the resolver's own message names the missing path, not a generic refusal."
           },
           {
             "criterion": "C3-criterion",
@@ -1665,7 +1669,7 @@
               "old": "        citation_gate(tree, [output[\"design\"]])\n        citation_gate(tree, _criterion_texts(defined))",
               "new": "        citation_gate(tree, [output[\"design\"]])"
             },
-            "evidence": "Preimage matches head exactly once: the design-scan line is unique to the define-done branch, so only the criterion scan is dropped. Mutant: the case's design cites src/sofa/planning.py:418 (resolves in the seeded tree), the artifact src/absent.py is no longer scanned, no Refused is raised, assertRaises fails. The separate-scan structure (comment at planning.py define-done branch) makes design-scan and criterion-scan mutants independently catchable, matching the case pair."
+            "evidence": "Preimage matches head exactly once: the design-scan line is unique to the define-done branch. Mutant: the case's design cites src/sofa/planning.py:418, which resolves in the seeded tree; the artifact src/absent.py is no longer scanned, no Refused is raised, assertRaises fails. The separate-scan structure (comment at the define-done branch) makes design-scan and criterion-scan mutants independently catchable; the case pair test_a_criterion_artifact_is_refused_when_the_design_cites_nothing also dies under this mutant."
           },
           {
             "criterion": "C4-touchpoint",
@@ -1677,7 +1681,19 @@
               "old": "        citation_gate(tree, _task_texts(output[\"tasks\"]))\n        citation_gate(tree, _criterion_texts(defined))",
               "new": "        citation_gate(tree, _criterion_texts(defined))"
             },
-            "evidence": "Preimage matches head exactly once (_task_texts call appears once). Mutant: the case's task touchpoint docs/absent.md is unscanned, the remaining criterion scan sees no citation (artifact 'planning module' has no path token), no Refused, assertRaises fails. Also kills test_a_plan_task_title_is_refused_when_its_touchpoints_are_clean, pinning title/description scanning separately from touchpoints."
+            "evidence": "Preimage matches head exactly once (the _task_texts call appears once). Mutant: the case's touchpoint docs/absent.md is unscanned; the remaining criterion scan sees no path token (artifact 'planning module' has none), no Refused, assertRaises fails. Also kills test_a_plan_task_title_is_refused_when_its_touchpoints_are_clean, pinning title/description scanning separately from touchpoints."
+          },
+          {
+            "criterion": "C9-gap-confirmed",
+            "path": "src/sofa/planning.py",
+            "case": "tests.sofa.test_citation_gate.CitationGateTests.test_a_gated_step_called_without_a_tree_refuses_with_the_documented_message",
+            "wrong_change": "the C9 gap returns: the gate is disarmed (no step is gated), so a design or plan passes unchecked with no snapshot instead of failing closed \u2014 'the gate is absent, not merely unbound' no longer holds",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "GATED_STEPS = frozenset({\"define-done\", \"plan-tasks\"})",
+              "new": "GATED_STEPS = frozenset()"
+            },
+            "evidence": "C9's check ran at the base revision only: grep 'citations|resolve(' src/sofa/planning.py found no match at base 19f8318, proving the gate absent, not unbound (citations.py:51 resolve() already existed). The merge makes that grep match by design \u2014 the local import in refuse_unresolved IS the change \u2014 so the literal 'no match' expectation can never hold at head and no executable case can assert it. Head descendant of the criterion: the gate is armed for both gated steps. Mutant empties GATED_STEPS (preimage matches head exactly once): the fail-closed arm is dead, resolve(None) refuses nothing, both subTests receive output instead of Refused, and the registered no-tree case fails for both steps. Case referenced from the inventory; no duplicate added."
           }
         ],
         "implement_head": "62875de17193004c4278eb37d30086bdb36f83c8",

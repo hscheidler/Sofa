@@ -21,7 +21,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker
+from .implement import Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -240,12 +240,60 @@ class Promoter(Worker):
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
+    def stale_guards_at_head(self, guards, tree, head):
+        """Mark each guard whose declared mutation preimage is absent at head.
+
+        A guard is a regression sensor, and its ``mutation`` declares the wrong change that must make the
+        guard's case fail. The preimage is a literal of the file that mutation edits, so a change which already
+        rewrote that literal leaves the declared wrong change unapplicable: the guard is stale against this head
+        and a reader must be told which head it was declared at, plus the head text to copy, instead of reading
+        the guard as a live sensor. An absent or unreadable file cannot hold the preimage either, so it is stale
+        too with its own note. A guard with no executable {path,old,new} mutation carries nothing to check here.
+        """
+        annotated = []
+        for guard in guards or []:
+            if not isinstance(guard, dict):
+                annotated.append(guard)
+                continue
+            guard = dict(guard)
+            for key in ("stale", "head_excerpt", "stale_against"):
+                guard.pop(key, None)
+            mutation = guard.get("mutation")
+            raw = mutation.get("path") if isinstance(mutation, dict) else None
+            old = mutation.get("old") if isinstance(mutation, dict) else None
+            path = touchpoint_path(raw) if isinstance(raw, str) and raw.strip() else ""
+            if not (isinstance(old, str) and old and path and not path.startswith("/")
+                    and ".." not in path.split("/")):
+                annotated.append(guard)
+                continue
+            fp = Path(tree) / path
+            try:
+                content = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
+            except (OSError, UnicodeDecodeError):
+                content = None
+            if content is not None and old in content:
+                annotated.append(guard)
+                continue
+            excerpt = line_excerpt(content, "%s:1-20" % path) if content is not None else ""
+            # A readable file can still yield no excerpt (it is empty, or every line is blank), and telling the
+            # reader it is unreadable sends the re-declaration against a file state that is not the one at head.
+            note = ("no readable `%s` at head %s" % (path, head or "unknown") if content is None
+                    else "no content in `%s` at head %s" % (path, head or "unknown"))
+            guard["head_excerpt"] = excerpt or note
+            guard["stale"] = True
+            guard["stale_against"] = head or ""
+            annotated.append(guard)
+        return annotated
+
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        if impl.get("guards"):
+            # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head)
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -452,6 +500,17 @@ class Promoter(Worker):
                 ident = bead.get("id") if isinstance(bead, dict) else bead
                 lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
                                                   (" — `%s`" % ident) if ident else ""))
+        stale = [g for g in (m.get("impl") or {}).get("guards") or []
+                 if isinstance(g, dict) and g.get("stale")]
+        if stale:
+            lines += ["", "Stale guard(s): the declared mutation preimage is absent at head, so the guard no "
+                      "longer guards this change and must be re-declared against it."]
+            for g in stale:
+                mutation = g.get("mutation") if isinstance(g.get("mutation"), dict) else {}
+                lines.append("- **%s** (%s) `%s` is stale against `%s` (guard `%s`): %s" % (
+                    g.get("case"), g.get("criterion"), mutation.get("path") or g.get("path"),
+                    g.get("stale_against") or review.get("head") or "head", g.get("path"),
+                    " ".join(str(g.get("head_excerpt") or "").split())[:600]))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
