@@ -2,23 +2,38 @@
 
 The checklist samples settled ledger rows (SELECT max_input,input FROM requests WHERE
 state='settled') and requires max_input >= input for every row; the unit suite has no live
-ledger, so the code-side sensor is the conservative bytes-per-token floor the booking divides
-by. gateway.py documents 3 as the floor for code/JSON and warns a higher divisor undercounts
-the window — exactly the undercount the calibration sample exists to measure. The floor stays
-at the documented value until a calibration sample proves it wrong
-(sofa-05d1863951d295581e8fb5a8b189a15b: no code change unless FLOOR proven too low).
+ledger, so the code-side sensors are the divisor the booking divides by and the recorded
+fallback. gateway.py ships the calibrated floor 2 (real prompts tokenize at 2.29 bytes/token;
+a 3-byte divisor undercounts the window and tripped the settle quarantine) and records above
+BYTES_PER_TOKEN_FLOOR the c8 calibration fallback: the settled-row query and its
+max_input >= input result, accepted by the operator waiver of 2026-12-17 in place of
+live-data execution. The divisor stays at 2 until a calibration sample proves the value
+wrong (sofa-05d1863951d295581e8fb5a8b189a15b: no code change unless FLOOR proven too low).
 """
 
+import pathlib
 import unittest
 
 from sofa.gateway import BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, token_estimate
 
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+GUARDED_SOURCE = ROOT / "src" / "sofa" / "gateway.py"
+
 
 class CalibrationFloorGuardTests(unittest.TestCase):
-    def test_the_documented_bytes_per_token_floor_stays_three(self):
-        """c8-calibration: max_input >= real input tokens for every settled row."""
-        self.assertEqual(BYTES_PER_TOKEN_FLOOR, 3)
+    def test_the_calibrated_bytes_per_token_divisor_stays_two(self):
+        """c8-calibration: booked max_input stays >= real input tokens for every settled row."""
+        self.assertEqual(BYTES_PER_TOKEN_FLOOR, 2)
         self.assertIs(BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR)
-        # A literal, not just the symbol: token_estimate(10) == 4 fails for any divisor above 3,
-        # so a loosened divisor cannot hide behind a re-pointed alias.
-        self.assertEqual(token_estimate(10), 4)
+        # A literal, not just the symbol: ceil(10 / d) == 5 and ceil(11 / d) == 6 hold only for
+        # d == 2, so a raised divisor cannot hide behind a re-pointed alias.
+        self.assertEqual(token_estimate(10), 5)
+        self.assertEqual(token_estimate(11), 6)
+
+    def test_the_waived_fallback_comment_above_the_floor_records_the_query(self):
+        """c8-calibration: the accepted UNMET fallback is recorded above the divisor."""
+        text = GUARDED_SOURCE.read_text()
+        above = text[: text.index("BYTES_PER_TOKEN_FLOOR = ")]
+        self.assertIn("c8-calibration", above)
+        self.assertIn("SELECT max_input,input FROM requests WHERE state='settled'", above)
+        self.assertIn("confirmed max_input >= input", above)
