@@ -1,15 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-nic3vrh3h3vsqdku",
-  "rev": 2,
+  "rev": 28,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1",
+    "sofa:deferred:enhancement.plan-tasks:1"
   ],
-  "updated": "2026-12-16T15:04:01Z",
+  "updated": "2026-12-16T18:22:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,8 +30,141 @@
         "severity": "minor",
         "attribution": "pre-existing-unrelated",
         "location": "src/sofa/decisions.py tick deadline branch (unchanged context lines carried verbatim from base eeb6eee)"
-      }
+      },
+      "research_carry": "- `cd /source && sed -n '1,60p' src/sofa/decisions.py | head -5; grep -n \"deadline\" src/sofa/decisions.py | head -40; ls tests | head -50\n</parameter>\n</function >\n</parameter>\n</function` -> \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\" import argparse import fcntl import json 72: deadline = (datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\", \"+00:00\")) 78: record = dict(id=gate[\"id\"], run=run, owner=owner, question=question, deadline=deadline, 118: overdue = now >= datetime.fromisoformat(d[\"deadline\"]) 120: action, actor, answer = \"exp\n- `read_memory` -> ",
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Reporter's ask: file standalone diagnostic item adding positive expiry guard for decisions.tick. No behavior deviation reported, so not defect; it is added test capability.\nVerified at checkout revision eeb6eee (== item source revision): tick deadline branch exists at src/sofa/decisions.py:232-234, calls decide(...,'expired','sofa-deadline',...) for sofa:waiting items past deadline; expired path sets notification at src/sofa/decisions.py:120 and drops sofa:waiting label (src/sofa/decisions.py:126 area).\nReporter claim 'no expiry-driving tick case' conflicts with what I found: tests/sofa/planning_conformance.py:177-182 drives tick(store, deadline+1s), asserts state expired, notification recipient operator, and second tick empty. Present already at base per `git show eeb6eee:tests/sofa/planning_conformance.py` (lines 179,182).\nReporter claim true for the unit-test layer: tests/sofa/test_decisions.py has 5 tests (lines 32,40,48,66,80), none calls tick or expiry.\nplanning_conformance.py is not matched by the default check pattern test_*.py (conventions note: unittest discover -p \"test_*.py\"); it runs via sandboxes tests/sofa/m13_sandbox.py:8 and is protected by tests/sofa/test_suite_integrity.py:118.\nUnknown: head revision 604a636c absent (`git rev-parse --verify 604a636c` -> ABSENT) and no origin/sofa/task-sofa-ca3aeca83... ref (NOBRANCH), so reporter's head inventory and the three new fixtures could not be inspected.",
+      "step_runs": [
+        "7087969d7d594d0cbd7bcb47ca0e6eee",
+        "f8a82c4f972c481b8fd26022a10ca4f4",
+        "6eb2eabd437d4ee987aa7d518f02dc9e",
+        "272511608bbe41378b554a81377d5d94",
+        "6286cd2b14014dff9d139a2821856bf6",
+        "bf979642c2a14fc5bf8542e369ea01c3",
+        "b7bc0826f2904169b3f8082efe63bfe6",
+        "cb7b46e3dc0f41b2bb2cee0fb7c96611"
+      ],
+      "last_step_run": "272803260bff4fb1a0d36cbb8d6f89fb",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest matches all target different fixes. sofa-n2n7pcohz24dxenf, sofa-6knzfmjphfqxyd65, sofa-o2y4uouxbawkekz5, sofa-ijr43qfhhebgf2cw ask for damaged-record containment inside tick (guard/try-except), not a positive expiry fixture. sofa-ds4pffaghqs23d3h asks for a guard case, but for the replay branch `d.get(\"state\") != \"waiting\"`, a different branch with different failure. sofa-v6synokymga3jxen is crash-window latency, not test coverage. One contrary fact: reporter's claim 'no expiry-driving tick case' is contradicted at the conformance layer \u2014 tests/sofa/planning_conformance.py:177-182 already drives tick(store, deadline+1s), asserts state expired and operator notification; the claim holds only for tests/sofa/test_decisions.py, which has no tick test. No candidate shares the item's specific ask: positive, mutation-guarded expiry guard pinning the deadline branch at src/sofa/decisions.py:232-234.",
+        "compared": [
+          "sofa-3lc5k7n7j7gcvo3s",
+          "sofa-6knzfmjphfqxyd65",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-aixlzdqqibzushfe",
+          "sofa-ds4pffaghqs23d3h",
+          "sofa-ijr43qfhhebgf2cw",
+          "sofa-n2n7pcohz24dxenf",
+          "sofa-o2y4uouxbawkekz5",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-s3n27z4u2aacmdce",
+          "sofa-v6synokymga3jxen",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-y7vann6swcbyphg5",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "Observed: tests/sofa/test_decisions.py:32-80 has 5 tests, none calls tick; expiry only exercised in tests/sofa/planning_conformance.py:177-182, a file not matched by default discover pattern test_*.py. Expected: expiry branch pinned by a collected unit test that fails on deletion or demotion. Gap: no collected test asserts overdue waiter expires through decide with sofa-deadline notification, closed gate, dropped label.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Work adds a test guard for decisions.tick expiry, behaviour this project owns at src/sofa/decisions.py:232-234. A collected unit test that fails if the deadline branch is deleted is project test work, not another product's scope."
+      },
+      "design": "Test-only guard. Add one collected case to tests/sofa/test_decisions.py ManualGateTests. Drives open_decision then tick(store, deadline+1s). Asserts expired state, actor sofa-deadline, gate closed, sofa:waiting removed, notification + sofa:notify, second tick empty. No src change. Rejected alternative: add a source-text guard asserting code text in src/sofa/decisions.py \u2014 rejected, brittle and not the project pattern; behavioural case fails naturally when the branch is deleted because tick returns []. Rejected alternative 2: extend tests/sofa/planning_conformance.py \u2014 rejected, that layer already drives the branch (tests/sofa/planning_conformance.py:177-182); the gap is the collected unittest layer. Files touched: tests/sofa/test_decisions.py only. Boundaries: decide() semantics, src/sofa/decisions.py, gate wiring and the five existing ManualGateTests cases unchanged. Unresolved: none.",
+      "assessment": {
+        "basis": "- Branch exists. src/sofa/decisions.py:232-234, tick calls decide expired/sofa-deadline for sofa:waiting past deadline.\n- Expired path sets actor and state. src/sofa/decisions.py:117-126. Notification recipient owner. src/sofa/decisions.py:140.\n- Reporter half true. tests/sofa/test_decisions.py:32,40,48,66,80 five tests, none calls tick.\n- Reporter half false. tests/sofa/planning_conformance.py:177-182 drives tick(store, deadline+1s), asserts state expired, operator notification, second tick empty.\n- That file not matched by discover pattern test_*.py. Runs via tests/sofa/m13_sandbox.py:8. Pinned by tests/sofa/test_suite_integrity.py:112,118.\n- So gap is coverage layer, not missing coverage. Severity minor matches diagnostics/dead-test-coverage criterion. No behavior deviation, so not defect class. Test capability ask, so enhancement.\n- Risk low: one file tests/sofa/test_decisions.py, one added case, no src change, no API change.\n- Cost s: one touchpoint, no test rewrite. Boundary checked: new case is inside one existing test module, not extension beyond local coverage.\n- priority-impact: prospective only, conformance already exercises branch, no blocked workflow.\n- priority-cost: s band, one file one test, low delay cost.\n- priority-risk: low risk, readily reversible, no gate inflation.\n- Not performance. Backlog override does not apply. Not applicable key left unset.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "unknown",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one test commit in tests/sofa/test_decisions.py. No src change, no store data, no consumers affected. Evidence: proposed design is test-only, no production behavior change.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Adds collected unit guard pinning decisions.tick expiry branch. Benefit prospective: protects branch from silent deletion or demotion. Overlap: conformance layer already drives that branch, so gap is narrower than reporter states."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions.py (new ManualGateTests case, proposed name test_tick_expires_an_overdue_waiter)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter -v",
+          "expected": "Case absent now (fails: no such test). After change: passes and asserts one tick past deadline returns the waiter with state=expired, actor=sofa-deadline, gate closed, sofa:waiting dropped, notification recipient==owner, sofa:notify present, and a second tick returns [].",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:232-234 (mutation applied then reverted, not committed)",
+          "check": "delete the `elif now >= datetime.fromisoformat(d[\"deadline\"])` branch in src/sofa/decisions.py, rerun c1's command, expect failure; restore file, rerun expect pass. Record both exit statuses in handover.",
+          "expected": "c1 red with branch removed, green with branch restored \u2014 proves the guard pins the deadline branch, not the replay branch.",
+          "id": "c2",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py (existing 5 cases, lines 32-80)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions -v",
+          "expected": "All 6 cases pass (5 existing + 1 new); no existing assertion edited.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_suite_integrity.py:112-118",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_suite_integrity -v",
+          "expected": "Passes: new case lives in a top-level tests/sofa/test_*.py module matched by discover, not in HELPERS.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:336-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three exit 0, full unfiltered suite green, no new ruff/mypy diagnostic. Applies to every task.",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:177-182",
+          "check": "run the planning conformance sandbox (entry tests/sofa/m13_sandbox.py:8); exact command unconfirmed in this step \u2014 verify before relying on it",
+          "expected": "Existing expiry assertions (state expired, notification recipient operator, second tick empty) still pass; source file unchanged by this item.",
+          "id": "c6",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c6"
+          ],
+          "depends_on": [],
+          "description": "Add case test_tick_expires_an_overdue_waiter to ManualGateTests in tests/sofa/test_decisions.py.\nSetup: waiter() with label sofa:step-pending; open_decision(store, item, 'run-1', 'Approve?', {'owner':'operator','gate_seconds':3600}, 'ready-for-implementation', 'worktree'); set metadata.sofa.next_step='human-gate'; persist(add=['sofa:waiting']).\nRead deadline from store.issue(id) metadata.sofa.decision.deadline; call tick(store, datetime.fromisoformat(deadline)+timedelta(seconds=1)).\nMust hold after: tick returns exactly one record with state 'expired', actor 'sofa-deadline'; item labels lack 'sofa:waiting'; item gate status 'closed'; metadata.sofa.notification recipient 'operator', gate equal to decision id; label 'sofa:notify' present; metadata.sofa.next_step 'parked'; second tick returns [] (no replay).\nThen mutation check: delete `elif now >= datetime.fromisoformat(d[\"deadline\"])` branch at src/sofa/decisions.py:232-234, confirm c1 fails, restore file (git checkout -- src/sofa/decisions.py), confirm pass. Commit only the test file.\nNo src change; existing five cases untouched; file stays top-level test_*.py so discover collects it.",
+          "key": "t1",
+          "title": "Collected unit guard: tick expires an overdue waiter",
+          "touchpoints": [
+            "tests/sofa/test_decisions.py:20 (ManualGateTests)",
+            "src/sofa/decisions.py:232-234 (read-only, mutated then reverted)",
+            "src/sofa/decisions.py:117-141 (asserted expired path)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-529067391859c36e8a76c3a824b6a850"
+      ]
     }
   },
-  "master_sha256": "407e3c83efc8209289e4137b9f8009c0bff5e49d71307a5a82e0d54ab279fbe6"
+  "master_sha256": "407e3c83efc8209289e4137b9f8009c0bff5e49d71307a5a82e0d54ab279fbe6",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

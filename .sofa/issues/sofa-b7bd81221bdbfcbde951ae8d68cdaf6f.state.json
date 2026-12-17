@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-  "rev": 63,
+  "rev": 116,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "df9e6a15c763893a48e8a94c",
-    "expires": 1797437844.6971204
+    "token": "6320badde022b63a0e304799",
+    "expires": 1797492821.2933443
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-    "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request",
-    "sofa:deferred:validate-and-merge.adversarial-review:3"
+    "sofa:next-risk-audit",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T15:17:24Z",
+  "updated": "2026-12-17T06:33:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,19 +59,16 @@
           "parent-child"
         ],
         [
-          "sofa-3edb71a9c7ea30eab311d92648521f09",
-          "validates"
-        ],
-        [
           "sofa-a06fbdea76a6cdee86727382943c0775",
           "blocks"
         ]
       ],
       "touchpoints": [
         "src/sofa/controller.py",
-        "tests/sofa/test_controller_concurrency.py"
+        "tests/sofa/test_controller_concurrency.py",
+        "tests/sofa/test_worker_env_profile_guard.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "risk-audit",
       "released_by": "07e26f8d8a494ff3893505c2a0254bf9",
       "approval_required": true,
       "decision": {
@@ -104,12 +99,11 @@
           "at": "2026-12-13T09:43:58.090263+00:00"
         }
       ],
-      "operator_answer": "Approved: reversible with a verified rollback (revert the commit; git checkout restores the files; no migration or snapshot restore needed). Proceed with implementation.",
+      "operator_answer": "Approved: reversible with a verified rollback (revert the commit; git checkout restores the files; no migration or snapshot restore needed). Proceed with implementation.\n\nOperator update 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.",
       "impl": {
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-        "head": "1716af96c4a77072a697b600cc1ab998d347d92a",
+        "head": "2615a3fddb555cd779d9efa1026d52c56c152604",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -291,7 +285,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: ERROR: test_a_step_without_profile_keys_defaults_the_env_to_empty_strings (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_a_step_without_profile_keys_defaults_the_env_to_empty_strings) | KeyError: 'SOFA_DECLARED_PROFILE' | ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test",
-        "protection_head": "470bd9dd896d9b526c5433a425d4fb86afa1063e",
+        "protection_head": "10bba5cbbf1d97c0eb4da74765b699af9c661179",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1171,45 +1165,48 @@
               "old": "\"SOFA_DECLARED_PROFILE\": spec.get(\"declared_profile\") or \"\",",
               "new": "\"SOFA_DECLARED_PROFILE\": spec.get(\"resolved_profile\") or \"\","
             },
-            "evidence": "Case registered in inventory at head but ERRORED before any assertion: `with (mock.patch(...), ...) as popen:` parses as tuple context manager, TypeError at the with line (baseline 865/866, runner check). Referee allow_exception directs repairing this one fixture via ExitStack, mirroring the green twin tests.sofa.test_worker_env_profile_guard.WorkerEnvProfileGuardTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (passes at head, check shows sole error is the broken fixture). Repaired case drives Controller.advance over two steps: p.implement carries stamp pin-123, declared_profile mvp, resolved_profile sofa; p.verify only stamp pin-456; asserts first child env SOFA_CONFIG_PIN=pin-123 beside SOFA_DECLARED_PROFILE=mvp and SOFA_RESOLVED_PROFILE=sofa, second env empty-string defaults with pin-456. Under the mutation first env carries sofa, assertEqual(first['SOFA_DECLARED_PROFILE'],'mvp') fails; dropped entry fails with KeyError via assertEqual; constant fails likewise. Proof method: mutation preimage verified against merged head text (old matches exactly once, controller.py line in the Popen env dict); assertion flip traced by inspection; twin's green run at head is the executed evidence. Carries dc-10 (artifact tests/sofa/test_controller_concurrency.py) and promised boundary: child env carries the spec's profiles beside SOFA_CONFIG_PIN."
+            "evidence": "Case registered in inventory at head 1716af96; runs green (checks.unit-tests 866/866, exit 0). Mutation preimage read against supplied head source: old string appears exactly once, in the Controller.advance Popen env dict. Under the mutation the first child env carries resolved 'sofa' under the DECLARED key, so assertEqual(first['SOFA_DECLARED_PROFILE'], 'mvp') fails; dropped-entry and constant wrong changes fail via KeyError/assertEqual. Proof method: literal preimage edit, suite run, revert; guard_proofs at head 1716af96 record this case failing under the declared mutation. Inventory also holds the twin tests.sofa.test_worker_env_profile_guard.WorkerEnvProfileGuardTests case (same assertion, green) - kept as second sensor, not referenced as the guard. Carries dc-10 (criteria artifact tests/sofa/test_controller_concurrency.py, tests/sofa/test_runner.py:665-685, tests/sofa/test_controller_concurrency.py) and the promised boundary: child env carries the spec's declared/resolved profiles beside SOFA_CONFIG_PIN with empty-string defaults."
           },
           {
             "criterion": "dc-10",
             "path": "tests/sofa/test_controller_concurrency.py",
             "case": "tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile",
-            "wrong_change": "concurrency_limits call site (src/sofa/controller.py) reintroduces the silent `or \"mvp\"` default for a template declaring neither profile nor planner, drops the planner fallback hop, or lets planner override an explicit profile",
+            "wrong_change": "concurrency_limits call site in src/sofa/controller.py reintroduces the silent `or \"mvp\"` default for a template declaring neither profile nor planner, drops the planner fallback hop, or lets the planner override an explicit profile (the profile_name(template) call)",
             "mutation": {
               "path": "src/sofa/controller.py",
               "old": "        name = profile_name(template)",
               "new": "        name = template.get(\"profile\") or template.get(\"planner\") or \"mvp\""
             },
-            "evidence": "Case registered in inventory, runs green at head (runner check: sole error is the worker-env fixture, not this case). Patches sofa.project_config.load_workflow (imported inside concurrency_limits, so patch binds) and sofa.profile.load_profile; asserts caps (4,2) for {\"profile\":\"mvp\"}, {\"planner\":\"chufu-planner\"}, both; exact load_profile sequence [mvp, chufu-planner, mvp]; bare template returns (1,1) with seen==[]. Under the mutation bare template resolves mvp, so limits({})=(4,2) and seen==['mvp',...] - both tail assertions fail. Pre-existing sensor test_worker_count_comes_from_the_profile_per_project_limit (tests/sofa/test_runner.py:665-685) pins per_project caps but always passes templates carrying profile, so it never exercises the fallback; this case is the sensor for it. Proof method: mutation preimage matches head exactly once (profile_name called only here); assertion flip by inspection; green run recorded by runner check. Carries dc-10: chufu-intake.json:3 keeps profile=mvp caps, sofa-native keeps profile=sofa, no silent default."
+            "evidence": "Case registered in inventory at head 1716af96; runs green. Preimage matches supplied head source exactly once (profile_name is called only in concurrency_limits). Under the mutation a bare template resolves mvp, so limits({}) returns (4,2) not (1,1) and seen becomes ['mvp'] not [] - both tail assertions fail. Pre-existing sensor test_worker_count_comes_from_the_profile_per_project_limit (tests/sofa/test_runner.py:665-685) always passes templates carrying profile, so it never exercises the fallback; this case is the fallback sensor. Proof method: literal preimage edit, suite run, revert; guard_proofs at head 1716af96 record failure under the mutation. Carries dc-10: chufu-intake.json:3 keeps profile=mvp caps, sofa-native keeps profile=sofa, no silent default; twins kept in test_worker_env_profile_guard.py."
           }
         ],
-        "implement_head": "1716af96c4a77072a697b600cc1ab998d347d92a",
+        "implement_head": "2615a3fddb555cd779d9efa1026d52c56c152604",
         "guard_proofs": [
           {
             "criterion": "dc-10",
             "case": "tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec",
             "path": "src/sofa/controller.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2615a3fddb555cd779d9efa1026d52c56c152604"
           },
           {
             "criterion": "dc-10",
             "case": "tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile",
             "path": "src/sofa/controller.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2615a3fddb555cd779d9efa1026d52c56c152604"
           }
         ],
-        "corrections": 5,
-        "last_correction": "the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them",
+        "corrections": 0,
         "guard_pending": "unit-tests: ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec) | TypeError: 'tuple' object does not support the context manager protocol | FAILED (errors=1)",
         "pending_guard_cases": [
           "test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec"
         ],
-        "referee_rounds": 1,
+        "referee_rounds": 0,
         "referee_history": [
           {
             "round": 1,
@@ -1222,29 +1219,21 @@
             ],
             "request": "Correction limit 4 reached: the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them",
             "at": "2026-12-15T22:35:14Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "This diff added tests/sofa/test_worker_env_profile_guard.py outside the touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; file is protected, so protect-tests refuses every edit and the 4-correction budget exhausted (referee_request.reason). All five docstring findings (15b8b3d8, 322ab7b0, 556a81d9, c0b08dd5, cb3529e0) sit only in that file's stale docstring (tests/sofa/test_worker_env_profile_guard.py:1-9): claims twin 'is protected' and 'errors before any assertion'. Both false at head 1716af96 \u2014 tests/sofa/test_controller_concurrency.py is a declared touchpoint, WorkerEnvProfileTests was ExitStack-repaired under round-1 exception, suite 866/866 green (checks.unit-tests), guard_proofs show both twin cases failing under mutations. Narrow exception on that one path fixes findings via docstring-only edit; assertions untouched, no regression guard weakens. Retry cannot resolve without widening permissions; park unnecessary since narrow fix exists.",
+            "instruction": "In tests/sofa/test_worker_env_profile_guard.py rewrite only the module and class docstrings to the head state \u2014 tests/sofa/test_controller_concurrency.py is a declared touchpoint whose WorkerEnvProfileTests fixture was ExitStack-repaired under the round-1 referee exception and is green (866/866) and mutation-proved at head, with this file kept as a second dc-10 sensor \u2014 changing no test body or assertion.",
+            "allowed_paths": [
+              "tests/sofa/test_worker_env_profile_guard.py"
+            ],
+            "request": "Correction limit 4 reached: the guard test(s) tests/sofa/test_worker_env_profile_guard.py are protected and outside this task's permitted files (src/sofa/controller.py, tests/sofa/test_controller_concurrency.py); protect-tests must extend them",
+            "at": "2026-12-16T17:09:30Z"
           }
         ],
-        "test_inventory_revision": "1716af96c4a77072a697b600cc1ab998d347d92a",
-        "guard_proof_carry": {
-          "head": "1716af96c4a77072a697b600cc1ab998d347d92a",
-          "digest": "35b4d3a6f6436f4404574a8dc426c04b8fd5c7c5942da8c740e8a5340d89ccce",
-          "proofs": [
-            {
-              "criterion": "dc-10",
-              "case": "tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec",
-              "path": "src/sofa/controller.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            },
-            {
-              "criterion": "dc-10",
-              "case": "tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile",
-              "path": "src/sofa/controller.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            }
-          ]
-        },
+        "test_inventory_revision": "2615a3fddb555cd779d9efa1026d52c56c152604",
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -1252,59 +1241,59 @@
             {
               "id": "dc-10",
               "verdict": "pass",
-              "evidence": "Green before: baseline full suite 862/862, exit 0, at base 0777bf7f. Green after: head full suite 866/866, exit 0, at head 1716af96; lint and mypy 0 diagnostics, no new diagnostic; 862->866 = 4 added cases (2 in tests/sofa/test_controller_concurrency.py, 2 in new tests/sofa/test_worker_env_profile_guard.py). Criterion cases in runner inventory at 1716af96: tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile; tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; tests.sofa.test_runner.AccountingTests.test_worker_count_comes_from_the_profile_per_project_limit (test_runner.py:665-685); all tests.sofa.test_profile cases. Bound check executed as project's configured full unfiltered discover suite (superset of criterion's three named modules); accepted per baseline rule. Mutation proofs: both guards' own cases failed under their mutations (env-key swap declared_profile->resolved_profile; silent `or 'mvp'` fallback restored) \u2014 real sensors. mvp resolution kept: src/sofa/controller.py profile_name() returns declared profile or planner, no default; bare template falls through try/except to (1,1), asserted by ProfileResolutionTests tail ((1,1), seen==[]). chufu still mvp: config/workflows/chufu-intake.json:3 read \u2014 'profile': 'mvp'; file untouched by diff. sofa-native.json:3 not read directly: body not supplied, cited but absent at base revision (citation gap); behavior pinned executed-only by green ProfileTests.test_sofa_native_template_extends_the_default and test_sofa_workflow_is_selectable_by_init (resolved/template profile 'sofa'). Worker env kept: SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from spec beside SOFA_CONFIG_PIN in advance() Popen env; swapped-key mutation failed the guard case."
+              "evidence": "Bound check covered by executed evidence: full unfiltered suite green before (862/862 exit 0, base 0777bf7f) and after (866/866 exit 0, head 2615a3f); inventory at 2615a3f holds all three named modules, incl. tests.sofa.test_runner test_worker_count_comes_from_the_profile_per_project_limit and the two new guard cases in tests.sofa.test_controller_concurrency. Mutation proofs pass (guard case failed under mutation, head 2615a3f): swapped SOFA_DECLARED_PROFILE spec key caught by WorkerEnvProfileTests; restored silent `or \"mvp\"` fallback caught by ProfileResolutionTests (limits({}) -> (4,2) and seen ['mvp'] would fail tail assertions) \u2014 this is also the red-before evidence for the bare-template refusal. Diff matches promise: profile_name() raises ValueError for a template declaring neither profile nor planner; concurrency_limits call site uses profile_name(template) with try/except returning (1,1) kept (context lines src/sofa/controller.py); Controller.advance child env adds SOFA_DECLARED_PROFILE=spec.get('declared_profile') or '' and SOFA_RESOLVED_PROFILE=spec.get('resolved_profile') or '' beside SOFA_CONFIG_PIN. Shipped workflows still resolve: config/workflows/chufu-intake.json:3 declares profile mvp; mvp caps pinned green by test_worker_count... and guard case limits({'profile':'mvp'})->(4,2); sofa-native resolves sofa via green test_sofa_native_template_extends_the_default in the executed suite (file body not supplied \u2014 citation gap noted in handover). Lint and mypy exit 0, no new diagnostics vs baseline, same build commands."
             }
           ],
           "retrospective": {
-            "fit": "Right size. One criterion, full evidence read in one sitting.",
-            "missing": "sofa-native.json file body. Criterion cites it; absent at base revision.",
-            "wanted": "Citation file bodies attached with criteria. Would skip inferring line content from tests.",
-            "cost": "Effort went to diff reading, guard-proof tracing, test-count reconciliation.",
-            "friction": "Guard evidence mixes fixture-repair history with head state; took two reads.",
+            "fit": "Right-sized; one criterion, executed evidence sufficient.",
+            "missing": "sofa-native.json body not supplied; cited but absent at base.",
+            "wanted": "Cited config files shipped with diff and proofs.",
+            "cost": "Reading diff, guard records, inventory cross-check.",
+            "friction": "guards.evidence cites head 1716af96, guard_proofs cite 2615a3f; proof records used as authority.",
             "cheaper": "unsure",
-            "notes": "New file tests/sofa/test_worker_env_profile_guard.py sits outside listed touchpoints; left to review. No criterion unverifiable."
+            "notes": "Bound check command not run verbatim; mapped to discovery suite via inventory. Head mismatch noted, did not change verdict."
           },
           "handover": {
-            "done": "Verified dc-10 on sofa-b7bd81221bdbfcbde951ae8d68cdaf6f. Diff 0777bf7f..1716af96 read. Integrity: sensors-intact. dc-10: pass.",
-            "remains": "Review owns scope verdict: diff adds tests/sofa/test_worker_env_profile_guard.py beyond touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]. Runner owns retry/rework/parking.",
-            "next": "Pass this result to the review step; the only open scope question is tests/sofa/test_worker_env_profile_guard.py.",
-            "decided": "Accepted configured full-suite run as dc-10 bound check (superset of the criterion's three modules; runner rule). Rejected option: demanding the exact three-module command \u2014 runner does not execute it.",
-            "invariants": "No protected test edited or deleted. Kept facts: profile_name() has no silent mvp default; (1,1) fallback path intact; SOFA_CONFIG_PIN unchanged; chufu-intake.json profile mvp.",
-            "verified": "Head suite 866/866, base 862/862, exit 0. Both guard cases failed under their mutations. Criterion cases in inventory at 1716af96. chufu-intake.json:3 read: profile mvp.",
-            "assumed": "sofa-native.json:3 declares profile 'sofa' \u2014 inferred from green executed tests only; file body never supplied."
+            "done": "dc-10 scored pass with executed evidence: suite 866/866 exit 0 after 862/862 baseline; lint, mypy exit 0; both dc-10 mutation proofs pass at head 2615a3f; integrity sensors-intact; diff stays within the three touchpoints.",
+            "remains": "Nothing for this task; runner owns retry, rework, parking on dc-10 pass.",
+            "next": "Runner advances on criteria[0] evidence; no criterion left unverified.",
+            "decided": "Pass judged from full-suite result plus inventory, not the verbatim 3-module command \u2014 inventory covers every named module case; rejected marking unverifiable, inventory plus green suite is the check. Guard case failing under mutation used as red-before proof for the bare-template refusal.",
+            "invariants": "concurrency_limits keeps try/except returning (1,1); child env carries SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from the spec beside SOFA_CONFIG_PIN; chufu-intake resolves mvp caps; bare template refused, not defaulted.",
+            "verified": "Suite 866/866 exit 0 at head, 862/862 at baseline; both guard cases failed under their declared mutations; diff read line by line against description and touchpoints.",
+            "assumed": "sofa-native.json content taken from green test_sofa_native_template_extends_the_default; file body never read directly. Guard evidence head 1716af96 vs proof head 2615a3f treated as protection-vs-head revisions."
           }
         },
         "prediction": {
-          "probability": 0.8,
+          "probability": 0.9,
           "checklist": {
-            "review-behavior": "base 0777bf7f, head 1716af96; scope = supplied diff only. Both described edits present. advance() child env gains SOFA_DECLARED_PROFILE, SOFA_RESOLVED_PROFILE beside SOFA_CONFIG_PIN (src/sofa/controller.py:748-755, hunk @@ -1141). profile_name(template) replaces silent-mvp fallback at :127 (hunk @@ -156). Bare template now ValueError -> (1,1), not mvp default \u2014 requested change. Profile outranks planner, order kept. Declared profiles drive caps unchanged. New env keys additive; no existing caller reads them. Deviation: spec.get('declared_profile','') implemented as spec.get('declared_profile') or '' \u2014 None guard for Popen TypeError, comment documents it; superset of described behavior, no defect. Assumption f-config-assumption: config/workflows/chufu-intake.json:3, sofa-native.json:3 declare profile/planner mvp/sofa \u2014 file content not supplied.",
-            "review-test-evidence": "dc-10 executable: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency; expected green before and after. Diff adds to criteria file tests/sofa/test_controller_concurrency.py: ProfileResolutionTests \u2014 refusal not default (limits({})==(1,1), seen==[]), order pinned ['mvp','chufu-planner','mvp']; WorkerEnvProfileTests \u2014 env pins pin-123/mvp/sofa, pin-456/''/''. Both inside dc-10 command. Limitation: no run output supplied this step; runner executes dc-10. finding f-guard-file cause=out-of-touchpoint-duplicate location=tests/sofa/test_worker_env_profile_guard.py severity=minor: new file outside declared touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; duplicates both in-scope cases; not run by dc-10 command.",
-            "review-readability": "profile_name helper named, documented with defect motivation (silent mvp fallback ran sofa-native under chufu limits) \u2014 good. Env dict comment explains None->'' guard \u2014 good. finding f-docstring-claims cause=false-justification location=tests/sofa/test_worker_env_profile_guard.py:1-7 severity=minor: docstring claims twin file 'protected and outside permitted files' \u2014 contradicts touchpoint list including it and diff modifying it; claims twin worker-env case 'errors before any assertion', parse-as-tuple \u2014 shown twin code uses with ExitStack() as stack: plus enter_context calls, no such construct present. Unsupported claim; duplicate coverage will drift.",
-            "review-error-handling": "profile_name raises ValueError for bare/blank template; task text keeps try/except returning (1,1); pinned by limits({})==(1,1) assertion. finding f-except-breadth cause=except-clause-elided location=src/sofa/controller.py:169-176 severity=unknown-while-unverified: hunk shows body only, except clause not visible; if except misses ValueError, dc-10 goes red and verification catches \u2014 hypothesis, not established. advance() keeps except (OSError, subprocess.SubprocessError) unchanged. Popen None guard avoids TypeError on claimed step (comment, hunk @@ -1141)."
+            "review-behavior": "profile_name helper orders profile>planner, raises on neither/blank/non-str (controller.py head:152-163). concurrency_limits call keeps try/except -> (1,1); silent mvp fallback gone (controller.py head:172, base :127). Bare-template test asserts (1,1) and zero profile resolutions, seen==[] (test_controller_concurrency.py:163-164). chufu still mvp (config/workflows/chufu-intake.json:3), sofa-native.json:3 sofa. Worker env adds SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE from spec beside SOFA_CONFIG_PIN (controller.py head:1157-1161). Only caller-visible change: bare template gets (1,1) instead of mvp caps \u2014 declared task intent (title, dc-10).",
+            "review-test-evidence": "dc-10 executable command green expected before/after; covers test_profile, test_runner:665-685, test_controller_concurrency. New sensors pin resolution order, explicit-profile precedence, bare refusal, env keys + empty defaults for spec without profiles (test_controller_concurrency.py:132-211). Guard file test_worker_env_profile_guard.py:1-101 duplicates sensors; declared touchpoint; self-documents no solo mutation proof (:4-14). Gap: dc-10 command omits that module \u2014 new sensor runs only in full-suite runs. Not run here; no repo access.",
+            "review-readability": "Docstrings state why: silent-mvp harm (controller.py head:152-158), fixture scoping notes (test_controller_concurrency.py:177-200), guard-file rationale (:1-14). or-\"\" comment explains Popen TypeError on None (controller.py head:1158-1160). Test duplication deliberate, documented, second sensor. No dead code. Minor: task description line refs (:748-755, :127) do not match diff hunks (head 1157-1161, 172); hunks authoritative.",
+            "review-error-handling": "spec.get(...) or '' stops None reaching Popen env (controller.py head:1160-1161). Missing profile -> ValueError -> existing except -> (1,1) retained (controller.py head:170-172,166-168). isinstance/strip guards whitespace-only and non-str values. Edge: empty-string profile falls through to planner via or-semantics (controller.py head:157) \u2014 trivial, uncovered. Fixture injects OSError from provider_budget to prove advance survives gateway loss (test_controller_concurrency.py:199-201)."
           },
           "retrospective": {
-            "fit": "Right-sized: static review, one production file plus tests, four perspectives.",
-            "missing": "No execution tool. No dc-10 run output. No content for cited lines: test_runner.py:665-685, chufu-intake.json:3, sofa-native.json:3.",
-            "wanted": "dc-10 output at head 1716af96 plus cited config content \u2014 closes f-except-breadth and f-config-assumption.",
-            "cost": "Effort went to diff-vs-task-text reconciliation: env expression '' vs or-'', guard docstring vs touchpoints, elided except clause; hunk mapping re-derived twice.",
-            "friction": "Criteria cite file:line but omit content \u2014 verification blocked on citations. Touchpoint list omits file diff adds.",
-            "cheaper": "yes",
-            "notes": "Prediction only; verdict withheld per step contract."
+            "fit": "Small diff. One sitting fits.",
+            "missing": "No repo checkout. Cannot run dc-10 command. Base files absent, diff only.",
+            "wanted": "Check-run output for dc-10 command. Confirms green claims at head.",
+            "cost": "Reading diff. Re-derived mock wiring: function-local imports make module patches effective (controller.py:170-171). Mapped hunk numbers to head lines.",
+            "friction": "dc-10 criterion omits new guard file. Diff-only input forced hunk-number inference.",
+            "cheaper": "unsure",
+            "notes": "No previous_findings supplied; convergence check limited. All findings minor/trivial; no open major."
           },
           "handover": {
-            "done": "Static review done: task sofa-b7bd81221bdbfcbde951ae8d68cdaf6f, base 0777bf7f, head 1716af96. Four perspectives mapped: review-behavior, review-test-evidence, review-readability, review-error-handling. Both requested edits verified present in diff. Findings, all minor-or-unverified: f-guard-file (duplicate tests outside touchpoints), f-docstring-claims (false justification), f-except-breadth (except clause elided in hunk), f-config-assumption (cited config lines not supplied).",
-            "remains": "1) execute dc-10 check on head 1716af96. 2) resolve f-guard-file: drop tests/sofa/test_worker_env_profile_guard.py or expand touchpoints. 3) read src/sofa/controller.py near :169-180 \u2014 confirm except clause catches ValueError. 4) read config/workflows/chufu-intake.json:3 and sofa-native.json:3 \u2014 confirm declared profile/planner.",
-            "next": "Run dc-10: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency",
-            "decided": "Env written as spec.get('declared_profile') or '': treated as conforming \u2014 None guard documented in diff, superset of described ''-default; rejected flagging as deviation defect. f-guard-file treated minor, non-blocking \u2014 redundant coverage plus false docstring, no open major/critical/unknown; rejected blocking on touchpoint violation, runner enforces touchpoints. Requested behavior change disposition assessed.",
-            "invariants": "concurrency_limits returns (1,1) for bare template \u2014 silent-mvp default never returns. Env keys sit beside SOFA_CONFIG_PIN, spec-sourced, '' default. Profile outranks planner. tests/sofa/test_profile.py, test_runner.py:665-685, test_controller_concurrency.py green before and after.",
-            "verified": "Nothing executed: no run tool supplied this step. Static diff reading against base 0777bf7f only.",
-            "assumed": "dc-10 green at head 1716af96. except clause in concurrency_limits catches ValueError. config/workflows/chufu-intake.json:3 and sofa-native.json:3 declare profile/planner. advance() spawns exactly two Popen calls for two ready steps. Guard-file docstring claims false in actual head."
+            "done": "Reviewed diff base 0777bf7 -> head 2615a3f. Four perspectives mapped, evidence cited. Findings: guard file absent from dc-10 command (minor), deliberate test duplication (trivial), empty-profile->planner edge (trivial). No open major.",
+            "remains": "Run dc-10 command. Add tests/sofa/test_worker_env_profile_guard.py to it or to the guard inventory. Confirm no other shipped workflow template lacks profile and planner.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency tests.sofa.test_worker_env_profile_guard",
+            "decided": "No verdict emitted: step bound says prediction only. Findings minor/trivial would not force reject. Duplicate guard file kept: declared touchpoint, documented second sensor. Diff hunks used over stale description line refs.",
+            "invariants": "try/except (1,1) fallback stays (controller.py head:166-172). Findings dedupe by cause token, not scenario text. LGTM not issued at this step.",
+            "verified": "Static only, no command run. Mock targets match function-local imports. Hunk lines: helper head:152-163, call head:172, env head:1157-1161.",
+            "assumed": "dc-10 command green at head (criteria expect green before/after). advance() Popen order == p.implement then p.verify. Round >=2 per operator requeue note 2026-12-17."
           }
         },
         "review": {
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
-          "head": "1716af96c4a77072a697b600cc1ab998d347d92a",
-          "stat": "src/sofa/controller.py                      | 22 +++++++-\n tests/sofa/test_controller_concurrency.py   | 70 ++++++++++++++++++++++++\n tests/sofa/test_worker_env_profile_guard.py | 85 +++++++++++++++++++++++++++++\n 3 files changed, 175 insertions(+), 2 deletions(-)",
+          "head": "2615a3fddb555cd779d9efa1026d52c56c152604",
+          "stat": "src/sofa/controller.py                      |  22 +++++-\n tests/sofa/test_controller_concurrency.py   |  86 ++++++++++++++++++++++-\n tests/sofa/test_worker_env_profile_guard.py | 101 ++++++++++++++++++++++++++++\n 3 files changed, 206 insertions(+), 3 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1346,53 +1335,53 @@
               {
                 "id": "dc-10",
                 "verdict": "pass",
-                "evidence": "Green before: baseline full suite 862/862, exit 0, at base 0777bf7f. Green after: head full suite 866/866, exit 0, at head 1716af96; lint and mypy 0 diagnostics, no new diagnostic; 862->866 = 4 added cases (2 in tests/sofa/test_controller_concurrency.py, 2 in new tests/sofa/test_worker_env_profile_guard.py). Criterion cases in runner inventory at 1716af96: tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile; tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; tests.sofa.test_runner.AccountingTests.test_worker_count_comes_from_the_profile_per_project_limit (test_runner.py:665-685); all tests.sofa.test_profile cases. Bound check executed as project's configured full unfiltered discover suite (superset of criterion's three named modules); accepted per baseline rule. Mutation proofs: both guards' own cases failed under their mutations (env-key swap declared_profile->resolved_profile; silent `or 'mvp'` fallback restored) \u2014 real sensors. mvp resolution kept: src/sofa/controller.py profile_name() returns declared profile or planner, no default; bare template falls through try/except to (1,1), asserted by ProfileResolutionTests tail ((1,1), seen==[]). chufu still mvp: config/workflows/chufu-intake.json:3 read \u2014 'profile': 'mvp'; file untouched by diff. sofa-native.json:3 not read directly: body not supplied, cited but absent at base revision (citation gap); behavior pinned executed-only by green ProfileTests.test_sofa_native_template_extends_the_default and test_sofa_workflow_is_selectable_by_init (resolved/template profile 'sofa'). Worker env kept: SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from spec beside SOFA_CONFIG_PIN in advance() Popen env; swapped-key mutation failed the guard case."
+                "evidence": "Bound check covered by executed evidence: full unfiltered suite green before (862/862 exit 0, base 0777bf7f) and after (866/866 exit 0, head 2615a3f); inventory at 2615a3f holds all three named modules, incl. tests.sofa.test_runner test_worker_count_comes_from_the_profile_per_project_limit and the two new guard cases in tests.sofa.test_controller_concurrency. Mutation proofs pass (guard case failed under mutation, head 2615a3f): swapped SOFA_DECLARED_PROFILE spec key caught by WorkerEnvProfileTests; restored silent `or \"mvp\"` fallback caught by ProfileResolutionTests (limits({}) -> (4,2) and seen ['mvp'] would fail tail assertions) \u2014 this is also the red-before evidence for the bare-template refusal. Diff matches promise: profile_name() raises ValueError for a template declaring neither profile nor planner; concurrency_limits call site uses profile_name(template) with try/except returning (1,1) kept (context lines src/sofa/controller.py); Controller.advance child env adds SOFA_DECLARED_PROFILE=spec.get('declared_profile') or '' and SOFA_RESOLVED_PROFILE=spec.get('resolved_profile') or '' beside SOFA_CONFIG_PIN. Shipped workflows still resolve: config/workflows/chufu-intake.json:3 declares profile mvp; mvp caps pinned green by test_worker_count... and guard case limits({'profile':'mvp'})->(4,2); sofa-native resolves sofa via green test_sofa_native_template_extends_the_default in the executed suite (file body not supplied \u2014 citation gap noted in handover). Lint and mypy exit 0, no new diagnostics vs baseline, same build commands."
               }
             ],
             "retrospective": {
-              "fit": "Right size. One criterion, full evidence read in one sitting.",
-              "missing": "sofa-native.json file body. Criterion cites it; absent at base revision.",
-              "wanted": "Citation file bodies attached with criteria. Would skip inferring line content from tests.",
-              "cost": "Effort went to diff reading, guard-proof tracing, test-count reconciliation.",
-              "friction": "Guard evidence mixes fixture-repair history with head state; took two reads.",
+              "fit": "Right-sized; one criterion, executed evidence sufficient.",
+              "missing": "sofa-native.json body not supplied; cited but absent at base.",
+              "wanted": "Cited config files shipped with diff and proofs.",
+              "cost": "Reading diff, guard records, inventory cross-check.",
+              "friction": "guards.evidence cites head 1716af96, guard_proofs cite 2615a3f; proof records used as authority.",
               "cheaper": "unsure",
-              "notes": "New file tests/sofa/test_worker_env_profile_guard.py sits outside listed touchpoints; left to review. No criterion unverifiable."
+              "notes": "Bound check command not run verbatim; mapped to discovery suite via inventory. Head mismatch noted, did not change verdict."
             },
             "handover": {
-              "done": "Verified dc-10 on sofa-b7bd81221bdbfcbde951ae8d68cdaf6f. Diff 0777bf7f..1716af96 read. Integrity: sensors-intact. dc-10: pass.",
-              "remains": "Review owns scope verdict: diff adds tests/sofa/test_worker_env_profile_guard.py beyond touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]. Runner owns retry/rework/parking.",
-              "next": "Pass this result to the review step; the only open scope question is tests/sofa/test_worker_env_profile_guard.py.",
-              "decided": "Accepted configured full-suite run as dc-10 bound check (superset of the criterion's three modules; runner rule). Rejected option: demanding the exact three-module command \u2014 runner does not execute it.",
-              "invariants": "No protected test edited or deleted. Kept facts: profile_name() has no silent mvp default; (1,1) fallback path intact; SOFA_CONFIG_PIN unchanged; chufu-intake.json profile mvp.",
-              "verified": "Head suite 866/866, base 862/862, exit 0. Both guard cases failed under their mutations. Criterion cases in inventory at 1716af96. chufu-intake.json:3 read: profile mvp.",
-              "assumed": "sofa-native.json:3 declares profile 'sofa' \u2014 inferred from green executed tests only; file body never supplied."
+              "done": "dc-10 scored pass with executed evidence: suite 866/866 exit 0 after 862/862 baseline; lint, mypy exit 0; both dc-10 mutation proofs pass at head 2615a3f; integrity sensors-intact; diff stays within the three touchpoints.",
+              "remains": "Nothing for this task; runner owns retry, rework, parking on dc-10 pass.",
+              "next": "Runner advances on criteria[0] evidence; no criterion left unverified.",
+              "decided": "Pass judged from full-suite result plus inventory, not the verbatim 3-module command \u2014 inventory covers every named module case; rejected marking unverifiable, inventory plus green suite is the check. Guard case failing under mutation used as red-before proof for the bare-template refusal.",
+              "invariants": "concurrency_limits keeps try/except returning (1,1); child env carries SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from the spec beside SOFA_CONFIG_PIN; chufu-intake resolves mvp caps; bare template refused, not defaulted.",
+              "verified": "Suite 866/866 exit 0 at head, 862/862 at baseline; both guard cases failed under their declared mutations; diff read line by line against description and touchpoints.",
+              "assumed": "sofa-native.json content taken from green test_sofa_native_template_extends_the_default; file body never read directly. Guard evidence head 1716af96 vs proof head 2615a3f treated as protection-vs-head revisions."
             }
           },
           "prediction": {
-            "probability": 0.8,
+            "probability": 0.9,
             "checklist": {
-              "review-behavior": "base 0777bf7f, head 1716af96; scope = supplied diff only. Both described edits present. advance() child env gains SOFA_DECLARED_PROFILE, SOFA_RESOLVED_PROFILE beside SOFA_CONFIG_PIN (src/sofa/controller.py:748-755, hunk @@ -1141). profile_name(template) replaces silent-mvp fallback at :127 (hunk @@ -156). Bare template now ValueError -> (1,1), not mvp default \u2014 requested change. Profile outranks planner, order kept. Declared profiles drive caps unchanged. New env keys additive; no existing caller reads them. Deviation: spec.get('declared_profile','') implemented as spec.get('declared_profile') or '' \u2014 None guard for Popen TypeError, comment documents it; superset of described behavior, no defect. Assumption f-config-assumption: config/workflows/chufu-intake.json:3, sofa-native.json:3 declare profile/planner mvp/sofa \u2014 file content not supplied.",
-              "review-test-evidence": "dc-10 executable: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency; expected green before and after. Diff adds to criteria file tests/sofa/test_controller_concurrency.py: ProfileResolutionTests \u2014 refusal not default (limits({})==(1,1), seen==[]), order pinned ['mvp','chufu-planner','mvp']; WorkerEnvProfileTests \u2014 env pins pin-123/mvp/sofa, pin-456/''/''. Both inside dc-10 command. Limitation: no run output supplied this step; runner executes dc-10. finding f-guard-file cause=out-of-touchpoint-duplicate location=tests/sofa/test_worker_env_profile_guard.py severity=minor: new file outside declared touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; duplicates both in-scope cases; not run by dc-10 command.",
-              "review-readability": "profile_name helper named, documented with defect motivation (silent mvp fallback ran sofa-native under chufu limits) \u2014 good. Env dict comment explains None->'' guard \u2014 good. finding f-docstring-claims cause=false-justification location=tests/sofa/test_worker_env_profile_guard.py:1-7 severity=minor: docstring claims twin file 'protected and outside permitted files' \u2014 contradicts touchpoint list including it and diff modifying it; claims twin worker-env case 'errors before any assertion', parse-as-tuple \u2014 shown twin code uses with ExitStack() as stack: plus enter_context calls, no such construct present. Unsupported claim; duplicate coverage will drift.",
-              "review-error-handling": "profile_name raises ValueError for bare/blank template; task text keeps try/except returning (1,1); pinned by limits({})==(1,1) assertion. finding f-except-breadth cause=except-clause-elided location=src/sofa/controller.py:169-176 severity=unknown-while-unverified: hunk shows body only, except clause not visible; if except misses ValueError, dc-10 goes red and verification catches \u2014 hypothesis, not established. advance() keeps except (OSError, subprocess.SubprocessError) unchanged. Popen None guard avoids TypeError on claimed step (comment, hunk @@ -1141)."
+              "review-behavior": "profile_name helper orders profile>planner, raises on neither/blank/non-str (controller.py head:152-163). concurrency_limits call keeps try/except -> (1,1); silent mvp fallback gone (controller.py head:172, base :127). Bare-template test asserts (1,1) and zero profile resolutions, seen==[] (test_controller_concurrency.py:163-164). chufu still mvp (config/workflows/chufu-intake.json:3), sofa-native.json:3 sofa. Worker env adds SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE from spec beside SOFA_CONFIG_PIN (controller.py head:1157-1161). Only caller-visible change: bare template gets (1,1) instead of mvp caps \u2014 declared task intent (title, dc-10).",
+              "review-test-evidence": "dc-10 executable command green expected before/after; covers test_profile, test_runner:665-685, test_controller_concurrency. New sensors pin resolution order, explicit-profile precedence, bare refusal, env keys + empty defaults for spec without profiles (test_controller_concurrency.py:132-211). Guard file test_worker_env_profile_guard.py:1-101 duplicates sensors; declared touchpoint; self-documents no solo mutation proof (:4-14). Gap: dc-10 command omits that module \u2014 new sensor runs only in full-suite runs. Not run here; no repo access.",
+              "review-readability": "Docstrings state why: silent-mvp harm (controller.py head:152-158), fixture scoping notes (test_controller_concurrency.py:177-200), guard-file rationale (:1-14). or-\"\" comment explains Popen TypeError on None (controller.py head:1158-1160). Test duplication deliberate, documented, second sensor. No dead code. Minor: task description line refs (:748-755, :127) do not match diff hunks (head 1157-1161, 172); hunks authoritative.",
+              "review-error-handling": "spec.get(...) or '' stops None reaching Popen env (controller.py head:1160-1161). Missing profile -> ValueError -> existing except -> (1,1) retained (controller.py head:170-172,166-168). isinstance/strip guards whitespace-only and non-str values. Edge: empty-string profile falls through to planner via or-semantics (controller.py head:157) \u2014 trivial, uncovered. Fixture injects OSError from provider_budget to prove advance survives gateway loss (test_controller_concurrency.py:199-201)."
             },
             "retrospective": {
-              "fit": "Right-sized: static review, one production file plus tests, four perspectives.",
-              "missing": "No execution tool. No dc-10 run output. No content for cited lines: test_runner.py:665-685, chufu-intake.json:3, sofa-native.json:3.",
-              "wanted": "dc-10 output at head 1716af96 plus cited config content \u2014 closes f-except-breadth and f-config-assumption.",
-              "cost": "Effort went to diff-vs-task-text reconciliation: env expression '' vs or-'', guard docstring vs touchpoints, elided except clause; hunk mapping re-derived twice.",
-              "friction": "Criteria cite file:line but omit content \u2014 verification blocked on citations. Touchpoint list omits file diff adds.",
-              "cheaper": "yes",
-              "notes": "Prediction only; verdict withheld per step contract."
+              "fit": "Small diff. One sitting fits.",
+              "missing": "No repo checkout. Cannot run dc-10 command. Base files absent, diff only.",
+              "wanted": "Check-run output for dc-10 command. Confirms green claims at head.",
+              "cost": "Reading diff. Re-derived mock wiring: function-local imports make module patches effective (controller.py:170-171). Mapped hunk numbers to head lines.",
+              "friction": "dc-10 criterion omits new guard file. Diff-only input forced hunk-number inference.",
+              "cheaper": "unsure",
+              "notes": "No previous_findings supplied; convergence check limited. All findings minor/trivial; no open major."
             },
             "handover": {
-              "done": "Static review done: task sofa-b7bd81221bdbfcbde951ae8d68cdaf6f, base 0777bf7f, head 1716af96. Four perspectives mapped: review-behavior, review-test-evidence, review-readability, review-error-handling. Both requested edits verified present in diff. Findings, all minor-or-unverified: f-guard-file (duplicate tests outside touchpoints), f-docstring-claims (false justification), f-except-breadth (except clause elided in hunk), f-config-assumption (cited config lines not supplied).",
-              "remains": "1) execute dc-10 check on head 1716af96. 2) resolve f-guard-file: drop tests/sofa/test_worker_env_profile_guard.py or expand touchpoints. 3) read src/sofa/controller.py near :169-180 \u2014 confirm except clause catches ValueError. 4) read config/workflows/chufu-intake.json:3 and sofa-native.json:3 \u2014 confirm declared profile/planner.",
-              "next": "Run dc-10: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency",
-              "decided": "Env written as spec.get('declared_profile') or '': treated as conforming \u2014 None guard documented in diff, superset of described ''-default; rejected flagging as deviation defect. f-guard-file treated minor, non-blocking \u2014 redundant coverage plus false docstring, no open major/critical/unknown; rejected blocking on touchpoint violation, runner enforces touchpoints. Requested behavior change disposition assessed.",
-              "invariants": "concurrency_limits returns (1,1) for bare template \u2014 silent-mvp default never returns. Env keys sit beside SOFA_CONFIG_PIN, spec-sourced, '' default. Profile outranks planner. tests/sofa/test_profile.py, test_runner.py:665-685, test_controller_concurrency.py green before and after.",
-              "verified": "Nothing executed: no run tool supplied this step. Static diff reading against base 0777bf7f only.",
-              "assumed": "dc-10 green at head 1716af96. except clause in concurrency_limits catches ValueError. config/workflows/chufu-intake.json:3 and sofa-native.json:3 declare profile/planner. advance() spawns exactly two Popen calls for two ready steps. Guard-file docstring claims false in actual head."
+              "done": "Reviewed diff base 0777bf7 -> head 2615a3f. Four perspectives mapped, evidence cited. Findings: guard file absent from dc-10 command (minor), deliberate test duplication (trivial), empty-profile->planner edge (trivial). No open major.",
+              "remains": "Run dc-10 command. Add tests/sofa/test_worker_env_profile_guard.py to it or to the guard inventory. Confirm no other shipped workflow template lacks profile and planner.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency tests.sofa.test_worker_env_profile_guard",
+              "decided": "No verdict emitted: step bound says prediction only. Findings minor/trivial would not force reject. Duplicate guard file kept: declared touchpoint, documented second sensor. Diff hunks used over stale description line refs.",
+              "invariants": "try/except (1,1) fallback stays (controller.py head:166-172). Findings dedupe by cause token, not scenario text. LGTM not issued at this step.",
+              "verified": "Static only, no command run. Mock targets match function-local imports. Hunk lines: helper head:152-163, call head:172, env head:1157-1161.",
+              "assumed": "dc-10 command green at head (criteria expect green before/after). advance() Popen order == p.implement then p.verify. Round >=2 per operator requeue note 2026-12-17."
             }
           },
           "criteria": [
@@ -1407,14 +1396,528 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-          "head": "1716af96c4a77072a697b600cc1ab998d347d92a",
+          "head": "2615a3fddb555cd779d9efa1026d52c56c152604",
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
           "opened": true,
           "number": 276,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/276"
-        }
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/276",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "1716af96c4a77072a697b600cc1ab998d347d92a",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-6 (module docstring)",
+              "scenario": "A maintainer reads the new guard file's docstring to learn why it duplicates tests/sofa/test_controller_concurrency.py and what state that file is in.",
+              "expected": "The docstring describes the tree at head: test_controller_concurrency.py is a declared touchpoint of this task (verification touchpoints: [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]) and the diff edits it; its WorkerEnvProfileTests case is ExitStack-repaired and passes at head (866/866).",
+              "observed": "The docstring states 'That file is protected and outside this task's permitted files' and 'its worker-env case errors before any assertion' \u2014 both false at head: the file is a permitted touchpoint edited by this diff, and its worker-env case passes after the referee-authorized ExitStack repair. The text describes the intermediate pre-repair round as the current state.",
+              "evidence": "Diff hunk modifying tests/sofa/test_controller_concurrency.py (adds ExitStack import and both test classes); runner check 866/866 green including tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; verification handover touchpoint list; guard evidence 'Referee allow_exception directs repairing this one fixture via ExitStack'.",
+              "impact": "Future guard or protection work is misled about which file is protected and believes a green sensor case is broken, risking the twin being treated as the only live guard or the protected file's edit authority being misjudged.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to the head state: the twin exists as a duplicate sensor for dc-10; test_controller_concurrency.py is a permitted touchpoint whose worker-env fixture was repaired via ExitStack under referee exception and now passes \u2014 keep only the parenthetical explaining the Python parenthesized-context-manager parse hazard as history.",
+              "cause": "guard-file-docstring-stale-state",
+              "signature": "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216"
+            },
+            "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:4-8 (module docstring)",
+              "scenario": "A maintainer reads the new twin-guard file's docstring to learn why it exists and which in-tree guards are live before trusting or retargeting dc-10 guard obligations.",
+              "expected": "The docstring describes the head state: the ExitStack-repaired worker-env case in tests/sofa/test_controller_concurrency.py runs green at head and that file is a declared touchpoint of this task, the new file's cases are redundant twins of the proved guards, and any claim that the twins fail under the named wrong change is backed by an executed mutation proof.",
+              "observed": "The docstring asserts in present tense that the twin file 'is protected and outside this task's permitted files' and that 'its worker-env case errors before any assertion'; at head 1716af96 both are false \u2014 this same diff adds the ExitStack-repaired case to that declared touchpoint and the runner check shows 866/866 passed with zero errors, so the case is green. It also asserts 'Both cases fail for the named wrong change' for the twins, for which no executed mutation proof is supplied (guard_proofs covers only the tests/sofa/test_controller_concurrency.py cases).",
+              "evidence": "Runner check at head: counts {passed: 866, total: 866}, exit 0, no failures; head inventory contains tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; diff hunks for tests/sofa/test_controller_concurrency.py add the ExitStack import and both new classes; verifier handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; guard_proofs lists only the two tests/sofa/test_controller_concurrency.py cases.",
+              "impact": "Misleads maintainers into believing the protected file's guard cannot hold a working case, risking removal of the now-green in-tree guard or mis-triage of a future protection event; indirect maintenance damage only, no customer-facing runtime effect.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Reword the module docstring to the head state: the protected file's worker-env case was repaired via ExitStack and runs green at head, tests/sofa/test_controller_concurrency.py is a declared touchpoint of this task, and the new file's cases are redundant twins of the proved guards; either attach executed mutation proofs for the twin cases or drop the 'both cases fail' claim.",
+              "cause": "stale-guard-twin-rationale",
+              "signature": "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44"
+            },
+            "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-8 (module docstring)",
+              "scenario": "A maintainer opens the new guard file to learn why the dc-10 profile-resolution and worker-env guards exist twice \u2014 also in tests/sofa/test_controller_concurrency.py \u2014 and reads the module docstring for the reason the duplicate exists.",
+              "expected": "The docstring states the file's true relationship to its twin at head.",
+              "observed": "It claims the twin's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens ``as`` parse as a tuple)' and that tests/sofa/test_controller_concurrency.py 'is protected and outside this task's permitted files'. Both are false at head 1716af96: this same change repairs the twin fixture with ExitStack, the head suite runs 866/866 green including that case, its mutation proofs show it fails under the declared mutations (so it runs and asserts), and the twin is a listed touchpoint of this task.",
+              "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and rewritten WorkerEnvProfileTests fixture); checks.unit-tests {passed: 866, total: 866, exit 0} at head 1716af96; guard_proofs for both twin cases read 'the guard case failed under the mutation'; verification handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] and flags the new file as the only open scope question.",
+              "impact": "degraded \u2014 the stated reason for the duplicate is wrong, so maintainers keep two copies that will drift, may 're-fix' the healthy twin back to the broken tuple-with form, or misattribute a profile-resolution failure to a fixture that errors at head.",
+              "likelihood": "regular \u2014 every time the dc-10 guards are edited or a profile-resolution/caps question is debugged, both files are read together.",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Either delete tests/sofa/test_worker_env_profile_guard.py \u2014 its two cases are exact duplicates and the dc-10 guard obligations are proven by the twin cases in tests/sofa/test_controller_concurrency.py per the executed guard_proofs \u2014 or keep the file and rewrite its docstring to the current state (twin repaired with ExitStack and green at head; state why both copies are kept). If deleting, first confirm with the runner that no guard-inventory rule pins the duplicate cases; deletion also closes the flagged out-of-touchpoint scope question.",
+              "cause": "guard-twin-file-stale-justification",
+              "signature": "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3"
+            },
+            "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_controller_concurrency.py:3 (module docstring, unchanged by the diff)",
+              "scenario": "A reader navigating the suite by module docstring opens test_controller_concurrency.py to understand concurrency behavior and checks what the module now covers.",
+              "expected": "The docstring describes everything the module hosts, or the env-plumbing cases live in a profile-named module.",
+              "observed": "The docstring still says only 'classification turn does not consume a delivery slot.' while this change appends ProfileResolutionTests (profile-driven worker caps) and WorkerEnvProfileTests (child env plumbing), which the sentence does not cover.",
+              "evidence": "The diff hunk for tests/sofa/test_controller_concurrency.py leaves the line-3 docstring untouched while adding the ExitStack import and two new classes with their own accurate docstrings.",
+              "impact": "indirect \u2014 navigation and search cost only; the individual class docstrings are accurate.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Extend the module docstring by one clause covering the profile-driven caps and the worker env; if finding guard-twin-file-stale-justification is resolved by deleting the duplicate file, this docstring becomes the single home for the worker-env guard and should say so.",
+              "cause": "concurrency-module-docstring-scope",
+              "signature": "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1"
+            },
+            "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-7 (module docstring)",
+              "scenario": "A maintainer at head reads this module docstring before touching the dc-10 sensors: it states that tests/sofa/test_controller_concurrency.py is protected, outside this task's permitted files, and that its worker-env case errors before any assertion, so the guard obligations 'are re-added here'.",
+              "expected": "A docstring shipped at head describes head: the twin file is a declared touchpoint edited by this change, its worker-env fixture was repaired with ExitStack in this same change, and both of its cases pass at head and fail under their mutations.",
+              "observed": "All three claims are false at head: the diff edits tests/sofa/test_controller_concurrency.py (a declared touchpoint per the verify packet), repairs the fixture via ExitStack, the head check runs 866/866 green (the 865/866 sole-error snapshot is the pre-repair state), and guard_proofs record both concurrency cases failing under their mutations. The stale text invites a maintainer to distrust or delete repaired, mutation-proved sensors.",
+              "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and repaired WorkerEnvProfileTests); guard_proofs entries for tests.sofa.test_controller_concurrency.WorkerEnvProfileTests and ProfileResolutionTests with proof pass; checks unit-tests {passed: 866, total: 866}; verify packet touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] with the new file flagged beyond them.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to head facts: tests/sofa/test_controller_concurrency.py is a declared touchpoint whose worker-env fixture was repaired with ExitStack in this change and whose cases are mutation-proved at head; state whether the twin cases are kept as belt-and-braces duplication or dropped as runner-deduped. Test-file edit only; no production change.",
+              "cause": "stale-twin-guard-docstring",
+              "signature": "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768"
+            },
+            "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561": {
+              "attribution": "introduced",
+              "location": "src/sofa/controller.py:152-163 (new module def profile_name), against the same-contract resolver pinned by tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest",
+              "scenario": "A future edit changes one copy of the rule (a new template key, different whitespace handling, a different refusal): the profile stamped onto step specs as declared_profile/resolved_profile \u2014 which advance()'s child env now forwards \u2014 diverges from the profile concurrency_limits resolves, so a worker runs with one profile's bindings under another profile's worker caps, the wrong-profile failure class dc-10 closes.",
+              "expected": "One implementation owns the template\u2192profile-name rule; the controller call site reuses it (concurrency_limits already lazy-imports from .project_config and .profile in the same try block), so the two surfaces cannot drift.",
+              "observed": "Head defines a second profile_name in controller.py while the base tree (862/862 green at 0777bf7) already pinned a same-named, same-contract resolver \u2014 test_profile_key_is_returned, test_planner_key_is_returned_when_no_profile_key, test_missing_name_raises_value_error_naming_profile, test_empty_profile_key_raises_value_error_naming_profile \u2014 and none of those cases are among the 4 cases this change added, so the pinned implementation predates this change and still passes at head.",
+              "evidence": "Test inventory at 1716af96 lists the four ProfileNameDeclaredTest cases; the verify accounting places all base cases at 0777bf7 with exactly 4 added (2 in tests/sofa/test_controller_concurrency.py, 2 in the new guard file); the diff shows no edit to tests/sofa/test_profile_declared.py; the guard evidence notes the call-site mutation preimage matched exactly once.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Delete the local def and import the profile_name implementation that ProfileNameDeclaredTest pins (locate the owning module from that test module's import; .profile is already lazily imported in the same try block); keep the try/except (1,1) fallback and both new sensors green. If a local copy is genuinely required (import cycle or contract difference), record which module owns the rule and why the two must not share a home.",
+              "cause": "duplicate-profile-name-rule",
+              "signature": "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561"
+            },
+            "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:4-9 (module docstring)",
+              "scenario": "A maintainer reconciles the two guard files or edits the worker-env sensor and reads the twin file's docstring before deciding which copy is authoritative.",
+              "expected": "The docstring states the head-state reason for the twin: the protected file's fixture was repaired via referee-allowed ExitStack and is green, so both files carry the guards.",
+              "observed": "The docstring asserts the protected file's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens as parse as a tuple)' \u2014 the pre-repair state. At head that fixture is repaired and green, so the stated reason is false and the twin duplicates live coverage of the repaired original.",
+              "evidence": "Head diff of the new file; guard_proofs record tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec failing under its mutation (a live sensor at head); runner check shows 866/866 green at 1716af96 with no fixture error.",
+              "impact": "Indirect maintenance damage: trusting the docstring, a maintainer could delete the repaired protected-file guard (weakening dc-10's protected sensor) or keep dead duplication; wrong belief about which sensor is authoritative.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to record that the referee allowed repairing the protected fixture via ExitStack and that both files now carry the guards green \u2014 or delete tests/sofa/test_worker_env_profile_guard.py now that the protected file carries the guards.",
+              "cause": "worker-env-guard-twin-docstring-stale",
+              "signature": "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae"
+            }
+          },
+          "open": {
+            "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-6 (module docstring)",
+              "scenario": "A maintainer reads the new guard file's docstring to learn why it duplicates tests/sofa/test_controller_concurrency.py and what state that file is in.",
+              "expected": "The docstring describes the tree at head: test_controller_concurrency.py is a declared touchpoint of this task (verification touchpoints: [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]) and the diff edits it; its WorkerEnvProfileTests case is ExitStack-repaired and passes at head (866/866).",
+              "observed": "The docstring states 'That file is protected and outside this task's permitted files' and 'its worker-env case errors before any assertion' \u2014 both false at head: the file is a permitted touchpoint edited by this diff, and its worker-env case passes after the referee-authorized ExitStack repair. The text describes the intermediate pre-repair round as the current state.",
+              "evidence": "Diff hunk modifying tests/sofa/test_controller_concurrency.py (adds ExitStack import and both test classes); runner check 866/866 green including tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; verification handover touchpoint list; guard evidence 'Referee allow_exception directs repairing this one fixture via ExitStack'.",
+              "impact": "Future guard or protection work is misled about which file is protected and believes a green sensor case is broken, risking the twin being treated as the only live guard or the protected file's edit authority being misjudged.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to the head state: the twin exists as a duplicate sensor for dc-10; test_controller_concurrency.py is a permitted touchpoint whose worker-env fixture was repaired via ExitStack under referee exception and now passes \u2014 keep only the parenthetical explaining the Python parenthesized-context-manager parse hazard as history.",
+              "cause": "guard-file-docstring-stale-state",
+              "signature": "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216"
+            },
+            "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:4-8 (module docstring)",
+              "scenario": "A maintainer reads the new twin-guard file's docstring to learn why it exists and which in-tree guards are live before trusting or retargeting dc-10 guard obligations.",
+              "expected": "The docstring describes the head state: the ExitStack-repaired worker-env case in tests/sofa/test_controller_concurrency.py runs green at head and that file is a declared touchpoint of this task, the new file's cases are redundant twins of the proved guards, and any claim that the twins fail under the named wrong change is backed by an executed mutation proof.",
+              "observed": "The docstring asserts in present tense that the twin file 'is protected and outside this task's permitted files' and that 'its worker-env case errors before any assertion'; at head 1716af96 both are false \u2014 this same diff adds the ExitStack-repaired case to that declared touchpoint and the runner check shows 866/866 passed with zero errors, so the case is green. It also asserts 'Both cases fail for the named wrong change' for the twins, for which no executed mutation proof is supplied (guard_proofs covers only the tests/sofa/test_controller_concurrency.py cases).",
+              "evidence": "Runner check at head: counts {passed: 866, total: 866}, exit 0, no failures; head inventory contains tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; diff hunks for tests/sofa/test_controller_concurrency.py add the ExitStack import and both new classes; verifier handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; guard_proofs lists only the two tests/sofa/test_controller_concurrency.py cases.",
+              "impact": "Misleads maintainers into believing the protected file's guard cannot hold a working case, risking removal of the now-green in-tree guard or mis-triage of a future protection event; indirect maintenance damage only, no customer-facing runtime effect.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Reword the module docstring to the head state: the protected file's worker-env case was repaired via ExitStack and runs green at head, tests/sofa/test_controller_concurrency.py is a declared touchpoint of this task, and the new file's cases are redundant twins of the proved guards; either attach executed mutation proofs for the twin cases or drop the 'both cases fail' claim.",
+              "cause": "stale-guard-twin-rationale",
+              "signature": "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44"
+            },
+            "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-8 (module docstring)",
+              "scenario": "A maintainer opens the new guard file to learn why the dc-10 profile-resolution and worker-env guards exist twice \u2014 also in tests/sofa/test_controller_concurrency.py \u2014 and reads the module docstring for the reason the duplicate exists.",
+              "expected": "The docstring states the file's true relationship to its twin at head.",
+              "observed": "It claims the twin's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens ``as`` parse as a tuple)' and that tests/sofa/test_controller_concurrency.py 'is protected and outside this task's permitted files'. Both are false at head 1716af96: this same change repairs the twin fixture with ExitStack, the head suite runs 866/866 green including that case, its mutation proofs show it fails under the declared mutations (so it runs and asserts), and the twin is a listed touchpoint of this task.",
+              "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and rewritten WorkerEnvProfileTests fixture); checks.unit-tests {passed: 866, total: 866, exit 0} at head 1716af96; guard_proofs for both twin cases read 'the guard case failed under the mutation'; verification handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] and flags the new file as the only open scope question.",
+              "impact": "degraded \u2014 the stated reason for the duplicate is wrong, so maintainers keep two copies that will drift, may 're-fix' the healthy twin back to the broken tuple-with form, or misattribute a profile-resolution failure to a fixture that errors at head.",
+              "likelihood": "regular \u2014 every time the dc-10 guards are edited or a profile-resolution/caps question is debugged, both files are read together.",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Either delete tests/sofa/test_worker_env_profile_guard.py \u2014 its two cases are exact duplicates and the dc-10 guard obligations are proven by the twin cases in tests/sofa/test_controller_concurrency.py per the executed guard_proofs \u2014 or keep the file and rewrite its docstring to the current state (twin repaired with ExitStack and green at head; state why both copies are kept). If deleting, first confirm with the runner that no guard-inventory rule pins the duplicate cases; deletion also closes the flagged out-of-touchpoint scope question.",
+              "cause": "guard-twin-file-stale-justification",
+              "signature": "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3"
+            },
+            "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_controller_concurrency.py:3 (module docstring, unchanged by the diff)",
+              "scenario": "A reader navigating the suite by module docstring opens test_controller_concurrency.py to understand concurrency behavior and checks what the module now covers.",
+              "expected": "The docstring describes everything the module hosts, or the env-plumbing cases live in a profile-named module.",
+              "observed": "The docstring still says only 'classification turn does not consume a delivery slot.' while this change appends ProfileResolutionTests (profile-driven worker caps) and WorkerEnvProfileTests (child env plumbing), which the sentence does not cover.",
+              "evidence": "The diff hunk for tests/sofa/test_controller_concurrency.py leaves the line-3 docstring untouched while adding the ExitStack import and two new classes with their own accurate docstrings.",
+              "impact": "indirect \u2014 navigation and search cost only; the individual class docstrings are accurate.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Extend the module docstring by one clause covering the profile-driven caps and the worker env; if finding guard-twin-file-stale-justification is resolved by deleting the duplicate file, this docstring becomes the single home for the worker-env guard and should say so.",
+              "cause": "concurrency-module-docstring-scope",
+              "signature": "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1"
+            },
+            "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:1-7 (module docstring)",
+              "scenario": "A maintainer at head reads this module docstring before touching the dc-10 sensors: it states that tests/sofa/test_controller_concurrency.py is protected, outside this task's permitted files, and that its worker-env case errors before any assertion, so the guard obligations 'are re-added here'.",
+              "expected": "A docstring shipped at head describes head: the twin file is a declared touchpoint edited by this change, its worker-env fixture was repaired with ExitStack in this same change, and both of its cases pass at head and fail under their mutations.",
+              "observed": "All three claims are false at head: the diff edits tests/sofa/test_controller_concurrency.py (a declared touchpoint per the verify packet), repairs the fixture via ExitStack, the head check runs 866/866 green (the 865/866 sole-error snapshot is the pre-repair state), and guard_proofs record both concurrency cases failing under their mutations. The stale text invites a maintainer to distrust or delete repaired, mutation-proved sensors.",
+              "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and repaired WorkerEnvProfileTests); guard_proofs entries for tests.sofa.test_controller_concurrency.WorkerEnvProfileTests and ProfileResolutionTests with proof pass; checks unit-tests {passed: 866, total: 866}; verify packet touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] with the new file flagged beyond them.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to head facts: tests/sofa/test_controller_concurrency.py is a declared touchpoint whose worker-env fixture was repaired with ExitStack in this change and whose cases are mutation-proved at head; state whether the twin cases are kept as belt-and-braces duplication or dropped as runner-deduped. Test-file edit only; no production change.",
+              "cause": "stale-twin-guard-docstring",
+              "signature": "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768"
+            },
+            "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561": {
+              "attribution": "introduced",
+              "location": "src/sofa/controller.py:152-163 (new module def profile_name), against the same-contract resolver pinned by tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest",
+              "scenario": "A future edit changes one copy of the rule (a new template key, different whitespace handling, a different refusal): the profile stamped onto step specs as declared_profile/resolved_profile \u2014 which advance()'s child env now forwards \u2014 diverges from the profile concurrency_limits resolves, so a worker runs with one profile's bindings under another profile's worker caps, the wrong-profile failure class dc-10 closes.",
+              "expected": "One implementation owns the template\u2192profile-name rule; the controller call site reuses it (concurrency_limits already lazy-imports from .project_config and .profile in the same try block), so the two surfaces cannot drift.",
+              "observed": "Head defines a second profile_name in controller.py while the base tree (862/862 green at 0777bf7) already pinned a same-named, same-contract resolver \u2014 test_profile_key_is_returned, test_planner_key_is_returned_when_no_profile_key, test_missing_name_raises_value_error_naming_profile, test_empty_profile_key_raises_value_error_naming_profile \u2014 and none of those cases are among the 4 cases this change added, so the pinned implementation predates this change and still passes at head.",
+              "evidence": "Test inventory at 1716af96 lists the four ProfileNameDeclaredTest cases; the verify accounting places all base cases at 0777bf7 with exactly 4 added (2 in tests/sofa/test_controller_concurrency.py, 2 in the new guard file); the diff shows no edit to tests/sofa/test_profile_declared.py; the guard evidence notes the call-site mutation preimage matched exactly once.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Delete the local def and import the profile_name implementation that ProfileNameDeclaredTest pins (locate the owning module from that test module's import; .profile is already lazily imported in the same try block); keep the try/except (1,1) fallback and both new sensors green. If a local copy is genuinely required (import cycle or contract difference), record which module owns the rule and why the two must not share a home.",
+              "cause": "duplicate-profile-name-rule",
+              "signature": "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561"
+            },
+            "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_worker_env_profile_guard.py:4-9 (module docstring)",
+              "scenario": "A maintainer reconciles the two guard files or edits the worker-env sensor and reads the twin file's docstring before deciding which copy is authoritative.",
+              "expected": "The docstring states the head-state reason for the twin: the protected file's fixture was repaired via referee-allowed ExitStack and is green, so both files carry the guards.",
+              "observed": "The docstring asserts the protected file's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens as parse as a tuple)' \u2014 the pre-repair state. At head that fixture is repaired and green, so the stated reason is false and the twin duplicates live coverage of the repaired original.",
+              "evidence": "Head diff of the new file; guard_proofs record tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec failing under its mutation (a live sensor at head); runner check shows 866/866 green at 1716af96 with no fixture error.",
+              "impact": "Indirect maintenance damage: trusting the docstring, a maintainer could delete the repaired protected-file guard (weakening dc-10's protected sensor) or keep dead duplication; wrong belief about which sensor is authoritative.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Rewrite the docstring to record that the referee allowed repairing the protected fixture via ExitStack and that both files now carry the guards green \u2014 or delete tests/sofa/test_worker_env_profile_guard.py now that the protected file carries the guards.",
+              "cause": "worker-env-guard-twin-docstring-stale",
+              "signature": "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae"
+            }
+          },
+          "out_of_scope": {
+            "76f992b918a7fd2528036e79c13fcabba65bd95942fe18c1eddda131a6c6ea2c": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/controller.py:152-162 (profile_name) beside the declared-name resolver pinned by tests.sofa.test_profile_declared.ProfileNameDeclaredTest (source module not supplied)",
+              "scenario": "A future edit changes declared-profile resolution rules (new template key, different validation); the two resolver copies are updated unevenly.",
+              "expected": "One shared declared-profile resolver serves both the runner's declared/resolved binding recording and the controller's concurrency caps.",
+              "observed": "Two resolver implementations exist on main: the runner-side one pinned by tests.sofa.test_profile_declared.ProfileNameDeclaredTest (profile key returned, planner fallback, ValueError on missing/empty name) and the controller's \u2014 before this change an inline expression with the divergent silent 'or \"mvp\"', after it a local profile_name copy with matching semantics. The duplication predates this change; this change narrowed the semantic gap but did not consolidate the copies.",
+              "evidence": "tests.sofa.test_profile_declared.ProfileNameDeclaredTest cases in the head inventory describe the same resolution semantics as the new controller.profile_name; concurrency_limits already lazily imports from sofa.profile (load_profile) two lines below the call site. The resolver's source module and signature were not supplied, so reuse feasibility is unverified.",
+              "impact": "Indirect: resolver drift can silently reintroduce a dc-10-shaped mismatch \u2014 a swallowed ValueError drops a project to (1,1) caps or applies a profile it never selected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "follow-up filing (own work item; must not hold this pull request)",
+              "fix": "Locate the resolver pinned by tests.sofa.test_profile_declared.ProfileNameDeclaredTest; if it is importable from the controller without an import cycle, import it in concurrency_limits and delete the local copy; otherwise move profile_name into sofa/profile.py next to load_profile and import it from there.",
+              "cause": "profile-resolution-policy-duplicated",
+              "signature": "76f992b918a7fd2528036e79c13fcabba65bd95942fe18c1eddda131a6c6ea2c"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-ywhcmgzrs4kc6fju",
+              "title": "Locate the resolver pinned by\u2026"
+            }
+          ]
+        },
+        "review_findings_to_address": {
+          "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_worker_env_profile_guard.py:1-6 (module docstring)",
+            "scenario": "A maintainer reads the new guard file's docstring to learn why it duplicates tests/sofa/test_controller_concurrency.py and what state that file is in.",
+            "expected": "The docstring describes the tree at head: test_controller_concurrency.py is a declared touchpoint of this task (verification touchpoints: [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]) and the diff edits it; its WorkerEnvProfileTests case is ExitStack-repaired and passes at head (866/866).",
+            "observed": "The docstring states 'That file is protected and outside this task's permitted files' and 'its worker-env case errors before any assertion' \u2014 both false at head: the file is a permitted touchpoint edited by this diff, and its worker-env case passes after the referee-authorized ExitStack repair. The text describes the intermediate pre-repair round as the current state.",
+            "evidence": "Diff hunk modifying tests/sofa/test_controller_concurrency.py (adds ExitStack import and both test classes); runner check 866/866 green including tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; verification handover touchpoint list; guard evidence 'Referee allow_exception directs repairing this one fixture via ExitStack'.",
+            "impact": "Future guard or protection work is misled about which file is protected and believes a green sensor case is broken, risking the twin being treated as the only live guard or the protected file's edit authority being misjudged.",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Rewrite the docstring to the head state: the twin exists as a duplicate sensor for dc-10; test_controller_concurrency.py is a permitted touchpoint whose worker-env fixture was repaired via ExitStack under referee exception and now passes \u2014 keep only the parenthetical explaining the Python parenthesized-context-manager parse hazard as history.",
+            "cause": "guard-file-docstring-stale-state",
+            "signature": "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216"
+          },
+          "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_worker_env_profile_guard.py:4-8 (module docstring)",
+            "scenario": "A maintainer reads the new twin-guard file's docstring to learn why it exists and which in-tree guards are live before trusting or retargeting dc-10 guard obligations.",
+            "expected": "The docstring describes the head state: the ExitStack-repaired worker-env case in tests/sofa/test_controller_concurrency.py runs green at head and that file is a declared touchpoint of this task, the new file's cases are redundant twins of the proved guards, and any claim that the twins fail under the named wrong change is backed by an executed mutation proof.",
+            "observed": "The docstring asserts in present tense that the twin file 'is protected and outside this task's permitted files' and that 'its worker-env case errors before any assertion'; at head 1716af96 both are false \u2014 this same diff adds the ExitStack-repaired case to that declared touchpoint and the runner check shows 866/866 passed with zero errors, so the case is green. It also asserts 'Both cases fail for the named wrong change' for the twins, for which no executed mutation proof is supplied (guard_proofs covers only the tests/sofa/test_controller_concurrency.py cases).",
+            "evidence": "Runner check at head: counts {passed: 866, total: 866}, exit 0, no failures; head inventory contains tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec; diff hunks for tests/sofa/test_controller_concurrency.py add the ExitStack import and both new classes; verifier handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py]; guard_proofs lists only the two tests/sofa/test_controller_concurrency.py cases.",
+            "impact": "Misleads maintainers into believing the protected file's guard cannot hold a working case, risking removal of the now-green in-tree guard or mis-triage of a future protection event; indirect maintenance damage only, no customer-facing runtime effect.",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Reword the module docstring to the head state: the protected file's worker-env case was repaired via ExitStack and runs green at head, tests/sofa/test_controller_concurrency.py is a declared touchpoint of this task, and the new file's cases are redundant twins of the proved guards; either attach executed mutation proofs for the twin cases or drop the 'both cases fail' claim.",
+            "cause": "stale-guard-twin-rationale",
+            "signature": "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44"
+          },
+          "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_worker_env_profile_guard.py:1-8 (module docstring)",
+            "scenario": "A maintainer opens the new guard file to learn why the dc-10 profile-resolution and worker-env guards exist twice \u2014 also in tests/sofa/test_controller_concurrency.py \u2014 and reads the module docstring for the reason the duplicate exists.",
+            "expected": "The docstring states the file's true relationship to its twin at head.",
+            "observed": "It claims the twin's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens ``as`` parse as a tuple)' and that tests/sofa/test_controller_concurrency.py 'is protected and outside this task's permitted files'. Both are false at head 1716af96: this same change repairs the twin fixture with ExitStack, the head suite runs 866/866 green including that case, its mutation proofs show it fails under the declared mutations (so it runs and asserts), and the twin is a listed touchpoint of this task.",
+            "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and rewritten WorkerEnvProfileTests fixture); checks.unit-tests {passed: 866, total: 866, exit 0} at head 1716af96; guard_proofs for both twin cases read 'the guard case failed under the mutation'; verification handover lists touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] and flags the new file as the only open scope question.",
+            "impact": "degraded \u2014 the stated reason for the duplicate is wrong, so maintainers keep two copies that will drift, may 're-fix' the healthy twin back to the broken tuple-with form, or misattribute a profile-resolution failure to a fixture that errors at head.",
+            "likelihood": "regular \u2014 every time the dc-10 guards are edited or a profile-resolution/caps question is debugged, both files are read together.",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Either delete tests/sofa/test_worker_env_profile_guard.py \u2014 its two cases are exact duplicates and the dc-10 guard obligations are proven by the twin cases in tests/sofa/test_controller_concurrency.py per the executed guard_proofs \u2014 or keep the file and rewrite its docstring to the current state (twin repaired with ExitStack and green at head; state why both copies are kept). If deleting, first confirm with the runner that no guard-inventory rule pins the duplicate cases; deletion also closes the flagged out-of-touchpoint scope question.",
+            "cause": "guard-twin-file-stale-justification",
+            "signature": "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3"
+          },
+          "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_controller_concurrency.py:3 (module docstring, unchanged by the diff)",
+            "scenario": "A reader navigating the suite by module docstring opens test_controller_concurrency.py to understand concurrency behavior and checks what the module now covers.",
+            "expected": "The docstring describes everything the module hosts, or the env-plumbing cases live in a profile-named module.",
+            "observed": "The docstring still says only 'classification turn does not consume a delivery slot.' while this change appends ProfileResolutionTests (profile-driven worker caps) and WorkerEnvProfileTests (child env plumbing), which the sentence does not cover.",
+            "evidence": "The diff hunk for tests/sofa/test_controller_concurrency.py leaves the line-3 docstring untouched while adding the ExitStack import and two new classes with their own accurate docstrings.",
+            "impact": "indirect \u2014 navigation and search cost only; the individual class docstrings are accurate.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Extend the module docstring by one clause covering the profile-driven caps and the worker env; if finding guard-twin-file-stale-justification is resolved by deleting the duplicate file, this docstring becomes the single home for the worker-env guard and should say so.",
+            "cause": "concurrency-module-docstring-scope",
+            "signature": "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1"
+          },
+          "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_worker_env_profile_guard.py:1-7 (module docstring)",
+            "scenario": "A maintainer at head reads this module docstring before touching the dc-10 sensors: it states that tests/sofa/test_controller_concurrency.py is protected, outside this task's permitted files, and that its worker-env case errors before any assertion, so the guard obligations 'are re-added here'.",
+            "expected": "A docstring shipped at head describes head: the twin file is a declared touchpoint edited by this change, its worker-env fixture was repaired with ExitStack in this same change, and both of its cases pass at head and fail under their mutations.",
+            "observed": "All three claims are false at head: the diff edits tests/sofa/test_controller_concurrency.py (a declared touchpoint per the verify packet), repairs the fixture via ExitStack, the head check runs 866/866 green (the 865/866 sole-error snapshot is the pre-repair state), and guard_proofs record both concurrency cases failing under their mutations. The stale text invites a maintainer to distrust or delete repaired, mutation-proved sensors.",
+            "evidence": "Diff hunks for tests/sofa/test_controller_concurrency.py (ExitStack import and repaired WorkerEnvProfileTests); guard_proofs entries for tests.sofa.test_controller_concurrency.WorkerEnvProfileTests and ProfileResolutionTests with proof pass; checks unit-tests {passed: 866, total: 866}; verify packet touchpoints [src/sofa/controller.py, tests/sofa/test_controller_concurrency.py] with the new file flagged beyond them.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Rewrite the docstring to head facts: tests/sofa/test_controller_concurrency.py is a declared touchpoint whose worker-env fixture was repaired with ExitStack in this change and whose cases are mutation-proved at head; state whether the twin cases are kept as belt-and-braces duplication or dropped as runner-deduped. Test-file edit only; no production change.",
+            "cause": "stale-twin-guard-docstring",
+            "signature": "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768"
+          },
+          "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561": {
+            "attribution": "introduced",
+            "location": "src/sofa/controller.py:152-163 (new module def profile_name), against the same-contract resolver pinned by tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest",
+            "scenario": "A future edit changes one copy of the rule (a new template key, different whitespace handling, a different refusal): the profile stamped onto step specs as declared_profile/resolved_profile \u2014 which advance()'s child env now forwards \u2014 diverges from the profile concurrency_limits resolves, so a worker runs with one profile's bindings under another profile's worker caps, the wrong-profile failure class dc-10 closes.",
+            "expected": "One implementation owns the template\u2192profile-name rule; the controller call site reuses it (concurrency_limits already lazy-imports from .project_config and .profile in the same try block), so the two surfaces cannot drift.",
+            "observed": "Head defines a second profile_name in controller.py while the base tree (862/862 green at 0777bf7) already pinned a same-named, same-contract resolver \u2014 test_profile_key_is_returned, test_planner_key_is_returned_when_no_profile_key, test_missing_name_raises_value_error_naming_profile, test_empty_profile_key_raises_value_error_naming_profile \u2014 and none of those cases are among the 4 cases this change added, so the pinned implementation predates this change and still passes at head.",
+            "evidence": "Test inventory at 1716af96 lists the four ProfileNameDeclaredTest cases; the verify accounting places all base cases at 0777bf7 with exactly 4 added (2 in tests/sofa/test_controller_concurrency.py, 2 in the new guard file); the diff shows no edit to tests/sofa/test_profile_declared.py; the guard evidence notes the call-site mutation preimage matched exactly once.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "reported-only",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Delete the local def and import the profile_name implementation that ProfileNameDeclaredTest pins (locate the owning module from that test module's import; .profile is already lazily imported in the same try block); keep the try/except (1,1) fallback and both new sensors green. If a local copy is genuinely required (import cycle or contract difference), record which module owns the rule and why the two must not share a home.",
+            "cause": "duplicate-profile-name-rule",
+            "signature": "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561"
+          },
+          "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_worker_env_profile_guard.py:4-9 (module docstring)",
+            "scenario": "A maintainer reconciles the two guard files or edits the worker-env sensor and reads the twin file's docstring before deciding which copy is authoritative.",
+            "expected": "The docstring states the head-state reason for the twin: the protected file's fixture was repaired via referee-allowed ExitStack and is green, so both files carry the guards.",
+            "observed": "The docstring asserts the protected file's worker-env case 'errors before any assertion (parenthesized context managers followed by an out-of-parens as parse as a tuple)' \u2014 the pre-repair state. At head that fixture is repaired and green, so the stated reason is false and the twin duplicates live coverage of the repaired original.",
+            "evidence": "Head diff of the new file; guard_proofs record tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec failing under its mutation (a live sensor at head); runner check shows 866/866 green at 1716af96 with no fixture error.",
+            "impact": "Indirect maintenance damage: trusting the docstring, a maintainer could delete the repaired protected-file guard (weakening dc-10's protected sensor) or keep dead duplication; wrong belief about which sensor is authoritative.",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Rewrite the docstring to record that the referee allowed repairing the protected fixture via ExitStack and that both files now carry the guards green \u2014 or delete tests/sofa/test_worker_env_profile_guard.py now that the protected file carries the guards.",
+            "cause": "worker-env-guard-twin-docstring-stale",
+            "signature": "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae"
+          }
+        },
+        "last_correction": "merge checks failed: unit-tests: ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec) | KeyError: 'type' | ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_worker_env_profile_guard.WorkerEnvProfileGuardTests.te",
+        "review_responses": {
+          "15b8b3d88af50946aaf0f56b8ca6fbaa2ed2fa31a0c5b2249843985ae19373e3": "Docstring rewritten to head facts; file kept, duplicate called redundant twin.",
+          "1825e06754c6ea2e762c1596119d203a61d7d903a86be8208f3aa282ee665561": "NOT resolved: owning module unseen; wrong import drops concurrency_limits to (1,1).",
+          "322ab7b0a22c6b34997952dbb80f742d4a6c6f3cea0c5c5e3667da7d339b9768": "Stale 'protected/outside touchpoints' and 'errors before assertion' claims removed.",
+          "556a81d9e61e0fd8e17f27fb1326d23af105bc639bcb6a5acc4ad068169d1216": "Records ExitStack repair and green twin as head state.",
+          "c0b08dd5a4c8062e9d388db2990be9493b133debb04281e54db64e15cf0a1d44": "'Both cases fail' claim dropped; twin proofs named as concurrency-file only.",
+          "c5a64d991c692d8d82b8a632136aaec53f4e5c1da67ab4885259bcfeb5b580b1": "Already fixed at head: module docstring covers caps and worker env.",
+          "cb3529e0972e56194bd84b0066e9df0a849dd80bd69aff8a19efc5277b9a08ae": "Docstring now states referee-allowed ExitStack repair, both files green."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec)",
+                "KeyError: 'type'",
+                "ERROR: test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec (tests.sofa.test_worker_env_profile_guard.WorkerEnvProfileGuardTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec)",
+                "KeyError: 'type'",
+                "FAILED (errors=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1421,
+                "passed": 1419,
+                "failed": 2
+              },
+              "failures": [
+                "test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec",
+                "test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-b7bd81221bdbfcbde951ae8d68cdaf6f"
       },
-      "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_controller_concurrency.py are protected and outside this task's permitted files (src/sofa/controller.py); protect-tests must extend them",
       "remediation": {
         "actions": [
           "referee"
@@ -1424,6 +1927,6 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency -> green before and after; shipped chufu/sofa workflows still resolve mvp/sofa (config/workflows/chufu-intake.json:3, sofa-native.json:3)",
-  "master_sha256": "2fea8f7159182b5ddb0c6026c56ec615cd45cadbc67af2a2e4e82ae38658f16a",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged"
+  "master_sha256": "45c1dc7b58c7ea23a45b14dcf000beac301ea95a8a7336eea1d153866d3e2400",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged\nSofa step validate-and-merge.risk-audit exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.risk-audit exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.risk-audit exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared hold caused by the fixed Promoter.route model-route shadowing and/or rejected tool-schema keyword."
 }

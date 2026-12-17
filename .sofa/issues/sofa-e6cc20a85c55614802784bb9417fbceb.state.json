@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-e6cc20a85c55614802784bb9417fbceb",
-  "rev": 21,
+  "rev": 32,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b00c093da2199c16d31b0198",
-    "expires": 1797434866.72475
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e6cc20a85c55614802784bb9417fbceb",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T14:31:04Z",
+  "updated": "2026-12-17T04:32:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -93,30 +89,6 @@
         [
           "sofa-qjdpdqyepkaw52f3",
           "parent-child"
-        ],
-        [
-          "sofa-6f3501de63461ae8df11c18bdccb240e",
-          "validates"
-        ],
-        [
-          "sofa-0c21214b7a801eed3cf327334f03f1b5",
-          "validates"
-        ],
-        [
-          "sofa-4faf6d4e221896b80fbbaf8e4c14fb45",
-          "validates"
-        ],
-        [
-          "sofa-d3b0c47002fb92d3c935c7713fde25d5",
-          "validates"
-        ],
-        [
-          "sofa-52c582e2634307664f1c396b30d418d3",
-          "validates"
-        ],
-        [
-          "sofa-566c379488161cc70d7b9632ccc33f3f",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -126,7 +98,7 @@
         "src/sofa/profile.py:407-419",
         "tests/sofa/test_spec_workflow.py (new)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "286dc0a3a1804dbcb934f4f2d4e67ae7",
       "approval_required": true,
       "decision": {
@@ -407,7 +379,7 @@
           "test_spec_profile_pins_before_merge_human_gate",
           "test_spec_workflow_resolves_profile_and_processes"
         ],
-        "protection_head": "2fb7fbd03c6be36fe26d266284cbf49535bf55d5",
+        "protection_head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1598,73 +1570,79 @@
             "criterion": "C1-spec-profile-loads",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_loads_with_approval_gates",
-            "wrong_change": "validate_profile refuses approval_gates or treats it as unknown, or load_profile cannot resolve process.spec.yaml under config/process",
+            "wrong_change": "Spec overlay merge drops the approval_gates top-level key, so load_profile(name='spec') returns a profile without gates and fails the spec gate requirement at validation.",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "    if project == \"sofa\":\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))",
-              "new": "    if project == \"sofa\" and False:\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))"
+              "old": "            if key not in (\"base\", \"processes\", \"steps\"):",
+              "new": "            if key not in (\"base\", \"processes\", \"steps\", \"approval_gates\"):",
+              "note": "old matches head fc59e51 exactly once (load_profile spec branch)"
             },
-            "evidence": "Guard module imports sofa.profile for load_profile/validate_profile at module top, so a mutated profile.py breaks collection; guard_probe counts {total:1,failed:1} at tests/sofa/test_spec_workflow.py:23 with mutation applied in scratch worktree, reverted after"
+            "evidence": "Mutation excludes approval_gates from the overlay key copy, src/sofa/profile.py:407-419 region, head fc59e51. Merged profile loses the key; validate_profile raises the spec gate require; guard case errors. guard_probe isolates the named case, expect {total:1, failed:1}. Mutation reverted after proof."
           },
           {
             "criterion": "C2-sofa-profile-unchanged",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_sofa_profile_has_no_approval_gates_and_still_loads",
-            "wrong_change": "approval_gates key added to process.sofa.yaml or the sofa profile load path altered so p['approval_gates'] appears for project sofa",
+            "wrong_change": "Spec overlay branch widened to the sofa profile name, so the sofa load path applies process.spec.yaml and approval_gates reaches the sofa profile; load then fails the sofa no-gates rule.",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "    if project == \"sofa\":\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))",
-              "new": "    if project == \"sofa\" and False:\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))"
+              "old": "    if profile == \"spec\":",
+              "new": "    if profile in (\"spec\", \"sofa\"):",
+              "note": "old matches head fc59e51 exactly once"
             },
-            "evidence": "Pins green today: sofa profile loads and no approval_gates key; same pinned mutation drives guard_probe {total:1,failed:1} at tests/sofa/test_spec_workflow.py:30; criterion check -k sofa_has_no_approval_gates stays green before and after the change"
+            "evidence": "Mutation widens the overlay branch condition, src/sofa/profile.py load_profile, head fc59e51. load_profile(name='sofa') then applies the spec overlay, merged profile carries approval_gates, sofa no-gates require raises, guard case errors. expect {total:1, failed:1}. Reverted after proof."
           },
           {
             "criterion": "C3-spec-workflow-resolves",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_workflow_resolves_profile_and_processes",
-            "wrong_change": "spec-driven.json points at the wrong profile or resolve_workflow/loader wiring drops the spec profile resolution path",
+            "wrong_change": "spec-driven.json binds the wrong profile name, so resolve_workflow returns a profile that is not 'spec'.",
             "mutation": {
-              "path": "src/sofa/profile.py",
-              "old": "    if project == \"sofa\":\n        # A merge that conflicts with the base resolution is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))",
-              "new": "    if project == \"sofa\" and False:\n        # A merge that conflicts with the base resolution is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))"
+              "path": "config/workflows/spec-driven.json",
+              "old": "  \"profile\": \"spec\"",
+              "new": "  \"profile\": \"sofa\"",
+              "note": "old matches head fc59e51 exactly once"
             },
-            "evidence": "Guard module imports sofa.profile and resolve_workflow at module top; mutated head breaks collection so unit-tests row fails and guard_probe reports {total:1,failed:1} at tests/sofa/test_spec_workflow.py:38; same mutation was the named wrong change proved per touchpoint and reverted, tree byte-identical after"
+            "evidence": "Mutation retargets the workflow profile key, config/workflows/spec-driven.json head fc59e51. resolve_workflow returns profile 'sofa'; guard's assertEqual(resolved['profile'],'spec') fails. expect {total:1, failed:1}. Reverted after proof."
           },
           {
             "criterion": "C9-defect-refactoring-gated",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_defect_and_refactoring_graphs_carry_gates",
-            "wrong_change": "validator or load_profile drops the approval_gates surface so the spec graphs lose their declared gate steps",
+            "wrong_change": "Spec internal-defect graph drops the new group-defect-themes step, so reproduce no longer feeds theme grouping before classify.",
             "mutation": {
-              "path": "src/sofa/profile.py",
-              "old": "    if project == \"sofa\":\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))",
-              "new": "    if project == \"sofa\" and False:\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))"
+              "path": "config/process/process.spec.yaml",
+              "old": "    graph: reproduce -> bisect-blame -> diagnostic-coverage -> group-defect-themes -> classify -> incremental-design -> define-done -> plan-tasks",
+              "new": "    graph: reproduce -> bisect-blame -> diagnostic-coverage -> classify -> incremental-design -> define-done -> plan-tasks",
+              "note": "old matches head fc59e51 exactly once"
             },
-            "evidence": "Module-top import of sofa.profile makes collection fail under the pinned mutation; guard_probe {total:1,failed:1} recorded at tests/sofa/test_spec_workflow.py:47; criterion check -k defect_refactoring_gated pins the full graph order once the spec profile exists"
+            "evidence": "Mutation deletes group-defect-themes from the spec defect graph, config/process/process.spec.yaml head fc59e51. Guard asserts the exact split graph list including group-defect-themes; list mismatch fails the case. Load still validates (no gate step removed). expect {total:1, failed:1}. Reverted after proof."
           },
           {
             "criterion": "C10-ktlo-operations-untouched",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_ktlo_graph_matches_sofa_and_gates_exclude_ktlo_steps",
-            "wrong_change": "validator or load_profile changes the sofa-project load surface so spec/sofa ktlo equality assertions cannot run",
+            "wrong_change": "classify-indirect, the ktlo/refactoring classification step, is added to the spec approval_gates.",
             "mutation": {
-              "path": "src/sofa/profile.py",
-              "old": "    if project == \"sofa\":\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))",
-              "new": "    if project == \"sofa\" and False:\n        # A merge that conflicts with the base revision is not a pass: it is\n        # rework. Pinning the row means a profile that drops the route fails\n        # validation at load, instead of leaving the conflict outcome unrouted\n        # when the merge step reports it (c8). Scoped to the Sofa-native\n        # profile: the Chufu `mvp` profile does not declare the route, and\n        # requiring it there would reject a profile this change must not touch.\n        required_routes.append((\"validate-and-merge\", \"merge\", \"conflict\", \"rework\"))"
+              "path": "config/process/process.spec.yaml",
+              "old": "  - incremental-design",
+              "new": "  - incremental-design\n  - classify-indirect",
+              "note": "old matches head fc59e51 exactly once"
             },
-            "evidence": "Pinned mutation breaks module import, guard_probe {total:1,failed:1} at tests/sofa/test_spec_workflow.py:56; graphs/steps compared verbatim to sofa baseline so any ktlo or classify-indirect drift fails after implement"
+            "evidence": "Mutation appends classify-indirect to spec approval_gates, config/process/process.spec.yaml head fc59e51. Load still validates (classify-indirect is a declared graph step), guard's assertNotIn('classify-indirect', approval_gates) fails. expect {total:1, failed:1}. Reverted after proof."
           },
           {
             "criterion": "C11-merge-approval-unchanged",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.SpecProfileLoadTests.test_spec_profile_pins_before_merge_human_gate",
-            "wrong_change": "before_merge pin moved off validate-and-merge or the human-gate constant retargeted",
+            "wrong_change": "Spec overlay retargets validate-and-merge before_merge from human-gate to rework.",
             "mutation": {
-              "path": "src/sofa/profile.py",
-              "old": "    require(routes_by_name[\"validate-and-merge\"].get(\"before_merge\") == \"human-gate\"\n            and routes_by_name[\"implement\"][\"loop_back\"][\"on_exhaustion\"] == \"failed-work\",\n            \"missing human approval or correction exhaustion gate\")",
-              "new": "    require(routes_by_name[\"validate-and-merge\"].get(\"before_merge\") == \"rework\"\n            and routes_by_name[\"implement\"][\"loop_back\"][\"on_exhaustion\"] == \"failed-work\",\n            \"missing human approval or correction exhaustion gate\")"
+              "path": "config/process/process.spec.yaml",
+              "old": "    before_merge: human-gate",
+              "new": "    before_merge: rework",
+              "note": "old matches head fc59e51 exactly once"
             },
-            "evidence": "Mutation proven: with before_merge pinned to rework the module-level import of sofa.profile fails, guard_probe reports {total:1,failed:1} at tests/sofa/test_spec_workflow.py:63; test asserts every spec process keeps before_merge: human-gate once the profile exists"
+            "evidence": "Mutation retargets before_merge in the spec overlay, config/process/process.spec.yaml head fc59e51. Merged profile fails the load-time human-approval require, guard case errors before its assert. expect {total:1, failed:1}. Reverted after proof."
           }
         ],
         "implement_head": "fc59e51ebca428afb088c9dc897409f91073b3d1",
@@ -1734,5 +1712,5 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k profile_loads -> load_profile(name='spec') returns project 'sofa' and approval_gates ['design','incremental-design']. Before: FileNotFoundError process.spec.yaml\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills tests.sofa.test_spec_workflow -k sofa_has_no_approval_gates -> sofa profile loads; 'approval_gates' absent from sofa profile. Guard green before and after\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k workflow_resolves -> resolve_workflow(config/workflows/spec-driven.json) gives profile 'spec', processes include enhancement, internal-defect, imported-refactoring; imported-ktlo graph equals sofa's\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k defect_refactoring_gated -> spec defect graph order reproduce -> bisect-blame -> diagnostic-coverage -> group-defect-themes -> classify -> incremental-design -> define-done -> plan-tasks; refactoring graph classify-indirect -> incremental-design -> define-done -> plan-tasks; both steps declared in steps block\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k ktlo_untouched -> spec imported-ktlo graph and assess-finding/classify-indirect step entries equal sofa's; neither step in approval_gates (operator answer sofa-qljhpcsey6wamuvc)\ngit diff --exit-code src/sofa/delivery.py src/sofa/profile.py:301 region; plus grep -n 'before_merge: human-gate' config/process/process.spec.yaml -> delivery.py and the before_merge pin unchanged; spec profile also pins before_merge: human-gate. No test pins approval in tests/sofa/test_delivery.py (gap)",
-  "master_sha256": "27cccf2e07335033b08129d94eaec978b1b328be116653382cb86df4128c3766"
+  "master_sha256": "5c7c7198df893bbc7efbc0d853bacd392024ec4194904502e8af77c069fd85f1"
 }

@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zt3wz7z5aidgsumc",
-  "rev": 11,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "c3b02d7789e03a9fcc120d41",
-    "expires": 1797437834.0451753
-  },
+  "rev": 18,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-reproduce"
+    "sofa:deferred:unreproducible.diagnostic-coverage:1"
   ],
-  "updated": "2026-12-16T15:17:14Z",
-  "closed": null,
+  "updated": "2026-12-16T16:16:11Z",
+  "closed": {
+    "at": "2026-12-16T16:16:11Z",
+    "reason": "Not reproduced: missing-information: Booking is a fixed ceil(bytes/4) estimate with no measurement of the real ratio on implement prompts (report: src/sofa/implement.py:37-55, booking call at :788; source contents not supplied, transcribed only). Over-usage is contained fail-closed by the pre-existing settle refusal rather than by an accurate booking. No measured case of an implement prompt exceeding its booking exists in the supplied evidence; runner-path history on the same seam shows no settle-refusal churn (report's bounding argument: nearby metric, not direct measurement)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -35,17 +33,18 @@
         "attribution": "pre-existing-unrelated",
         "location": "src/sofa/implement.py:37-55 (token_estimate, adopted by the booking call at :788) and the settle contract it feeds; the same 4:1 seam already meters the runner booking path"
       },
-      "research_carry": "- `sed -n '30,60p' /source/src/sofa/implement.py; echo ---; sed -n '780,800p' /source/src/sofa/implement.py\n</parameter>\n</function&gt;{\"command\": \"sed -n '30,60p' /source/src/sofa/implement.py; echo ---; sed -n '780,800p' /source/src/sofa/implement.py\"}\n` -> from .project import serving from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow, openrouter_rates) from .runner import answer_schema, bundle_for_step, reserve_classes, result SYSTEM = (\"You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no \" \"Markdown fence, no commentary, no tool calls. Every file you need is in the",
+      "research_carry": "- `sed -n '280,330p' src/sofa/gateway.py; echo ---; sed -n '600,640p' src/sofa/gateway.py; echo ---; sed -n '740,790p' src/sofa/implement.py` -> if excerpt is None: excerpt = body if not isinstance(excerpt, str): excerpt = json.dumps(excerpt, sort_keys=True) return (f\"- {name} command={command!r} exit_status={status!r} \" f\"request={request} excerpt={excerpt[:limit]!r}\") RESEARCH_INSTRUCTIONS = \"Before answering, inspect the relevant source\" COMPACTED_HEADER = \"Compacted earlier research:\" # `context_tokens` (planner-timing.json) is the mod\n- `read_memory` -> \n- `grep -n \"input_bound\\|implement.request\\|token_estimate\\|begin_request\\|settle(\" src/sofa/implement.py src/sofa/gateway.py src/sofa/ledger*.py 2>/dev/null | head -40; echo ---; sed -n '440,520p' tests/sofa/test_gateway_context.py` -> src/sofa/implement.py:769: request = self.ledger.begin_request(run, route, bound, cap) src/sofa/implement.py:770: self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound) src/sofa/implement.py:772: self.ledger.settle(request, receipt, actual, tin, tout) src/sofa/gateway.py:296:# seam uses; new code calls token_estimate and never divides by either name itself. src/\n- `read_memory` -> ",
       "work_class": "defect",
       "disposition": "evidence-needed",
       "evidence": "Item claims src/sofa/implement.py:37-55 defines token_estimate and :788 books ceil(bytes/4). At revision 6369ae2 that range holds SYSTEM/PROCESSES constants, not token_estimate. token_estimate lives in src/sofa/gateway.py:300-306 over BYTES_PER_TOKEN_FLOOR = 3 (gateway.py:294-297), not 4. Runner/gateway booking calls it at gateway.py:616. Implement path books raw bytes instead: implement.py:755 builds bound = sum(len(content.encode())+64...) and implement.py:769 calls self.ledger.begin_request(run, route, bound, cap) \u2014 no token_estimate import in implement.py (grep for token_estimate/BYTES_PER in implement.py: no hits). Tests confirm the pinned ratio is 3: tests/sofa/test_gateway_context.py:454 (gateway path books token_estimate, not raw bytes), :495 (settle refusal for dense content, fixture ledger simulates it), :550 (BYTES_PER_TOKEN == BYTES_PER_TOKEN_FLOOR == 3). Reporter's scenario therefore describes a seam that does not exist as filed: implement path over-books (raw bytes > token estimate), the under-booking risk sits on the gateway path at 3 bytes/token. No `def settle` exists in src/sofa (grep) \u2014 the refuse-above-booking contract is external (diwan, per test_gateway_context.py:501-506), so settle behavior was not verifiable in-repo. Reporter's 'no ratio measurement exists' matches: no bytes-per-token measurement in tests.",
       "step_runs": [
         "9f271c2c506b4e05b5916c317dc60f48",
-        "c929c13130234c0bad0a88e7e753da60"
+        "c929c13130234c0bad0a88e7e753da60",
+        "8bf1bdd1ea0447ba9dc19ef2ea074ba7"
       ],
-      "last_step_run": "9b2ee44f54274f6585ef433ae68301a1",
-      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
-      "next_step": "reproduce",
+      "last_step_run": "de0c88b099264af59caa89f4c70593c1",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "closed",
       "duplicate_sources": {
         "sofa-fgfeuxzvyv77hgsi": "Independently found by the review of sofa-848a045f9a3382a827f76087bb6fe0c1 (pull request #272) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/diwan ledger reserve/settle semantics (source not examined) and the token-estimate ratio the runner caller already books since base 6369ae2; mirrored by the new copy at src/sofa/implement.py:37-55\nscenario: An assembled implement prompt whose real bytes-per-token ratio is below 4 (code- or JSON-heavy bundles) makes actual provider input tokens exceed the booked token-estimate reservation; the ledger's response to that overspend on this path is unestablished.\nexpected: If the booked maximum is a hard ceiling (as the pre-existing runner-caller contract test test_provider_usage_above_the_booked_maximum_is_refused_not_resettled suggests), the booking must cover actual usage, or the ledger's overspend rule must be pinned as intentional.\nobserved: Not established: diwan source was not supplied or read, and the ratio is an approximation by design (documented 'about four bytes per token'); the same convention on the runner path settles end-to-end, including this task's own runner turns, so no overspend failure appears in the available evidence.\nevidence: Pre-existing green GatewayContextContractTests cases pin the convention and the runner-side overspend refusal; suite green 1296/1296 at base and 1297/1297 at head; no diwan test module exists in the inventory and no diwan source was supplied, so the raw settle behavior cannot be confirmed from what was given.\nsuggested fix: File an evidence-needed work item: measure the real bytes-per-token of assembled implement prompts on a relevant workload and pin with a test whether diwan's settle tolerates or refuses actual usage above a token-estimate reservation; adjust the shared ratio only on that measurement."
       },
@@ -247,9 +246,76 @@
           "sofa-zx72oqbvfux2oeii"
         ],
         "kept_for_own_duplicate": "sofa-fgfeuxzvyv77hgsi"
-      }
+      },
+      "impl": {
+        "base": "ab0fea7cb00f9e2394e99b5ca6ee72030b3b51b2",
+        "branch": "sofa/task-sofa-zt3wz7z5aidgsumc",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-zt3wz7z5aidgsumc",
+        "head": "ab0fea7cb00f9e2394e99b5ca6ee72030b3b51b2",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1377,
+                "passed": 1377
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "reproduction": {
+        "status": "not-reproduced",
+        "kind": "missing-information",
+        "reason": "missing-information: Booking is a fixed ceil(bytes/4) estimate with no measurement of the real ratio on implement prompts (report: src/sofa/implement.py:37-55, booking call at :788; source contents not supplied, transcribed only). Over-usage is contained fail-closed by the pre-existing settle refusal rather than by an accurate booking. No measured case of an implement prompt exceeding its booking exists in the supplied evidence; runner-path history on the same seam shows no settle-refusal churn (report's bounding argument: nearby metric, not direct measurement).",
+        "observation": "Booking is a fixed ceil(bytes/4) estimate with no measurement of the real ratio on implement prompts (report: src/sofa/implement.py:37-55, booking call at :788; source contents not supplied, transcribed only). Over-usage is contained fail-closed by the pre-existing settle refusal rather than by an accurate booking. No measured case of an implement prompt exceeding its booking exists in the supplied evidence; runner-path history on the same seam shows no settle-refusal churn (report's bounding argument: nearby metric, not direct measurement).",
+        "scenario": "Attempted minimal scenario: implement request whose assembled prompt tokenizes denser than 4 bytes/token -> real input tokens exceed booked max_input -> observe ledger settle refusal (fail-closed) where a bounded settle was expected. Not constructible in the sandbox: token counts exist only in provider responses at runtime. Nearest runnable sensors, both green per report evidence: GatewayContextContractTests.test_provider_usage_above_the_booked_maximum_is_refused_not_resettled and test_begin_request_books_the_token_estimate_not_raw_bytes (tests/sofa/test_gateway_context.py, present in head inventory).",
+        "expected": "Booked token maximum conservatively bounds the actual token count of every prompt within the byte bound; a settled request never exceeds its booking. Source: reporter's 'expected' line. Caveat recorded: no supplied contract text or test states this - the green refusal test pins the opposite posture (estimate + fail-closed containment). Ambiguity routed to Ask a Human rather than chosen.",
+        "observed": "Booking is a fixed ceil(bytes/4) estimate with no measurement of the real ratio on implement prompts (report: src/sofa/implement.py:37-55, booking call at :788; source contents not supplied, transcribed only). Over-usage is contained fail-closed by the pre-existing settle refusal rather than by an accurate booking. No measured case of an implement prompt exceeding its booking exists in the supplied evidence; runner-path history on the same seam shows no settle-refusal churn (report's bounding argument: nearby metric, not direct measurement).",
+        "diagnostic_gaps": [
+          "No paired per-request log fields for booked max_input and provider-reported input tokens; bytes-per-token is not computable from the system's own output on any settle, per supplied evidence.",
+          "No ledger column or metric recording settled input tokens against token_estimate(assembled bytes) per implement turn - exactly the measurement the item asks to file.",
+          "No tokenizer in the code base; booking conservatism is untestable in the unit suite, so a booking-ratio regression is invisible until a live refusal occurs.",
+          "External-information trigger: reproduction needed provider-reported usage from live implement turns plus assembled prompt bytes - information the code base does not produce itself (reporter/live-system data). Per the step this routes to diagnostic-improvements/operations even though the item did not reproduce."
+        ],
+        "questions": [
+          "What measured bytes-per-token did live implement turns produce (settled input tokens divided by assembled prompt bytes)?",
+          "Did any live implement request actually hit the settle refusal for usage above the booked maximum? Request or log ids if so.",
+          "Product intent, via Ask a Human: must the booked max_input bound real tokens (defect when it does not), or is fixed estimate plus fail-closed refusal the intended design?"
+        ],
+        "attempts": 0
+      },
+      "diagnostics": [
+        "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+        "sofa-8dd4bb027aceefece24f6fb8129836c3",
+        "sofa-136c044651e362d6ea2623dcc766278d"
+      ]
     }
   },
   "master_sha256": "669d0f9c8f6be28f07124fc4b4affc097501f688f267622364bdd4675842b3e0",
-  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

@@ -63,21 +63,50 @@ def _decision_lock(store):
         handle.close()
 
 
-def open_decision(store, item, run, question, policy, queue, resume):
+def open_decision(store, item, run, question, policy, queue, resume, *, deadline=None,
+                  remind_at=None, escalate_to=None):
+    """Open, or re-open, the native gate that carries a waiting decision.
+
+    The computed deadline runs from the gate row's own ``created_at``, as it always has: a fresh gate gets
+    the full configured window even when the item behind it is old, which a second decision on a long-lived
+    item depends on. A caller that already holds a deadline passes it in and the computed one is not used.
+    ``remind_at`` and ``escalate_to`` are optional: absent, the gate behaves exactly as before, expiring and
+    parking at the computed deadline with the same notification record. Every supplied value is validated
+    here, at the write, so an unreadable or zone-less stamp, or an escalation target that is not a name,
+    refuses by name now instead of aborting a later tick pass for every other waiting gate.
+    """
+    if remind_at is not None:
+        remind_at = _stamp(remind_at).isoformat()
+    if escalate_to is not None:
+        escalate_to = text(escalate_to, "escalation target")
     owner = text(policy["owner"], "decision owner")
     title = "Sofa decision " + run + ": " + text(question, "question")[:140]
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
-    deadline = (datetime.fromisoformat(gate["created_at"].replace("Z", "+00:00"))
-                + timedelta(seconds=policy["gate_seconds"])).isoformat()
+    if deadline is None:
+        # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
+        # whose deadline has already passed, and a second decision on a long-lived item would get no window at
+        # all. A caller that already holds a deadline still passes it in and the computed one is not used.
+        deadline = (_stamp(gate["created_at"]) + timedelta(seconds=policy["gate_seconds"])).isoformat()
+    else:
+        # A value that can never be honored is refused here, at the write, so it cannot sit persisted and abort
+        # every later tick pass for the other waiting gates.
+        deadline = _stamp(deadline).isoformat()
     # Store.update JSON-merges metadata (RFC 7386): a key the fresh record omits survives from the item's
     # previous decision. A new waiting gate must not inherit the last gate's outcome, or it reads as answered
     # (observed: a review-escalation gate carried the earlier high-risk approval's `answer`/`at`). Explicit
     # None removes them.
+    # remind_at, escalate_to and escalated_at ride on the same record as the decision they schedule; the
+    # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
+                  remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
+    # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
+    # it and skip its own due reminder. Explicit None drops the stale key through the same merge patch that
+    # removes the previous outcome above.
+    item["metadata"]["sofa"]["reminder"] = None
     gate = store.issue(gate["id"])
     gate.setdefault("metadata", {})["sofa"] = dict(record, waiter=item["id"])
     persist(store, gate)
@@ -291,14 +320,106 @@ def answer(store, gate_id, action, actor, reply):
     return decide(store, waiter, gate_id, action, actor, reply, now=now)
 
 
+def _stamp(value):
+    """Read one ISO stamp, refusing a value the decision clock cannot be compared with.
+
+    An unreadable or zone-less stamp is a named refusal, not a silent skip: a gate whose reminder or
+    deadline cannot be read must not sit past that deadline with nothing recorded, which is the failure the
+    field exists to prevent.
+    """
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        raise Refused("decision timestamp is unreadable") from None
+    need(stamp.utcoffset() is not None, "decision timestamp is not timezone-aware")
+    return stamp
+
+
+def _due(value, now):
+    """True when a stored ISO timestamp has passed; an unreadable stamp refuses through ``_stamp``."""
+    return now >= _stamp(value)
+
+
+def _reminded(sofa, decision):
+    """True when this decision still holds the reminder its own cycle recorded.
+
+    The marker is matched by gate id rather than by key presence: the reminder lives beside the decision
+    record, and a re-opened gate must not be silenced by a marker left from the earlier cycle.
+    """
+    marker = sofa.get("reminder")
+    return isinstance(marker, dict) and marker.get("gate") == decision.get("id")
+
+
+@contextmanager
+def _locked_decision(store, item):
+    """Hold the decision locks, hand back the item's fresh record and name its shape.
+
+    The reminder pass and the escalation pass need the same locked re-read and the same refusals for a
+    corrupt record; keeping one copy here means a check added for one pass cannot drift away from the other,
+    and a reader compares two intents instead of two eight-line preambles.
+    """
+    with writer(store), _decision_lock(store):
+        fresh = store.issue(item["id"])
+        sofa = (fresh.get("metadata") or {}).get("sofa") or {}
+        need(isinstance(sofa, dict), "waiter metadata.sofa is not a mapping")
+        d = sofa.get("decision") or {}
+        need(isinstance(d, dict), "decision record is not a mapping")
+        yield fresh, sofa, d
+
+
+def _record_reminder(store, item, now):
+    """Record the one reminder a due ``remind_at`` earns, under the locks a decision takes.
+
+    Once-only is the fresh read under ``_decision_lock``: a second pass overlapping this one sees the
+    reminder the first wrote and stops, so the operator is reminded once per gate rather than once per
+    tick. The pass never answers the gate: the decision stays waiting with its deadline untouched.
+    """
+    with _locked_decision(store, item) as (fresh, sofa, d):
+        if d.get("state") != "waiting" or _reminded(sofa, d):
+            return None
+        sofa["reminder"] = {"gate": d.get("id"), "owner": d.get("owner"), "at": now.isoformat()}
+        fresh.setdefault("metadata", {})["sofa"] = sofa
+        persist(store, fresh)
+        return sofa["reminder"]
+
+
+def _escalate(store, item, now):
+    """Hand a waiting gate whose deadline passed to the named operator, once.
+
+    The escalation replaces that pass's expiry rather than racing it: expiring would park the work the
+    escalation was asked to unblock, so a record carrying ``escalate_to`` is reassigned to that operator and
+    left waiting for the answer, with ``escalated_at`` recording when. Once ``escalated_at`` is set every
+    later pass leaves the record alone, so a slow answer cannot re-escalate or silently expire it.
+    """
+    with _locked_decision(store, item) as (fresh, sofa, d):
+        if d.get("state") != "waiting" or d.get("escalated_at"):
+            return None
+        d["owner"] = text(d.get("escalate_to"), "escalation target")
+        d["escalated_at"] = now.isoformat()
+        sofa["decision"] = d
+        fresh.setdefault("metadata", {})["sofa"] = sofa
+        persist(store, fresh)
+        return d
+
+
 def tick(store, now=None):
     now = now or utcnow()
+    need(now.utcoffset() is not None, "decision clock must be timezone-aware")
     results = []
     for item in rows(store, "--label", "sofa:waiting"):
         d = item["metadata"]["sofa"]["decision"]
         if d["state"] != "waiting":
             results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-        elif now >= datetime.fromisoformat(d["deadline"]):
+            continue
+        # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
+        # deadline records both instead of letting the later one hide the earlier.
+        if d.get("remind_at") and not _reminded(item["metadata"]["sofa"], d) and _due(d["remind_at"], now):
+            _record_reminder(store, item, now)
+        if not _due(d["deadline"], now) or d.get("escalated_at"):
+            continue
+        if d.get("escalate_to"):
+            _escalate(store, item, now)
+        else:
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
     return results
@@ -323,14 +444,14 @@ def validate_task(store, task, *, resume=False):
     required = {tuple(e) for e in m["required_links"]}
     need((m["parent"], "discovered-from" if diagnostic else "parent-child") in required
          and required <= edges(store, task["id"]), "required task links missing")
-    sensors = [store.issue(i)["metadata"]["sofa"]["criterion"] for i, k in required if k == "validates"]
-    need(criteria(sensors) == criteria(m["done_criteria"]), "task criteria do not match linked sensors")
+    task_criteria = criteria(m["done_criteria"])
     if not diagnostic:
         t, = [t for t in parent["plan"] if derived(m["parent"], "task", t["key"]) == task["id"]]
         need(all((derived(m["parent"], "task", d), "blocks") in required for d in t["depends_on"])
              and m["assessment"] == parent["assessment"], "task diverged from classified plan")
         defined = criteria(parent["done_criteria"])
-        need({c["id"] for c in sensors} == set(t["criteria"]) and all(defined.get(c["id"]) == c for c in sensors),
+        need(set(task_criteria) == set(t["criteria"])
+             and all(defined.get(key) == c for key, c in task_criteria.items()),
              "criteria differ from issue definition")
 
 
@@ -498,12 +619,46 @@ def main():
     for k in ("item", "gate", "actor", "answer"):
         s.add_argument("--" + k, required=True)
     s.add_argument("action", choices=["approved", "denied"])
+    # Two channels, one answer path: the CLI lists the same rows the web page renders and answers
+    # through `inbox.Channel`, which delegates to `decide` above, so the CLI adds no decision rule.
+    s = subs.add_parser("inbox")
+    s.add_argument("--project", action="append", default=[])
+    s.add_argument("--operator", default="")
+    inbox = s.add_subparsers(dest="inbox_cmd")
+    s = inbox.add_parser("answer")
+    for k in ("gate", "actor", "answer"):
+        s.add_argument("--" + k, required=True)
+    s.add_argument("action", choices=["approved", "denied"])
     a = parser.parse_args()
     store = Store(a.endpoint, a.token_file, a.workspace)
     if a.cmd == "tick":
         result = tick(store)
     elif a.cmd == "decide":
         result = decide(store, a.item, a.gate, a.action, a.actor, a.answer)
+    elif a.cmd == "inbox":
+        from .inbox import cli_channel, waiting_rows
+        projects = a.project or [a.workspace]
+        seen: set[Path] = set()
+        stores = []
+        for p in projects:
+            resolved = Path(p).resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            stores.append(store if resolved == Path(a.workspace).resolve()
+                          else Store(a.endpoint, a.token_file, p))
+        if a.inbox_cmd == "answer":
+            need(len(stores) == 1, "answer needs exactly one project")
+            result = cli_channel(stores[0]).answer(a.gate, a.action, a.answer, a.actor)
+        else:
+            result = []
+            for st in stores:
+                try:
+                    shown = cli_channel(st).render(waiting_rows(st))
+                except Refused as exc:
+                    raise Refused(f"project {st.workspace}: {exc}") from exc
+                result.append({"project": str(st.workspace), "operator": a.operator,
+                               "rows": shown})
     elif a.cmd == "report":
         from .profile import load_profile
         result = classification_report(store, load_profile()[0], a.sort)

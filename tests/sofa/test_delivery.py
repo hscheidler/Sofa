@@ -7,7 +7,8 @@ from sofa.baseline import CRC_BLOB, CRC_CASE, CRC_PATH, CRC_REASON, allowed_crc_
 from sofa.candidate_checks import COMMANDS, checks_pass
 from unittest import mock
 
-from sofa.delivery import DELIVERY_CONTRACTS, Delivery, check_verification, review_result
+from sofa.delivery import (DELIVERY_CONTRACTS, Delivery, check_verification, review_result, sev_rank,
+                            worsened)
 from diwan import CorrectionLimit, Refused
 
 
@@ -206,6 +207,78 @@ class MergeConflictContract(unittest.TestCase):
         self.assertIn("edits is an array of {path,old,new}", contract)
 
 
+class WorseFindingsGate(unittest.TestCase):
+    """sofa-dde4e475: an unrated finding is a missing rating, never a worse severity.
+
+    The gate escalates a re-review only when a known severity outranks the previous round's worst known
+    severity, so an ``unknown`` finding cannot force the adversarial-review human gate.
+    """
+
+    @staticmethod
+    def _finding(severity):
+        return {"severity": severity}
+
+    def test_unknown_never_outranks_a_known_previous_finding(self):
+        self.assertEqual(sev_rank("unknown"), -1)
+        for previous in ("trivial", "minor", "major", "critical"):
+            with self.subTest(previous=previous):
+                self.assertFalse(worsened([self._finding(previous)],
+                                          {"a": self._finding("unknown")}))
+
+    def test_strictly_worse_known_finding_still_escalates(self):
+        self.assertTrue(worsened([self._finding("minor")], {"a": self._finding("major")}))
+        self.assertTrue(worsened([self._finding("unknown")], {"a": self._finding("critical")}))
+
+    def test_known_levels_keep_their_order(self):
+        ranks = [sev_rank(s) for s in ("trivial", "minor", "major", "critical")]
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertEqual(len(set(ranks)), 4)
+
+    def test_empty_round_never_escalates(self):
+        self.assertFalse(worsened([], {"a": self._finding("critical")}))
+        self.assertFalse(worsened([self._finding("minor")], {}))
+
+
+class ReviewResultSeverityMerge(unittest.TestCase):
+    """The merge keeps the rated severity when two reports share one signature.
+
+    review_result folds reports with the same attribution/location/scenario onto one digest key; an
+    unknown co-report is a missing rating and must never displace a known severity, and two known
+    levels merge to the higher one in either arrival order (defect sofa-dde4e475).
+    """
+
+    @staticmethod
+    def _report(severity):
+        finding = {"attribution": "introduced", "location": "src/sofa/delivery.py:252",
+                   "scenario": "two reports share one signature", "expected": "the rated severity is kept",
+                   "observed": "report rated " + severity, "evidence": "unit report",
+                   "impact": "indirect", "likelihood": "rare", "evidence-strength": "static-reasoning",
+                   "source-trust": "confirmed-in-code", "severity": severity,
+                   "disposition": "assessed", "owner": "implementer", "fix": "keep the known severity"}
+        return {"change_risk": "medium", "verdict": "reject", "evidence": "inspected the merge",
+                "findings": [finding]}
+
+    def _merged(self, first, second):
+        perspectives = ["review-behavior", "review-test-evidence"]
+        verdict, findings = review_result({"review-behavior": self._report(first),
+                                           "review-test-evidence": self._report(second)}, perspectives)
+        self.assertEqual(verdict, "reject")
+        self.assertEqual(len(findings), 1)
+        return next(iter(findings.values()))["severity"]
+
+    def test_known_severity_survives_an_unknown_co_report(self):
+        for first, second in (("unknown", "major"), ("major", "unknown"),
+                              ("unknown", "minor"), ("minor", "unknown")):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self._merged(first, second), second if first == "unknown" else first)
+
+    def test_known_severities_merge_to_the_higher_level(self):
+        for first, second in (("minor", "major"), ("major", "minor"),
+                              ("trivial", "critical"), ("critical", "trivial")):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self._merged(first, second), max((first, second), key=sev_rank))
+
+
 class CauseRestatement(unittest.TestCase):
     """Adversarial review dedupes by `cause`: a restated finding keeps its signature across rounds.
 
@@ -344,4 +417,3 @@ class ReviewRoundSignatureContract(unittest.TestCase):
         doc = (root / "docs" / "design" / "process-definition.md").read_text(encoding="utf8")
         self.assertIn("`signature` | `attribution` + `location` + `cause`", doc)
         self.assertIn("a restated finding copies the previous round's `cause` from `previous_findings`", doc)
-
