@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-fb24c73c90fcba9e7b0a898642dcf410",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T06:30:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "parent": "sofa-dcyzyc37shzmlnr4",
+      "base": "d4c271e92cd5537b08561d7aa38f63d72aacce0b",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- src/sofa/project_planner.py:207-212 select_model deployments branch: returns base/model/deployment/gateway_headers, no usd_per_token keys.\n- src/sofa/project_planner.py:215-226 classifier_op zeroes rates only when op.get('classifier_model'); deployments op has classifier_deployments not classifier_model. Confirmed by read.\n- src/sofa/gateway.py:542 metered = both rates > 0; route keeps planner rates 1.5e-6/6e-6 per blame handover lib call. Metered reserve at planner prices. Claim stands.\n- Work class defect: observed billing path deviates from expected zero-reservation guarantee stated in classifier_op docstring (project_planner.py:216-220).\n- Severity: impact degraded, not blocked; reserve inflated, work continues, settle corrects. Workaround: classify via classifier_model route which classifier_op zeroes. Likelihood rare: needs classifier_deployments set without classifier_model. Criteria match minor: real defect, workaround, rare, localized.\n- Cost s: fix is 2 lines in one branch + one test file. Touchpoints: project_planner.py select_model, tests/sofa/test_reproduce_select_model_deployments_free_route.py.\n- Risk high: boundary rule applies. No test pins select_model rate rebasing (grep: only test_planner stubs; test_gateway_price_headroom.py:249 and test_preflight.py:365 test config only). Missing protection for behavioral change forces at least high.\n- Priority low: impact rare secondary config path; cost s and risk high balance to low, not backlog since affected caller identified.\n- Not performance_only: defect in accounting, not a speed claim.\n- Missing: head 4c0556f8 and origin/sofa/task-sofa-dcyzyc37shzmlnr4 absent (rev-parse failed); checked at d4c271e. Sensor test file not in checkout; its recorded KeyError 'model' run taken from impl last_check metadata only.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Free deployments route keeps planner metered rates. Gateway reserves classification at planner prices until settle. Budget accounting wrong for deployments route."
+      },
+      "pool": "chufu",
+      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_reproduce_select_model_deployments_free_route.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_reproduce_select_model_deployments_free_route.SelectModelDeploymentsFreeRouteTest.test_deployments_route_carries_free_classifier_rates",
+          "expected": "exit 0; vague inside sensor: deployment route carries zero classifier rates",
+          "id": "C4-reproduction-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite passes; no failures",
+          "id": "C5-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-dcyzyc37shzmlnr4",
+          "parent-child"
+        ],
+        [
+          "sofa-0703046cbfb1906a9dc03101f70ae182",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_reproduce_select_model_deployments_free_route.py",
+        "tests/sofa/test_planner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-aii3jdkfnzrqripu",
+        "run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+        "owner": "vscode",
+        "question": "Approve high risk for Land and green the reproduction sensor for the deployments route? Rollback: Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+        "deadline": "2026-12-24T05:53:43+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the reproduction sensor and fixture shape fix.",
+        "at": "2026-12-17T06:30:01.489668+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-aii3jdkfnzrqripu",
+          "run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+          "owner": "vscode",
+          "question": "Approve high risk for Land and green the reproduction sensor for the deployments route? Rollback: Revert fix commit. No data, no migration, no consumer state. Rates computed per request from op dict; no persisted reserve record carries route rates per reproduction diagnostic_gaps. Evidence: pure function + config read.",
+          "deadline": "2026-12-24T05:53:43+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the reproduction sensor and fixture shape fix.",
+          "at": "2026-12-17T06:30:01.489668+00:00"
+        }
+      ],
+      "operator_answer": "Approved: rollback is verified and reversible (revert the fix commit; no data, no migration, no consumer state; rates are computed per request from the op dict and no persisted reserve record carries route rates). Proceed with the reproduction sensor and fixture shape fix."
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_reproduce_select_model_deployments_free_route.SelectModelDeploymentsFreeRouteTest.test_deployments_route_carries_free_classifier_rates -> exit 0; vague inside sensor: deployment route carries zero classifier rates\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0; full unfiltered suite passes; no failures",
+  "master_sha256": "c66a01479a3bf7f60bc4dfc3be685c74c360845480e44a3b833734c844630d74"
+}

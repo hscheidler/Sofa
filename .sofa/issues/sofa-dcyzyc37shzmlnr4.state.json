@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-dcyzyc37shzmlnr4",
-  "rev": 28,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a4a0eeb8cccdf750d50d549e",
@@ -12,11 +12,9 @@
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:deferred:internal-defect.define-done:1",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:internal-defect.define-done:1"
   ],
-  "updated": "2026-12-17T05:51:31Z",
+  "updated": "2026-12-17T05:53:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +42,12 @@
         "67fb2e03703b4d1ea6ca6ef578a37673",
         "ad9e3662e8604244b2f08da7597626d0",
         "ecc6e51fab314cceb41b9d4594487c54",
-        "5c5b276af99f487cb24b33f4ed6b72da"
+        "5c5b276af99f487cb24b33f4ed6b72da",
+        "ec1af3a1995e45ca8e6cf34836131d31"
       ],
-      "last_step_run": "bd4455e4be2f40a0962988db1a3b3124",
-      "process_version": "6969c7be0a0a7be0dd1db463521d3c99c7a84d5c1f6ece87e1734027d841d8d1",
-      "next_step": "plan-tasks",
+      "last_step_run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate reports select_model deployments rate rebase.\nItem claims: deployments branch lacks rate keys. Read src/sofa/project_planner.py:208-215 \u2014 branch returns {**op, base, model, deployment, gateway_headers}, no input_usd_per_token/output_usd_per_token.\nclassifier_op at src/sofa/project_planner.py:217-228 zeroes rates only when op.get('classifier_model'), so deployments slot keeps planner rates. Claim stands.\nGateway metered check src/sofa/gateway.py:542 requires both rates > 0; deployment route keeps planner rates \u2192 reserved metered. Claim stands.\nCandidates rejected:\n- sofa-bg6lzt77tfongyvc: same PR #309, same select_model, same deployments refusal branch, but defect is missing test pinning Refused('classifier not in approved pool'); different fix (add test case), not same root problem.\n- sofa-lhmaqs54yto533sa: model pools redesign; overlaps pools.classification vocabulary but is a role/provider binding redesign, not the rate rebase; different fix.\n- sofa-jntlntozpo5bjbyq, sofa-tqgwlhchavyzwnkp, sofa-p23spagvnjomfbqh, sofa-ve5ec4ibu23xegn4, sofa-k7v54widcevjkl7e: config/gateway/strata.yaml rate-vs-cap vs list price; fixed by editing catalog numbers, not select_model; different component.\n- sofa-4qlrvoyacfytirqh: ledger books max_input bytes as tokens; different root defect in diwan pricing, fix differs.\n- sofa-zv5v5jjcaoxzdwhp, sofa-tezg377ihoffdkrf, sofa-4hfm7td35koicl3l, sofa-pjlrml4lp6qtngvc: unrelated code paths (project_config caps, controller defer text, runner pause text, report counters).",
@@ -235,6 +234,45 @@
           "id": "C5-full-suite",
           "kind": "executable"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-lint",
+            "C2-types",
+            "C3-deployments-free-rates",
+            "C5-full-suite"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/project_planner.py:213-214 deployments branch of select_model. Add \"input_usd_per_token\": op.get('classifier_input_usd_per_token', 0) and \"output_usd_per_token\": op.get('classifier_output_usd_per_token', 0), mirroring classifier_op at project_planner.py:224-227. Then extend tests/sofa/test_planner.py with a SelectModelDeploymentsTests class (same task, so head stays green): op metered 1.5e-6/6e-6 plus classifier rates 0, classifier_gateway, classifier_deployments {'deploy-a':'d1'}; assert select_model returns rates (0,0), deployment 'd1', base equals classifier_gateway, model equals slot. Add case: unapproved slot still raises Refused('classifier not in approved pool'). Add case: slot None returns op unchanged (rates still metered). Invariants: classifier_headers, base, model, deployment binding untouched; signature select_model(private, op, slot) untouched; classifier_model path at 217-228 untouched; non-classification callers (project_planner.py:235, :491) unchanged. Falsifiers: metered rate survives rebase; deployment/base dropped; refusal lost.",
+          "key": "T1-rebase-rates",
+          "title": "Zero classifier rates on deployments route in select_model",
+          "touchpoints": [
+            "src/sofa/project_planner.py:208-214",
+            "tests/sofa/test_planner.py:9-24",
+            "tests/sofa/test_planner.py ClassifierOpTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C4-reproduction-sensor",
+            "C5-full-suite"
+          ],
+          "depends_on": [
+            "T1-rebase-rates"
+          ],
+          "description": "Land tests/sofa/test_reproduce_select_model_deployments_free_route.py with class SelectModelDeploymentsFreeRouteTest and method test_deployments_route_carries_free_classifier_rates. File absent in /source and in work tree; recorded suite error was KeyError 'model' (impl last_check, traceback truncated), so build the fixture with an explicit 'model' key: metered planner rates, classifier_input/output_usd_per_token 0, classifier_gateway, classifier_deployments ['deploy-a'] or mapping per select_model contract, slot 'deploy-a'. One select_model call; assert zero rates and deployment binding. Protected: implementing task may not weaken or delete the rate assertion; fix fixture shape only. Run the full unfiltered suite after (C5). Falsifier: assertion passes while rates metered (must fail pre-fix); file missing at finish.",
+          "key": "T2-sensor-green",
+          "title": "Land and green the reproduction sensor for the deployments route",
+          "touchpoints": [
+            "tests/sofa/test_reproduce_select_model_deployments_free_route.py",
+            "tests/sofa/test_planner.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0703046cbfb1906a9dc03101f70ae182",
+        "sofa-fb24c73c90fcba9e7b0a898642dcf410"
       ]
     }
   },

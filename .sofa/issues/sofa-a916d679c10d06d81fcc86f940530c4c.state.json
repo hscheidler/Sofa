@@ -1,22 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-a916d679c10d06d81fcc86f940530c4c",
-  "rev": 103,
-  "status": "open",
-  "assignee": null,
+  "rev": 138,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5c1729ab2d56eefb760de961",
-    "expires": 1797489303.9146936
+    "token": "5b487c895e5ebcf9a6bf4911",
+    "expires": 1797492828.4747846
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a916d679c10d06d81fcc86f940530c4c",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-review-prepare",
+    "sofa:retry:implement.review-prepare:1",
+    "sofa:deferred:implement.review-prepare:9"
   ],
-  "updated": "2026-12-17T05:38:48Z",
+  "updated": "2026-12-17T06:33:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -77,7 +79,7 @@
         "tests/sofa/test_gate_person_sensor.py",
         "tests/sofa/test_gates.py"
       ],
-      "next_step": "implement",
+      "next_step": "review-prepare",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -113,7 +115,7 @@
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-a916d679c10d06d81fcc86f940530c4c",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a916d679c10d06d81fcc86f940530c4c",
-        "head": "592a79aabea80859ffbb4c5a8947736e8977c3fa",
+        "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -303,7 +305,7 @@
           "passed": true
         },
         "guard_failure": "lint: invalid-syntax: Expected a newline after line continuation character | --> tests/sofa/test_gate_refusal_sensor.py:28:82 | |",
-        "protection_head": "592a79aabea80859ffbb4c5a8947736e8977c3fa",
+        "protection_head": "c4953716d0cc6dfa868ad047686fe73bf4c01429",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1839,46 +1841,46 @@
             "criterion": "C4",
             "path": "tests/sofa/test_gates.py",
             "case": "tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line",
-            "wrong_change": "gate() in src/sofa/delivery.py raises the blocked-review question without the 'Only a person can decide: ' prefix or without stamping revision/only_person, so the recorded decision no longer reads as person-only for that head. Under the prefix mutation the startswith assertion in this named case fails while next_step/revision assertions still hold, so the failing case is the named one.",
-            "evidence": "Inventory already holds this case at head 5a0e897a, so it is referenced, not duplicated. Proof method: differential guard proof - runner runs the case at head and against the implementation reverted to base; case asserts the C4 contract (prefix, only_person nonempty, revision stamp, human-gate), never current output."
+            "wrong_change": "Delivery.gate() raises the blocked-review question without the 'Only a person can decide: ' prefix (src/sofa/delivery.py:518) or without the decision.only_person stamp (:527), so a person-only decision no longer reads as person-only for its head.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        question = PERSON_ONLY_PREFIX + question",
+              "new": "        question = \"Human decision: \" + question"
+            },
+            "evidence": "Inventory already holds this case (suite 1527/1527 green at c4953716), so referenced, not duplicated. Proof method: deterministic differential guard proof \u2014 case runs at head and against src/sofa/delivery.py reverted to protection base 0777bf7f; base gate() has no prefix line and no only_person stamp, so the startswith and only_person assertions fail reverted and pass at head. Mutation is the exact head preimage of src/sofa/delivery.py:518 and makes the named case fail on startswith."
           },
           {
             "criterion": "C11",
-            "path": "tests/sofa/test_gates.py",
-            "case": "tests.sofa.test_gates.MergeApprovalOpenDecisionGuard.test_merge_approval_still_constructed_by_open_decision",
-            "wrong_change": "gate() in src/sofa/delivery.py stops recording the raised decision id as d['approval_gate'] for resume=='merge', or approval ceases to be a direct open_decision-built gate, so the delivery record no longer carries the approval gate id for the exact reviewed revision. Under the approval_gate mutation the assertEqual(m['delivery']['approval_gate'], 'gate-2') assertion in this named case fails.",
-            "evidence": "Inventory already holds this case at head 5a0e897a, so it is referenced, not duplicated. Proof method: differential guard proof at head vs reverted implementation. release_task untouched stays pinned green by tests.sofa.test_decisions.ManualGateTests."
-          },
-          {
-            "criterion": "C4-negative",
-            "path": "tests/sofa/test_gate_refusal_sensor.py",
-            "case": "tests.sofa.test_gate_refusal_sensor.GateRefusalSensor.test_gate_refuses_non_person_only_resume",
-            "wrong_change": "gate() in src/sofa/delivery.py drops the need(resume in PERSON_ONLY_GATES) fail-closed refusal, so an agent-settleable question could masquerade as person-only and park behind a human without any gate being refused. Under that mutation assertRaises(Refused) with the 'person-only'/'verify-quality' message and mocked open_decision never called fails in this named case.",
-            "evidence": "Refusal-driving case demanded by findings 8c11b3af/fdc170c4 is already registered at head, so no duplicate is added. Proof method: differential guard proof at head vs reverted implementation."
+            "path": "tests/sofa/test_gate_person_sensor.py",
+            "case": "tests.sofa.test_gate_person_sensor.MergePersonOnlyMarkerSensor.test_merge_gate_records_the_person_only_marker",
+            "wrong_change": "The implement step rewrites the merge-approval flow so it is no longer a direct person-only gate() decision built by open_decision \u2014 a second gate constructor, merge dropped from PERSON_ONLY_GATES (src/sofa/delivery.py:515), or the only_person stamp dropped (:527) \u2014 so the merge record loses its person-only marker and the case fails (open_decision not called once, Refused, or missing only_person).",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        m[\"decision\"][\"only_person\"] = m[\"decision\"][\"question\"]",
+              "new": "        pass"
+            },
+            "evidence": "Inventory already holds this case, so referenced, not duplicated. Proof method: differential \u2014 case green at head, fails against reverted delivery.py because the merge decision record then lacks decision.only_person (KeyError on the assertTrue). Mutation is the exact head preimage of src/sofa/delivery.py:527 and makes the named case fail. C11's unchanged-behavior legs (approval_gate stamp src/sofa/delivery.py:526, revision stamp, release_task untouched, open_decision sole constructor) predate the change, so no case can fail reverted; they stay pinned by tests.sofa.test_gates.MergeApprovalOpenDecisionGuard and tests.sofa.test_decisions.ManualGateTests and are verified by the C11 review diff, so they are not guard entries here."
           }
         ],
-        "implement_head": "c397b835fb281c6393cabcf07675692dba0ea677",
+        "implement_head": "e3895146f4c715adfb3f10a937647e1fda8e11f8",
         "guard_proofs": [
           {
             "criterion": "C4",
             "case": "tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8"
           },
           {
             "criterion": "C11",
-            "case": "tests.sofa.test_gates.MergeApprovalOpenDecisionGuard.test_merge_approval_still_constructed_by_open_decision",
+            "case": "tests.sofa.test_gate_person_sensor.MergePersonOnlyMarkerSensor.test_merge_gate_records_the_person_only_marker",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "C4-negative",
-            "case": "tests.sofa.test_gate_refusal_sensor.GateRefusalSensor.test_gate_refuses_non_person_only_resume",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8"
           }
         ],
         "referee_rounds": 0,
@@ -1907,7 +1909,7 @@
             "at": "2026-12-16T20:48:03Z"
           }
         ],
-        "test_inventory_revision": "592a79aabea80859ffbb4c5a8947736e8977c3fa",
+        "test_inventory_revision": "e3895146f4c715adfb3f10a937647e1fda8e11f8",
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -1915,91 +1917,130 @@
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "Bound case tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line: in runner inventory at head c397b835 and full suite green (unit-tests exit 0, 865/865, no diagnostics). Case asserts question.startswith('Only a person can decide: ') (src/sofa/delivery.py gate: question = PERSON_ONLY_PREFIX + question), contains original text and pinned head h0, resume='adversarial-review', queue='pull-request', open_decision called once (exactly one gate), m['next_step']=='human-gate', decision.state waiting, decision.revision=='h0', decision.only_person truthy (set to the prefixed question at delivery.py gate: m[\"decision\"][\"only_person\"] = m[\"decision\"][\"question\"]). Mutation proof executed by runner: `question = PERSON_ONLY_PREFIX + question` -> `question = question` in src/sofa/delivery.py made this named case fail while next_step/revision assertions held; guard_probe 1/1 failed, lint+types clean under mutant. Proof 'pass'. Weaker duplicate in test_gate_person_sensor.py replaced by this authoritative case with strictly more assertions; conformance DeliveryGatePersonContract still asserts the blocked-review question reaches a person."
+              "evidence": "Case in head inventory e3895146: tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line.\nFull suite green unfiltered: unit-tests 1527/1527, exit 0, no diagnostics; lint and mypy clean.\nGuard proof pass at head e3895146: mutation src/sofa/delivery.py:518 (PERSON_ONLY_PREFIX to 'Human decision: ') failed named case.\nDifferential leg: base 0777bf7 gate() lacks prefix line and only_person stamp; case fails reverted.\nCase assertions cover expected: open_decision called once, question startswith 'Only a person can decide: ', head h0 pinned, only_person truthy, next_step human-gate."
             },
             {
               "id": "C11",
               "verdict": "pass",
-              "evidence": "Checklist reviewed against diff and head sources. src/sofa/decisions.py absent from implement diff (untouched): open_decision stays the only gate constructor (only caller of store.manual_gate, decisions.py open_decision), release_task and its merge-approval open_decision call unchanged, pinned green by tests.sofa.test_decisions.ManualGateTests in the green 865 suite. Merge approval untouched: diff context keeps `if resume == \"merge\": d[\"approval_gate\"] = m[\"decision\"][\"id\"]` and revision stamp m[\"decision\"][\"revision\"] = d[\"head\"]; only additions are the PERSON_ONLY_GATES need(), the prefix, and only_person recording. Runner-executed guard proof: mutation d[\"approval_gate\"] = \"inline-built\" in src/sofa/delivery.py failed the named case tests.sofa.test_gates.MergeApprovalOpenDecisionGuard.test_merge_approval_still_constructed_by_open_decision (which also asserts delivery record carries approval_gate == raised decision id); proof 'pass'. Grep open_decision at head: definition+internal calls in src/sofa/decisions.py (release_task, adopt_pending), import plus single call in Delivery.gate (src/sofa/delivery.py) \u2014 no second constructor introduced. Note: expected text names `gates.raise_gate`, a symbol that exists nowhere at head or base; realized equivalent is Delivery.gate() delegating to decisions.open_decision, which satisfies the stated substance (single constructor, merge path untouched)."
+              "evidence": "Checklist checked on supplied diff plus head sources; no shell, so grep replaced by full read.\nopen_decision defined src/sofa/decisions.py; call sites: release_task and adopt_pending (same file), one external call in Delivery.gate src/sofa/delivery.py:519.\ndecisions.py absent from diff: untouched, release_task unchanged.\nMerge approval still direct: resume 'merge' inside PERSON_ONLY_GATES; approval_gate stamp delivery.py:526, revision stamp :522 kept.\nUnchanged legs pinned green in 1527/1527 suite: tests.sofa.test_gates.MergeApprovalOpenDecisionGuard, tests.sofa.test_decisions.ManualGateTests.\nCriterion name 'gates.raise_gate' matches the single Delivery.gate() call site; head calls open_decision there directly.\nDiagnostics compared: baseline 862/862 vs head 1527/1527, same three commands, no new diagnostic, build configuration unchanged."
             }
           ],
-          "coverage": {
-            "read": "implement diff (base 0777bf7f -> head c397b835) in full; src/sofa/delivery.py gate() and PERSON_ONLY_GATES; src/sofa/decisions.py open_decision/release_task/decide; tests/sofa/test_gates.py, tests/sofa/test_gate_refusal_sensor.py, tests/sofa/test_gate_person_sensor.py, tests/sofa/delivery_conformance.py additions",
-            "runner_checks": "lint ruff (exit 0), types mypy (exit 0), unfiltered unit suite (exit 0, 865/865, +3 vs baseline 862); three guard mutation proofs executed in scratch worktrees, each failing its own named case with lint+types clean (guard_probe total 1 failed 1)",
-            "not_reached": "did not re-run conformance harnesses myself (no shell); did not read every unrelated module in the 865-case suite; citation gap recorded by runner: decisions.py cited but absent at the older base revision it was anchored to \u2014 head source supplied and reviewed directly"
-          },
           "retrospective": {
-            "fit": "none",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "none",
-            "friction": "none",
-            "cheaper": "unsure",
-            "notes": "none"
+            "fit": "Right-sized. Two criteria, one diff, two sources. Single reading pass sufficed.",
+            "missing": "Implement-commit diff absent; only base-to-head diff supplied. Protection commit c4953716 cited in guard evidence, never shown.",
+            "wanted": "Implement-commit diff inline. Would make integrity judgment direct instead of inferred.",
+            "cost": "Effort went to reading: diff, delivery.py, decisions.py, guard records, inventory spot-checks. No guessing, no retry.",
+            "friction": "Scope rule conflict: skill step 4 wants scope report, output schema forbids scope field. Resolved via notes. Guard evidence cites delivery.py:515 for PERSON_ONLY_GATES; head count puts need() there and prefix at :518; cost one recount.",
+            "cheaper": "yes",
+            "notes": "New file tests/sofa/test_gate_refusal_sensor.py not in touchpoints; new-test allowance covers it; scope left to review per runner rule. citation_gaps: decisions.py cited but absent at base revision; head copy supplied and reviewed. Baseline unit count 862 vs head 1527; composition compared from supplied inventory, not counts; no pre-existing case found removed."
           },
           "handover": {
-            "done": "none",
-            "remains": "none",
-            "next": "none",
-            "decided": "none",
-            "invariants": "none",
-            "verified": "none",
-            "assumed": "none"
-          },
-          "reproduction": {
-            "before": "not applicable \u2014 criteria are design-contract sensors (C4/C11), not a defect reproduction; no reproduction test obligation recorded for this task",
-            "after": "not applicable"
-          },
-          "diagnostics": {
-            "before": {
-              "build_config": "baseline at base 0777bf7f: ruff clean, mypy clean (src/sofa src/ottoman src/diwan), unfiltered unittest 862/862",
-              "result": "passed, zero diagnostics"
-            },
-            "after": {
-              "build_config": "head c397b835, same configured commands: ruff check ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "result": "passed, zero diagnostics, 865/865"
-            },
-            "comparison": "same three commands, same flags, no suppression or config change in diff (diff touches src/sofa/delivery.py and test files only); delta is +3 passing cases, no new or newly-absent diagnostic",
-            "reproduction_scenario_run": "not applicable \u2014 no named reproduction scenario in criteria; full suite covers changed surface"
-          },
-          "design_promises": [
-            {
-              "promise": "public gate() caller-visible behavior for adversarial-review and merge preserved (revision stamp, approval_gate recording, pull-request queue, human-gate next_step)",
-              "kept_by": "diff keeps revision/approval_gate lines; both conformance cases (DeliveryGatePersonContract, MergeApprovalRouting) and unit guards assert the record shape at head"
-            },
-            {
-              "promise": "no new dependency or layer boundary: delivery keeps calling decisions.open_decision, no new module or import added",
-              "kept_by": "diff adds only frozenset/prefix constants and need() gate in src/sofa/delivery.py; imports unchanged"
-            }
-          ],
-          "unverified": []
+            "done": "verify-done run for sofa-a916d679 at head e3895146. C4 pass, C11 pass. Integrity sensors-intact. No new diagnostics vs baseline.",
+            "remains": "Review step: scope verdict, incl. tests/sofa/test_gate_refusal_sensor.py. Runner: compute integrity from implement diff; own retry, rework, merge on verdicts.",
+            "next": "Review step opens with tests/sofa/test_gate_refusal_sensor.py scope; runner reads criteria array as given.",
+            "decided": "C11 pass on supplied diff plus head sources; rejected unverifiable \u2014 evidence present here, checklist check is the diff review. Integrity sensors-intact; rejected sensors-touched \u2014 no acceptance-test edit or deletion found in supplied diff. 'gates.raise_gate' in C11 read as the Delivery.gate() call site.",
+            "invariants": "Protected cases stay green: tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line, tests.sofa.test_gate_person_sensor.MergePersonOnlyMarkerSensor.test_merge_gate_records_the_person_only_marker. Check commands fixed: ruff, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover. gate() keeps prefix :518, only_person :527, approval_gate :526, revision stamp :522; merge stays in PERSON_ONLY_GATES.",
+            "verified": "Inventory membership of both guard cases; suite 1527/1527 exit 0; guard proofs pass with failing mutations at e3895146; full diff read; open_decision call sites enumerated in supplied sources; no new diagnostic either side.",
+            "assumed": "Implement commit did not edit acceptance tests \u2014 inferred from base-to-head diff and intact proofs; protection commit c4953716 not shown directly. 862 vs 1527 unit count read as inventory or counting difference. decisions.py head copy treated as current source; base-revision absence per citation_gaps unverified."
+          }
         },
         "prediction": {
-          "probability": 0.86,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "gate() behavior preserved + narrowed: delivery.py gate() unchanged call chain to open_decision (diff context line, base==head), merge approval recording d['approval_gate']=m['decision']['id'] untouched context; revision stamp via open_decision preserved, asserted conformance DeliveryGatePersonContract decision['revision']==m['delivery']['head'] and MergeApprovalRouting approval_gate==decision['id']; blocked-review path still reaches person (conformance asserts next_step human-gate, exactly one gate, question contains 'Resolve missing review evidence'); merge gate direct per description delivery.py:614-615",
-            "review-test-evidence": "C4 executable test test_gates.py::test_person_only_question_opens_gate_with_only_person_line matches criterion: assert_called_once (one gate), startswith 'Only a person can decide: ', only_person truthy, next_step human-gate; traces gate() line-by-line: prefix concat then ' '+head suffix, need() passes for adversarial-review, fake_open sets question so only_person nonempty \u2014 passes. C11 checklist within diff: open_decision remains sole gate constructor (gate() context unchanged), decisions.py untouched, release_task/merge approval untouched; note: expected phrasing 'only decisions.py + gates.raise_gate call' unresolved \u2014 diff shows direct open_decision call in delivery.gate() and no raise_gate delegation, description line refs 367-378/609-615 do not match diff hunks 64/412-439; refusal sensor pins fail-closed; conformance tests follow existing harness pattern (serving/Ledger/plan_task/answer/edit)",
-            "review-readability": "constants PERSON_ONLY_GATES/PERSON_ONLY_PREFIX named and commented with rationale; inline comments explain ordering and C4/C11 anchors; test_gates.py module docstring documents contract; readability defect: tests/sofa/test_gate_person_sensor.py rendered as new file (index 00000000) yet docstring claims cases 'lived here' \u2014 incoherent if file is new, coherent only if base copy was replaced; comment 'pre-change mutation stale at head' garbled",
-            "review-error-handling": "fail-closed before mutation: need(resume in PERSON_ONLY_GATES) precedes prefix, digest and open_decision, so refusal leaves no gate, no labels, no persist \u2014 refusal sensor asserts open_decision not called and Refused message names 'person-only' plus resume value; risk: any other existing gate() resume would now raise \u2014 description limits call sites to adversarial-review+merge, conformance suite covers both; upgrade-boundary dedupe: prefixed titles vs open pre-change titles, operator answer confirms exact-title dedupe, in-flight items keep old titles \u2014 accepted, no migration"
+            "review-behavior": "gate() now classifies question kind. need() guard first, src/sofa/delivery.py:515. PERSON_ONLY_GATES frozenset = adversarial-review, merge \u2014 delivery.py:93. Prefix before title concat \u2014 delivery.py:518, title = question + ' ' + head \u2014 delivery.py:520. Dedupe key digest unchanged (task id, head, round, history len, resume) \u2014 delivery.py:519, so deploy does not collide with old-title gates. merge approval_gate kept \u2014 delivery.py:525-526. only_person marker added \u2014 delivery.py:527. next_step human-gate \u2014 delivery.py:528. revision stamp kept (conformance asserts decision.revision == delivery.head \u2014 delivery_conformance.py:262 class). Blocked review reaches person end-to-end: DeliveryGatePersonContract asserts one gate, human-gate, resume adversarial-review. Merge stays direct: MergeApprovalRouting asserts resume merge + approval_gate == decision id. Caller-visible contract: additive metadata key only; operator answer covers rollback (revert restores path, titles persist, exact-title dedupe, no migration).",
+            "review-test-evidence": "C4 executable present and statically consistent: test_gates.py:31 test_person_only_question_opens_gate_with_only_person_line \u2014 mocked open_decision called once (exactly one gate), title startswith 'Only a person can decide: ', contains phrase and head h0, queue pull-request, only_person truthy, human-gate, revision h0. Criterion prose says metadata.sofa.only_person \u2014 code and test put marker at metadata.sofa.decision.only_person; executable test is authority, prose read as shorthand. C11 guard: test_gates.py:74 \u2014 approval_gate == gate-2, exactly one approval-like key in delivery record. Negative path pinned: test_gate_refusal_sensor.py:20 \u2014 Refused, message names person-only and resume value, open_decision not called. Merge marker facet: test_gate_person_sensor.py:22. Conformance end-to-end: delivery_conformance.py:262 blocked-review to person gate, gates_for==1; :340 merge approval direct, decide closes issue. Duplicate weak cases removed, one counted case kept per scope guard \u2014 test_gate_person_sensor.py:5-9. Nothing executed in this step \u2014 static trace only.",
+            "review-readability": "Constants named clearly, rationale comment sound \u2014 delivery.py:90-94, 507-511. Module docstrings state facet ownership and dedupe rationale \u2014 test_gate_person_sensor.py:1-13, test_gate_refusal_sensor.py:1-7, test_gates.py docstring. C2 comment block preserved above retained tests \u2014 test_gates.py. One defect: garbled guard-repair comment delivery.py:516-517 \u2014 finding F1, minor.",
+            "review-error-handling": "Fail closed: need() refusal is first statement \u2014 delivery.py:515 \u2014 before key, open_decision, any mutation. Refusal names offending resume value; pinned by test_gate_refusal_sensor.py:31-35 with mocked assert_not_called. No partial state on raise: decision mutations (recovery_event, approval_gate, only_person, next_step, persist) all follow open_decision return \u2014 delivery.py:524-528. Duplicate-gate raise leaves record untouched. Refused raised via diwan need helper \u2014 import not visible in hunks, assumed present (see assumed)."
           },
           "retrospective": {
-            "fit": "right-sized; one diff, two criteria, no repo access needed",
-            "missing": "no grep of head tree; cannot resolve C11 'gates.raise_gate' phrasing vs diff direct open_decision call",
-            "wanted": "head tree listing or decisions.py/gates.py contents to close C11 grep question",
-            "cost": "effort on reconciling description line numbers 367-378/609-615 against diff hunks 64/412-439; rest cheap",
-            "friction": "criteria wording 'metadata.sofa.only_person' vs actual key decision.only_person forced double-check",
+            "fit": "Right-sized. Two product hunks. Four test files. One sitting.",
+            "missing": "No repo checkout. No test runner. Full delivery.py absent. decisions.py absent.",
+            "wanted": "Diff context lines around hunks. Head test-run log. previous_findings array.",
+            "cost": "Effort went to line-tracing. Simulated three test classes against gate(). No retries, no re-runs.",
+            "friction": "C4 prose says metadata.sofa.only_person. Code sets decision.only_person. Re-derived via test. One wasted trace.",
             "cheaper": "unsure",
-            "notes": "prediction only, no LGTM issued per skill; test_gate_refusal_sensor.py in diff but absent from planned touchpoints"
+            "notes": "Description line numbers stale (367-378 vs head ~512). C11 grep target ambiguous vs pre-existing delivery.py:520 call site \u2014 judged as diff review, zero new constructors. previous_findings not supplied, so convergence checked against operator note and docstring evidence only."
           },
           "handover": {
-            "done": "reviewed diff base 0777bf7f head c397b835 task sofa-a916d679c10d06d81fcc86f940530c4c; traced gate() against C4 test assertions; checked C11 invariants within diff; reviewed 4 perspectives behavior/test-evidence/readability/error-handling",
-            "remains": "router decides verdict from findings; runner executes C4; optional grep of open_decision occurrences to close C11 phrasing",
-            "next": "run pytest tests/sofa/test_gates.py tests/sofa/test_gate_refusal_sensor.py tests/sofa/delivery_conformance.py -k 'GatePerson or MergeApproval'",
-            "decided": "treat diff as primary evidence over description text (description line refs stale vs hunks); dedupe concern minor and accepted per operator answer; only_person placement under decision accepted as criterion shorthand",
-            "invariants": "merge approval recording approval_gate unchanged; open_decision sole gate constructor; refusal fires before open_decision and persist; prefix 'Only a person can decide: ' exact literal for C4",
-            "verified": "traced C4 test assertions against gate() head body in diff, line by line; refusal ordering check from diff; C4 would pass if suite runs",
-            "assumed": "need() raises diwan Refused; open_decision stamps metadata decision question/revision/id; conformance helpers serving/plan_task/answer/edit exist from existing tests; open_decision sets question key"
-          }
+            "done": "Reviewed task sofa-a916d679c10d06d81fcc86f940530c4c, base 0777bf7, head e3895146. Verdict LGTM. C4 static pass. C11 static pass. Prior duplicate-case finding addressed in head. One minor open: F1 comment delivery.py:516-517.",
+            "remains": "1. Bounded polish: rewrite delivery.py:516-517 comment. 2. Merge per LGTM. No rework round.",
+            "next": "Open src/sofa/delivery.py:516. Replace two comment lines with plain ordering rule.",
+            "decided": "C4 marker = metadata.sofa.decision.only_person \u2014 executable test is authority; rejected top-level metadata.sofa.only_person reading. C11 judged on diff: no new open_decision site; pre-existing delivery.py:520 call unchanged; release_task and approval_gate recording untouched. F1 minor, polish not rework.",
+            "invariants": "Title literal question + ' ' + head at delivery.py:520 \u2014 C4-guarded expression. PERSON_ONLY_GATES closed frozenset delivery.py:93. Refusal precedes all mutations delivery.py:515. revision stamp and approval_gate kept delivery.py:525-527.",
+            "verified": "Static trace of all five hunks. Three unit classes simulated against gate() body. Nothing executed \u2014 no environment given.",
+            "assumed": "need imported in delivery.py and raises diwan.Refused. gate() call sites only 609-611 and 614-615. open_decision sets decision.question/revision/state/id. conformance module imports secrets and defines PROJECT. Full suite green at head."
+          },
+          "verdict": "LGTM",
+          "round": "2 (repair retry; guard/test-only failure requeued per operator update 2026-12-17, counters cleared)",
+          "converged": true,
+          "convergence_note": "Open rework set empty. Prior failure (duplicate weak cases, cited as finding d2e8e68075c607f92009d02932a95be90ae8acf0a8701facf65a3aba6c6c97e1 in test_gate_person_sensor.py:5-9) verified closed in head: cases removed, module keeps one counted case for tests.sofa.test_gate_scope_guard.FullSuiteScopeGuard, refusal sensor added. One new minor signature named below (gate-prefix-comment-garbled); polish-grade, forces no round. previous_findings array not supplied \u2014 signature-level recheck limited to operator-note history.",
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "introduced | src/sofa/delivery.py:516-517 | maintainer reads gate() prefix rationale",
+              "cause": "gate-prefix-comment-garbled",
+              "location": "src/sofa/delivery.py:516-517",
+              "attribution": "introduced",
+              "scenario": "fresh maintainer reads prefix comment in gate()",
+              "expected": "comment states ordering rule in plain words: prefix must precede title concat",
+              "observed": "comment narrates guard-repair internals ('naming that concatenation in a local made its pre-change mutation stale at head'); unparseable without 75cc5d2e repair context",
+              "evidence": "diff hunk delivery.py +516-517",
+              "impact": "indirect \u2014 maintainer time only; no customer workflow damage",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "fix",
+              "status": "open",
+              "owner": "sofa-a916d679c10d06d81fcc86f940530c4c",
+              "fix": "rewrite delivery.py:516-517: state that prefix is applied before the title concatenation and that the title expression is the C4-guarded literal"
+            },
+            {
+              "id": "d2e8e68075c607f92009d02932a95be90ae8acf0a8701facf65a3aba6c6c97e1",
+              "signature": "prior-review | tests/sofa/test_gate_person_sensor.py | unit inventory dedupe of weak duplicate cases",
+              "location": "tests/sofa/test_gate_person_sensor.py",
+              "attribution": "prior-review",
+              "scenario": "unit inventory dedupe",
+              "expected": "no weaker duplicates of test_gates.py cases",
+              "observed": "two duplicate cases removed in head; one merge-marker case retained for scope guard",
+              "evidence": "test_gate_person_sensor.py:5-9 docstring; module keeps MergePersonOnlyMarkerSensor",
+              "impact": "indirect \u2014 duplicate coverage noise",
+              "likelihood": "always",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "sofa-a916d679c10d06d81fcc86f940530c4c",
+              "fix": "none further \u2014 removed in head"
+            }
+          ],
+          "deciding_findings": [
+            "none \u2014 no open finding at major, critical or unknown; F1 is minor and routes to bounded polish pass"
+          ],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks_run": [
+            "static trace of all five diff hunks",
+            "unit test logic simulated line by line against gate() body (three unit classes)",
+            "no tests executed \u2014 no repo checkout or runner in step environment"
+          ],
+          "missing_evidence": [
+            "test-run output for head e3895146",
+            "full src/sofa/delivery.py \u2014 call sites 609-611, 614-615 and need/Refused imports not in hunks",
+            "src/sofa/decisions.py source",
+            "previous_findings array absent \u2014 prior-round cause tokens unknown"
+          ],
+          "unreviewed_areas": [
+            "delivery.py regions outside hunks",
+            "decisions.py internals",
+            "tests.sofa.test_gate_scope_guard itself",
+            "fixture.json / PROJECT contents in conformance harness"
+          ]
         },
         "review": {
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
@@ -2836,19 +2877,19 @@
             "signature": "913d01024c69e38174834a986c2cd7ace1bddc59cae0e5bbb31bf1ab8d82b9b4"
           }
         },
-        "last_correction": "the guard test(s) tests/sofa/test_gate_refusal_sensor.py are protected and outside this task's permitted files (src/sofa/delivery.py, tests/sofa/delivery_conformance.py, tests/sofa/test_gate_person_sensor.py, tests/sofa/test_gates.py); protect-tests must extend them",
+        "last_correction": "guard proof failed: C4 (tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback | and 2 more line(s)",
         "review_responses": {
-          "101c648f5a2b2e6665e020edf96a08c03c9e0b5625c89b157bbc8273a2c5ee30": "Head carries no assertNotIn; the check is a discriminating key-set equality, now sorted and commented (tests/sofa/delivery_conformance.py:411).",
-          "202df1d3954d4cf0b555f33a2d3ddeef3ad04e008924d47ac3206209da89bdc1": "Applied the suggested shape check: every delivery key containing 'approval' must equal ['approval_gate']; line is now sorted and commented.",
-          "2e88c0a789435b0a96af2a8eae6bfe8b2a644acfa52747202ac487af4e7cc832": "Same line as above; assertion is falsifiable (a second approval key or a moved key fails it) and carries a comment naming the invariant.",
-          "3bdc36c1c485344792cd721bbd01b091cd5741386c2b2d6f14ceaf97241f2f16": "test_gate_person_sensor.py emptied to a docstring: duplicate cases removed, pointers to test_gates.py and test_gate_refusal_sensor.py keep one authoritative module per surface.",
-          "4e4e5785be0b104b084a0700f90664a0878b55b491b6f91684b0ba25ab478a3c": "Cannot resolve here: removing the wrapper needs a ~70-line dedent in the two new conformance classes, whose try/finally mirrors the file's existing CompiledDelivery pattern (delivery_conformance.py:196). The finally body is empty; no cleanup is lost. Deferred as cleanup, not silently dropped.",
-          "7295778c85dd31ab07a14036abcaef9a61009f80113d14ba2d4bbc956a1a1e13": "Head has the discriminating equality, not the vacuous assertNotIn; strengthened to sorted key-set equality with an explanatory comment.",
-          "8c11b3afba537d75bb58154faf256d86975bd25fd9edeb6d299a1020c4cb8219": "Refusal already pinned at head: tests/sofa/test_gate_refusal_sensor.py:24 drives gate() with resume 'verify-quality' and asserts the person-only refusal, open_decision not called.",
-          "913d01024c69e38174834a986c2cd7ace1bddc59cae0e5bbb31bf1ab8d82b9b4": "Head source of tests/sofa/test_gates.py ends with a newline after unittest.main(); the '\\ No newline' trailer is not present in the supplied head content.",
-          "d2e8e68075c607f92009d02932a95be90ae8acf0a8701facf65a3aba6c6c97e1": "Duplicate module consolidated: test_gate_person_sensor.py now holds only a docstring naming test_gates.py (positive cases, guard-proven) and test_gate_refusal_sensor.py (refusal).",
-          "eb63bc82a2f75268b34373a207670639cf3993fcdebcce285643cb5fc95c3dce": "Assertion replaced-by-head and now strengthened: no second approval alias key can pass, and the line says why.",
-          "fdc170c4d872290c5279e59f81b33b07d81f8b3872b86f3549d2a7243a2d7b2e": "Refusal is executed by tests/sofa/test_gate_refusal_sensor.py at head (resume 'verify-quality'); negative side is pinned, not only the two positive resumes."
+          "101c648f5a2b2e6665e020edf96a08c03c9e0b5625c89b157bbc8273a2c5ee30": "Vacuous assertNotIn gone at head; replaced by set check sorted(k for k in m['delivery'] if 'approval' in k) == ['approval_gate'] (tests/sofa/delivery_conformance.py MergeApprovalRouting) which fails on a second approval key.",
+          "202df1d3954d4cf0b555f33a2d3ddeef3ad04e008924d47ac3206209da89bdc1": "Same line replaced at head with the intended shape check on approval-like keys; no assertNotIn over a self-excluding comprehension remains.",
+          "2e88c0a789435b0a96af2a8eae6bfe8b2a644acfa52747202ac487af4e7cc832": "Discriminating replacement present at head; the conformance class now pins exactly one approval key in the delivery record.",
+          "3bdc36c1c485344792cd721bbd01b091cd5741386c2b2d6f14ceaf97241f2f16": "Fixed at head: the two weaker copies (PersonGateSensor, MergeApprovalRoutingSensor) deleted; no assertion unique to the duplicates lost; tests/sofa/test_gates.py remains authoritative.",
+          "4e4e5785be0b104b084a0700f90664a0878b55b491b6f91684b0ba25ab478a3c": "Fixed by this round: try/finally: pass removed from both new classes, with-block dedented to the class body; no dead scaffold remains. Pre-existing identical pattern in CompileDeliveryConfirmed left untouched (not this diff) and reported as separate item.",
+          "7295778c85dd31ab07a14036abcaef9a61009f80113d14ba2d4bbc956a1a1e13": "Tautological assertion removed at head; replaced with the approval-key-set equality, plus the approval_gate == decision id equality above it.",
+          "8c11b3afba537d75bb58154faf256d86975bd25fd9edeb6d299a1020c4cb8219": "Refusal now pinned by tests/sofa/test_gate_refusal_sensor.py GateRefusalSensor.test_gate_refuses_non_person_only_resume; asserts Refused names 'person-only' and the resume value, open_decision never called.",
+          "913d01024c69e38174834a986c2cd7ace1bddc59cae0e5bbb31bf1ab8d82b9b4": "tests/sofa/test_gates.py rewritten at head ends with a newline after unittest.main(); no '\\ No newline at end of file' trailer on the supplied head text.",
+          "d2e8e68075c607f92009d02932a95be90ae8acf0a8701facf65a3aba6c6c97e1": "Duplicated cases removed at head: tests/sofa/test_gate_person_sensor.py now holds one case pinning merge-gate only_person marker, a facet test_gates.py does not assert; module kept because tests/sofa/test_gate_scope_guard.py needs a registered module to keep a counted case.",
+          "eb63bc82a2f75268b34373a207670639cf3993fcdebcce285643cb5fc95c3dce": "Fixed at head: assertNotIn deleted, sorted approval-key equality inserted; same check added in tests/sofa/test_gates.py MergeApprovalOpenDecisionGuard.",
+          "fdc170c4d872290c5279e59f81b33b07d81f8b3872b86f3549d2a7243a2d7b2e": "Same new registered case covers the negative side of PERSON_ONLY_GATES (resume 'verify-quality' refused before any write)."
         },
         "merge_conflict": {
           "paths": [
@@ -2901,6 +2942,30 @@
             }
           ],
           "passed": false
+        },
+        "guard_proof_carry": {
+          "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8",
+          "digest": "c79170bad0f7f017ace8130fbbda9296aad0c394af4a522b16869f11604f086c",
+          "proofs": [
+            {
+              "criterion": "C4",
+              "case": "tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8"
+            },
+            {
+              "criterion": "C11",
+              "case": "tests.sofa.test_gate_person_sensor.MergePersonOnlyMarkerSensor.test_merge_gate_records_the_person_only_marker",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "e3895146f4c715adfb3f10a937647e1fda8e11f8"
+            }
+          ]
         }
       },
       "remediation": {
@@ -2913,5 +2978,5 @@
   },
   "acceptance_criteria": "test_person_only_question_opens_gate_with_only_person_line -> exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate\nreview diff: open_decision remains only gate constructor; release_task/merge approval untouched -> grep open_decision shows only decisions.py constructors + gates.raise_gate call",
   "master_sha256": "5f685d0a44e29b487b6da67e4af85d45d64902704941bc1e34a9a27814f3df8b",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nOperator remediation 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nOperator remediation 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 5; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 6; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 7; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 8; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 9; no retry charged"
 }

@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-bg6lzt77tfongyvc",
-  "rev": 31,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 34,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4881ad48bd67c21b7d615714",
-    "expires": 1797490284.6706135
+    "token": "79839ac14436b62cfac5e957",
+    "expires": 1797491784.5062282
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-define-done",
     "sofa:deferred:enhancement.define-done:2"
   ],
-  "updated": "2026-12-17T05:51:24Z",
+  "updated": "2026-12-17T06:17:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +42,13 @@
         "5f8c5c60b2e3464eb597c254cf60c26b",
         "f679d7f0c94e4e22b54be338f0caaa30",
         "4bbd23fa9c8b442da799b81016114071",
-        "6dd600eea86e4ad9a46875cf3a62a80d"
+        "6dd600eea86e4ad9a46875cf3a62a80d",
+        "388507a093e94aad81558b3abadfb969",
+        "bd0f0096e7954b34b7aa0bfbf362acbe"
       ],
-      "last_step_run": "36e73970c9e644c0a2c1abe97a8ee3d2",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "define-done",
+      "last_step_run": "b423d6a605b04004a6ae0f07133320c2",
+      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ": No candidate same work. sofa-dcyzyc37shzmlnr4 touches same function, different root problem (missing rate rebase, not missing refusal pin); one fix does not resolve both. Guard exists at src/sofa/project_planner.py:212; no test pins it (only pass-through mock, tests/sofa/test_planner.py:58). grep of src+tests for message -> one hit, source only.",
@@ -171,7 +171,7 @@
         "in_scope": true,
         "reason": "Guard lives in this project's code. Request adds a regression pin to this project's test suite. Guard protects unapproved slot names from gateway rebase. Removing defect surface belongs here. No other product owns it."
       },
-      "design": "Pin select_model's unapproved-slot refusal with one behavior test. No production change.\n\nMechanism: new unittest class in tests/sofa/test_planner.py (next to ClassifierOpTests) calling project_planner.select_model directly. Case: slot='z-ai/unapproved' absent from op['classifier_deployments'] -> assertRaises(Refused), message 'classifier not in approved pool'. Second case: slot absent and op has no classifier_deployments key at all (:211 `op.get(...)`) -> same refusal, pins the .get default. Third case pins happy path: approved slot rebases base to classifier_gateway (:213-214) and carries the deployment, so the test fails if someone deletes only the return.\n\nGuard under pin: src/sofa/project_planner.py:208-214. Refused imported from diwan, src/sofa/project_planner.py:14; diwan/__init__.py:14 Refused(RuntimeError).\n\nCallers protected: health() project_planner.py:235, plan() project_planner.py:491; plan() also refuses a slot/workflow mismatch at :487-489 before select_model. Guard unchanged at base d4c271e (git show, identical body).\n\nTest file: tests/sofa/test_planner.py; existing mock at :58 patches select_model away, so nothing today reaches the real function \u2014 that is the gap.",
+      "design": "Test-only pin. No production change.\n\nChange: add class SelectModelRefusalTests to tests/sofa/test_planner.py, beside ClassifierOpTests (tests/sofa/test_planner.py:16). Call project_planner.select_model directly \u2014 the existing suite only patches it away (tests/sofa/test_planner.py:58), so nothing reaches the guard today.\n\nCases: unapproved slot -> Refused('classifier not in approved pool') (src/sofa/project_planner.py:212); absent classifier_deployments key -> same refusal, pins op.get default (src/sofa/project_planner.py:211); approved slot -> base rebased to classifier_gateway, model and deployment carried (src/sofa/project_planner.py:213-214).\n\nGuard: src/sofa/project_planner.py:208-214. Refused from diwan (src/sofa/project_planner.py:14). Callers protected: health (src/sofa/project_planner.py:235), plan (src/sofa/project_planner.py:491).\n\nRejected: patch health() end-to-end \u2014 HealthLabelTests replaces select_model with a lambda (tests/sofa/test_planner.py:58), so the assertion would pass even with the guard deleted. Rejected: production fallback to pools.classification \u2014 changes behaviour, out of scope, duplicates no item.\n\nBoundaries: select_model behaviour, signature and messages unchanged. health/plan unchanged. Existing test_planner.py tests still pass. No API or format change. Rollback = delete new class.\n\nRisk low: one file, test-only, local rollback. Acceptance_tests_pre_implementation=false per low effect: no tests written this step; the implementation step writes them and records red/absent->green. Binding to plan tasks pending \u2014 plan-and-tasks has not run; all executable criteria belong to one implementation task.",
       "assessment": {
         "basis": "- Work class enhancement. New test capability. No production behavior change asked. Reporter label `work_class: enhancement` matches.\n- Guard confirmed by me. src/sofa/project_planner.py:208 select_model. :211 `op.get(\"classifier_deployments\", {})`. :212 raise Refused('classifier not in approved pool').\n- Refused real class. src/diwan/__init__.py:14 Refused(RuntimeError). Import at src/sofa/project_planner.py:14.\n- Callers confirmed. health src/sofa/project_planner.py:235. plan src/sofa/project_planner.py:491.\n- Coverage gap confirmed by grep. Only test reference is pass-through mock patching select_model away, tests/sofa/test_planner.py:58. String 'classifier not in approved pool' has one hit, source only.\n- Severity criteria matched minor. 'dead test coverage' clause. Behavior correct today. Blast radius one module. Boundary check. No wrong results today, so not major.\n- Impact indirect. No customer path broken. Damage only if guard later deleted unnoticed.\n- Likelihood not-applicable. Enhancement class. No occurrence frequency.\n- Risk low criteria matched. One file. Tests added not rewritten. No public API change. Rollback local. Boundary. No API or contract touch, so low holds.\n- Cost s criteria matched. One touchpoint, tests/sofa/test_planner.py. Three cases per design. No test rewrite.\n- Priority impact factor. No blocked workflow. Guards two live callers.\n- Priority effort factor. s band. Lowers any pull upward little.\n- Priority risk factor. Low. Test-only. No gate driver.\n- Balance. Prefer higher on boundary for small low-risk change. Chose normal over low.\n- Backlog override not applied. Not performance. No measurement needed.\n- Not checked. I did not run the test suite. I did not read plan() refusal at :487-489. Design's happy-path rebase claim read only at source, not executed.",
         "change_risk": "low",
@@ -191,7 +191,77 @@
         "source_trust": "confirmed-in-code",
         "value": "Add regression pin. Guard at src/sofa/project_planner.py:208-214 stops unapproved slot silent gateway rebase. Zero tests reach it. Pin makes rewrite break suite instead of silently dropping refusal. Customer workflow unchanged today. Value is future-proofing only."
       },
-      "research_carry": "- `cd /source && sed -n 190,250p src/sofa/project_planner.py && echo ---- && sed -n 470,510p src/sofa/project_planner.py && echo ---- && sed -n 1,80p tests/sofa/test_planner.py` -> and a value that is not a list of step-key strings is refused by name instead of admitting a string and failing later with a bare KeyError.\"\"\" # An empty list is a list: it declares nothing, so it must fail on the missing-key # message that names every emitted step, not on a shape error naming none of them. if not isinstance(declared, list) or not all(isinstance(k, str) and k for k in declared): r\n- `cd /source && git log --oneline -3 && ls && cat pyproject.toml 2>/dev/null | head -60` -> d4c271e Merge pull request 'Derive provider from registry in project_config and report' (#204) from sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7 into main 2eeb8c3 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7 e9d954c Merge pull request 'Regression and build sweep' (#288) from sofa/task-sofa-a7c2df87656c952d759acad688ac29d9 into main README.md co"
+      "research_carry": "- `cd /source && sed -n 190,250p src/sofa/project_planner.py && echo ---- && sed -n 470,510p src/sofa/project_planner.py && echo ---- && sed -n 1,80p tests/sofa/test_planner.py` -> and a value that is not a list of step-key strings is refused by name instead of admitting a string and failing later with a bare KeyError.\"\"\" # An empty list is a list: it declares nothing, so it must fail on the missing-key # message that names every emitted step, not on a shape error naming none of them. if not isinstance(declared, list) or not all(isinstance(k, str) and k for k in declared): r\n- `cd /source && git log --oneline -3 && ls && cat pyproject.toml 2>/dev/null | head -60` -> d4c271e Merge pull request 'Derive provider from registry in project_config and report' (#204) from sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7 into main 2eeb8c3 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7 e9d954c Merge pull request 'Regression and build sweep' (#288) from sofa/task-sofa-a7c2df87656c952d759acad688ac29d9 into main README.md co",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "Run project unit-test command filtered to new SelectModelRefusalTests class; see tests/sofa/test_planner.py:1",
+          "expected": "Class executes; refusal, missing-key and happy-path cases pass",
+          "id": "C1-exercise-select_model",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "New case: op['classifier_deployments']={'a/x': {...}}; select_model(private, op, 'z-ai/unapproved')",
+          "expected": "Raises diwan.Refused with message 'classifier not in approved pool' (src/sofa/project_planner.py:212)",
+          "id": "C2-unapproved-slot-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "New case: op with no 'classifier_deployments' key; select_model(private, op, 'z-ai/unapproved')",
+          "expected": "Same Refused; pins op.get(..., {}) default at src/sofa/project_planner.py:211",
+          "id": "C3-missing-key-refused",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "New case: op['classifier_deployments']={'z-ai/approved': 'dep-1'}, op['classifier_gateway']='https://gw'; select_model(private, op, 'z-ai/approved')",
+          "expected": "Returns base==op['classifier_gateway'], model=='z-ai/approved', deployment=='dep-1' (src/sofa/project_planner.py:213-214)",
+          "id": "C4-approved-slot-rebases",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "git show d4c271e92cd5537b08561d7aa38f63d72aacce0b:src/sofa/project_planner.py lines 208-214",
+          "expected": "Guard body identical to candidate; refusal pre-existing",
+          "id": "C5-guard-at-base",
+          "kind": "checklist",
+          "revision": "d4c271e92cd5537b08561d7aa38f63d72aacce0b"
+        },
+        {
+          "artifact": "tests/sofa/test_planner.py",
+          "check": "Run full tests/sofa suite on candidate; no new failure or diagnostic",
+          "expected": "Suite green; HealthLabelTests untouched and passing",
+          "id": "C6-no-regression",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-exercise-select_model",
+            "C2-unapproved-slot-refused",
+            "C3-missing-key-refused",
+            "C4-approved-slot-rebases",
+            "C5-guard-at-base",
+            "C6-no-regression"
+          ],
+          "depends_on": [],
+          "description": "Test-only regression pin; no production edit. Add class SelectModelRefusalTests to tests/sofa/test_planner.py beside ClassifierOpTests (tests/sofa/test_planner.py:16). Call sofa.project_planner.select_model directly, since existing suite patches it away (tests/sofa/test_planner.py:58). Import Refused from diwan in the test module. Three cases: (a) op['classifier_deployments']={'a/x': {...}} with slot 'z-ai/unapproved' raises Refused with message 'classifier not in approved pool' (src/sofa/project_planner.py:211-212); (b) op without 'classifier_deployments' key raises same Refused; (c) op['classifier_deployments']={'z-ai/approved': 'dep-1'} with op['classifier_gateway']='https://gw' returns base==gateway, model=='z-ai/approved', deployment=='dep-1' (src/sofa/project_planner.py:213-214). Happy-path case reaches classifier_headers(private) (src/sofa/project_planner.py:214): patch it to a fixed dict if it reads state files, or pass a temp private dir. Use assertRaisesRegex or assertRaises plus message assertion so message text is pinned. Afterwards: select_model signature, messages and behaviour unchanged; health (src/sofa/project_planner.py:235) and plan (src/sofa/project_planner.py:491) untouched; HealthLabelTests passing unchanged. Falsifier for C2/C3: delete or weaken the guard at src/sofa/project_planner.py:211-212 and the new cases fail. Falsifier for C4: rebase line dropping classifier_gateway fails the base assertion.",
+          "key": "pin-select-model-refusal",
+          "title": "Pin select_model refusal for unapproved classifier slot",
+          "touchpoints": [
+            "tests/sofa/test_planner.py",
+            "src/sofa/project_planner.py:208-214",
+            "src/sofa/project_planner.py:235",
+            "src/sofa/project_planner.py:491"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7d02c3a9fc5b540b8fdac87fa619e3d9"
+      ]
     }
   },
   "master_sha256": "7235e72a2e6981cd754e119c3ad6341d5fe36e404389f41f44225e8be5a8c7c6",

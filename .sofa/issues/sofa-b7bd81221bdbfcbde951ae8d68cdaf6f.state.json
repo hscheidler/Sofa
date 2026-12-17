@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-  "rev": 100,
+  "rev": 116,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bce7ac9011ab63407417159a",
-    "expires": 1797490251.917497
+    "token": "6320badde022b63a0e304799",
+    "expires": 1797492821.2933443
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:1",
-    "sofa:next-check-build"
+    "sofa:next-risk-audit",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-17T05:50:51Z",
+  "updated": "2026-12-17T06:33:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +68,7 @@
         "tests/sofa/test_controller_concurrency.py",
         "tests/sofa/test_worker_env_profile_guard.py"
       ],
-      "next_step": "check-build",
+      "next_step": "risk-audit",
       "released_by": "07e26f8d8a494ff3893505c2a0254bf9",
       "approval_required": true,
       "decision": {
@@ -1188,14 +1187,18 @@
             "case": "tests.sofa.test_controller_concurrency.WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec",
             "path": "src/sofa/controller.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2615a3fddb555cd779d9efa1026d52c56c152604"
           },
           {
             "criterion": "dc-10",
             "case": "tests.sofa.test_controller_concurrency.ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile",
             "path": "src/sofa/controller.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2615a3fddb555cd779d9efa1026d52c56c152604"
           }
         ],
         "corrections": 0,
@@ -1230,7 +1233,7 @@
             "at": "2026-12-16T17:09:30Z"
           }
         ],
-        "test_inventory_revision": "027d9a64a32a80730882a2367abff4bfecd47f2d",
+        "test_inventory_revision": "2615a3fddb555cd779d9efa1026d52c56c152604",
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -1238,59 +1241,59 @@
             {
               "id": "dc-10",
               "verdict": "pass",
-              "evidence": "Workspace head 027d9a64; diff vs base 0777bf7 touches src/sofa/controller.py, tests/sofa/test_controller_concurrency.py, new tests/sofa/test_worker_env_profile_guard.py \u2014 matches declared touchpoints.\nDiff keeps promise 1: Controller.advance Popen env dict carries \"SOFA_DECLARED_PROFILE\": spec.get(\"declared_profile\") or \"\" and \"SOFA_RESOLVED_PROFILE\": spec.get(\"resolved_profile\") or \"\" beside \"SOFA_CONFIG_PIN\": spec.get(\"stamp\", \"\") (src/sofa/controller.py, hunk +1154-1165).\nDiff keeps promise 2: call site src/sofa/controller.py:172 now profile_name(template); profile_name defined :152-166, raises ValueError when template declares neither profile nor planner; surrounding try/except returning (1, 1) kept.\nBound check is unittest modules; scored per rule from runner inventory + full-suite result. Suite executed: PYTHONPATH=src python -m unittest discover, 866/866 passed, exit 0 (checks.unit-tests). All three named modules in inventory at 027d9a64, incl. test_runner.py:665-685 sensor test_worker_count_comes_from_the_profile_per_project_limit.\nGreen before and after: baseline 862/862 exit 0 at base 0777bf7; after 866/866 exit 0; +4 new dc-10 guard cases (2 in test_controller_concurrency, 2 in test_worker_env_profile_guard), none removed or weakened.\nGuard proofs pass (recorded head 1716af96; both cases present in supplied inventory and green in 866/866):\n- mutation swapped spec key: old spec.get(\"declared_profile\") -> spec.get(\"resolved_profile\") on the DECLARED entry; guard case WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec failed under it (first env DECLARED would read \"sofa\", assertEqual \"mvp\" fails).\n- mutation restored silent default: profile_name(template) -> template.get(\"profile\") or template.get(\"planner\") or \"mvp\"; guard case ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile failed under it (limits({}) returns (4,2) not (1,1); seen ['mvp'] not []).\nGuard evidence: preimage appears exactly once at head for both mutations.\nchufu still mvp: config/workflows/chufu-intake.json:3 \"profile\": \"mvp\"; ProfileResolutionTests asserts limits({\"profile\": \"mvp\"}) -> (4,2) with load_profile seeing \"mvp\".\nsofa-native.json:3 cited but file absent at base revision (citation_gaps); resolution promise covered by executed test_sofa_native_template_extends_the_default (resolved[\"profile\"] == \"sofa\"), green in suite.\nDiagnostics compared: ruff clean before and after, mypy clean before and after, 0 diagnostics both, same commands; suite passed unfiltered both revisions. No new diagnostic.\nUnverifiable list: none for dc-10; bound check executed via suite."
+              "evidence": "Bound check covered by executed evidence: full unfiltered suite green before (862/862 exit 0, base 0777bf7f) and after (866/866 exit 0, head 2615a3f); inventory at 2615a3f holds all three named modules, incl. tests.sofa.test_runner test_worker_count_comes_from_the_profile_per_project_limit and the two new guard cases in tests.sofa.test_controller_concurrency. Mutation proofs pass (guard case failed under mutation, head 2615a3f): swapped SOFA_DECLARED_PROFILE spec key caught by WorkerEnvProfileTests; restored silent `or \"mvp\"` fallback caught by ProfileResolutionTests (limits({}) -> (4,2) and seen ['mvp'] would fail tail assertions) \u2014 this is also the red-before evidence for the bare-template refusal. Diff matches promise: profile_name() raises ValueError for a template declaring neither profile nor planner; concurrency_limits call site uses profile_name(template) with try/except returning (1,1) kept (context lines src/sofa/controller.py); Controller.advance child env adds SOFA_DECLARED_PROFILE=spec.get('declared_profile') or '' and SOFA_RESOLVED_PROFILE=spec.get('resolved_profile') or '' beside SOFA_CONFIG_PIN. Shipped workflows still resolve: config/workflows/chufu-intake.json:3 declares profile mvp; mvp caps pinned green by test_worker_count... and guard case limits({'profile':'mvp'})->(4,2); sofa-native resolves sofa via green test_sofa_native_template_extends_the_default in the executed suite (file body not supplied \u2014 citation gap noted in handover). Lint and mypy exit 0, no new diagnostics vs baseline, same build commands."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized; one criterion, one pass",
-            "missing": "cited sofa-native.json body absent from packet",
-            "wanted": "attach cited workflow config files to verify packet",
-            "cost": "effort went to diff vs claims cross-read; no shell re-runs possible",
-            "friction": "guard proof head 1716af96 differs from packet head 027d9a64; extra cross-read",
+            "fit": "Right-sized; one criterion, executed evidence sufficient.",
+            "missing": "sofa-native.json body not supplied; cited but absent at base.",
+            "wanted": "Cited config files shipped with diff and proofs.",
+            "cost": "Reading diff, guard records, inventory cross-check.",
+            "friction": "guards.evidence cites head 1716af96, guard_proofs cite 2615a3f; proof records used as authority.",
             "cheaper": "unsure",
-            "notes": "citation gap closed via executed profile test; no other gap found"
+            "notes": "Bound check command not run verbatim; mapped to discovery suite via inventory. Head mismatch noted, did not change verdict."
           },
           "handover": {
-            "done": "dc-10 verified pass at head 027d9a64; integrity sensors-intact; suite 866/866 exit 0; baseline 862/862 exit 0 at base 0777bf7",
-            "remains": "runner-owned review and promote on task sofa-b7bd81221bdbfcbde951ae8d68cdaf6f; no failed criterion",
-            "next": "forward head 027d9a64 to review step; scope verdict belongs there",
-            "decided": "scored dc-10 from runner full suite plus inventory per unittest-case rule, not a standalone run of the three-module bound command; rejected option: demanding separate bound-command run",
-            "invariants": "configured checks: ruff, mypy src/sofa src/ottoman src/diwan, full unfiltered discover; guard cases in tests/sofa/test_controller_concurrency.py and tests/sofa/test_worker_env_profile_guard.py; chufu-intake.json profile mvp",
-            "verified": "read supplied diff, head controller.py, guard evidence and both check outputs; suite 866/866 and baseline 862/862, both exit 0",
-            "assumed": "sofa-native.json resolves profile 'sofa' via green test_sofa_native_template_extends_the_default; file body itself not supplied"
+            "done": "dc-10 scored pass with executed evidence: suite 866/866 exit 0 after 862/862 baseline; lint, mypy exit 0; both dc-10 mutation proofs pass at head 2615a3f; integrity sensors-intact; diff stays within the three touchpoints.",
+            "remains": "Nothing for this task; runner owns retry, rework, parking on dc-10 pass.",
+            "next": "Runner advances on criteria[0] evidence; no criterion left unverified.",
+            "decided": "Pass judged from full-suite result plus inventory, not the verbatim 3-module command \u2014 inventory covers every named module case; rejected marking unverifiable, inventory plus green suite is the check. Guard case failing under mutation used as red-before proof for the bare-template refusal.",
+            "invariants": "concurrency_limits keeps try/except returning (1,1); child env carries SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from the spec beside SOFA_CONFIG_PIN; chufu-intake resolves mvp caps; bare template refused, not defaulted.",
+            "verified": "Suite 866/866 exit 0 at head, 862/862 at baseline; both guard cases failed under their declared mutations; diff read line by line against description and touchpoints.",
+            "assumed": "sofa-native.json content taken from green test_sofa_native_template_extends_the_default; file body never read directly. Guard evidence head 1716af96 vs proof head 2615a3f treated as protection-vs-head revisions."
           }
         },
         "prediction": {
-          "probability": 0.88,
+          "probability": 0.9,
           "checklist": {
-            "review-behavior": "profile_name keeps profile-then-planner order, drops silent mvp default (src/sofa/controller.py, diff hunk at :172; description cites :127). Refusal path falls to try/except, returns (1,1), resolves no profile \u2014 pinned by ProfileResolutionTests, seen list stays empty. Child env gains SOFA_DECLARED_PROFILE, SOFA_RESOLVED_PROFILE beside SOFA_CONFIG_PIN, spec-sourced (description :748-755; diff hunk ~:1154+). Chufu mvp caps rest on config/workflows/chufu-intake.json:3, sofa-native.json:3 \u2014 files not supplied, cited from criteria only.",
-            "review-test-evidence": "dc-10 check spans tests.sofa.test_profile, tests/sofa/test_runner.py:665-685, tests/sofa/test_controller_concurrency.py, expected green. WorkerEnvProfileTests asserts env pin-123/mvp/sofa plus empty defaults on un-decorated step. Guard file duplicates both sensors deliberately; docstring names concurrency-file copies as mutation-proof authority (tests/sofa/test_worker_env_profile_guard.py:3-11). Check not run in this step \u2014 result rests on criterion, no attached run output.",
-            "review-readability": "Helper docstring states refusal rationale; env comment explains or-\"\" choice; duplication rationale documented in guard-file docstring. Names clear. No dead code seen in diff.",
-            "review-error-handling": "spec.get(...) or \"\" keeps None out of Popen env \u2014 avoids TypeError failing claimed step (diff comment at env lines). ValueError from profile_name caught by kept try/except to (1,1); except clause itself not visible in diff \u2014 covered indirectly by limits({})==(1,1) assertion plus description mandate to keep it."
+            "review-behavior": "profile_name helper orders profile>planner, raises on neither/blank/non-str (controller.py head:152-163). concurrency_limits call keeps try/except -> (1,1); silent mvp fallback gone (controller.py head:172, base :127). Bare-template test asserts (1,1) and zero profile resolutions, seen==[] (test_controller_concurrency.py:163-164). chufu still mvp (config/workflows/chufu-intake.json:3), sofa-native.json:3 sofa. Worker env adds SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE from spec beside SOFA_CONFIG_PIN (controller.py head:1157-1161). Only caller-visible change: bare template gets (1,1) instead of mvp caps \u2014 declared task intent (title, dc-10).",
+            "review-test-evidence": "dc-10 executable command green expected before/after; covers test_profile, test_runner:665-685, test_controller_concurrency. New sensors pin resolution order, explicit-profile precedence, bare refusal, env keys + empty defaults for spec without profiles (test_controller_concurrency.py:132-211). Guard file test_worker_env_profile_guard.py:1-101 duplicates sensors; declared touchpoint; self-documents no solo mutation proof (:4-14). Gap: dc-10 command omits that module \u2014 new sensor runs only in full-suite runs. Not run here; no repo access.",
+            "review-readability": "Docstrings state why: silent-mvp harm (controller.py head:152-158), fixture scoping notes (test_controller_concurrency.py:177-200), guard-file rationale (:1-14). or-\"\" comment explains Popen TypeError on None (controller.py head:1158-1160). Test duplication deliberate, documented, second sensor. No dead code. Minor: task description line refs (:748-755, :127) do not match diff hunks (head 1157-1161, 172); hunks authoritative.",
+            "review-error-handling": "spec.get(...) or '' stops None reaching Popen env (controller.py head:1160-1161). Missing profile -> ValueError -> existing except -> (1,1) retained (controller.py head:170-172,166-168). isinstance/strip guards whitespace-only and non-str values. Edge: empty-string profile falls through to planner via or-semantics (controller.py head:157) \u2014 trivial, uncovered. Fixture injects OSError from provider_budget to prove advance survives gateway loss (test_controller_concurrency.py:199-201)."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, four perspectives, static review.",
-            "missing": "Head files beyond diff. config/workflows/chufu-intake.json, sofa-native.json absent. No dc-10 run output attached.",
-            "wanted": "Attached dc-10 output and both config files \u2014 would confirm green suite, chufu mvp caps.",
-            "cost": "Effort went to diff reading, hunk line mapping, duplicate-test rationale check, except-clause hunt.",
-            "friction": "Description line refs (:127, :748-755) mismatch diff hunks (:172, :1154+) \u2014 re-derived positions.",
+            "fit": "Small diff. One sitting fits.",
+            "missing": "No repo checkout. Cannot run dc-10 command. Base files absent, diff only.",
+            "wanted": "Check-run output for dc-10 command. Confirms green claims at head.",
+            "cost": "Reading diff. Re-derived mock wiring: function-local imports make module patches effective (controller.py:170-171). Mapped hunk numbers to head lines.",
+            "friction": "dc-10 criterion omits new guard file. Diff-only input forced hunk-number inference.",
             "cheaper": "unsure",
-            "notes": "No open in-scope finding. Residual gaps: except clause invisible in diff, configs uncited in input. Guard-file duplication deliberate, not defect."
+            "notes": "No previous_findings supplied; convergence check limited. All findings minor/trivial; no open major."
           },
           "handover": {
-            "done": "Reviewed diff for sofa-b7bd81221bdbfcbde951ae8d68cdaf6f. Mapped behavior, test-evidence, readability, error-handling perspectives. No open in-scope finding.",
-            "remains": "Runner confirms dc-10 green on head. Confirm config/workflows/chufu-intake.json:3 declares mvp profile.",
-            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency",
-            "decided": "Treated duplicate guard file as deliberate second sensor, not defect \u2014 rejected flagging it, docstring records concurrency-file proofs as authority. Rejected flagging `or \"\"` as deviation \u2014 equals description's ,'' form for absent keys, safer for explicit None.",
-            "invariants": "Refusal path returns (1,1) via try/except. Env keys sit beside SOFA_CONFIG_PIN, spec-sourced. profile-then-planner precedence holds.",
-            "verified": "Static diff reading only. Nothing executed in this step.",
-            "assumed": "except clause in concurrency_limits catches ValueError \u2014 inferred from description mandate and limits({})==(1,1) assertion. Shipped configs declare profiles \u2014 from criteria text, files not supplied."
+            "done": "Reviewed diff base 0777bf7 -> head 2615a3f. Four perspectives mapped, evidence cited. Findings: guard file absent from dc-10 command (minor), deliberate test duplication (trivial), empty-profile->planner edge (trivial). No open major.",
+            "remains": "Run dc-10 command. Add tests/sofa/test_worker_env_profile_guard.py to it or to the guard inventory. Confirm no other shipped workflow template lacks profile and planner.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency tests.sofa.test_worker_env_profile_guard",
+            "decided": "No verdict emitted: step bound says prediction only. Findings minor/trivial would not force reject. Duplicate guard file kept: declared touchpoint, documented second sensor. Diff hunks used over stale description line refs.",
+            "invariants": "try/except (1,1) fallback stays (controller.py head:166-172). Findings dedupe by cause token, not scenario text. LGTM not issued at this step.",
+            "verified": "Static only, no command run. Mock targets match function-local imports. Hunk lines: helper head:152-163, call head:172, env head:1157-1161.",
+            "assumed": "dc-10 command green at head (criteria expect green before/after). advance() Popen order == p.implement then p.verify. Round >=2 per operator requeue note 2026-12-17."
           }
         },
         "review": {
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
-          "head": "027d9a64a32a80730882a2367abff4bfecd47f2d",
-          "stat": "src/sofa/controller.py                      | 22 ++++++-\n tests/sofa/test_controller_concurrency.py   | 74 +++++++++++++++++++++++-\n tests/sofa/test_worker_env_profile_guard.py | 89 +++++++++++++++++++++++++++++\n 3 files changed, 182 insertions(+), 3 deletions(-)",
+          "head": "2615a3fddb555cd779d9efa1026d52c56c152604",
+          "stat": "src/sofa/controller.py                      |  22 +++++-\n tests/sofa/test_controller_concurrency.py   |  86 ++++++++++++++++++++++-\n tests/sofa/test_worker_env_profile_guard.py | 101 ++++++++++++++++++++++++++++\n 3 files changed, 206 insertions(+), 3 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1332,53 +1335,53 @@
               {
                 "id": "dc-10",
                 "verdict": "pass",
-                "evidence": "Workspace head 027d9a64; diff vs base 0777bf7 touches src/sofa/controller.py, tests/sofa/test_controller_concurrency.py, new tests/sofa/test_worker_env_profile_guard.py \u2014 matches declared touchpoints.\nDiff keeps promise 1: Controller.advance Popen env dict carries \"SOFA_DECLARED_PROFILE\": spec.get(\"declared_profile\") or \"\" and \"SOFA_RESOLVED_PROFILE\": spec.get(\"resolved_profile\") or \"\" beside \"SOFA_CONFIG_PIN\": spec.get(\"stamp\", \"\") (src/sofa/controller.py, hunk +1154-1165).\nDiff keeps promise 2: call site src/sofa/controller.py:172 now profile_name(template); profile_name defined :152-166, raises ValueError when template declares neither profile nor planner; surrounding try/except returning (1, 1) kept.\nBound check is unittest modules; scored per rule from runner inventory + full-suite result. Suite executed: PYTHONPATH=src python -m unittest discover, 866/866 passed, exit 0 (checks.unit-tests). All three named modules in inventory at 027d9a64, incl. test_runner.py:665-685 sensor test_worker_count_comes_from_the_profile_per_project_limit.\nGreen before and after: baseline 862/862 exit 0 at base 0777bf7; after 866/866 exit 0; +4 new dc-10 guard cases (2 in test_controller_concurrency, 2 in test_worker_env_profile_guard), none removed or weakened.\nGuard proofs pass (recorded head 1716af96; both cases present in supplied inventory and green in 866/866):\n- mutation swapped spec key: old spec.get(\"declared_profile\") -> spec.get(\"resolved_profile\") on the DECLARED entry; guard case WorkerEnvProfileTests.test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec failed under it (first env DECLARED would read \"sofa\", assertEqual \"mvp\" fails).\n- mutation restored silent default: profile_name(template) -> template.get(\"profile\") or template.get(\"planner\") or \"mvp\"; guard case ProfileResolutionTests.test_concurrency_limits_resolves_the_declared_profile failed under it (limits({}) returns (4,2) not (1,1); seen ['mvp'] not []).\nGuard evidence: preimage appears exactly once at head for both mutations.\nchufu still mvp: config/workflows/chufu-intake.json:3 \"profile\": \"mvp\"; ProfileResolutionTests asserts limits({\"profile\": \"mvp\"}) -> (4,2) with load_profile seeing \"mvp\".\nsofa-native.json:3 cited but file absent at base revision (citation_gaps); resolution promise covered by executed test_sofa_native_template_extends_the_default (resolved[\"profile\"] == \"sofa\"), green in suite.\nDiagnostics compared: ruff clean before and after, mypy clean before and after, 0 diagnostics both, same commands; suite passed unfiltered both revisions. No new diagnostic.\nUnverifiable list: none for dc-10; bound check executed via suite."
+                "evidence": "Bound check covered by executed evidence: full unfiltered suite green before (862/862 exit 0, base 0777bf7f) and after (866/866 exit 0, head 2615a3f); inventory at 2615a3f holds all three named modules, incl. tests.sofa.test_runner test_worker_count_comes_from_the_profile_per_project_limit and the two new guard cases in tests.sofa.test_controller_concurrency. Mutation proofs pass (guard case failed under mutation, head 2615a3f): swapped SOFA_DECLARED_PROFILE spec key caught by WorkerEnvProfileTests; restored silent `or \"mvp\"` fallback caught by ProfileResolutionTests (limits({}) -> (4,2) and seen ['mvp'] would fail tail assertions) \u2014 this is also the red-before evidence for the bare-template refusal. Diff matches promise: profile_name() raises ValueError for a template declaring neither profile nor planner; concurrency_limits call site uses profile_name(template) with try/except returning (1,1) kept (context lines src/sofa/controller.py); Controller.advance child env adds SOFA_DECLARED_PROFILE=spec.get('declared_profile') or '' and SOFA_RESOLVED_PROFILE=spec.get('resolved_profile') or '' beside SOFA_CONFIG_PIN. Shipped workflows still resolve: config/workflows/chufu-intake.json:3 declares profile mvp; mvp caps pinned green by test_worker_count... and guard case limits({'profile':'mvp'})->(4,2); sofa-native resolves sofa via green test_sofa_native_template_extends_the_default in the executed suite (file body not supplied \u2014 citation gap noted in handover). Lint and mypy exit 0, no new diagnostics vs baseline, same build commands."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized; one criterion, one pass",
-              "missing": "cited sofa-native.json body absent from packet",
-              "wanted": "attach cited workflow config files to verify packet",
-              "cost": "effort went to diff vs claims cross-read; no shell re-runs possible",
-              "friction": "guard proof head 1716af96 differs from packet head 027d9a64; extra cross-read",
+              "fit": "Right-sized; one criterion, executed evidence sufficient.",
+              "missing": "sofa-native.json body not supplied; cited but absent at base.",
+              "wanted": "Cited config files shipped with diff and proofs.",
+              "cost": "Reading diff, guard records, inventory cross-check.",
+              "friction": "guards.evidence cites head 1716af96, guard_proofs cite 2615a3f; proof records used as authority.",
               "cheaper": "unsure",
-              "notes": "citation gap closed via executed profile test; no other gap found"
+              "notes": "Bound check command not run verbatim; mapped to discovery suite via inventory. Head mismatch noted, did not change verdict."
             },
             "handover": {
-              "done": "dc-10 verified pass at head 027d9a64; integrity sensors-intact; suite 866/866 exit 0; baseline 862/862 exit 0 at base 0777bf7",
-              "remains": "runner-owned review and promote on task sofa-b7bd81221bdbfcbde951ae8d68cdaf6f; no failed criterion",
-              "next": "forward head 027d9a64 to review step; scope verdict belongs there",
-              "decided": "scored dc-10 from runner full suite plus inventory per unittest-case rule, not a standalone run of the three-module bound command; rejected option: demanding separate bound-command run",
-              "invariants": "configured checks: ruff, mypy src/sofa src/ottoman src/diwan, full unfiltered discover; guard cases in tests/sofa/test_controller_concurrency.py and tests/sofa/test_worker_env_profile_guard.py; chufu-intake.json profile mvp",
-              "verified": "read supplied diff, head controller.py, guard evidence and both check outputs; suite 866/866 and baseline 862/862, both exit 0",
-              "assumed": "sofa-native.json resolves profile 'sofa' via green test_sofa_native_template_extends_the_default; file body itself not supplied"
+              "done": "dc-10 scored pass with executed evidence: suite 866/866 exit 0 after 862/862 baseline; lint, mypy exit 0; both dc-10 mutation proofs pass at head 2615a3f; integrity sensors-intact; diff stays within the three touchpoints.",
+              "remains": "Nothing for this task; runner owns retry, rework, parking on dc-10 pass.",
+              "next": "Runner advances on criteria[0] evidence; no criterion left unverified.",
+              "decided": "Pass judged from full-suite result plus inventory, not the verbatim 3-module command \u2014 inventory covers every named module case; rejected marking unverifiable, inventory plus green suite is the check. Guard case failing under mutation used as red-before proof for the bare-template refusal.",
+              "invariants": "concurrency_limits keeps try/except returning (1,1); child env carries SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE sourced from the spec beside SOFA_CONFIG_PIN; chufu-intake resolves mvp caps; bare template refused, not defaulted.",
+              "verified": "Suite 866/866 exit 0 at head, 862/862 at baseline; both guard cases failed under their declared mutations; diff read line by line against description and touchpoints.",
+              "assumed": "sofa-native.json content taken from green test_sofa_native_template_extends_the_default; file body never read directly. Guard evidence head 1716af96 vs proof head 2615a3f treated as protection-vs-head revisions."
             }
           },
           "prediction": {
-            "probability": 0.88,
+            "probability": 0.9,
             "checklist": {
-              "review-behavior": "profile_name keeps profile-then-planner order, drops silent mvp default (src/sofa/controller.py, diff hunk at :172; description cites :127). Refusal path falls to try/except, returns (1,1), resolves no profile \u2014 pinned by ProfileResolutionTests, seen list stays empty. Child env gains SOFA_DECLARED_PROFILE, SOFA_RESOLVED_PROFILE beside SOFA_CONFIG_PIN, spec-sourced (description :748-755; diff hunk ~:1154+). Chufu mvp caps rest on config/workflows/chufu-intake.json:3, sofa-native.json:3 \u2014 files not supplied, cited from criteria only.",
-              "review-test-evidence": "dc-10 check spans tests.sofa.test_profile, tests/sofa/test_runner.py:665-685, tests/sofa/test_controller_concurrency.py, expected green. WorkerEnvProfileTests asserts env pin-123/mvp/sofa plus empty defaults on un-decorated step. Guard file duplicates both sensors deliberately; docstring names concurrency-file copies as mutation-proof authority (tests/sofa/test_worker_env_profile_guard.py:3-11). Check not run in this step \u2014 result rests on criterion, no attached run output.",
-              "review-readability": "Helper docstring states refusal rationale; env comment explains or-\"\" choice; duplication rationale documented in guard-file docstring. Names clear. No dead code seen in diff.",
-              "review-error-handling": "spec.get(...) or \"\" keeps None out of Popen env \u2014 avoids TypeError failing claimed step (diff comment at env lines). ValueError from profile_name caught by kept try/except to (1,1); except clause itself not visible in diff \u2014 covered indirectly by limits({})==(1,1) assertion plus description mandate to keep it."
+              "review-behavior": "profile_name helper orders profile>planner, raises on neither/blank/non-str (controller.py head:152-163). concurrency_limits call keeps try/except -> (1,1); silent mvp fallback gone (controller.py head:172, base :127). Bare-template test asserts (1,1) and zero profile resolutions, seen==[] (test_controller_concurrency.py:163-164). chufu still mvp (config/workflows/chufu-intake.json:3), sofa-native.json:3 sofa. Worker env adds SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE from spec beside SOFA_CONFIG_PIN (controller.py head:1157-1161). Only caller-visible change: bare template gets (1,1) instead of mvp caps \u2014 declared task intent (title, dc-10).",
+              "review-test-evidence": "dc-10 executable command green expected before/after; covers test_profile, test_runner:665-685, test_controller_concurrency. New sensors pin resolution order, explicit-profile precedence, bare refusal, env keys + empty defaults for spec without profiles (test_controller_concurrency.py:132-211). Guard file test_worker_env_profile_guard.py:1-101 duplicates sensors; declared touchpoint; self-documents no solo mutation proof (:4-14). Gap: dc-10 command omits that module \u2014 new sensor runs only in full-suite runs. Not run here; no repo access.",
+              "review-readability": "Docstrings state why: silent-mvp harm (controller.py head:152-158), fixture scoping notes (test_controller_concurrency.py:177-200), guard-file rationale (:1-14). or-\"\" comment explains Popen TypeError on None (controller.py head:1158-1160). Test duplication deliberate, documented, second sensor. No dead code. Minor: task description line refs (:748-755, :127) do not match diff hunks (head 1157-1161, 172); hunks authoritative.",
+              "review-error-handling": "spec.get(...) or '' stops None reaching Popen env (controller.py head:1160-1161). Missing profile -> ValueError -> existing except -> (1,1) retained (controller.py head:170-172,166-168). isinstance/strip guards whitespace-only and non-str values. Edge: empty-string profile falls through to planner via or-semantics (controller.py head:157) \u2014 trivial, uncovered. Fixture injects OSError from provider_budget to prove advance survives gateway loss (test_controller_concurrency.py:199-201)."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, four perspectives, static review.",
-              "missing": "Head files beyond diff. config/workflows/chufu-intake.json, sofa-native.json absent. No dc-10 run output attached.",
-              "wanted": "Attached dc-10 output and both config files \u2014 would confirm green suite, chufu mvp caps.",
-              "cost": "Effort went to diff reading, hunk line mapping, duplicate-test rationale check, except-clause hunt.",
-              "friction": "Description line refs (:127, :748-755) mismatch diff hunks (:172, :1154+) \u2014 re-derived positions.",
+              "fit": "Small diff. One sitting fits.",
+              "missing": "No repo checkout. Cannot run dc-10 command. Base files absent, diff only.",
+              "wanted": "Check-run output for dc-10 command. Confirms green claims at head.",
+              "cost": "Reading diff. Re-derived mock wiring: function-local imports make module patches effective (controller.py:170-171). Mapped hunk numbers to head lines.",
+              "friction": "dc-10 criterion omits new guard file. Diff-only input forced hunk-number inference.",
               "cheaper": "unsure",
-              "notes": "No open in-scope finding. Residual gaps: except clause invisible in diff, configs uncited in input. Guard-file duplication deliberate, not defect."
+              "notes": "No previous_findings supplied; convergence check limited. All findings minor/trivial; no open major."
             },
             "handover": {
-              "done": "Reviewed diff for sofa-b7bd81221bdbfcbde951ae8d68cdaf6f. Mapped behavior, test-evidence, readability, error-handling perspectives. No open in-scope finding.",
-              "remains": "Runner confirms dc-10 green on head. Confirm config/workflows/chufu-intake.json:3 declares mvp profile.",
-              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency",
-              "decided": "Treated duplicate guard file as deliberate second sensor, not defect \u2014 rejected flagging it, docstring records concurrency-file proofs as authority. Rejected flagging `or \"\"` as deviation \u2014 equals description's ,'' form for absent keys, safer for explicit None.",
-              "invariants": "Refusal path returns (1,1) via try/except. Env keys sit beside SOFA_CONFIG_PIN, spec-sourced. profile-then-planner precedence holds.",
-              "verified": "Static diff reading only. Nothing executed in this step.",
-              "assumed": "except clause in concurrency_limits catches ValueError \u2014 inferred from description mandate and limits({})==(1,1) assertion. Shipped configs declare profiles \u2014 from criteria text, files not supplied."
+              "done": "Reviewed diff base 0777bf7 -> head 2615a3f. Four perspectives mapped, evidence cited. Findings: guard file absent from dc-10 command (minor), deliberate test duplication (trivial), empty-profile->planner edge (trivial). No open major.",
+              "remains": "Run dc-10 command. Add tests/sofa/test_worker_env_profile_guard.py to it or to the guard inventory. Confirm no other shipped workflow template lacks profile and planner.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency tests.sofa.test_worker_env_profile_guard",
+              "decided": "No verdict emitted: step bound says prediction only. Findings minor/trivial would not force reject. Duplicate guard file kept: declared touchpoint, documented second sensor. Diff hunks used over stale description line refs.",
+              "invariants": "try/except (1,1) fallback stays (controller.py head:166-172). Findings dedupe by cause token, not scenario text. LGTM not issued at this step.",
+              "verified": "Static only, no command run. Mock targets match function-local imports. Hunk lines: helper head:152-163, call head:172, env head:1157-1161.",
+              "assumed": "dc-10 command green at head (criteria expect green before/after). advance() Popen order == p.implement then p.verify. Round >=2 per operator requeue note 2026-12-17."
             }
           },
           "criteria": [
@@ -1393,7 +1396,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
-          "head": "027d9a64a32a80730882a2367abff4bfecd47f2d",
+          "head": "2615a3fddb555cd779d9efa1026d52c56c152604",
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
           "opened": true,
           "number": 276,
@@ -1925,5 +1928,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency -> green before and after; shipped chufu/sofa workflows still resolve mvp/sofa (config/workflows/chufu-intake.json:3, sofa-native.json:3)",
   "master_sha256": "45c1dc7b58c7ea23a45b14dcf000beac301ea95a8a7336eea1d153866d3e2400",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nOperator remediation 2026-12-17: candidate/build failure requeued to implement with fresh correction/referee allowance under 75cc5d2e; worktree and branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged\nSofa step validate-and-merge.risk-audit exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.risk-audit exited 1; attempt 2/3, queued for retry\nSofa step validate-and-merge.risk-audit exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared hold caused by the fixed Promoter.route model-route shadowing and/or rejected tool-schema keyword."
 }
