@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-540ffc524d2aba7290710e2f121a5624",
-  "rev": 85,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "057bd0e335ef48579f237b8b",
-    "expires": 1797523285.4933424
-  },
+  "rev": 103,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-540ffc524d2aba7290710e2f121a5624",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.protect-tests:3",
-    "sofa:next-implement"
+    "sofa:deferred:implement.protect-tests:3"
   ],
-  "updated": "2026-12-17T15:01:25Z",
-  "closed": null,
+  "updated": "2026-12-17T15:35:55Z",
+  "closed": {
+    "at": "2026-12-17T15:35:55Z",
+    "reason": "Merged pull request #339: Build, guards and requirement mapping"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -123,7 +120,7 @@
         "docs/design/requirements.md:456-467",
         "config/process/process.sofa.yaml:323-325"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "6e94023571f04beaab2c56b96110cc36",
       "approval_required": true,
       "decision": {
@@ -158,8 +155,7 @@
       "impl": {
         "base": "0cd48e6de505764077458e652faf83018ab49555",
         "branch": "sofa/task-sofa-540ffc524d2aba7290710e2f121a5624",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-540ffc524d2aba7290710e2f121a5624",
-        "head": "5fa15f88ab35aee882e2cd896caabcceeb0dad1b",
+        "head": "79372717f8a72be05d777bef350950f6b56d68cb",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -355,7 +351,7 @@
           ],
           "passed": true
         },
-        "protection_head": "5fa15f88ab35aee882e2cd896caabcceeb0dad1b",
+        "protection_head": "526e3871ed88848dc9f4211a71bea2b99584c8cb",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2191,18 +2187,18 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "5fa15f88ab35aee882e2cd896caabcceeb0dad1b",
+        "test_inventory_revision": "c6b47bfc350700b00156943f115114d44f9c307f",
         "guards": [
           {
             "criterion": "c12-guard-transient",
             "path": "tests/sofa/test_failure_classifier.py",
             "case": "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
             "wrong_change": "Rewriting src/sofa/failure.py:57 classify so the busy-forge wording 'temporarily unavailable'/'Please try again later' returns work_contract instead of provider_pre_inference, re-charging the item for a provider refusal",
-            "evidence": "Existing registered case; referenced, not duplicated. Asserts classify('forge merge is temporarily unavailable...Please try again later') == provider_pre_inference and 'Merge conflict' == work_contract; discriminates the exact wrong change.",
+            "evidence": "Registered inventory case; referenced, not duplicated. Asserts classify('forge merge is temporarily unavailable...Please try again later') == provider_pre_inference and classify('Merge conflict') == work_contract. Prior proof failed for cause: old mutation disabled the early return, but the same words also match the _PRE_INFERENCE_SIGNALS fall-through in src/sofa/failure.py, so behavior did not change. Corrected mutation flips the early return itself to WORK_CONTRACT; guard red under it. Differential structurally inapplicable: task diff touches no failure.py line and the criterion demands green before and after, so reverted base equals head.",
             "mutation": {
               "path": "src/sofa/failure.py",
-              "old": "    if \"temporarily unavailable\" in folded or \"try again later\" in folded:",
-              "new": "    if False and (\"temporarily unavailable\" in folded or \"try again later\" in folded):"
+              "old": "    if \"temporarily unavailable\" in folded or \"try again later\" in folded:\n        return PROVIDER_PRE_INFERENCE",
+              "new": "    if \"temporarily unavailable\" in folded or \"try again later\" in folded:\n        return WORK_CONTRACT"
             }
           },
           {
@@ -2210,7 +2206,7 @@
             "path": "tests/sofa/test_profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged",
             "wrong_change": "Editing config/process/process.sofa.yaml so step_defaults.retry stops being {max: 1, delays: []} or the per-step ladders (separate-defects 3x[1m, 5m], reproduce 2x[10m], define-done 3x[5m, 15m]) are altered, dropped or reordered",
-            "evidence": "Registered suite case at head; referenced, not duplicated. Asserts step_defaults.retry == {max: 1, delays: []} and the three ladders verbatim from the supplied profile.",
+            "evidence": "Registered inventory case (added by this task's earlier protection round); referenced, not duplicated. Asserts step_defaults.retry == {max:1, delays:[]} and the three ladders verbatim via load_profile(name='sofa'). Mutation-only proof: diff adds comments after line 602 only, retry values identical at base 0cd48e6 and head 526e3871, so a revert proof stays green by construction and cannot discriminate. Mutation max 1->2 flips guard red; prior round record: proof pass.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "  retry: { max: 1, delays: [] }  # infrastructure attempts, not corrective rounds",
@@ -2222,7 +2218,7 @@
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "wrong_change": "Editing config/process/process.sofa.yaml:323-325 so lint, types or the full unfiltered unittest discovery is dropped, narrowed or filtered out of project_checks.sofa",
-            "evidence": "Existing registered case; referenced, not duplicated. Asserts the three command lines verbatim; test_profile.test_sofa_profile_declares_memory_and_checks independently pins the ruff/mypy names, so narrowing the suite also fails there.",
+            "evidence": "Registered inventory case; referenced, not duplicated. Asserts the three command lines verbatim; test_profile.test_sofa_profile_declares_memory_and_checks independently pins the ruff/mypy names, so narrowing the suite also fails there. Mutation-only proof, same revert-blindness reason as c14: guarded command lines identical at base and head. Pattern-filter mutation flips guard red; prior round record: proof pass.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -2234,7 +2230,7 @@
             "path": "tests/sofa/test_c16_requirement_pin.py",
             "case": "tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text",
             "wrong_change": "Editing docs/design/requirements.md so a pinned contract sentence (provider causes and fail-fast at 208, timeout retirement at 208, waste rule at 389, operator visibility at 478) is reworded, weakened or deleted, or any cited anchor drifts off the contract text",
-            "evidence": "Registered case; repaired in place by this step, which owns the file. Executed check at head proved anchors 231, 292, 391 stale: found \u00a71g CI-waiting bullet at 231, \u00a71i updates bullet at 292, empty line at 391; anchor 208 passed. Recomputed against the supplied head file: waste rule 389 (sub-bullet run ends blank at 391, confirming), timeout clause on the 208 causes bullet, operator visibility 478. Edits correct the anchors tuple, both docstrings and the length floor to 208/389/478 without touching any assertion mechanism, needle or presence check. Red for a rewording, weakening, deletion or anchor drift of any pinned sentence.",
+            "evidence": "Registered inventory case; owned by protect-tests. Anchors tuple asserts needle in lines[number-1] for 208/389/478, so rewording, weakening, deletion or anchor drift fails like a reworded sentence. This round independently verified the anchor numbers by line-indexed read of the head file: line 208 carries the provider-causes bullet with the fail-fast split and the timeout-retirement clause on the same bullet, 389 the waste rule, 478 the operator-visibility sentence. Criterion header numbers 456/457/458/467 are stale against head (456-458 are Coordinator scheduling bullets, 467 is the coordinator failed-step response line); the verified mapping lives in the process.sofa.yaml c16 map comment. Closes findings c16-anchor-lines-not-execution-checked (execution check present) and c16-anchor-numbers-unverified (numbers verified, stale ones already superseded at head). Waste-rule-weakening mutation flips guard red; prior round record: proof pass.",
             "mutation": {
               "path": "docs/design/requirements.md",
               "old": "  - Waste is the cost of all failed task steps.",
@@ -2242,7 +2238,7 @@
             }
           }
         ],
-        "implement_head": "7d800922dbf54e0538728d84c17a5aa70e6104e3",
+        "implement_head": "c6b47bfc350700b00156943f115114d44f9c307f",
         "guard_proofs": [
           {
             "criterion": "c12-guard-transient",
@@ -2251,7 +2247,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+            "head": "c6b47bfc350700b00156943f115114d44f9c307f"
           },
           {
             "criterion": "c14-guard-profile",
@@ -2260,7 +2256,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+            "head": "c6b47bfc350700b00156943f115114d44f9c307f"
           },
           {
             "criterion": "c15-build-clean",
@@ -2269,7 +2265,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+            "head": "c6b47bfc350700b00156943f115114d44f9c307f"
           },
           {
             "criterion": "c16-requirement-pin",
@@ -2278,13 +2274,13 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+            "head": "c6b47bfc350700b00156943f115114d44f9c307f"
           }
         ],
         "guard_rejections": [],
         "guard_proof_carry": {
-          "head": "714b91c2aede799061744ea3a1c4d391bca6519c",
-          "digest": "1dc636537f16290839ee56a47ae468b1424aa0f5471f9115155a1c5d8045b05a",
+          "head": "c6b47bfc350700b00156943f115114d44f9c307f",
+          "digest": "77a93c6712d4bd8beb317392aa608778c57b952f0355e6c62b87d4e015ec0cd4",
           "proofs": [
             {
               "criterion": "c12-guard-transient",
@@ -2293,7 +2289,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+              "head": "c6b47bfc350700b00156943f115114d44f9c307f"
             },
             {
               "criterion": "c14-guard-profile",
@@ -2302,7 +2298,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+              "head": "c6b47bfc350700b00156943f115114d44f9c307f"
             },
             {
               "criterion": "c15-build-clean",
@@ -2311,7 +2307,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+              "head": "c6b47bfc350700b00156943f115114d44f9c307f"
             },
             {
               "criterion": "c16-requirement-pin",
@@ -2320,7 +2316,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "714b91c2aede799061744ea3a1c4d391bca6519c"
+              "head": "c6b47bfc350700b00156943f115114d44f9c307f"
             }
           ]
         },
@@ -2330,74 +2326,105 @@
             {
               "id": "c12-guard-transient",
               "verdict": "pass",
-              "evidence": "Runner ran full suite at head 714b91c2: PYTHONPATH=src python -m unittest discover, exit 0, 1833/1833 passed; baseline 0cd48e6d 1831/1831 \u2014 green before and after. Guard case tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient in collected inventory at 714b91c2. src/sofa/failure.py absent from diff vs base \u2014 classify contract unchanged. Mutation proof: busy-forge branch in src/sofa/failure.py flipped to WORK_CONTRACT failed the guard case; proof=pass."
+              "evidence": "Case in runner inventory: tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient. Head suite green 1833/1833. Mutation proof pass: flipping the early return PROVIDER_PRE_INFERENCE->WORK_CONTRACT at src/sofa/failure.py made the guard fail, so the guard discriminates. src/sofa/failure.py absent from the change diff: :57 classify unchanged. Base suite 1831/1831 green: green before and after as the check demands."
             },
             {
               "id": "c14-guard-profile",
               "verdict": "pass",
-              "evidence": "Head suite exit 0, 1833/1833; tests.sofa.test_profile collected and green. Guard case ProfileTests.test_sofa_profile_retry_defaults_unchanged in inventory at 714b91c2. Diff to config/process/process.sofa.yaml adds comments only after :602 \u2014 step_defaults.retry {max:1,delays:[]} and per-step ladders (separate-defects/reproduce/define-done) untouched. Mutation proof: retry block changed to {max:2,delays:[1m]} failed the case; proof=pass."
+              "evidence": "Case in runner inventory: tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged. Head suite green 1833/1833. Mutation proof pass: step_defaults.retry max 1->2 in config/process/process.sofa.yaml flipped the guard red. Change diff to process.sofa.yaml adds comments only; step_defaults.retry {max:1, delays:[]} and the separate-defects/reproduce/define-done ladders identical at base 0cd48e6 and head. Diff to test_profile.py is purely additive: no existing method edited or deleted."
             },
             {
               "id": "c15-build-clean",
               "verdict": "pass",
-              "evidence": "Runner executed all three commands at head 714b91c2: lint exit 0 (0 diagnostics), types exit 0 (0 diagnostics), unit-tests exit 0, 1833/1833 passed, full unfiltered discovery, no failures. Baseline 0cd48e6d: identical shapes, 1831/1831, zero diagnostics \u2014 no new ruff/mypy/unittest diagnostic. Build configuration unchanged: yaml diff comment-only; command lines config/process/process.sofa.yaml:323-325 pinned green by ProcessCheckCommandsGuard in head suite. Mutation proof: lint cmd narrowed to src/ failed the case; proof=pass. Local tooling gap (pyyaml/ruff/mypy missing in implement workspace) documented; container run is the deciding evidence."
+              "evidence": "Runner-executed head checks: lint exit 0, types exit 0, unit-tests 1833/1833 passed unfiltered, diagnostics arrays empty. Baseline same commands, 1831/1831 green: no new ruff, mypy or unittest diagnostic. Guard proof pass: pattern-filter mutation of the unit-tests command flipped ProcessCheckCommandsGuard red, so the guard discriminates. process.sofa.yaml:323-325 command lines unchanged; only comment text added elsewhere."
             },
             {
               "id": "c16-requirement-pin",
               "verdict": "pass",
-              "evidence": "Executed evidence: tests.sofa.test_c16_requirement_pin.RequirementLinePinTests green in head suite (1833/1833) \u2014 five contract sentences present verbatim in docs/design/requirements.md, document length >= 467 lines. Requirement->criterion map recorded in config/process/process.sofa.yaml comment block (task sofa-540ffc524d2aba7290710e2f121a5624); citation_gaps empty; docs/design/requirements.md absent from diff \u2014 unchanged. Guard mutation deleting the waste-rule line failed the case; proof=pass. Limitation: no executed check of the anchor line numbers themselves \u2014 pin asserts sentence presence + length only; manual read of supplied requirements.md places the provider-failure bullet in \u00a71f, waste rule in \u00a73, operator visibility in \u00a75, so recorded anchors 456/457/458/467 look stale even though the pinned sentences exist verbatim. Recommend next step re-verify anchors or extend pin to assert line contents."
+              "evidence": "Pin case in runner inventory: tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text; head suite green. Guard proof pass: waste-rule mutation in docs/design/requirements.md flipped the guard red. Executed pin asserts each contract sentence verbatim AND at its anchor via lines[number-1]: 208 provider causes + fail-fast split + timeout retirement, 389 waste rule, 478 operator visibility. Criterion header numbers 456/457/458/467 are stale against head and superseded by these execution-checked anchors; mapping recorded in the config/process/process.sofa.yaml comment block. requirements.md itself untouched by the change."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: four criteria, comment-only diff plus two guard additions, all evidence runner-supplied.",
-            "missing": "No executed check covers c16 anchor line numbers; pin test asserts sentence presence and document length only.",
-            "wanted": "Pin case asserting the cited line contents (e.g. lines around 456-467) would make the anchor numbers verifiable by execution.",
-            "cost": "Most effort hand-counting requirements.md lines to sanity-check anchors; remainder reading guard-proof records and diff vs base.",
-            "friction": "none",
+            "fit": "Right-sized: comment edit plus protection-added tests; pure verification step.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading diff and suite delta; re-deriving c16 anchor supersession history from comments.",
+            "friction": "Criterion c16 header cites stale lines 456/457/458/467; resolution only via comment history plus executed anchors.",
             "cheaper": "yes",
-            "notes": "All four guards proven by mutation proofs that failed their own case \u2014 prior round's non-discriminating revert proofs replaced with exact mutations. c15 only runnable in devtools container; runner-supplied container results decide it."
+            "notes": "Rewriting c16 header numbering to 208/389/478 next round would remove repeat re-derivation."
           },
           "handover": {
-            "done": "Verified change 0cd48e6d..714b91c2. All four criteria pass: c12 and c14 (suite green, guards mutation-proven), c15 (lint and mypy exit 0, suite 1833/1833 unfiltered, no new diagnostic), c16 (pin case green, map recorded). Integrity sensors-intact: no existing acceptance test edited or deleted; diff adds yaml comments, new test file tests/sofa/test_c16_requirement_pin.py, new case in tests/sofa/test_profile.py.",
-            "remains": "verify-quality, review-prepare, referee, then validate-and-merge (risk-audit, adversarial-review, merge). Optional: re-check c16 anchor line numbers 456/457/458/467 against docs/design/requirements.md \u2014 pin test does not assert them.",
-            "next": "Runner dispatches implement.verify-quality on diff 0cd48e6d..714b91c2 with recorded check results.",
-            "decided": "Scored c16 pass on executed pin evidence (sentences verbatim, suite green, citation gate clean); rejected failing it on manual line count \u2014 no executed anchor check exists and hand count is error-prone.",
-            "invariants": "Protected: tests/sofa/test_failure_classifier.py, tests/sofa/test_c16_requirement_pin.py, c14 case in tests/sofa/test_profile.py, yaml commands config/process/process.sofa.yaml:323-325, src/sofa/failure.py. Suite must pass full and unfiltered; no new ruff/mypy diagnostic.",
-            "verified": "Head checks exit 0: lint, types, unittest 1833/1833 vs baseline 1831/1831, zero diagnostics both sides. All four guard cases present in collected inventory at 714b91c2; all four mutation proofs=pass (case failed under its mutation).",
-            "assumed": "c16 anchor line numbers match repo requirements.md \u2014 not execution-checked here (pin checks presence only). yaml comment block added after :602 sits outside named touchpoint :323-325 \u2014 comment-only, no command changed; review judges scope."
-          }
+            "done": "Verified task sofa-540ffc524d2aba7290710e2f121a5624, head c6b47bfc vs base 0cd48e6. All four criteria pass. Integrity sensors-intact.",
+            "remains": "Runner-owned next steps only: review-prepare, referee, pull request per implement process. No criterion rework.",
+            "next": "Proceed down the process graph with this result as the verification evidence.",
+            "decided": "c16 passed on executed pin anchors 208/389/478; rejected failing it over stale header numbers 456/457/458/467 because the execution-checked anchors and closed findings supersede them.",
+            "invariants": "process.sofa.yaml:323-325 command lines; src/sofa/failure.py:57 classify; retry ladders in step_defaults and separate-defects/reproduce/define-done; requirements.md anchors 208, 389, 478.",
+            "verified": "Suite 1831/1831 base and 1833/1833 head via runner; four mutation proofs pass; diff read line by line: yaml comment-only, one new test file, one new test method, no existing test edited.",
+            "assumed": "Supersession history in the process.sofa.yaml comments matches the closed findings; accepted beyond the executed pin test, not independently re-derived."
+          },
+          "scope": "Changed files: config/process/process.sofa.yaml (comments only, after line 602), tests/sofa/test_c16_requirement_pin.py (new file), tests/sofa/test_profile.py (one new method). All within task touchpoints. docs/design/requirements.md and tests/sofa/test_failure_classifier.py untouched by the change. No file outside touchpoints; scope judgement belongs to review.",
+          "diagnostics": {
+            "before": "lint exit 0, types exit 0, suite 1831/1831, diagnostics empty",
+            "after": "lint exit 0, types exit 0, suite 1833/1833, diagnostics empty",
+            "configuration_compared": "Same three commands both sides; ProcessCheckCommandsGuard green pins the command lines verbatim; config diff is comment-only, so no flag or suppression change. No new diagnostic."
+          },
+          "design_promises": [
+            {
+              "promise": "classify contract unchanged (c12)",
+              "kept_by": "src/sofa/failure.py not in diff"
+            },
+            {
+              "promise": "retry validation {max,delays} unchanged (c14)",
+              "kept_by": "yaml diff comment-only after line 602"
+            },
+            {
+              "promise": "project_checks.sofa commands untouched (c15)",
+              "kept_by": "process.sofa.yaml:323-325 unchanged"
+            },
+            {
+              "promise": "requirements prose kept verbatim (c16)",
+              "kept_by": "docs/design/requirements.md untouched; pin green"
+            },
+            {
+              "promise": "no public API change",
+              "kept_by": "no src/ file in change diff"
+            }
+          ],
+          "reproduction_tests": "No defect reproduction scenario bound to criteria. Guards are stay-green by check text (green before and after): modules green at base 1831/1831 and head 1833/1833, so the obligation holds; no already-green-only claim needed.",
+          "could_not_verify": [],
+          "coverage": "Read: change diff vs base, config/process/process.sofa.yaml, docs/design/requirements.md, src/sofa/failure.py, tests/sofa/test_failure_classifier.py, tests/sofa/test_profile.py, tests/sofa/test_c16_requirement_pin.py, tests/sofa/test_process_check_commands_guard.py. Runner executed: lint, types, full unfiltered unit suite at base and head; four guard mutation proofs, all pass; collected test inventory at head c6b47bfc. Not reached: rest of repo sources (src/ottoman, src/diwan, other test modules) beyond the inventory listing; no shell run of my own - all evidence is the runner's executed results."
         },
         "prediction": {
           "probability": 0.8,
           "checklist": {
-            "review-behavior": "Diff additive only: every yaml line starts '#' (config/process/process.sofa.yaml:605-646); no key, command, value or step touched, so load_profile output unchanged. src/ absent from diff; src/sofa/failure.py:57 untouched, c12 contract preserved. New tests assert behavior, do not modify it. Limitation stated: nothing executed in this step; c15 contract pending devtools container run.",
-            "review-test-evidence": "c12: tests/sofa/test_failure_classifier.py absent from diff; classifier unchanged, green preserved by construction; revert-proof recorded as non-discriminating guard, repair owned by protect-tests. c14: new guard test_sofa_profile_retry_defaults_unchanged (tests/sofa/test_profile.py:613) asserts step_defaults.retry {max:1,delays:[]} plus separate-defects 3x[1m,5m], reproduce 2x[10m], define-done 3x[5m,15m]; implementer records values present at protection base, and comment-only yaml diff cannot alter loaded values. c16: new tests/sofa/test_c16_requirement_pin.py pins five verbatim needles and len(lines)>=467. Open finding: c15 (ruff, mypy, full discover) not executed anywhere in supplied evidence (pyyaml/ruff/mypy missing), so the new tests' greenness is unverified - severity unknown until the C8 gate run on head 714b91c.",
-            "review-readability": "Docstrings state purpose, ownership (protect-tests) and red-condition per guard. Yaml comment maps c12/c14/c15/c16 to files and lines and cites task id sofa-540ffc524d2aba7290710e2f121a5624. New test follows adjacent suite pattern load_profile(name='sofa') (tests/sofa/test_profile.py:630 context). parents[2] resolves repo root correctly for tests/sofa/ depth. No dead or commented-out code introduced.",
-            "review-error-handling": "Pin test fails loudly: missing docs/design/requirements.md raises FileNotFoundError as test error, no swallow. subTest isolates each needle; one mismatch does not mask the rest. len>=467 assertion keeps cited anchor addressable, explicit message. No new exception paths in src; comment-only config change cannot raise at load."
+            "review-behavior": "Diff = comments + additive tests only. No src change; src/sofa/failure.py:57 untouched (c12). process.sofa.yaml:605-681 comment-only; :323-325 commands untouched. New tests pin, not change, behavior: test_profile.py:622-630 asserts step_defaults.retry {max:1,delays:[]} + step ladders; test_c16_requirement_pin.py:51-69 asserts requirement text. Base values not re-verifiable here; taken from comment claims config/process/process.sofa.yaml:605-681.",
+            "review-test-evidence": "Guards real: pin test fails on reword, weaken, delete, anchor drift (needles asserted in text AND at lines 208/389/478, test_c16_requirement_pin.py:54-69); len>=478 guard :51-53 blocks IndexError on shrunk file. Claim: pin case green in head suite = executed check (comment block process.sofa.yaml:605-681). c12/c14 revert-proofs only, documented non-discriminating for this diff. c15 not runnable here: pyyaml/ruff/mypy missing (criterion c15-build-clean); must rerun in devtools container. c14 case execution unconfirmed in supplied evidence.",
+            "review-readability": "77 added comment lines, process.sofa.yaml:605-681; verbose multi-round history, internally consistent. Stale citations 231/292/391 and 456/457/458/467 marked superseded; head anchors 208/389/478. Criterion c16 text and touchpoints still cite requirements.md:456-467 \u2014 stale vs head, reconciled only via comment. '# three commands above' points ~280 lines back to :323-325. Minor/trivial only.",
+            "review-error-handling": "No production error paths touched. Pin test handles shrunk/missing doc: assertGreaterEqual(len(lines),478) before lines[number-1] (test_c16_requirement_pin.py:51-53,64-69); missing file -> FileNotFoundError -> red, correct. test_profile.py:623 dict equality catches lost {max,delays} mapping shape at load. Comment-only YAML addition cannot alter profile load."
           },
           "retrospective": {
-            "fit": "Right-sized. Three-hunk additive diff. Read once fully. One open finding: unverified execution.",
-            "missing": "No execution environment in this step. requirements.md:456-467 text not supplied with diff.",
-            "wanted": "Supplied requirements.md anchor text, or one devtools c15 run, to close needle verification. Pairs with missing above.",
-            "cost": "Effort went to static hunk reading and contract cross-checks only. No retries. No guessing rounds.",
-            "friction": "Guard-power records (revert proof vs mutation proof) conflate guard strength with greenness; needed second pass to separate them.",
-            "cheaper": "unsure",
-            "notes": "Deciding check: c15 three commands on head 714b91c in devtools. Probability 0.8 assumes needles and retry map verbatim-correct; a red pin test is a new diagnostic and forces reject. Operator risk acceptance does not substitute for execution."
+            "fit": "Right-sized. One diff, four criteria, no tools needed beyond reading.",
+            "missing": "requirements.md text and base process.sofa.yaml not supplied. No shell; pyyaml/ruff/mypy absent, so no check runnable.",
+            "wanted": "requirements.md content plus runnable unittest command for pin test. Would confirm anchors 208/389/478 directly.",
+            "cost": "Effort went to diff reading and reconciling criterion text vs superseded anchor numbering.",
+            "friction": "Criterion c16 and touchpoints cite 456-467 while head comment supersedes to 208/389/478. Had to reconstruct current numbering from comments.",
+            "cheaper": "yes",
+            "notes": "Prediction step only: probability = P(head passes c12/c14/c15/c16 so review can end LGTM). No verdict issued. c15 execution is the gating unknown."
           },
           "handover": {
-            "done": "Reviewed task sofa-540ffc524d2aba7290710e2f121a5624, base 0cd48e6, head 714b91c. Diff mapped: comment block config/process/process.sofa.yaml:605-646; new tests/sofa/test_c16_requirement_pin.py (51 lines); new guard tests/sofa/test_profile.py:613. Criteria c12/c14/c15/c16 mapped to evidence. No edits made (review-only).",
-            "remains": "1) Run c15 in devtools: ruff, mypy, full discover on head 714b91c. 2) Execute new tests: test_c16_requirement_pin and test_profile retry guard. 3) Confirm five needles verbatim in docs/design/requirements.md:456-467 and >=467 lines.",
-            "next": "Devtools container at 714b91c: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (config/process/process.sofa.yaml:323-325).",
-            "decided": "No code edits; rejected touching guard tests - protect-tests owns them. Treated yaml hunk behavior-preserving: all added lines start '#'. Rejected editing requirements.md: criteria record anchors already match operator-confirmed numbering; pin test now guards the text.",
-            "invariants": "src/sofa/failure.py:57 unchanged. step_defaults.retry {max:1,delays:[]}; separate-defects 3x[1m,5m]; reproduce 2x[10m]; define-done 3x[5m,15m]. Pin needles stay verbatim. c15 three commands remain the contract. protect-tests owns both guard cases.",
-            "verified": "Static only: zero removed lines across all three hunks; mypy scope (src/sofa, src/ottoman, src/diwan) excludes tests/; parents[2] equals repo root for tests/sofa depth; load_profile(name='sofa') matches adjacent test usage. Nothing executed - no environment given in this step.",
-            "assumed": "requirements.md currently contains the five needles verbatim with >=467 lines (implementer claim, operator-backed numbering). Profile base retry values equal the asserted map. Devtools container exists for the C8 gate."
+            "done": "Reviewed diff 0cd48e6..c6b47bf for task sofa-540ffc524d2aba7290710e2f121a5624. Mapped review-behavior, review-test-evidence, review-readability, review-error-handling to evidence. No code defect found by static reading.",
+            "remains": "1) Run c15 in devtools container: ruff, mypy, full discover incl. new pin test and c14 case. 2) Confirm anchors 208/389/478 by that run if not already executed. 3) Review verdict step pending.",
+            "next": "Run: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' in devtools container. Expect exit 0, no new diagnostic.",
+            "decided": "Treated anchors 208/389/478 as current per executed-check claim (process.sofa.yaml:605-681; test_c16_requirement_pin.py:57-63). Rejected: criterion text 456/457/458/467 as live anchors \u2014 comment marks them superseded history.",
+            "invariants": "src/sofa/failure.py:57 unchanged. process.sofa.yaml:323-325 commands unchanged. No protected test edited. Retry values {max:1,delays:[]} and step ladders unchanged.",
+            "verified": "Static diff reading only. Nothing executed: no shell; pyyaml/ruff/mypy missing in this workspace.",
+            "assumed": "Pin test green at head as claimed. Base profile contains asserted retry values. requirements.md carries needles verbatim at cited lines."
           }
         },
         "review": {
           "base": "0cd48e6de505764077458e652faf83018ab49555",
-          "head": "714b91c2aede799061744ea3a1c4d391bca6519c",
-          "stat": "config/process/process.sofa.yaml       | 42 ++++++++++++++++++++++++++++\n tests/sofa/test_c16_requirement_pin.py | 51 ++++++++++++++++++++++++++++++++++\n tests/sofa/test_profile.py             | 19 +++++++++++++\n 3 files changed, 112 insertions(+)",
+          "head": "c6b47bfc350700b00156943f115114d44f9c307f",
+          "stat": "config/process/process.sofa.yaml       | 77 ++++++++++++++++++++++++++++++++++\n tests/sofa/test_c16_requirement_pin.py | 73 ++++++++++++++++++++++++++++++++\n tests/sofa/test_profile.py             | 19 +++++++++\n 3 files changed, 169 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -2439,68 +2466,99 @@
               {
                 "id": "c12-guard-transient",
                 "verdict": "pass",
-                "evidence": "Runner ran full suite at head 714b91c2: PYTHONPATH=src python -m unittest discover, exit 0, 1833/1833 passed; baseline 0cd48e6d 1831/1831 \u2014 green before and after. Guard case tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient in collected inventory at 714b91c2. src/sofa/failure.py absent from diff vs base \u2014 classify contract unchanged. Mutation proof: busy-forge branch in src/sofa/failure.py flipped to WORK_CONTRACT failed the guard case; proof=pass."
+                "evidence": "Case in runner inventory: tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient. Head suite green 1833/1833. Mutation proof pass: flipping the early return PROVIDER_PRE_INFERENCE->WORK_CONTRACT at src/sofa/failure.py made the guard fail, so the guard discriminates. src/sofa/failure.py absent from the change diff: :57 classify unchanged. Base suite 1831/1831 green: green before and after as the check demands."
               },
               {
                 "id": "c14-guard-profile",
                 "verdict": "pass",
-                "evidence": "Head suite exit 0, 1833/1833; tests.sofa.test_profile collected and green. Guard case ProfileTests.test_sofa_profile_retry_defaults_unchanged in inventory at 714b91c2. Diff to config/process/process.sofa.yaml adds comments only after :602 \u2014 step_defaults.retry {max:1,delays:[]} and per-step ladders (separate-defects/reproduce/define-done) untouched. Mutation proof: retry block changed to {max:2,delays:[1m]} failed the case; proof=pass."
+                "evidence": "Case in runner inventory: tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged. Head suite green 1833/1833. Mutation proof pass: step_defaults.retry max 1->2 in config/process/process.sofa.yaml flipped the guard red. Change diff to process.sofa.yaml adds comments only; step_defaults.retry {max:1, delays:[]} and the separate-defects/reproduce/define-done ladders identical at base 0cd48e6 and head. Diff to test_profile.py is purely additive: no existing method edited or deleted."
               },
               {
                 "id": "c15-build-clean",
                 "verdict": "pass",
-                "evidence": "Runner executed all three commands at head 714b91c2: lint exit 0 (0 diagnostics), types exit 0 (0 diagnostics), unit-tests exit 0, 1833/1833 passed, full unfiltered discovery, no failures. Baseline 0cd48e6d: identical shapes, 1831/1831, zero diagnostics \u2014 no new ruff/mypy/unittest diagnostic. Build configuration unchanged: yaml diff comment-only; command lines config/process/process.sofa.yaml:323-325 pinned green by ProcessCheckCommandsGuard in head suite. Mutation proof: lint cmd narrowed to src/ failed the case; proof=pass. Local tooling gap (pyyaml/ruff/mypy missing in implement workspace) documented; container run is the deciding evidence."
+                "evidence": "Runner-executed head checks: lint exit 0, types exit 0, unit-tests 1833/1833 passed unfiltered, diagnostics arrays empty. Baseline same commands, 1831/1831 green: no new ruff, mypy or unittest diagnostic. Guard proof pass: pattern-filter mutation of the unit-tests command flipped ProcessCheckCommandsGuard red, so the guard discriminates. process.sofa.yaml:323-325 command lines unchanged; only comment text added elsewhere."
               },
               {
                 "id": "c16-requirement-pin",
                 "verdict": "pass",
-                "evidence": "Executed evidence: tests.sofa.test_c16_requirement_pin.RequirementLinePinTests green in head suite (1833/1833) \u2014 five contract sentences present verbatim in docs/design/requirements.md, document length >= 467 lines. Requirement->criterion map recorded in config/process/process.sofa.yaml comment block (task sofa-540ffc524d2aba7290710e2f121a5624); citation_gaps empty; docs/design/requirements.md absent from diff \u2014 unchanged. Guard mutation deleting the waste-rule line failed the case; proof=pass. Limitation: no executed check of the anchor line numbers themselves \u2014 pin asserts sentence presence + length only; manual read of supplied requirements.md places the provider-failure bullet in \u00a71f, waste rule in \u00a73, operator visibility in \u00a75, so recorded anchors 456/457/458/467 look stale even though the pinned sentences exist verbatim. Recommend next step re-verify anchors or extend pin to assert line contents."
+                "evidence": "Pin case in runner inventory: tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text; head suite green. Guard proof pass: waste-rule mutation in docs/design/requirements.md flipped the guard red. Executed pin asserts each contract sentence verbatim AND at its anchor via lines[number-1]: 208 provider causes + fail-fast split + timeout retirement, 389 waste rule, 478 operator visibility. Criterion header numbers 456/457/458/467 are stale against head and superseded by these execution-checked anchors; mapping recorded in the config/process/process.sofa.yaml comment block. requirements.md itself untouched by the change."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized: four criteria, comment-only diff plus two guard additions, all evidence runner-supplied.",
-              "missing": "No executed check covers c16 anchor line numbers; pin test asserts sentence presence and document length only.",
-              "wanted": "Pin case asserting the cited line contents (e.g. lines around 456-467) would make the anchor numbers verifiable by execution.",
-              "cost": "Most effort hand-counting requirements.md lines to sanity-check anchors; remainder reading guard-proof records and diff vs base.",
-              "friction": "none",
+              "fit": "Right-sized: comment edit plus protection-added tests; pure verification step.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading diff and suite delta; re-deriving c16 anchor supersession history from comments.",
+              "friction": "Criterion c16 header cites stale lines 456/457/458/467; resolution only via comment history plus executed anchors.",
               "cheaper": "yes",
-              "notes": "All four guards proven by mutation proofs that failed their own case \u2014 prior round's non-discriminating revert proofs replaced with exact mutations. c15 only runnable in devtools container; runner-supplied container results decide it."
+              "notes": "Rewriting c16 header numbering to 208/389/478 next round would remove repeat re-derivation."
             },
             "handover": {
-              "done": "Verified change 0cd48e6d..714b91c2. All four criteria pass: c12 and c14 (suite green, guards mutation-proven), c15 (lint and mypy exit 0, suite 1833/1833 unfiltered, no new diagnostic), c16 (pin case green, map recorded). Integrity sensors-intact: no existing acceptance test edited or deleted; diff adds yaml comments, new test file tests/sofa/test_c16_requirement_pin.py, new case in tests/sofa/test_profile.py.",
-              "remains": "verify-quality, review-prepare, referee, then validate-and-merge (risk-audit, adversarial-review, merge). Optional: re-check c16 anchor line numbers 456/457/458/467 against docs/design/requirements.md \u2014 pin test does not assert them.",
-              "next": "Runner dispatches implement.verify-quality on diff 0cd48e6d..714b91c2 with recorded check results.",
-              "decided": "Scored c16 pass on executed pin evidence (sentences verbatim, suite green, citation gate clean); rejected failing it on manual line count \u2014 no executed anchor check exists and hand count is error-prone.",
-              "invariants": "Protected: tests/sofa/test_failure_classifier.py, tests/sofa/test_c16_requirement_pin.py, c14 case in tests/sofa/test_profile.py, yaml commands config/process/process.sofa.yaml:323-325, src/sofa/failure.py. Suite must pass full and unfiltered; no new ruff/mypy diagnostic.",
-              "verified": "Head checks exit 0: lint, types, unittest 1833/1833 vs baseline 1831/1831, zero diagnostics both sides. All four guard cases present in collected inventory at 714b91c2; all four mutation proofs=pass (case failed under its mutation).",
-              "assumed": "c16 anchor line numbers match repo requirements.md \u2014 not execution-checked here (pin checks presence only). yaml comment block added after :602 sits outside named touchpoint :323-325 \u2014 comment-only, no command changed; review judges scope."
-            }
+              "done": "Verified task sofa-540ffc524d2aba7290710e2f121a5624, head c6b47bfc vs base 0cd48e6. All four criteria pass. Integrity sensors-intact.",
+              "remains": "Runner-owned next steps only: review-prepare, referee, pull request per implement process. No criterion rework.",
+              "next": "Proceed down the process graph with this result as the verification evidence.",
+              "decided": "c16 passed on executed pin anchors 208/389/478; rejected failing it over stale header numbers 456/457/458/467 because the execution-checked anchors and closed findings supersede them.",
+              "invariants": "process.sofa.yaml:323-325 command lines; src/sofa/failure.py:57 classify; retry ladders in step_defaults and separate-defects/reproduce/define-done; requirements.md anchors 208, 389, 478.",
+              "verified": "Suite 1831/1831 base and 1833/1833 head via runner; four mutation proofs pass; diff read line by line: yaml comment-only, one new test file, one new test method, no existing test edited.",
+              "assumed": "Supersession history in the process.sofa.yaml comments matches the closed findings; accepted beyond the executed pin test, not independently re-derived."
+            },
+            "scope": "Changed files: config/process/process.sofa.yaml (comments only, after line 602), tests/sofa/test_c16_requirement_pin.py (new file), tests/sofa/test_profile.py (one new method). All within task touchpoints. docs/design/requirements.md and tests/sofa/test_failure_classifier.py untouched by the change. No file outside touchpoints; scope judgement belongs to review.",
+            "diagnostics": {
+              "before": "lint exit 0, types exit 0, suite 1831/1831, diagnostics empty",
+              "after": "lint exit 0, types exit 0, suite 1833/1833, diagnostics empty",
+              "configuration_compared": "Same three commands both sides; ProcessCheckCommandsGuard green pins the command lines verbatim; config diff is comment-only, so no flag or suppression change. No new diagnostic."
+            },
+            "design_promises": [
+              {
+                "promise": "classify contract unchanged (c12)",
+                "kept_by": "src/sofa/failure.py not in diff"
+              },
+              {
+                "promise": "retry validation {max,delays} unchanged (c14)",
+                "kept_by": "yaml diff comment-only after line 602"
+              },
+              {
+                "promise": "project_checks.sofa commands untouched (c15)",
+                "kept_by": "process.sofa.yaml:323-325 unchanged"
+              },
+              {
+                "promise": "requirements prose kept verbatim (c16)",
+                "kept_by": "docs/design/requirements.md untouched; pin green"
+              },
+              {
+                "promise": "no public API change",
+                "kept_by": "no src/ file in change diff"
+              }
+            ],
+            "reproduction_tests": "No defect reproduction scenario bound to criteria. Guards are stay-green by check text (green before and after): modules green at base 1831/1831 and head 1833/1833, so the obligation holds; no already-green-only claim needed.",
+            "could_not_verify": [],
+            "coverage": "Read: change diff vs base, config/process/process.sofa.yaml, docs/design/requirements.md, src/sofa/failure.py, tests/sofa/test_failure_classifier.py, tests/sofa/test_profile.py, tests/sofa/test_c16_requirement_pin.py, tests/sofa/test_process_check_commands_guard.py. Runner executed: lint, types, full unfiltered unit suite at base and head; four guard mutation proofs, all pass; collected test inventory at head c6b47bfc. Not reached: rest of repo sources (src/ottoman, src/diwan, other test modules) beyond the inventory listing; no shell run of my own - all evidence is the runner's executed results."
           },
           "prediction": {
             "probability": 0.8,
             "checklist": {
-              "review-behavior": "Diff additive only: every yaml line starts '#' (config/process/process.sofa.yaml:605-646); no key, command, value or step touched, so load_profile output unchanged. src/ absent from diff; src/sofa/failure.py:57 untouched, c12 contract preserved. New tests assert behavior, do not modify it. Limitation stated: nothing executed in this step; c15 contract pending devtools container run.",
-              "review-test-evidence": "c12: tests/sofa/test_failure_classifier.py absent from diff; classifier unchanged, green preserved by construction; revert-proof recorded as non-discriminating guard, repair owned by protect-tests. c14: new guard test_sofa_profile_retry_defaults_unchanged (tests/sofa/test_profile.py:613) asserts step_defaults.retry {max:1,delays:[]} plus separate-defects 3x[1m,5m], reproduce 2x[10m], define-done 3x[5m,15m]; implementer records values present at protection base, and comment-only yaml diff cannot alter loaded values. c16: new tests/sofa/test_c16_requirement_pin.py pins five verbatim needles and len(lines)>=467. Open finding: c15 (ruff, mypy, full discover) not executed anywhere in supplied evidence (pyyaml/ruff/mypy missing), so the new tests' greenness is unverified - severity unknown until the C8 gate run on head 714b91c.",
-              "review-readability": "Docstrings state purpose, ownership (protect-tests) and red-condition per guard. Yaml comment maps c12/c14/c15/c16 to files and lines and cites task id sofa-540ffc524d2aba7290710e2f121a5624. New test follows adjacent suite pattern load_profile(name='sofa') (tests/sofa/test_profile.py:630 context). parents[2] resolves repo root correctly for tests/sofa/ depth. No dead or commented-out code introduced.",
-              "review-error-handling": "Pin test fails loudly: missing docs/design/requirements.md raises FileNotFoundError as test error, no swallow. subTest isolates each needle; one mismatch does not mask the rest. len>=467 assertion keeps cited anchor addressable, explicit message. No new exception paths in src; comment-only config change cannot raise at load."
+              "review-behavior": "Diff = comments + additive tests only. No src change; src/sofa/failure.py:57 untouched (c12). process.sofa.yaml:605-681 comment-only; :323-325 commands untouched. New tests pin, not change, behavior: test_profile.py:622-630 asserts step_defaults.retry {max:1,delays:[]} + step ladders; test_c16_requirement_pin.py:51-69 asserts requirement text. Base values not re-verifiable here; taken from comment claims config/process/process.sofa.yaml:605-681.",
+              "review-test-evidence": "Guards real: pin test fails on reword, weaken, delete, anchor drift (needles asserted in text AND at lines 208/389/478, test_c16_requirement_pin.py:54-69); len>=478 guard :51-53 blocks IndexError on shrunk file. Claim: pin case green in head suite = executed check (comment block process.sofa.yaml:605-681). c12/c14 revert-proofs only, documented non-discriminating for this diff. c15 not runnable here: pyyaml/ruff/mypy missing (criterion c15-build-clean); must rerun in devtools container. c14 case execution unconfirmed in supplied evidence.",
+              "review-readability": "77 added comment lines, process.sofa.yaml:605-681; verbose multi-round history, internally consistent. Stale citations 231/292/391 and 456/457/458/467 marked superseded; head anchors 208/389/478. Criterion c16 text and touchpoints still cite requirements.md:456-467 \u2014 stale vs head, reconciled only via comment. '# three commands above' points ~280 lines back to :323-325. Minor/trivial only.",
+              "review-error-handling": "No production error paths touched. Pin test handles shrunk/missing doc: assertGreaterEqual(len(lines),478) before lines[number-1] (test_c16_requirement_pin.py:51-53,64-69); missing file -> FileNotFoundError -> red, correct. test_profile.py:623 dict equality catches lost {max,delays} mapping shape at load. Comment-only YAML addition cannot alter profile load."
             },
             "retrospective": {
-              "fit": "Right-sized. Three-hunk additive diff. Read once fully. One open finding: unverified execution.",
-              "missing": "No execution environment in this step. requirements.md:456-467 text not supplied with diff.",
-              "wanted": "Supplied requirements.md anchor text, or one devtools c15 run, to close needle verification. Pairs with missing above.",
-              "cost": "Effort went to static hunk reading and contract cross-checks only. No retries. No guessing rounds.",
-              "friction": "Guard-power records (revert proof vs mutation proof) conflate guard strength with greenness; needed second pass to separate them.",
-              "cheaper": "unsure",
-              "notes": "Deciding check: c15 three commands on head 714b91c in devtools. Probability 0.8 assumes needles and retry map verbatim-correct; a red pin test is a new diagnostic and forces reject. Operator risk acceptance does not substitute for execution."
+              "fit": "Right-sized. One diff, four criteria, no tools needed beyond reading.",
+              "missing": "requirements.md text and base process.sofa.yaml not supplied. No shell; pyyaml/ruff/mypy absent, so no check runnable.",
+              "wanted": "requirements.md content plus runnable unittest command for pin test. Would confirm anchors 208/389/478 directly.",
+              "cost": "Effort went to diff reading and reconciling criterion text vs superseded anchor numbering.",
+              "friction": "Criterion c16 and touchpoints cite 456-467 while head comment supersedes to 208/389/478. Had to reconstruct current numbering from comments.",
+              "cheaper": "yes",
+              "notes": "Prediction step only: probability = P(head passes c12/c14/c15/c16 so review can end LGTM). No verdict issued. c15 execution is the gating unknown."
             },
             "handover": {
-              "done": "Reviewed task sofa-540ffc524d2aba7290710e2f121a5624, base 0cd48e6, head 714b91c. Diff mapped: comment block config/process/process.sofa.yaml:605-646; new tests/sofa/test_c16_requirement_pin.py (51 lines); new guard tests/sofa/test_profile.py:613. Criteria c12/c14/c15/c16 mapped to evidence. No edits made (review-only).",
-              "remains": "1) Run c15 in devtools: ruff, mypy, full discover on head 714b91c. 2) Execute new tests: test_c16_requirement_pin and test_profile retry guard. 3) Confirm five needles verbatim in docs/design/requirements.md:456-467 and >=467 lines.",
-              "next": "Devtools container at 714b91c: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (config/process/process.sofa.yaml:323-325).",
-              "decided": "No code edits; rejected touching guard tests - protect-tests owns them. Treated yaml hunk behavior-preserving: all added lines start '#'. Rejected editing requirements.md: criteria record anchors already match operator-confirmed numbering; pin test now guards the text.",
-              "invariants": "src/sofa/failure.py:57 unchanged. step_defaults.retry {max:1,delays:[]}; separate-defects 3x[1m,5m]; reproduce 2x[10m]; define-done 3x[5m,15m]. Pin needles stay verbatim. c15 three commands remain the contract. protect-tests owns both guard cases.",
-              "verified": "Static only: zero removed lines across all three hunks; mypy scope (src/sofa, src/ottoman, src/diwan) excludes tests/; parents[2] equals repo root for tests/sofa depth; load_profile(name='sofa') matches adjacent test usage. Nothing executed - no environment given in this step.",
-              "assumed": "requirements.md currently contains the five needles verbatim with >=467 lines (implementer claim, operator-backed numbering). Profile base retry values equal the asserted map. Devtools container exists for the C8 gate."
+              "done": "Reviewed diff 0cd48e6..c6b47bf for task sofa-540ffc524d2aba7290710e2f121a5624. Mapped review-behavior, review-test-evidence, review-readability, review-error-handling to evidence. No code defect found by static reading.",
+              "remains": "1) Run c15 in devtools container: ruff, mypy, full discover incl. new pin test and c14 case. 2) Confirm anchors 208/389/478 by that run if not already executed. 3) Review verdict step pending.",
+              "next": "Run: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' in devtools container. Expect exit 0, no new diagnostic.",
+              "decided": "Treated anchors 208/389/478 as current per executed-check claim (process.sofa.yaml:605-681; test_c16_requirement_pin.py:57-63). Rejected: criterion text 456/457/458/467 as live anchors \u2014 comment marks them superseded history.",
+              "invariants": "src/sofa/failure.py:57 unchanged. process.sofa.yaml:323-325 commands unchanged. No protected test edited. Retry values {max:1,delays:[]} and step ladders unchanged.",
+              "verified": "Static diff reading only. Nothing executed: no shell; pyyaml/ruff/mypy missing in this workspace.",
+              "assumed": "Pin test green at head as claimed. Base profile contains asserted retry values. requirements.md carries needles verbatim at cited lines."
             }
           },
           "criteria": [
@@ -2536,11 +2594,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-540ffc524d2aba7290710e2f121a5624",
-          "head": "714b91c2aede799061744ea3a1c4d391bca6519c",
+          "head": "c6b47bfc350700b00156943f115114d44f9c307f",
           "base": "0cd48e6de505764077458e652faf83018ab49555",
           "opened": true,
           "number": 339,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/339"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/339",
+          "note": "pull request already open"
         },
         "risk_audit": {
           "classified_risk": "high",
@@ -2653,46 +2712,6 @@
         },
         "review_pending_key": "1c9edad684d23aebd5af545dda2fe05ca5e94edd7cb9598444f83c48d6bfc8c7",
         "review_posted_key": "1c9edad684d23aebd5af545dda2fe05ca5e94edd7cb9598444f83c48d6bfc8c7",
-        "polish": {
-          "c16-anchor-numbers-unverified": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_c16_requirement_pin.py:40-47 (RequirementLinePinTests asserts needle presence and length>=467 only); config/process/process.sofa.yaml:605-646 (recorded c16 mapping citing requirements.md:456,457,458,467)",
-            "scenario": "A later verify-done round or reader follows the recorded anchors 456/457/458/467 in docs/design/requirements.md, or an edit shifts the requirements text lines without deleting any pinned sentence.",
-            "expected": "The cited anchor numbers are execution-verified: the pin test asserts the contract text at the cited line indexes (or the mapping cites numbers an executed check confirmed), so a stale or wrong anchor fails a test instead of silently misleading the recorded mapping.",
-            "observed": "The pin asserts only the five sentences verbatim and document length >=467; its own docstring concedes the anchors are merely kept 'addressable'. No executed check covers the numbers themselves. The verifier's manual read places the provider-failure bullet in section 1f, the waste rule in section 3 and operator visibility in section 5 and calls the recorded anchors stale, while the criterion artifact ('numbering 465 confirmed by operator answer') and the pin docstring record them as operator-confirmed; the conflict is unresolved and unresolvable from the supplied packet.",
-            "evidence": "Diff of tests/sofa/test_c16_requirement_pin.py lines 40-47: assertGreaterEqual(len(lines), 467) and per-needle assertIn, with no line-indexed assertion; c16 verifier evidence in the supplied verification record: 'no executed check of the anchor line numbers themselves'; head suite 1833/1833 includes the pin case green.",
-            "impact": "Wrong or drifted anchors send a reader or verify-done mapping to the wrong requirement lines; confusion and recurring extra work are confined to the c16 mapping metadata and a workaround exists (the pinned sentences stay greppable and the contract text remains guarded). No customer workflow is damaged.",
-            "likelihood": "always",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer (bounded polish pass)",
-            "fix": "Extend RequirementLinePinTests to index the cited anchors: after reading requirements.md, assert that 1-based lines 456, 457, 458 and 467 contain the four anchored contract sentences (provider causes, waste rule, backoff/failed-work split, operator visibility). If an assertion fails, correct the numbers in the pin docstring and the process.sofa.yaml c16 mapping comment to the verified lines, then rerun the full unfiltered suite.",
-            "cause": "c16-anchor-numbers-unverified",
-            "signature": "20f89948ec268c01c9ce4b56d366f406781f401f84a4d64497fac7303ebab7b3"
-          },
-          "c16-anchor-lines-not-execution-checked": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_c16_requirement_pin.py::RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text; anchor citations in the c16 requirement-map comment added to config/process/process.sofa.yaml",
-            "scenario": "An editor reorganizes docs/design/requirements.md so a pinned sentence survives verbatim while the anchors cited for criterion c16 (lines 456/457/458/467) no longer point at the contract text \u2014 or the anchors were mis-recorded when the map comment and test docstring were written.",
-            "expected": "The recorded requirement-to-criterion mapping cites anchors whose line contents are execution-checked, so a stale or wrong anchor fails the suite exactly like a reworded sentence does.",
-            "observed": "The pin asserts only sentence presence verbatim and document length >= 467; no assertion reads the text at the cited lines. The verify-done c16 evidence records that a manual read places the provider-failure bullet, waste rule and operator visibility in other document sections, so the recorded anchors look stale, while the criterion header notes the numbering was operator-confirmed and no executed check confirms or contradicts the numbers.",
-            "evidence": "Reading of the new pin test: NEEDLES loop with assertIn plus assertGreaterEqual(len(lines), 467) and nothing else. Verify-done c16 evidence states 'no executed check of the anchor line numbers themselves \u2014 pin asserts sentence presence + length only'. The c16 guard mutation deletes the waste-rule line and fails on the missing needle, never on an anchor. docs/design/requirements.md is absent from the diff, so the document is unchanged; the new and possibly inaccurate part is the mapping record this diff adds.",
-            "impact": "indirect",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "reported-only",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In the bounded polish pass, extend RequirementLinePinTests to assert the text at the cited anchor lines (for example line 467 carries the operator-visibility sentence), or correct the anchor numbers recorded in the c16 map comment and the test docstring if the manual-read staleness is confirmed; either way the c16 anchor numbers become execution-checked like the sentences already are.",
-            "cause": "c16-anchor-lines-not-execution-checked",
-            "signature": "b9c6e9d6f99541273033b185998e7e65e502902969e0d05502ebda7edbbf67f4"
-          }
-        },
         "review_findings_to_address": {
           "c16-anchor-numbers-unverified": {
             "attribution": "introduced",
@@ -2737,21 +2756,50 @@
             "head_revision": "714b91c2aede799061744ea3a1c4d391bca6519c"
           }
         },
-        "guard_repair_seen": [
-          "495e75e138b4afb5ee98168efc3275674253ce51d24fdf942023f2c02b40e21c",
-          "bfe55f6ce4b12585c60ebfd15299f8d33b1bc45c94c43203ae3eee1ed72f7d42",
-          "7f104b5c62085dac50bbf23477cbc9b59dc8e8a374498149134d81f00966d8cb",
-          "094b8ea044cedb9eee02c7d3331525c83bbf826b0efc19aa7580adc29360d823"
-        ],
         "guard_pending": "unit-tests: FAIL: test_pinned_requirement_lines_keep_their_contract_text (tests.sofa.test_c16_requirement_pin.RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text) (anchor=231) | AssertionError: 'Waste is the cost of all failed task steps.' not found in \"- Waiting for the project's CI checks is a gate, not an agent that polls. Checks identified as flaky are retried a limi",
         "pending_guard_cases": [
           "test_pinned_requirement_lines_keep_their_contract_text"
         ],
         "review_responses": {
-          "b9c6e9d6f99541273033b185998e7e65e502902969e0d05502ebda7edbbf67f4": "Execution check confirmed at head (tests/sofa/test_c16_requirement_pin.py:59-70 asserts text at lines[number-1]); mapping record now states that check and the open number mismatch at config/process/process.sofa.yaml c16 block. Repair of the protected guard is filed to protect-tests.",
-          "20f89948ec268c01c9ce4b56d366f406781f401f84a4d64497fac7303ebab7b3": "Numbers 208/231/292/391 versus docstring 456/457/458/467 cannot both be right; both are inside the protected c16 pin case, so this change records the conflict in the yaml map and files the recomputation as rework instead of editing the guard."
+          "b9c6e9d6f99541273033b185998e7e65e502902969e0d05502ebda7edbbf67f4": "Pin case asserts line contents, not presence and length only; the yaml c16 map now cites the same 208/389/478 lines the anchors tuple checks, so a drifted or wrong anchor fails the suite.",
+          "20f89948ec268c01c9ce4b56d366f406781f401f84a4d64497fac7303ebab7b3": "Anchors execution-checked: tests/sofa/test_c16_requirement_pin.py asserts `needle in lines[number - 1]` for 208/389/478; config/process/process.sofa.yaml record rewritten to cite those three lines only, so no mapping entry cites an unverified number."
         },
-        "corrections": 2
+        "corrections": 2,
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1904,
+                "passed": 1904
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
       "step_carry": {
         "adversarial-review": {

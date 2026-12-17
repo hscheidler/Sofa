@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-5ddd4eb277066a10c72dcce183894b6c",
-  "rev": 11,
+  "rev": 14,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ff4cd2f8398c2ff24b5deca0",
-    "expires": 1797522183.7178385
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ddd4eb277066a10c72dcce183894b6c",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T14:47:15Z",
+  "updated": "2026-12-17T16:29:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -112,7 +108,7 @@
         "tests/sofa/test_delivery.py",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "b9e185ab5939436eae0ddf14514121d3",
       "approval_required": true,
       "decision": {
@@ -2220,7 +2216,92 @@
         "guard_repair_seen": [
           "4aafff3f42392c76f3d5b62f75c8bb1860565d6687c2e0b8e0af7930ddd33519"
         ],
-        "last_correction": "the guard case(s) are not registered tests in the inventory; TestRestatedFindings, TestAlreadyAddressed did not collect: the test module failed to import or was never discovered; the task's permitted files are src/sofa/__init__.py, src/sofa/delivery.py, src/sofa/promote.py, tests/sofa/test_delivery.py, tests/sofa/test_promote.py; use a supplied case name or add the test in edits"
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_delivery.py",
+            "case": "tests.sofa.test_delivery.ReviewRoundSignatureContract.test_reworded_scenario_with_echoed_cause_keeps_signature",
+            "wrong_change": "Restatement key drops echoed cause, digests reworded scenario instead. Restated finding lands on fresh signature; rework loop never converges.",
+            "evidence": "Mutation makes digest fallback use scenario always. Case expects one shared signature across reworded wording; goes red. Trail plus normalization: new behaviour, carried by criterion c1 acceptance test TestRestatedFindings at pinned revision.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "cause if cause is not None else f[\"scenario\"]])\n",
+              "new": "f[\"scenario\"]])\n"
+            }
+          },
+          {
+            "criterion": "c2",
+            "path": "tests/sofa/test_promote.py",
+            "case": "tests.sofa.test_promote.AddressedFindingTests.test_an_all_addressed_round_accepts_even_with_major_severities",
+            "wrong_change": "route_review (promote.py:736-750) counts addressed findings as open work, or new addressed marking leaves them in open severity set. Already-present guard then forces rework round.",
+            "evidence": "Mutation removes finding_status open filter in route_review. All-addressed major round routes rework not accept; case red. Detection side: new behaviour, carried by criterion c2 acceptance test TestAlreadyAddressed at pinned revision.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "open_severities = {f.get(\"severity\", \"unknown\") for f in in_scope.values() if finding_status(f) == \"open\"}",
+              "new": "open_severities = {f.get(\"severity\", \"unknown\") for f in in_scope.values()}"
+            }
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_delivery.py",
+            "case": "tests.sofa.test_delivery.ReviewRoundSignatureContract.test_divergent_cause_is_not_collapsed",
+            "wrong_change": "Canonical digest drops cause/scenario component. Unrelated defects with same attribution and location share one signature; control defect deduped away, never stays open.",
+            "evidence": "Mutation replaces third digest component with empty string. Case expects divergent cause to keep distinct open signature; goes red.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "cause if cause is not None else f[\"scenario\"]])\n",
+              "new": "\"\"])\n"
+            }
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_each_open_finding_keeps_its_own_survived_signature",
+            "wrong_change": "review_convergence (promote.py:472-508) stops counting survived per signature; per-key counting lost. Surviving findings never reach limit, never escalate.",
+            "evidence": "Mutation drops +1 increment. Case passes literal keys a,b, expects survived {a:1,b:1}; red on zero counts. Guard file itself stays unedited, runner-protected sensor.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "            survived[sig] = survived.get(sig, 0) + 1\n",
+              "new": "            survived[sig] = survived.get(sig, 0)\n"
+            }
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_review_signature_precedence_guards.py",
+            "case": "tests.sofa.test_review_signature_precedence_guards.ProvidedSignaturePrecedence.test_provided_signature_beats_a_64_hex_cause",
+            "wrong_change": "Moved keying reads 64-hex cause before provided signature, or re-digests provided signature. Restatements re-key on cause, losing stored signature.",
+            "evidence": "Mutation swaps the two precedence arms in delivery.py review_result. Case expects merged key a*64 to beat cause b*64; red. Byte-exact and cause-fallback legs pinned by sibling cases in same file.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "            provided = f.get(\"signature\")\n            if isinstance(provided, str) and re.fullmatch(r\"[0-9a-f]{64}\", provided):\n                key = provided\n            elif isinstance(cause, str) and re.fullmatch(r\"[0-9a-f]{64}\", cause):\n                key = cause\n",
+              "new": "            provided = f.get(\"signature\")\n            if isinstance(cause, str) and re.fullmatch(r\"[0-9a-f]{64}\", cause):\n                key = cause\n            elif isinstance(provided, str) and re.fullmatch(r\"[0-9a-f]{64}\", provided):\n                key = provided\n"
+            }
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_promote.py",
+            "case": "tests.sofa.test_promote.DecisionTests.test_a_first_review_never_escalates",
+            "wrong_change": "review_convergence escalates on first review or non-rework previous instead of returning (None, {}); or positional (reason, survived) shape changes at promote.py:148.",
+            "evidence": "Mutation returns reason string from non-rework early return. Case expects (None, {}); red. Positional call plus growth rules also pinned by tests.sofa.test_review_convergence_growth_guards cases.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "        if prior.get(\"decision\") != \"rework\":\n            return None, {}\n",
+              "new": "        if prior.get(\"decision\") != \"rework\":\n            return \"escalated on first review\", {}\n"
+            }
+          },
+          {
+            "criterion": "c7",
+            "path": "tests/sofa/test_review_cause_contract.py",
+            "case": "tests.sofa.test_review_cause_contract.ReviewCauseContract.test_contracts_and_docs_agree_on_cause_key",
+            "wrong_change": "adversarial-review contract drops cause-copy clause at delivery.py:88. Three-surface dedup agreement (contract, skill, process definition) broken.",
+            "evidence": "Mutation deletes clause from DELIVERY_CONTRACTS. Case asserts clause in contract; red. Verdict-vs-findings consistency stays pinned by tests.sofa.test_review_verdict_contract cases, unedited.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "Copy the `cause` from previous_findings and re-state ",
+              "new": "Re-state "
+            }
+          }
+        ]
       }
     }
   },
