@@ -1737,12 +1737,14 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertNotIn("abandoned", pr, "a refused close must not store the marker")
-        self.assertEqual(len(calls), 1)
+        # The mandated abandon order posts the park-reason comment before the close, so one fully
+        # refusing abandon reaches the forge twice: the swallowed comment, then the close refusal.
+        self.assertEqual(len(calls), 2)
         with patch.object(forge_module, "local_json", side_effect=record):
             w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
-        # forge.close makes two local_json round-trips (state, then reason comment), so one close is not one
-        # call: count only calls that target the pull request after the refused attempt.
+        # The refused abandon already reached the forge (park comment, then the close refusal), so the
+        # retry's close is not the first call: count only calls that target the pull request after it.
         self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
                         "the retry reached the forge again")
 
@@ -1822,6 +1824,87 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.resume_pull_request(m)
         self.assertTrue(pr.get("abandoned"), "a refused reopen must keep the marker")
+
+    def test_a_refused_park_comment_does_not_block_the_close(self):
+        # The park comment is best effort: a refused comment POST never blocks the authoritative
+        # close, so an abandoned pull request is closed even when the forge refuses the reason.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, failed = [], []
+
+        def comment_refuses_close_lands(*args, **kwargs):
+            urls.append(str(args[0]))
+            if "/comments" in urls[-1]:
+                raise HTTPError("u", 403, "forbidden", {}, io.BytesIO(b"no"))
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_refuses_close_lands):
+            try:
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            except Exception as exc:                       # a wrong change lets the refusal escape
+                failed.append(exc)
+        self.assertEqual(failed, [], "a refused park comment must not escape abandon_pull_request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the authoritative close still ran after the refused comment")
+        self.assertTrue(pr.get("abandoned"), "a refused comment never blocks the close")
+        self.assertNotIn("park_comment", pr, "a refused comment records no posted body")
+
+    def test_a_retried_abandon_does_not_stack_a_second_identical_comment(self):
+        # Within one metadata tree a retried abandon (marker absent because the close was refused)
+        # must not post the same park-reason comment again: the posted body is remembered on the
+        # pull-request record, so a retry during an outage stacks no duplicate on the forge.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        comments = []
+
+        def comment_lands_close_refuses(*args, **kwargs):
+            if "/comments" in str(args[0]):
+                comments.append(args[2]["body"])
+                return {}, None
+            raise Refused("forge refused the close")
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_lands_close_refuses):
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(comments), 1)
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertEqual(len(comments), 1,
+                         "a retried abandon must not stack a second identical park-reason comment")
+
+    def test_the_park_reason_reaches_the_forge_escaped_not_rendered(self):
+        # The park comment carries the close path's c14 reason-rendering contract: markup in the
+        # reason is shown literally on the forge, never rendered. Abandon no longer delegates to
+        # forge.close, so this case pins the escape on the park path itself.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, bodies = [], []
+
+        def record(*args, **kwargs):
+            urls.append(str(args[0]))
+            if len(args) > 2 and isinstance(args[2], dict) and "body" in args[2]:
+                bodies.append(args[2]["body"])
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "cannot park: <note> and *emphasis*"}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertTrue(any("/issues/9/comments" in u for u in urls),
+                        "the park reason is commented on the pull request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the close PATCH follows the comment")
+        self.assertEqual([b for b in bodies if "<note>" in b], [],
+                         "a raw reason renders as markup on the forge")
+        self.assertTrue(any("\\<note\\>" in b and "\\*emphasis\\*" in b for b in bodies),
+                        "the reason is posted with escaped, literal markup")
 
 
 class FollowupRevisionAnchorTests(unittest.TestCase):
