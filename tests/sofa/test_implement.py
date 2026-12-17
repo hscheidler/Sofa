@@ -151,6 +151,58 @@ class ProtectContractTests(unittest.TestCase):
         sentence = DELIVERY_CONTRACTS["protect-tests"]
         self.assertIn("declared touchpoints", sentence)
         self.assertIn("new-test allowance", sentence)
+        # commit_edits now also permits rewriting an existing test-tree path the task declared as a guard, so
+        # the contract the protection step reads must state the widened set: an understated permission makes
+        # that step refuse a legitimate repair turn.
+        self.assertIn("declared as a guard", sentence)
+        self.assertIn("rewritten in place", sentence)
+
+
+class GuardRepairWiringTests(unittest.TestCase):
+    """The protect-tests step must hand its validated declared guards to commit_edits.
+
+    The unit cases pin commit_edits and guard_repair_paths separately; this one pins the wiring between
+    them and the delivery-level refusal, so dropping the keyword, re-sourcing it, or letting a non-guards
+    caller inherit the repair set turns the suite red here instead of surfacing later as an operational
+    refusal in a real repair turn.
+    """
+
+    def test_the_delivery_call_site_hands_the_validated_guards_to_commit_edits(self):
+        import sofa.delivery
+        source = Path(sofa.delivery.__file__).read_text(encoding="utf-8")
+        self.assertIn("guards=True, guard_paths=guard_repair_paths(guards))", source)
+        self.assertIn("commit_edits(tree, head, edits, scope)", source)   # implement stays blocked
+
+    def test_the_wired_repair_rewrites_a_declared_guard_and_refuses_an_undeclared_edit(self):
+        from sofa.delivery import commit_edits, guard_repair_paths
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_declared.py").write_text("declared = 1\n", encoding="utf-8")
+            for args in (["git", "init", "-q"], ["git", "add", "-A"],
+                         ["git", "-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(args, cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            # Exactly what the protect-tests branch computes: only the test-tree guard is repairable, a
+            # model-declared production path never widens the set.
+            repair = guard_repair_paths([{"path": "tests/sofa/test_declared.py"},
+                                         {"path": "src/sofa/delivery.py"}])
+            self.assertEqual(repair, {"tests/sofa/test_declared.py"})
+            rev = commit_edits(tree, head,
+                               [{"path": "tests/sofa/test_declared.py", "old": "declared = 1",
+                                 "new": "declared = 2"}], (),
+                               guards=True, guard_paths=repair)
+            blob = subprocess.run(["git", "show", rev + ":tests/sofa/test_declared.py"], cwd=str(tree),
+                                  check=True, capture_output=True, text=True).stdout
+            self.assertEqual(blob, "declared = 2\n")
+            # A routine implement caller (no guards mode, no repair set) still cannot reach that existing
+            # tests/ file at the delivery layer, not only in implement.py.
+            with self.assertRaises(Refused):
+                commit_edits(tree, rev,
+                             [{"path": "tests/sofa/test_declared.py", "old": "declared = 2",
+                               "new": "declared = 3"}], ())
 
 
 class TestInventoryTests(unittest.TestCase):
