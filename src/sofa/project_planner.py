@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from typing import Any, NamedTuple
 from functools import partial
@@ -40,6 +41,17 @@ def stamp_bytes(payload):
 
 
 DECLARED_PROFILE_ENV = "SOFA_DECLARED_PROFILE"
+
+
+def scan_command():
+    '''The subprocess a compute producer runs: this checkout's scanner, isolated from the caller's sys.path.
+
+    `-I` keeps the worker's PYTHONPATH and user site-packages out of the scan, so the module loaded is the one
+    beside this file and not one the run injected. The module reads SOFA_PROJECT_ROOT and the state dir itself
+    at run time; the planner passes neither, so a chore emitted under one root cannot be replayed against
+    another. Named here so the emitted command has one definition the tests and the planner share.
+    '''
+    return [sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--scan"]
 
 
 def declared_profile(declared):
@@ -102,6 +114,8 @@ def bindings(repo, cfg, template):
 
 def steps(repo, cfg, template):
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    declared = profile_name(template) if ("profile" in template or "planner" in template) else str(p.get("project") or "")
+    resolved = str(p.get("project") or "")
     daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
@@ -110,11 +124,24 @@ def steps(repo, cfg, template):
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
+        # A compute-only producer runs its graph as subprocess chores, not queue-served model turns, so its
+        # list-valued `in` is admitted here; every other non-string `in` stays dropped. The command names the
+        # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
+        compute_producer = (proc["name"] == "self-improvement"
+                            and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not isinstance(proc.get("in"), str)):
+                or not (isinstance(proc.get("in"), str) or compute_producer)):
             continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
+            if compute_producer:
+                # No queue or cursor: nothing serves this leg, a subprocess runs it.
+                if spec is None or spec.get("mechanism") != "compute":
+                    continue
+                result[proc["name"] + "." + step] = dict(
+                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"], stamp=stamp,
+                    command=scan_command())
+                continue
             if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
                 # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.
                 continue
@@ -129,7 +156,7 @@ def steps(repo, cfg, template):
                 **extras,
                 **skills[p["steps"][step]["skill"]])
     if "implement" in template["processes"]:
-        from .implement import MODEL as IMPLEMENT_MODEL, ORDER as IMPLEMENT_ORDER, VERIFY as IMPLEMENT_VERIFY
+        from .implement import MODEL as IMPLEMENT_MODEL, VERIFY as IMPLEMENT_VERIFY
         proc, = [q for q in p["processes"] if q["name"] == "implement"]
         queue = proc["in"][0]
         for index, step in enumerate(s.strip() for s in proc["graph"].split("->")):
@@ -138,7 +165,7 @@ def steps(repo, cfg, template):
             timeout = op["timeout"] + 30 if step in IMPLEMENT_MODEL else max(4 * op["timeout"], 600)
             desc = dict(type="task", timeout_seconds=timeout, queue=queue, cursor=step,
                         process="implement", stamp=stamp, delivery=True)
-            if index == 0 and step == IMPLEMENT_ORDER[0]:
+            if index == 0:
                 desc["first"] = True
             if step in IMPLEMENT_MODEL:
                 desc["model"] = op.get("verifier_model") if step in IMPLEMENT_VERIFY else op["model"]
@@ -154,11 +181,12 @@ def steps(repo, cfg, template):
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
-                # Only adversarial-review is a verifier turn; merge-conflict edits the branch and runs on
-                # the implementer model, matching Worker.route's VERIFY set. The controller uses this field
-                # to label the active step and to defer the model that actually timed out.
-                desc["model"] = ((op.get("verifier_model") or op["model"])
-                                 if step == "adversarial-review" else op["model"])
+                # Review and risk audit are independent verifier turns; merge-conflict edits the branch and
+                # runs on the implementer model, matching Worker.route's VERIFY set. The controller uses this
+                # field to label the active step and to defer the model that actually timed out.
+                model = ((op.get("verifier_model") or op["model"])
+                         if step in ("adversarial-review", "risk-audit") else op["model"])
+                desc["model"] = model
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
     if "internal-defect" in template["processes"]:
@@ -169,11 +197,17 @@ def steps(repo, cfg, template):
             type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
-    declared = (p.get("scheduling") or {}).get("planning_order")
+    # Every emitted step carries the workflow's declared profile name and the resolved
+    # profile so the controller can pass them into the worker env. Without these keys the
+    # worker env receives empty strings and every step refuses its profile gate.
+    for spec in result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    planning_order = (p.get("scheduling") or {}).get("planning_order")
     # Only an absent (or explicitly null) key means "no declared order": a present but
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
-    return result if declared is None else ordered(result, declared)
+    return result if planning_order is None else ordered(result, planning_order)
 
 
 def ordered(result, declared):

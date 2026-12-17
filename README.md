@@ -201,8 +201,10 @@ controller archives, transcripts or retrospectives.
 | `<project>/.sofa/issues/` | Project-owned ottoman issue store |
 | `$XDG_STATE_HOME/sofa/projects/<id>/` | Operator-approved endpoint, ledger, worktrees, traces and log; defaults under `~/.local/state` |
 
-In the project config, `workflow` can be `shared:chufu-intake.json` or a JSON
-filename relative to `.sofa/`. A custom planning template selects named planning
+In the project config, `workflow` can be `shared:chufu-intake.json`,
+`shared:sofa-native.json` (the Lights-out Software Factory),
+`shared:spec-driven.json` (Specification driven development), or a JSON filename
+relative to `.sofa/`. A custom planning template selects named planning
 processes; command workflows reference an installed single-command template by
 `action` rather than supplying shell commands. The [whitespace example](examples/check-staged-workflow.json)
 is an explicit alternative, never the Chufu default. `skills` maps skill IDs

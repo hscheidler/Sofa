@@ -8,8 +8,10 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from .storage import Store, StoreError
 from .intake import import_records, proposals
@@ -59,9 +61,36 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
-def file_issue(repo, env, title, description):
+def declared_profile(template):
+    """The profile name a workflow template declares, or a refusal naming `profile`.
+
+    One normalization site for every caller in this module: a template that is not a mapping is handed to
+    profile_name as an empty mapping, so a malformed workflow reaches the named ValueError instead of raising
+    AttributeError from `.get` - the silent-default class these call sites remove. profile_name is imported
+    here, not at module scope, so a test that patches sofa.profile still sees its patch take effect.
+
+    The returned name is never compared with the loaded profile's project name: a workflow may declare
+    `mvp` while that profile's project is `chufu`, and that difference is legitimate. The only mismatch this
+    code base refuses is a declared name against the child env's recomputation of it.
+
+    controller.py's concurrency_limits and scheduled-review branch apply this same Mapping check before calling
+    their local profile_name copy, so a malformed workflow is refused by name at every call site instead of
+    raising AttributeError into a silent default (dc-7).
+    """
+    from .profile import profile_name
+    if not isinstance(template, Mapping):
+        # A list or a string template has no `.get`: normalizing here keeps the refusal named instead of
+        # letting the caller's first lookup raise AttributeError. A Mapping that is not a `dict` (a loader's
+        # node wrapper) keeps its declared name instead of being refused as if it declared none.
+        template = {}
+    return profile_name(template)
+
+
+def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=False):
     """File one trusted internal issue for intake. The runner trusts a record whose source path matches the
-    profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest."""
+    profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest.
+    Optional intake_evidence (complete failing sensor, expected/observed, location, revision) or trivial
+    marks a fast-track internal defect for the planner."""
     from .project_config import load_workflow
     from .profile import load_profile
     title = title.strip()
@@ -70,12 +99,23 @@ def file_issue(repo, env, title, description):
     if len(title) > 255:
         raise ValueError("issue title exceeds 255 characters")
     _, template, _ = load_workflow(repo)
-    name = template.get("profile") or template.get("planner") or "mvp"
+    # declared_profile refuses a template that declares neither `profile` nor `planner`, so the silent mvp
+    # default is gone: it ran an undeclared workflow under Chufu's bindings. A template that is
+    # not a mapping is refused the same way, instead of raising AttributeError from `.get`.
+    name = declared_profile(template)
     profile, _versions = load_profile(name=name)
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
-    metadata = {"sofa": {"schema_version": 1, "source": {
-        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
+    sofa = {"schema_version": 1, "source": {
+        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}
+    if intake_evidence is not None:
+        from .improvements import evidence_from_metadata
+        if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
+            raise ValueError("intake evidence needs location, test_ref or command, expected and observed")
+        sofa["intake_evidence"] = intake_evidence
+    if trivial:
+        sofa["trivial"] = True
+    metadata = {"sofa": sofa}
     with serving(repo, env) as store:
         # The same problem may already be in the system: add this filing's detail to that item instead of
         # creating a second one, so intake is not spent on a duplicate the dedupe step would close later.
@@ -151,7 +191,9 @@ def dashboard_context(repo):
     try:
         _cfg, template, _shared = load_workflow(repo)
         from .profile import load_profile
-        name = template.get("profile") or template.get("planner") or "mvp"
+        # A non-mapping template is refused the same way an undeclared one is, instead of raising
+        # AttributeError from `.get` inside the dashboard's read-only view.
+        name = declared_profile(template)
         project = load_profile(name=name)[0]["project"]
     except Exception:
         project = {"name": repo.name}
@@ -181,32 +223,60 @@ def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
     return 0
 
 
-def main():
+_PROJECT_HELP = "the project root (default: the current directory)"
+
+
+def _add_project_argument(parser: argparse.ArgumentParser, documented: bool = False) -> None:
+    """Declare the project root once, so one place decides its shape.
+
+    The parsing shape is written once, so the documented and terse site classes
+    cannot drift apart in how they parse. ``documented`` changes one thing only:
+    whether the root help sentence is printed; it never makes the argument
+    argparse-required, so a terse site omits the sentence deliberately.
+    """
+    # The shape is written once and expanded into both declarations, so the two
+    # site classes cannot drift apart in how they parse. The value type is Any
+    # because add_argument's keyword values are heterogeneous and the argparse
+    # stubs reject a narrower dict at the ** expansion (the type check the last
+    # round left failing).
+    shape: dict[str, Any] = {"type": Path, "nargs": "?", "default": Path(".")}
+    if documented:
+        parser.add_argument("project", help=_PROJECT_HELP, **shape)
+    else:
+        parser.add_argument("project", **shape)
+
+
+def build_parser():
+    """The sofa CLI parser, built without resolving a root or dispatching an action.
+
+    Extracted from main() so a test can pin every subcommand's parsed project
+    argument without a Git checkout behind it.
+    """
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
                                             "launch,shutdown,status,gateway,list}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
-    init.add_argument("project", type=Path, nargs="?", default=Path("."),
-                      help="the project root (default: the current directory)")
+    _add_project_argument(init)
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
                       help="select or reconfigure the project workflow")
-    actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
-        "project", type=Path, nargs="?", default=Path("."),
-        help="the project root (default: the current directory)")
+    importing = actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md")
+    _add_project_argument(importing)
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")
-    filing.add_argument("project", type=Path, nargs="?", default=Path("."),
-                        help="the project root (default: the current directory)")
+    _add_project_argument(filing, documented=True)
     # --title is validated at dispatch rather than by argparse: the project root is resolved before
     # any subcommand validates its own arguments, so a bare `sofa file` reports the missing title
     # with the action prefix instead of exiting 2 before the root is known.
     filing.add_argument("--title", help="the issue title")
+    filing.add_argument("--evidence", help="JSON object of pinned intake evidence "
+                        "(location, test_ref or command, expected, observed, optional revision/scenario)")
+    filing.add_argument("--trivial", action="store_true",
+                        help="mark an internally logged defect trivial to skip the heavy intake graph")
     body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
     body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
     reporting = actions.add_parser("report", help="print a read-only work and ledger status report")
-    reporting.add_argument("project", type=Path, nargs="?", default=Path("."),
-                           help="the project root (default: the current directory)")
+    _add_project_argument(reporting, documented=True)
     reporting.add_argument("--json", action="store_true", help="print the report as JSON")
     # The dashboard is a read-only view of the same tracker and ledger the report reads, so its
     # project argument, --json flag and default match report's: an operator learns one shape.
@@ -216,8 +286,7 @@ def main():
     dashboard = actions.add_parser("dashboard", help="print the read-only operator dashboard",
                                    description="print a read-only operator dashboard: queue, step, "
                                                "controller and ledger status")
-    dashboard.add_argument("project", type=Path, nargs="?", default=Path("."),
-                           help="the project root (default: the current directory)")
+    _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
     dashboard.add_argument("--port", type=int, default=0,
                            help="port for the dashboard server (default: an ephemeral port)")
@@ -233,8 +302,7 @@ def main():
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
         cmd = actions.add_parser(name, **({"help": summary} if summary else {}))
-        cmd.add_argument("project", type=Path, nargs="?", default=Path("."),
-                         help="the project root (default: the current directory)")
+        _add_project_argument(cmd)
         if name == "launch":
             cmd.add_argument("--step-logs", metavar="DIRECTORY", help="directory for per-attempt transcripts")
             cmd.add_argument("--controller-log", metavar="FILEPATH", help="controller log to rotate and write on startup")
@@ -248,8 +316,12 @@ def main():
     # Every project-scoped subcommand takes the optional project root, defaulting to the current directory. The
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
-    listing.add_argument("project", type=Path, nargs="?", default=Path("."),
-                         help="the project root (default: the current directory)")
+    _add_project_argument(listing, documented=True)
+    return parser
+
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
@@ -278,7 +350,9 @@ def main():
                 description = sys.stdin.read()  # a heredoc, a pipe or a redirect
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
-            print(json.dumps(file_issue(repo, env, args.title, description)))
+            evidence = json.loads(args.evidence) if args.evidence else None
+            print(json.dumps(file_issue(repo, env, args.title, description,
+                                        intake_evidence=evidence, trivial=args.trivial)))
             return 0
         if args.action == "report":
             from . import report as report_module
@@ -286,7 +360,7 @@ def main():
             try:
                 _cfg, template, _shared = load_workflow(repo)
                 from .profile import load_profile
-                project = load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0]["project"]
+                project = load_profile(name=declared_profile(template))[0]["project"]
             except Exception:
                 project = repo.name
             with serving(repo, env) as store:

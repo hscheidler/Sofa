@@ -28,8 +28,9 @@ WORKFLOWS = SHARED / "config" / "workflows"
 MODELS = SHARED / "config" / "models"
 CHUFU = "shared:chufu-intake.json"
 SOFA = "shared:sofa-native.json"
+SPEC = "shared:spec-driven.json"
 # `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).
-WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
+WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa"), "spec": (SPEC, "spec")}
 # The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's
 # gateway, and the local flat-rate model for the high-volume classification steps.
 DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
@@ -679,11 +680,11 @@ def initialize_config(repo, choice=None):
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
-        choice = prompt("Project workflow (sofa to run Sofa on its own backlog, chufu for local "
-                        "intake/planning, none to configure later)", default
-                        ) if sys.stdin.isatty() else default
+        choice = prompt("Project workflow (sofa = Lights-out Software Factory, spec = "
+                        "Specification driven development, chufu for local intake/planning, "
+                        "none to configure later)", default) if sys.stdin.isatty() else default
     if choice not in ("none", *WORKFLOW_CHOICES):
-        raise ValueError("workflow must be sofa, chufu or none")
+        raise ValueError("workflow must be sofa, spec, chufu or none")
     if choice == "none":
         write_json(path, dict(workflow=None, skills={}, models={}))
         return path
