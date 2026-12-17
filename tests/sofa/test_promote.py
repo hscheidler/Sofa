@@ -1637,6 +1637,193 @@ class PullRequestLookupTests(unittest.TestCase):
             impl_mod.local_json = original
 
 
+class AbandonIdempotencyTests(unittest.TestCase):
+    """c6: abandon_pull_request is idempotent through the impl.pull_request.abandoned marker.
+
+    Written red before Worker.abandon_pull_request existed; green since the method landed. The marker is
+    stored only after the forge call succeeds, and a missing pull-request number or token is a no-op.
+    The resume twin executes every branch of Worker.resume_pull_request.
+    """
+
+    @staticmethod
+    def worker():
+        from sofa.implement import Worker
+
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        return w
+
+    def test_abandon_is_idempotent(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        task = {"id": "sofa-1", "title": "T"}
+        pr = {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request(task, m)          # first abandon: the marker is stored
+            self.assertTrue(pr.get("abandoned"), "abandon must store impl.pull_request.abandoned")
+            self.assertGreater(len(calls), before, "the first abandon closes the pull request on the forge")
+            self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls), "close targets the recorded number")
+            # The first abandon already closed the pull request, so the zero-call baseline for the second
+            # call is the count after it, not the pre-abandon count (0).
+            before = len(calls)
+            w.abandon_pull_request(task, m)          # second abandon: marker present
+            self.assertEqual(len(calls), before, "second abandon with the marker present made forge calls")
+
+    def test_abandon_without_a_token_is_a_noop_that_stores_no_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        w.forge_token = lambda: None
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(calls), before, "a tokenless abandon makes no forge call")
+        self.assertNotIn("abandoned", pr, "a no-op must not block the retry once a token exists")
+
+    def test_abandon_without_a_number_is_a_noop_that_stores_no_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"branch": "sofa/task-sofa-1", "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(calls), before, "a numberless abandon makes no forge call")
+        self.assertNotIn("abandoned", pr, "nothing was opened, so there is no marker to store")
+        self.assertEqual(set(pr), {"branch", "opened"}, "the no-op writes no extra pull_request key")
+
+    def test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        def refuse(*args, **kwargs):
+            calls.append(args)
+            raise Refused("forge refused the close")
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=refuse):
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertNotIn("abandoned", pr, "a refused close must not store the marker")
+        self.assertEqual(len(calls), 1)
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
+        # forge.close makes two local_json round-trips (state, then reason comment), so one close is not one
+        # call: count only calls that target the pull request after the refused attempt.
+        self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
+                        "the retry reached the forge again")
+
+    def test_resume_reopens_once_and_clears_the_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertGreater(len(calls), before, "resume reopens the pull request on the forge")
+            self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls),
+                            "resume targets the recorded number, not another pull request")
+            self.assertTrue(any(len(c) > 2 and c[2] == {"state": "open"} for c in calls),
+                            "resume sends state=open, not a close")
+            self.assertNotIn("abandoned", pr, "resume clears the marker after the reopen succeeds")
+            before = len(calls)
+            w.resume_pull_request(m)                 # no marker left: a no-op
+            self.assertEqual(len(calls), before, "a second resume makes no forge call")
+
+    def test_resume_without_a_number_clears_the_marker_without_a_forge_call(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"opened": True, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertEqual(len(calls), before, "no number means no forge call")
+        self.assertNotIn("abandoned", pr, "the marker has nothing left to protect")
+
+    def test_resume_without_a_token_keeps_the_marker_for_a_retry(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        w.forge_token = lambda: None
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            return {}, None
+
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            before = len(calls)
+            w.resume_pull_request(m)
+            self.assertEqual(len(calls), before, "a tokenless resume makes no forge call")
+        self.assertTrue(pr.get("abandoned"), "the marker survives so a later resume retries")
+
+    def test_a_refused_reopen_keeps_the_marker(self):
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        pr = {"number": 9, "abandoned": True}
+        m = {"impl": {"pull_request": pr}}
+
+        def refuse(*args, **kwargs):
+            raise Refused("forge refused the reopen")
+
+        with patch.object(forge_module, "local_json", side_effect=refuse):
+            with self.assertRaises(Refused):
+                w.resume_pull_request(m)
+        self.assertTrue(pr.get("abandoned"), "a refused reopen must keep the marker")
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
