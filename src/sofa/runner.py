@@ -363,14 +363,14 @@ def result(text, bundle):
 
 
 def _tree_checked_output(checked, pin, item, value, context, tree):
-    """Call `checked_output` with the snapshot tree when it declares that keyword.
+    """The one call shape both tree-forwarding sites use (`validate_step`, `dispatch`): hand the snapshot
+    tree to `checked_output`.
 
-    Forward `tree` only to a callee that declares it (or takes **kwargs, as a patched double does). This change
-    is bounded to runner.py and planning.checked_output may not declare the keyword yet: an undeclared keyword
-    raises TypeError, which is not the ValueError the corrective loop re-asks, so every research planning step
-    would fail as soon as a snapshot is mounted. Caller compatibility belongs to validate_step's `tree=None`
-    default, never to this branch (tests/sofa/test_planning.py:57,
-    tests/sofa/test_output_contract.py:46-52).
+    Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
+    does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
+    not established here: an undeclared keyword raises TypeError, which is not the ValueError the corrective
+    loop re-asks, so every research planning step would fail the moment a snapshot is mounted. Caller
+    compatibility is validate_step's `tree=None` default and is documented there, never on this branch.
     """
     try:
         parameters = dict(inspect.signature(checked).parameters)

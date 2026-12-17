@@ -61,6 +61,24 @@ class TreeWiringGuard(unittest.TestCase):
         self.assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))
         self.assertEqual(checked.call_args.kwargs.get("tree"), tree)
 
+    def test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword(self):
+        # C10 sensor, fallback branch (finding 95dafb01): a callee that declares neither a
+        # tree keyword nor **kwargs must still receive exactly the four positional
+        # arguments, so mounting a snapshot never TypeErrors a research planning step.
+        # Every other double in this file accepts the keyword, so the forwarding branch is
+        # the only one those cases measure; this case is its mirror. Fails when
+        # _tree_checked_output (src/sofa/runner.py) always forwards tree=.
+        seen = []
+
+        def four_named(pin, item, value, context):
+            seen.append((pin, item, value, context))
+            return {"design": "ok"}
+
+        with patch("sofa.planning.checked_output", four_named):
+            out = validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT, tree="/source")
+        self.assertEqual(out, {"design": "ok"})
+        self.assertEqual(seen, [(PIN, ITEM, ANSWER, CONTEXT)])
+
 
 class DispatchTreeGuard(unittest.TestCase):
     """protect-tests extension for sofa-679a13a6f55b60f38ea987ba0748c82d (C10).
@@ -74,12 +92,15 @@ class DispatchTreeGuard(unittest.TestCase):
     reaches planning.checked_output on each hop: the corrective-loop validate closure
     (test_dispatch_validates_the_answer_against_the_mounted_tree) and the final in-block
     resolution (test_dispatch_resolves_the_final_output_against_the_mounted_tree). The
-    fixture serves one structured inspect_source tool-call round before the final answer
-    (diwan's classification-research contract), so the turn settles as charged instead of
-    being refused with HTTP 400 before any runner validate logic runs.
+    fixture replaces the gateway bridge with a stub that meters one settled request, yields
+    one charged turn and calls the runner's own validate closure from inside the snapshot,
+    so no provider turn is served and diwan's classification-research tool contract never
+    refuses the turn with HTTP 400 before any runner validate logic runs.
+    test_an_unsettled_turn_is_refused_before_the_answer_is_parsed pins the unmetered-turn
+    refusal ahead of result()/checked_output inside the same route block.
     """
 
-    def dispatch_once(self):
+    def dispatch_once(self, charged=True, text=TEXT):
         import hashlib
         import os
         import subprocess
@@ -89,7 +110,6 @@ class DispatchTreeGuard(unittest.TestCase):
 
         import sofa.research
         from diwan import Ledger
-        from sofa.gateway import local_json
         from sofa.runner import dispatch
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,24 +153,36 @@ class DispatchTreeGuard(unittest.TestCase):
                       "host_limits": {"cpu": 1, "memory_bytes": 1, "min_free_memory_bytes": 0,
                                       "workspace_bytes": 1, "min_free_disk_bytes": 0},
                       "timeout": 60, "routes": [route], "prompt": "fixture prompt"}
-            gateway = Mock()
-            # diwan's classification-research contract: a research step settles only through
-            # structured inspect_source tool_calls before the final answer; a plain-content
-            # turn is refused (HTTP 400) before any runner validate logic runs.
-            tool_call = {"id": "call-1", "type": "function",
-                         "function": {"name": "inspect_source",
-                                      "arguments": json.dumps(dict(command="ls",
-                                                                   then_answer=False))}}
-            final = ("stop", {"content": json.dumps(ANSWER)})
-            replies = [("tool_calls", {"tool_calls": [tool_call]}), final]
-
-            def infer(request, route_arg, messages, cap, **kwargs):
-                reason, msg = replies.pop(0) if len(replies) > 1 else final
-                return request, route_arg, 10, 5, [dict(finish_reason=reason,
-                                                          message=dict(role="assistant", **msg))]
-
-            gateway.infer.side_effect = infer
             calls = []
+
+            class StubBridge:
+                """Stands in for sofa.gateway.bridge: one settled turn, no provider call.
+
+                The hop under guard is the validate closure the runner hands to the bridge, so the
+                stub calls that closure once, from inside the mounted snapshot, exactly where the
+                real bridge's corrective loop would. Skipping it on an uncharged turn keeps the
+                unmetered refusal the runner's own first decision.
+                """
+
+                def __init__(self, validate):
+                    self.validate = validate
+                    self.turn = {"charged": charged}
+
+                def __enter__(self):
+                    if charged:
+                        self.validate(text)
+                    return "http://fixture.invalid/v1", self.turn
+
+                def __exit__(self, *exc):
+                    return False
+
+            def stub_bridge(ledger_arg, run, route_arg, *args, **kwargs):
+                if charged:
+                    # Meter one settled request, as the real bridge does, so completion is judged
+                    # against charged usage instead of an empty run.
+                    request = ledger_arg.begin_request(run, route_arg, 10, 5)
+                    ledger_arg.settle(request, "fixture-receipt", route_arg, 10, 5)
+                return StubBridge(kwargs["validate"])
 
             def checked(pin, item_arg, value, context, **kwargs):
                 tree = kwargs.get("tree")
@@ -182,18 +214,14 @@ class DispatchTreeGuard(unittest.TestCase):
             self.addCleanup(ledger.close)
 
             def transport(**kwargs):
-                body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
-                                     dict(model=kwargs["model"],
-                                          messages=[dict(role="user", content="go")]), 5)
-                return body["choices"][0]["message"]["content"]
+                return text
 
             with patch("sofa.planning.checked_output", side_effect=checked), \
                     patch("sofa.planning.step_context", return_value={}), \
                     patch("sofa.runner.planning_input", return_value="fixture planning input"), \
                     patch("sofa.research.snapshot", recording_snapshot), \
-                    patch("sofa.research.inspect",
-                          return_value=({"exit_code": 0, "output": "evidence"}, False)):
-                dispatch(ledger, store, Mock(), gateway, bundle, routes=[route], output_cap=None,
+                    patch("sofa.runner.bridge", stub_bridge):
+                dispatch(ledger, store, Mock(), Mock(), bundle, routes=[route], output_cap=None,
                          checkout=repo, state=state, transport=transport,
                          owned=("sofa-dispatch-tree", "fixture-actor"), research=True)
             return mounted["path"], calls
@@ -214,6 +242,14 @@ class DispatchTreeGuard(unittest.TestCase):
         self.assertTrue(mounted)
         self.assertGreaterEqual(len(calls), 2)
         self.assertEqual(calls[-1], mounted)
+
+    def test_an_unsettled_turn_is_refused_before_the_answer_is_parsed(self):
+        # Precedence guard (findings 0887b650, 0936ab60, 4940ac1e, 4a4b97b4, 8aa29e24, c39da2fa,
+        # c83bd567, 35297cbc): an unmetered turn carrying an off-contract reply must be refused by
+        # its own refusal, never by the parse or contract error. Fails when the charged check
+        # moves below result()/checked_output inside the same route block.
+        with self.assertRaisesRegex(Refused, "assistant output without a settled request"):
+            self.dispatch_once(charged=False, text="{not an answer")
 
 
 if __name__ == "__main__":
