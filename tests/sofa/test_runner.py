@@ -1391,6 +1391,77 @@ class AccountingTests(unittest.TestCase):
             out = validate_step(pin_, item, bundle, {}, json.dumps(answer()))
         self.assertEqual(out["work_class"], "enhancement")
 
+    def test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer(self):
+        # protect-tests guard for the collapsed final block (runner.py:376 gate, runner.py:574 final
+        # validate_step call inside dispatch). The delegation routes dispatch's final answer through
+        # validate_step, whose `bundle["step"] != "separate-defects"` gate must keep category-only
+        # answers out of checked_output on this path too. Wrong changes caught: dropping or flipping
+        # the gate runs the classification answer through the planning contract, which refuses the
+        # blank design with "missing text: design" and fails the intake step instead of completing
+        # it; and a final block that stops checking planning answers lets the same reply on step
+        # "design" complete instead of raising.
+        import hashlib
+
+        from unittest.mock import Mock
+
+        from sofa.gateway import local_json
+        from sofa.runner import dispatch
+
+        route = {**FREE, "max_output_tokens": 10000}
+        reply = json.dumps({**answer(), "design": ""})
+
+        def infer(request, route_, messages, cap, **kwargs):
+            return request, route_, 5, 5, [dict(finish_reason="stop",
+                                                message=dict(role="assistant", content=reply))]
+
+        def transport(**kwargs):
+            body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
+                                 {"model": kwargs["model"], "max_tokens": 64,
+                                  "messages": [{"role": "user", "content": "Go."}]}, 5)
+            return body["choices"][0]["message"]["content"]
+
+        gateway = Mock(infer=infer)
+        row = {"status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Pin the collapsed final block", "description": "fixture description",
+               "labels": ["sofa:q-fixture"],
+               "metadata": {"sofa": {"schema_version": 1, "next_step": "separate-defects",
+                                     "source": {"path": "fixture", "revision": "0" * 40,
+                                                "entry_sha256": hashlib.sha256(
+                                                    b"fixture description").hexdigest()}}}}
+        bundle = {"step": "separate-defects", "process": "internal-intake", "queue": "fixture",
+                  "next": None, "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                  "tokens": 100000, "iterations": 8, "allowance": 2, "source_path": "fixture",
+                  "source_file": None, "reserve_usd": 0, "prompt": "Classify the fixture.",
+                  "routes": [route], "classes": ["enhancement"], "dispositions": ["assessed"],
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
+                                      min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
+        store = FakeStore(row)
+        store.project_step = Mock()
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}')):
+            run = dispatch(self.ledger, store, Mock(), gateway, bundle, routes=[route],
+                           output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                           transport=transport, owned=("task", PROJECT_ACTOR))
+        self.assertEqual(self.ledger.get(run)["state"], "done")
+        output = json.loads(self.ledger.get(run)["output"])
+        self.assertEqual(output["design"], "")   # blank design untouched: checked_output never ran
+        self.assertEqual(output["work_class"], "enhancement")
+
+        store = FakeStore({**row, "metadata": {"sofa": {**row["metadata"]["sofa"],
+                                                       "next_step": "design"}}})
+        store.project_step = Mock()
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'),
+              patch("sofa.runner.planning_input", return_value=""),
+              patch("sofa.planning.step_context", lambda *args, **kwargs: {})):
+            with self.assertRaisesRegex(ValueError, "missing text: design"):
+                dispatch(self.ledger, store, Mock(), gateway, {**bundle, "step": "design"}, routes=[route],
+                         output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=transport, owned=("task", PROJECT_ACTOR))
+        with self.ledger.transaction() as db:
+            state = db.execute("SELECT state FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+        self.assertNotEqual(state, "done")
+
     def test_the_final_block_fails_after_the_corrective_budget_is_spent(self):
         # C1/C4 sensor for the delegated final block. Dispatch's closing planning check must surface the
         # checked_output refusal as ValueError (validate_step's conversion), the corrective loop must

@@ -72,6 +72,21 @@ class RouteAdmissionTests(unittest.TestCase):
                 rows = {row["id"]: row for row in store.list()}
             return c, popen, calls, rows, new_step_log
 
+    def test_route_caps_reaches_project_config_catalogue_caps(self):
+        """The admission gate must read the real project_config cap seam, not a missing symbol that
+        degrades every alias to the serial cap 1 (route.cap_unavailable would otherwise hide it)."""
+        c = controller.Controller.__new__(controller.Controller)
+        c.repo = "/repo"
+        c.route_caps = {}
+        c.route_caps_loaded = False
+        c.route_caps_error = None
+        with mock.patch("sofa.project_config.route_parallel_caps", return_value={ALIAS: 8}) as caps:
+            c.load_route_caps()
+        caps.assert_called_once_with()
+        self.assertIsNone(c.route_caps_error)
+        self.assertEqual(c.route_caps, {ALIAS: 8})
+        self.assertEqual(c.route_cap(ALIAS), 8)
+
     def test_a_saturated_route_admits_only_its_cap(self):
         """Cap 8 on z-ai/glm-5.3-flash: nine bound steps admit eight; the ninth is never claimed, never
         logged, never started, so no worker exists for it and no deadline can expire (C1, C2, C9 proxy)."""

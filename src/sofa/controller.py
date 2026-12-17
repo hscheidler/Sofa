@@ -344,8 +344,8 @@ def route_caps(repo):
     queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
     lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
     """
-    from .project_config import route_caps as catalogue_caps
-    return catalogue_caps(repo)
+    from .project_config import route_parallel_caps
+    return route_parallel_caps()
 
 
 def our_peer(sock):

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-8321d0912cabe48bd4c8077534debdd9",
-  "rev": 66,
-  "status": "open",
-  "assignee": null,
+  "rev": 84,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f5c9fe31aa43dac51b931eaa",
-    "expires": 1797544769.9847112
+    "token": "8480244cce7be49bc69d673c",
+    "expires": 1797552674.2529666
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8321d0912cabe48bd4c8077534debdd9",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-17T21:02:37Z",
+  "updated": "2026-12-17T23:11:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -124,13 +124,13 @@
         "tests/sofa/test_reopened_reversal.py:152",
         "tests/sofa/planning_conformance.py:189"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "7b02f29cc5ec47989579e61ea9b8926f",
       "approval_required": false,
       "impl": {
         "base": "2dc65d7fb8eec282221e5ea394cd7c941cd7f6b5",
         "branch": "sofa/task-sofa-8321d0912cabe48bd4c8077534debdd9",
-        "head": "17599530980a8d1df29f58b15cacb22f5faca012",
+        "head": "2c4c9d7990b44d726d93c8745ffa0ee7eaeda602",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -300,8 +300,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1015,
-                "passed": 1015
+                "total": 1018,
+                "passed": 1018
               },
               "failures": [],
               "passed": true
@@ -348,7 +348,7 @@
         "pending_guard_cases": [
           "test_the_gate_decision_block_stays_in_a_module_level_helper"
         ],
-        "protection_head": "17599530980a8d1df29f58b15cacb22f5faca012",
+        "protection_head": "2c4c9d7990b44d726d93c8745ffa0ee7eaeda602",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -887,7 +887,10 @@
           "tests.sofa.test_planning_closed_original.ClosedOriginalTest.test_a_duplicate_of_a_closed_original_is_kept_and_routed",
           "tests.sofa.test_planning_closed_original.ClosedOriginalTest.test_a_duplicate_of_an_open_original_is_still_closed_as_a_duplicate",
           "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_a_replayed_trace_finishes_the_interrupted_close_projection",
+          "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_conformance_patch_targets_resolve_at_their_promised_modules",
           "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_gate_decision_block_stays_in_a_module_level_helper",
+          "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_park_gate_comment_moves_with_the_branch_into_the_helper",
+          "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_storage_caller_still_passes_all_seven_arguments_to_project",
           "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool",
           "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool",
           "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_none_closed_at_row_is_kept_out_of_the_pool",
@@ -1368,52 +1371,124 @@
         ],
         "guards": [
           {
-            "criterion": "C1",
-            "path": "tests/sofa/test_planning.py",
             "case": "tests.sofa.test_planning.PlanningRules.test_an_unreproducible_item_closes_with_a_fallback_diagnostic",
-            "wrong_change": "the extraction drops the close-on-marker block from _project_finish, so a projection that settles next_step=closed never closes the item and the unreproducible parent stays open despite its fallback diagnostic",
-            "mutation": {
-              "path": "src/sofa/planning.py",
-              "old": "        store.close(iid, reason or \"closed by the planning pipeline\")",
-              "new": "        pass  # mutation: close-on-marker dropped"
-            },
-            "evidence": "Preimage from head _project_finish body, 8-space indent, occurs exactly once. Case drives project() over a Mock store, pin diagnostic-coverage, reason 'Not reproduced: the new test passes', then asserts store.close.assert_called_once_with('sofa-x', 'Not reproduced: the new test passes') \u2014 with the close gone that assert fails. Case passes on the head baseline (full suite 1014/1014). Proof method: apply mutation to head text, run the named case via the configured unittest command, expect FAIL naming store.close.assert_called_once_with; revert."
-          },
-          {
             "criterion": "C1",
-            "path": "tests/sofa/test_planning_dispatch_guard.py",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass). Case drives project() over a Mock store, pin diagnostic-coverage, reason 'Not reproduced: the new test passes'; asserts store.close called once with that reason. Close line gone -> assertion fails. Preimage occurs exactly once in supplied head source (_project_finish). Case green in head baseline (1016/1016).",
+            "mutation": {
+              "new": "        pass  # mutation: close-on-marker dropped",
+              "old": "        store.close(iid, reason or \"closed by the planning pipeline\")",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_planning.py",
+            "wrong_change": "extraction drops the close-on-marker block from _project_finish: projection settles next_step=closed but never closes the item; unreproducible parent stays open despite its fallback diagnostic"
+          },
+          {
             "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_a_replayed_trace_finishes_the_interrupted_close_projection",
-            "wrong_change": "the pre-branch `reason = None` binding is re-scoped back inside `if not replay:`, so a replayed trace of an interrupted, already-settled-closed projection aborts with UnboundLocalError in a loop instead of closing the item with the default reason",
+            "criterion": "C1",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass). Seeds step_runs with the trace: replay branch runs with persisted next_step=='closed', status 'open'; asserts store.close once with 'closed by the planning pipeline'. Differential too: at base the binding does not exist, case errors. Not a duplicate of the close case above \u2014 that drives the non-replay settle path; base had zero executed coverage of the replay branch (finding 7b9d33 fix, in place in supplied head content).",
             "mutation": {
-              "path": "src/sofa/planning.py",
-              "old": "        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.\n        reason = None\n",
-              "new": "        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.\n"
+              "new": "        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.",
+              "old": "        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.\n        reason = None",
+              "path": "src/sofa/planning.py"
             },
-            "evidence": "New case added by this step's edits, per the referee directive on finding 7b9d33. Seeds step_runs with the trace so project() runs the replay branch with persisted next_step=='closed' and issue status 'open'; asserts store.close called exactly once with 'closed by the planning pipeline'. Not a duplicate of the C1 case above: that case drives the non-replay settle path only \u2014 baseline 1013/1013 had zero executed coverage of the replay branch. Proof method: apply the mutation (preimage matches head exactly once), run the named case via the configured unittest command, expect FAIL with UnboundLocalError before the close; revert."
-          },
-          {
-            "criterion": "C2",
-            "path": "tests/sofa/test_reopened_reversal.py",
-            "case": "tests.sofa.test_reopened_reversal.ReversalGuardTests.test_repeating_the_close_opens_a_decision_instead",
-            "wrong_change": "the reversal suppressor is misrouted through the extracted dispatch: instead of clearing reason so the reversal question gates, it becomes a park, so a repeated close parks the item in sofa:q-failed-work instead of raising the human-gate question",
-            "mutation": {
-              "path": "src/sofa/planning.py",
-              "old": "                    reason = None",
-              "new": "                    park = \"reversal parked\""
-            },
-            "evidence": "Preimage is the 20-space 'reason = None' in project()'s reversal block (unchanged by the extraction; occurs exactly once at that indent). Under the mutation the reversal fixture keeps reason truthy, so _project_dispatch sets nxt='closed' then park overrides to 'parked' with labels ['sofa:q-failed-work']; the case asserts next_step=='human-gate' and 'sofa:waiting' in labels and both fail. Case green on head baseline. Proof method: apply mutation, run tests.sofa.test_reopened_reversal, expect FAIL on the next_step assertion; revert."
-          },
-          {
-            "criterion": "C4",
             "path": "tests/sofa/test_planning_dispatch_guard.py",
-            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_gate_decision_block_stays_in_a_module_level_helper",
-            "wrong_change": "the gate decision call drifts out of the promised shape (an extra writer-scoped argument, or the helper nested under the writer flock), so the open_decision contract C4 pins is broken",
+            "wrong_change": "pre-branch `reason = None` binding re-scoped back inside `if not replay:`: replayed trace of an interrupted, persisted-closed projection aborts with UnboundLocalError instead of closing the item with the default reason"
+          },
+          {
+            "case": "tests.sofa.test_reopened_reversal.ReversalGuardTests.test_repeating_the_close_opens_a_decision_instead",
+            "criterion": "C2",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass). Case asserts next_step=='human-gate' and 'sofa:waiting' in labels (tests/sofa/test_reopened_reversal.py:152 region). Under the mutation fixture keeps reason truthy: dispatch sets nxt='closed', park overrides to 'parked', labels ['sofa:q-failed-work'] \u2014 both assertions fail. Preimage is the 20-space `reason = None` in project()'s reversal block; occurs exactly once. Green on head baseline.",
             "mutation": {
-              "path": "src/sofa/planning.py",
-              "old": "        raise_gate(store, item, run, question, policy, q, resume)",
-              "new": "        raise_gate(store, item, run, question, policy, q, resume, store)"
+              "new": "                    park = \"reversal parked\"",
+              "old": "                    reason = None",
+              "path": "src/sofa/planning.py"
             },
-            "evidence": "Preimage corrected from the failed attempt: in head the call sits at 8 spaces inside module-level _project_dispatch; occurs exactly once. This step's edit deletes the dead `[ast.unload(a) if False else a for a in ()] or` first operand (finding 0a4435); the assertEqual now asserts [getattr(a, 'id', None) for a in call.args] equals the seven-name list [store,item,run,question,policy,q,resume] directly, keeping the mutation proof's failing assertion unchanged. The extra argument fails that assertion, and nesting the helper would fail the module-level-owner assertion. Guard green on head (case collected in the 1014 baseline). Proof method: apply mutation, run the named case, expect FAIL on the argument-list assertion; revert."
+            "path": "tests/sofa/test_reopened_reversal.py",
+            "wrong_change": "reversal suppressor misrouted through extracted dispatch: reason not cleared before _project_dispatch, so a repeated close parks the item in sofa:q-failed-work instead of raising the human-gate question"
+          },
+          {
+            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_gate_decision_block_stays_in_a_module_level_helper",
+            "criterion": "C4",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass): extra argument fails the seven-name assertion. Differential too: at base `if question:` sits at column 12 inside project() under `with writer` (fails col<=8); at head column 4 inside module-level _project_dispatch. Case green in head baseline (1016/1016). Preimage occurs exactly once.",
+            "mutation": {
+              "new": "        raise_gate(store, item, run, question, policy, q, resume, store)",
+              "old": "        raise_gate(store, item, run, question, policy, q, resume)",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_planning_dispatch_guard.py",
+            "wrong_change": "gate block drifts out of promised shape: helper nested under project()'s writer flock, or the open_decision call gains a writer-scoped argument"
+          },
+          {
+            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_park_gate_comment_moves_with_the_branch_into_the_helper",
+            "criterion": "C5",
+            "evidence": "Case added by the previous protection run; present in supplied head content. C5 mutation proof on record at head 5cfc1099 (pass). Parses planning.py, requires _project_dispatch module-level and all three comment needles on lines inside the helper span. Differential: base has no _project_dispatch -> case fails. Under the deletion mutation the needle search fails. Gap closed: whole-file needle check in the C4 case would still pass if the comment stranded behind.",
+            "mutation": {
+              "new": "    if question:\n        from .decisions import open_decision as raise_gate",
+              "old": "    if question:\n        # The gate is raised only for a question the restate check above judged new: a question that\n        # repeats an approved decision parks the item instead, so a person is never asked the same thing twice.\n        # The import stays here so the restate-park path never needs the decision module.\n        from .decisions import open_decision as raise_gate",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_planning_dispatch_guard.py",
+            "wrong_change": "park/gate explanatory comment dropped, paraphrased, or stranded behind in project() while the branch moves into _project_dispatch, losing the verbatim 'never asked the same thing twice' prose"
+          },
+          {
+            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_storage_caller_still_passes_all_seven_arguments_to_project",
+            "criterion": "C6",
+            "evidence": "New case this run; closes the executed-proof gap from the failed attempt. No existing case executes the caller path: the C4 case only assertIn's the storage source needle, which still passes when an argument is appended. Case drives storage.Store.project_step over a Mock caller with pin.step='dedupe' (guard branch taken) and asserts the patched sofa.planning.project received (store, item, run, actor, trace, pin, output) positionally, exactly once. Mutation preimage is the unique 12-space 'return project(self, item, run, actor, trace, pin, output)' line in the supplied head source; dropping 'output' fails assert_called_once_with. Runner differential proof applies regardless.",
+            "mutation": {
+              "new": "            return project(self, item, run, actor, trace, pin)",
+              "old": "            return project(self, item, run, actor, trace, pin, output)",
+              "path": "src/sofa/storage.py"
+            },
+            "path": "tests/sofa/test_planning_dispatch_guard.py",
+            "wrong_change": "storage.py's project_step caller drops, reorders, renames or appends to the seven positional arguments it passes to planning.project, silently changing the published projection contract while the planning-side signature looks unchanged"
+          },
+          {
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "criterion": "C7",
+            "evidence": "Case executes the pinned 'python -m mypy src/sofa src/ottoman src/diwan' and asserts it passes. Head types check exit-zero (checks.types). Prior proof landed weak: declared mutation preimage used 8-space indent, never applied at head, fell back to differential \u2014 and base passes mypy cleanly, so the case passed at base too. Corrected preimage: the unique 4-space `    return nxt, q, labels` ending _project_dispatch in the supplied head source. Under the mutation mypy reports the 3-way unpack of a two-value return; the guard's own case fails. Differential alone cannot discriminate this criterion at this task's base; exact-mutation fast path is the only proof route.",
+            "mutation": {
+              "new": "    return nxt, q",
+              "old": "    return nxt, q, labels",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "wrong_change": "extracted helper's return shape or the caller's unpacking drifts (_project_dispatch returns two values where three are unpacked), so the pinned mypy check exits non-zero on the candidate"
+          },
+          {
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "criterion": "C8",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass). Case runs the pinned 'python -m ruff check .' and asserts it passes; head lint exit-zero (checks.lint). Pinned rule set includes F (flags F401, per TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors). 'import hashlib' occurs exactly once in src/sofa/planning.py.",
+            "mutation": {
+              "new": "import hashlib\nimport os  # mutation: unused import",
+              "old": "import hashlib",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "wrong_change": "extraction leaves an unused import or name the pinned ruff rule set flags (F401), so lint exits non-zero on the candidate"
+          },
+          {
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "criterion": "C9",
+            "evidence": "Mutation proof on record at head 5cfc1099 (method mutation, pass). Case pins the three sofa check commands verbatim, including the full unfiltered 'test_*.py' pattern. Full suite executed green at head: 1016/1016 via the configured command (checks.unit-tests). Under the mutation the pinned-pattern assertion fails.",
+            "mutation": {
+              "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_planning*.py'\", expect: full-unfiltered-suite-passed }",
+              "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "path": "config/process/process.sofa.yaml"
+            },
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "profile's unit-tests command filtered or retargeted so a failing candidate suite is hidden from check-build and merge"
+          },
+          {
+            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_conformance_patch_targets_resolve_at_their_promised_modules",
+            "criterion": "C10",
+            "evidence": "New case this run; closes the executed-proof gap from the failed attempt. Resolves the real sandbox patch targets with unittest.mock.patch.object: sofa.planning.park_failed (planning_conformance.py:189), sofa.planning.child_task (test_planning.py:167 region) and sofa.planning.project (imported by test_duplicate_chain.py:188), plus sofa.decisions.release_task (test_planning.py:199 region). A renamed, nested or removed attribute raises AttributeError inside patch and fails the case. Mutation preimage is the unique 'def park_failed(store, pin, actor, run, reason):' line in the supplied head source. The C4 case pins the same symbols only as AST declarations; this case pins the patch mechanism the conformance run actually uses \u2014 not a duplicate.",
+            "mutation": {
+              "new": "def _park_failed(store, pin, actor, run, reason):",
+              "old": "def park_failed(store, pin, actor, run, reason):",
+              "path": "src/sofa/planning.py"
+            },
+            "path": "tests/sofa/test_planning_dispatch_guard.py",
+            "wrong_change": "a symbol the conformance sandboxes patch or import (park_failed, child_task, project on sofa.planning; release_task on sofa.decisions) is renamed, nested inside another function or removed, so the sandbox patch target no longer resolves"
           }
         ],
         "implement_head": "fe407e43796cba0321c923aa13c7fe0f1adedcf2",
@@ -1426,7 +1501,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
           },
           {
             "criterion": "C1",
@@ -1435,7 +1510,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
           },
           {
             "criterion": "C2",
@@ -1444,7 +1519,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
           },
           {
             "criterion": "C4",
@@ -1453,7 +1528,43 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_park_gate_comment_moves_with_the_branch_into_the_helper",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+          },
+          {
+            "criterion": "C7",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/planning.py",
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
+          },
+          {
+            "criterion": "C8",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+          },
+          {
+            "criterion": "C9",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
           }
         ],
         "verification": {
@@ -1902,63 +2013,63 @@
             "at": "2026-12-16T00:02:06Z"
           }
         ],
-        "test_inventory_revision": "17599530980a8d1df29f58b15cacb22f5faca012",
+        "test_inventory_revision": "2c4c9d7990b44d726d93c8745ffa0ee7eaeda602",
         "acknowledgement": {
           "criteria": [
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "No edit. tests/sofa/test_planning.py untouched at head; patch.object(planning,\"child_task\") at test_planning.py:167,199 still resolves \u2014 child_task stays module-level at src/sofa/planning.py:576"
+              "evidence": "No test edited this round; edits empty. Patch targets stay module-level in src/sofa/planning.py:685-713 and child_task/park_failed/project stay top-level defs, so tests/sofa/test_planning.py:167,199 patch.object(planning,\"child_task\") resolves unchanged."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "No edit. Dispatch precedence preserved verbatim: gate src/sofa/planning.py:693-699, reason :700-701, park :702-703, labels :704-711; reversal block stays in project() src/sofa/planning.py:864-874; no assertion edited"
+              "evidence": "Dispatch precedence question -> reason -> park lives in one place, src/sofa/planning.py:694-713, same logic as base block; outcome tests untouched: tests/sofa/test_planning.py:199, tests/sofa/test_reopened_reversal.py:152, tests/sofa/test_planning_closed_original.py:90."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "src/sofa/planning.py:684 def _project_dispatch at module scope (col 0); `if question:` at :693 col 4; raise_gate call at :698 col 8 with args (store,item,run,question,policy,q,resume); project()'s writer at :736 sits above the call at :885 and does not enclose it"
+              "evidence": "`if question:` at column 4 (<=8) and raise_gate call at column 8 (<=12) inside module-level _project_dispatch, src/sofa/planning.py:685-700; no `with writer` encloses the helper, writer scope stays in project()."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "park/gate comment moved verbatim with branch: src/sofa/planning.py:694-696 carries 'restate check above judged new', 'never asked the same thing twice', 'The import stays here so the restate-park path never needs the decision module.'"
+              "evidence": "Park/gate comment sits adjacent to the branch inside the helper: src/sofa/planning.py:695-697, needles 'restate check above judged new', 'never asked the same thing twice', 'The import stays here so the restate-park path never needs the decision module.'"
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "src/sofa/planning.py:735 signature `project(store, iid, run, actor, trace, pin, out)`; caller src/sofa/storage.py:248 project_step still `return project(self, item, run, actor, trace, pin, output)`, import path unchanged"
+              "evidence": "project(store, iid, run, actor, trace, pin, out) signature unchanged; caller keeps positional seven-arg call at src/sofa/storage.py:248-252 (`return project(self, item, run, actor, trace, pin, output)`)."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "head adds two module-level defs only, no new annotations needed to type; mypy src/sofa src/ottoman src/diwan expected exit-zero \u2014 executed record belongs to runner"
+              "evidence": "Types check not re-run here (no shell). No source edited this round, so head equals the verified fe407e4 state: mypy exit 0, diagnostics []."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "no lint-visible construct added (two plain defs; helper-local imports already a repo pattern at src/sofa/planning.py:697 and :726); ruff check . expected exit-zero \u2014 executed record belongs to runner"
+              "evidence": "Lint not re-run here (no shell). No file edited this round; head planning.py and guard add no lint-visible construct beyond two module-level defs."
             },
             {
               "id": "C9",
               "verdict": "pass",
-              "evidence": "no test edited, so discover suite composition is base plus the one protected guard module; suite pass is the runner's executed record, not claimed here"
+              "evidence": "Full suite not re-run here (no shell). Empty diff means the verified 1014/1014 head run stands; no assertion, fixture or config touched."
             },
             {
               "id": "C10",
               "verdict": "pass",
-              "evidence": "park_failed src/sofa/planning.py:672, child_task :576, project :735 all module-level; release_task imported locally at :726, open_decision at :697 \u2014 patch targets unchanged; tests/sofa/planning_conformance.py:189 patch(\"sofa.planning.park_failed\") still resolves"
+              "evidence": "Patch targets resolve: park_failed, child_task, project are module-level defs in src/sofa/planning.py; release_task imported inside _project_finish; guard case tests/sofa/test_planning_dispatch_guard.py:158-166 patch.object-resolves each."
             }
           ]
         },
         "review_responses": {
-          "0a4435600b51e9629e0027fdee7bff2fe7cae10717e49fac39f269ff6ec35b95": "Dead first operand absent at head: tests/sofa/test_planning_dispatch_guard.py asserts directly `[getattr(a, \"id\", None) for a in call.args] == [\"store\",\"item\",\"run\",\"question\",\"policy\",\"q\",\"resume\"]`, one live expression, no `or` fallback. Not resolvable by implement: that file is protected and outside permitted files, so no edit here; head already carries the fixed form.",
-          "7b9d339abe3eb569a6022ab82cee0162fdbb12063228782cb842b8e10d7854df": "Replay path pinned at tests/sofa/test_planning_dispatch_guard.py:104-121: seeds step_runs=[\"trace-1\"] with next_step \"closed\" and status \"open\", calls planning.project over a Mock store, asserts store.close called once with \"closed by the planning pipeline\". Binding it pins is src/sofa/planning.py:742 (`reason = None` before `if not replay:` at :743), feeding _project_finish's marker branch at :723-724. Not resolvable by implement (protected file); head already carries the case, and removing :742 turns it into UnboundLocalError instead of a pass."
+          "0a4435600b51e9629e0027fdee7bff2fe7cae10717e49fac39f269ff6ec35b95": "Head already carries the direct assertion: tests/sofa/test_planning_dispatch_guard.py:86-88 asserts [getattr(a, \"id\", None) for a in call.args] against the seven-name list; no dead-comprehension first operand exists in head, so no edit is needed and the protected guard stays untouched.",
+          "7b9d339abe3eb569a6022ab82cee0162fdbb12063228782cb842b8e10d7854df": "Head already executes the replay finish path: tests/sofa/test_planning_dispatch_guard.py:103-123 seeds step_runs with the replay trace, next_step 'closed', status 'open', and asserts store.close called once with 'closed by the planning pipeline'; the binding it pins is src/sofa/planning.py:742 (`reason = None` before `if not replay:`), so removing the binding fails that case."
         },
         "guard_proof_carry": {
-          "head": "17599530980a8d1df29f58b15cacb22f5faca012",
-          "digest": "b6e5f0c7009514ca001ccf06ec2af1034aa4d0dac6290d08fc3b5beb05251fe3",
+          "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53",
+          "digest": "11f07b0b34060ba659720f922ce717db72b60d1dd0c18e11782b40a0bf114582",
           "proofs": [
             {
               "criterion": "C1",
@@ -1967,7 +2078,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
             },
             {
               "criterion": "C1",
@@ -1976,7 +2087,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
             },
             {
               "criterion": "C2",
@@ -1985,7 +2096,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
             },
             {
               "criterion": "C4",
@@ -1994,15 +2105,43 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "17599530980a8d1df29f58b15cacb22f5faca012"
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.sofa.test_planning_dispatch_guard.DispatchShapeGuard.test_the_park_gate_comment_moves_with_the_branch_into_the_helper",
+              "path": "src/sofa/planning.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+            },
+            {
+              "criterion": "C8",
+              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/planning.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
+            },
+            {
+              "criterion": "C9",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "5cfc1099c0aa72db4e695e0fb3ebaf0fcde15c53"
             }
           ]
         },
         "guard_rejections": [],
         "guard_repair_seen": [
-          "49b11f6ad7a7f075ad9d9f75ff753d9acbc88032481ce4493b4744814a22e2e8"
-        ],
-        "last_correction": "criterion C5 has no executed guard proof | criterion C6 has no executed guard proof | criterion C7 has no executed guard proof | criterion C8 has no executed guard proof | criterion C9 has no executed guard proof | criterion C10 has no executed guard proof"
+          "49b11f6ad7a7f075ad9d9f75ff753d9acbc88032481ce4493b4744814a22e2e8",
+          "f49a56252d17ed904cf8b1af66e64c2d2a5c632498d45209a3158249fafc01de",
+          "f740d4c8a39373fd7a9510c2edccdb09560e56c198ed57563e580f090ae2d85f"
+        ]
       },
       "remediation": {
         "actions": [
