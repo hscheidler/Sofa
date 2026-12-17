@@ -51,6 +51,19 @@ class ProcessGuidanceTests(unittest.TestCase):
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertNotRegex(text, r"Ran [0-9]+ tests")
 
+    def test_define_done_contract_states_pass_condition(self):
+        """CONTRACTS["define-done"] states the pass condition, never a count."""
+        from sofa import planning
+
+        contract = " ".join(planning.CONTRACTS["define-done"].split())
+        self.assertIn("pass condition", contract)
+        self.assertIn("exit 0", contract)
+        self.assertIn("full unfiltered suite", contract)
+        self.assertIn("zero failures", contract)
+        self.assertIn("no new diagnostic", contract)
+        self.assertIn("never an absolute suite count", contract)
+        self.assertNotRegex(contract, r"\b\d+ tests\b")
+
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
         self.assertIn("the change's own new path is not executed by any check", text)
