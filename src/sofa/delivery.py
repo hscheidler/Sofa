@@ -669,7 +669,15 @@ class Delivery:
                 prior = reviewed[-1] if reviewed else None
             context["previous_reviewed_head"] = prior or None
             if prior and prior != head:
-                context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
+                # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
+                # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
+                # the cumulative base->head diff instead of the delivery step crashing on a git error.
+                reachable = subprocess.run(["git", "-C", str(tree), "cat-file", "-e", prior + "^{commit}"],
+                                           capture_output=True).returncode == 0
+                if reachable:
+                    context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
+                else:
+                    context["delta_unavailable"] = "previous reviewed head is missing here: " + prior
             previous = list(context["previous_findings"].values())
             for i, p in enumerate(d["perspectives"]):
                 context["assigned_perspective"] = p

@@ -161,6 +161,8 @@ class CompiledDelivery(unittest.TestCase):
                         rejected_head = meta()["delivery"]["head"]
                         self.assertIsNone(review_contexts[0]["previous_reviewed_head"])
                         self.assertNotIn("delta", review_contexts[0])
+                        self.assertEqual(review_contexts[0]["head"], rejected_head)
+                        self.assertIn("previous_findings", review_contexts[0])
                         self.assertIn("value.h", review_contexts[0]["diff"])
                         self.assertIn("sofa:q-rework", store.issue(iid)["labels"])
                         self.assertEqual((store.issue(iid)["priority"], meta()["delivery"]["round"]), (0, 2))
@@ -182,6 +184,8 @@ class CompiledDelivery(unittest.TestCase):
                         rework = next(c for c in review_contexts if c["round"] > review_contexts[0]["round"])
                         self.assertEqual(rework["previous_reviewed_head"], rejected_head)
                         self.assertNotEqual(rejected_head, meta()["delivery"]["head"])
+                        self.assertTrue(rework["delta"].startswith("diff --git "))
+                        self.assertNotIn("delta_unavailable", rework)
                         self.assertIn("test/extra.cpp", rework["delta"])
                         self.assertNotIn("a/value.h b/value.h", rework["delta"])
                         self.assertIn("value.h", rework["diff"])
