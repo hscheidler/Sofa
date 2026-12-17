@@ -383,8 +383,8 @@ class ReviseActionTests(unittest.TestCase):
     the change: it pins the old gate actions the change must not disturb.
     """
 
-    def _hold(self, queue, resume, policy, extra=None):
-        """A waiter held at human-gate by a design hold carrying revisit='design'."""
+    def _hold(self, queue, resume, policy, extra=None, revisit="design", record_limit=None):
+        """A waiter held at human-gate by a design hold; revisit=None builds a legacy gate."""
         import tempfile
         from pathlib import Path
 
@@ -402,9 +402,12 @@ class ReviseActionTests(unittest.TestCase):
         item = store.issue(created["id"])
         open_decision(store, item, "run-1", "Tighten the design?", policy, queue, resume)
         item["metadata"]["sofa"]["next_step"] = "human-gate"
-        item["metadata"]["sofa"]["decision"]["revisit"] = "design"
+        if revisit is not None:
+            item["metadata"]["sofa"]["decision"]["revisit"] = revisit
         if extra:
             item["metadata"]["sofa"].update(extra)
+        if record_limit is not None:
+            item["metadata"]["sofa"]["decision"]["design_revision_limit"] = record_limit
         persist(store, item, add=["sofa:waiting"])
         gate_id = store.issue(created["id"])["metadata"]["sofa"]["decision"]["id"]
         return store, created["id"], gate_id
@@ -440,16 +443,36 @@ class ReviseActionTests(unittest.TestCase):
         self.assertEqual(closed["status"], "closed")
         self.assertIn("revise: tighten X", json.dumps(closed, default=str))
 
-    def test_revise_cap_parks(self):
-        """C7-revise-cap-parks: at operator.design_revision_limit revisits the
-        revise answer parks the item to failed-work with a reason and opens no
-        further gate. The resolved cap is seeded on both the decision policy and
-        the waiter metadata, so either transport satisfies it. Wrong change: the
-        cap ignored so design re-runs past the limit, a park without the
-        failed-work label or reason, or a further gate left open."""
+    def test_revise_cap_parks_on_decision_record(self):
+        """C7-revise-cap-parks: a cap carried only on the decision record parks
+        the revise answer to failed-work with a reason and opens no further gate.
+        Wrong change: the cap ignored so design re-runs past the limit."""
         from sofa.decisions import decide
 
-        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 1}
+        policy = {"owner": "operator", "gate_seconds": 3600}
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify", policy,
+            extra={"design_revisions": 1}, record_limit=1)
+
+        decide(store, waiter, gate_id, "revise", "operator", "again")
+
+        after = store.issue(waiter)
+        m = after["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertTrue(m.get("park_reason"))
+        self.assertIn("sofa:q-failed-work", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertNotIn("sofa:next-design", after["labels"])
+        self.assertFalse([g for g in store.gates_for(waiter) if g.get("status") == "open"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_revise_cap_parks_on_waiter_metadata(self):
+        """C7-revise-cap-parks: a cap carried only on the waiter metadata parks
+        the revise answer to failed-work with a reason and opens no further gate.
+        Wrong change: the metadata transport ignored, so design re-runs."""
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600}
         store, waiter, gate_id = self._hold(
             "ready-for-implementation", "classify", policy,
             extra={"design_revision_limit": 1, "design_revisions": 1})
@@ -465,6 +488,96 @@ class ReviseActionTests(unittest.TestCase):
         self.assertNotIn("sofa:next-design", after["labels"])
         self.assertFalse([g for g in store.gates_for(waiter) if g.get("status") == "open"])
         self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_revise_counter_survives_runner_design_write(self):
+        """C7-revise-cap-parks follow-up: the spent count survives the runner's
+        design_revisions write between two revises, so the next revise still
+        parks at the limit instead of the runner's digest mapping resetting it."""
+        from sofa.decisions import decide, open_decision
+        from sofa.planning import persist
+
+        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 1}
+        store, waiter, gate_id = self._hold("ready-for-implementation", "classify", policy)
+        decide(store, waiter, gate_id, "revise", "operator", "first")
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["design_revision_count"], 1)
+
+        after["metadata"]["sofa"]["design_revisions"] = {"design": "a" * 40}
+        after["metadata"]["sofa"]["next_step"] = "human-gate"
+        open_decision(store, after, "run-2", "Tighten the design?", policy,
+                      "ready-for-implementation", "classify")
+        after = store.issue(waiter)
+        after["metadata"]["sofa"]["decision"]["revisit"] = "design"
+        persist(store, after, add=["sofa:waiting"])
+        gate2 = store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
+
+        decide(store, waiter, gate2, "revise", "operator", "second")
+
+        m = store.issue(waiter)["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("design revision limit 1", m["park_reason"])
+
+    def test_revise_refuses_legacy_gate_without_revisit(self):
+        """A gate opened before the revise action carries no revisit and must
+        refuse 'revise' as a wrong action, leaving its metadata, labels and open
+        gate unchanged, so a legacy waiter is never sent back to an arbitrary step."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600}, revisit=None)
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "wrong gate or action"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
+
+    def test_revise_refuses_invalid_revisit_name(self):
+        """A record revisit that is not a plain lower-case step name refuses by
+        name and mutates nothing, so a corrupt value cannot steer the runner."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600}, revisit="Design")
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "revisit step is not a step name"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
+
+    def test_revise_refuses_invalid_record_limit(self):
+        """A present non-positive decision-record cap refuses by name and
+        mutates nothing, so a mistyped cap cannot silently lift itself."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600},
+            extra={"design_revisions": 1}, record_limit=0)
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "invalid design revision limit"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
 
     def test_denied_still_parks(self):
         """C8-old-gate-actions-replay: 'denied' still parks to failed-work with
