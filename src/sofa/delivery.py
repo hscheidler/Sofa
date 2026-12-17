@@ -762,6 +762,27 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # A rework review must see what changed since the last review, not only the cumulative base->head
+            # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
+            # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
+            # The delta key stays absent, never an empty string, when there is no earlier reviewed head or the
+            # head did not move; ``diff``, ``previous`` and ``previous_findings`` keep their existing shape.
+            prior = d.get("review", {}).get("head")
+            if not prior:
+                reviewed = [h["head"] for h in d["history"]
+                            if h.get("step") == "adversarial-review" and h.get("head")]
+                prior = reviewed[-1] if reviewed else None
+            context["previous_reviewed_head"] = prior or None
+            if prior and prior != head:
+                # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
+                # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
+                # the cumulative base->head diff instead of the delivery step crashing on a git error.
+                reachable = subprocess.run(["git", "-C", str(tree), "cat-file", "-e", prior + "^{commit}"],
+                                           capture_output=True).returncode == 0
+                if reachable:
+                    context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
+                else:
+                    context["delta_unavailable"] = "previous reviewed head is missing here: " + prior
             previous = list(context["previous_findings"].values())
             for i, p in enumerate(d["perspectives"]):
                 context["assigned_perspective"] = p

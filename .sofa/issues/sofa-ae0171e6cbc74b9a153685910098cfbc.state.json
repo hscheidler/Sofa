@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ae0171e6cbc74b9a153685910098cfbc",
-  "rev": 19,
-  "status": "open",
+  "rev": 44,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "7d9ac31fcc55715b996301b7",
-    "expires": 1797502153.8657498
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-ae0171e6cbc74b9a153685910098cfbc",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:task-sofa-ae0171e6cbc74b9a153685910098cfbc"
   ],
-  "updated": "2026-12-17T09:09:46Z",
-  "closed": null,
+  "updated": "2026-12-17T11:11:30Z",
+  "closed": {
+    "at": "2026-12-17T11:11:30Z",
+    "reason": "Merged pull request #331: Whole-diff verification and runner no-reopen check"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -91,7 +88,7 @@
         "src/sofa/runner.py",
         "src/sofa/controller.py"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -126,8 +123,7 @@
       "impl": {
         "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
         "branch": "sofa/task-sofa-ae0171e6cbc74b9a153685910098cfbc",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ae0171e6cbc74b9a153685910098cfbc",
-        "head": "220f7f542f0ada92ea58851be4cecc079d6dbc06",
+        "head": "51275e4c55a631266cd4635d749a8df7706a8cfe",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -286,25 +282,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_runner_does_not_reopen_gate_for_answered_thread (tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread)",
-                "KeyError: 'version'",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1718,
-                "passed": 1717,
-                "failed": 1
+                "passed": 1718
               },
-              "failures": [
-                "test_runner_does_not_reopen_gate_for_answered_thread"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -345,7 +333,7 @@
         "pending_guard_cases": [
           "test_runner_does_not_reopen_gate_for_answered_thread"
         ],
-        "protection_head": "77b4d9b47e11291613692a20910ae96a64cbb704",
+        "protection_head": "0f196f0fee3389073a5e5143acb7bc0e9e853c9f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2066,14 +2054,26 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "77b4d9b47e11291613692a20910ae96a64cbb704",
+        "test_inventory_revision": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
         "guards": [
           {
-            "criterion": "C12",
+            "criterion": "C10",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the diff breaks the build gate: a touched module gains a lint diagnostic (the proof shows an F401 unused import), a type diagnostic, or a red case that the pinned ruff/mypy/unittest triple must reject",
+            "evidence": "registered inventory case at head 0f196f0f; executes the pinned repository-wide ruff check over pyproject.toml's rule set. Passes at head; fails under the declared mutation (ruff exits nonzero on src/sofa/runner.py, F401). Type leg pinned by MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, suite leg is the C10 check command itself, command triple pinned by ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite. Referenced, not duplicated.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from decimal import ROUND_CEILING, Decimal",
+              "new": "import decimal\nfrom decimal import ROUND_CEILING, Decimal"
+            }
+          },
+          {
+            "criterion": "C11",
             "path": "tests/sofa/test_gates.py",
-            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
-            "wrong_change": "runner.dispatch calls sofa.decisions.open_decision again for a thread whose metadata.sofa.decision.state is approved and whose operator_answer is already bound, re-asking the answered human-gate question behind a fresh waiting gate",
-            "evidence": "case passes at head 5aa34ba7: dispatch exercised hermetically (ledger, store, gateway, transport, worktree and the subprocess capacity probe faked; sofa.runner.result stubbed; sofa.decisions.open_decision patched and asserted uncalled). Under the declared mutation the patched open_decision receives the re-open call and the case fails. No inventory case covers dispatch gate handling, so this is new, not a duplicate.",
+            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
+            "wrong_change": "a second native-gate construction or re-open path enters the coordinator: an open_decision call or import added to src/sofa/runner.py or src/sofa/controller.py, or a duplicate def open_decision in src/sofa/decisions.py",
+            "evidence": "static source pin of the C11 grep, new case present at head 0f196f0f: token open_decision absent from src/sofa/runner.py and src/sofa/controller.py, exactly one 'def open_decision(' in src/sofa/decisions.py. Under the declared mutation the token enters runner.py and assertNotIn fails the case; at head the case passes (verified against supplied sources). src/sofa/gates.py was not supplied, so the gates.raise_gate leg stays with the C11 checklist review. The C12 mutation also trips this case.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")",
@@ -2081,16 +2081,363 @@
             }
           },
           {
-            "criterion": "C11",
+            "criterion": "C12",
             "path": "tests/sofa/test_gates.py",
-            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
-            "wrong_change": "a second native-gate construction or re-open path appears in the coordinator: an open_decision call or import added to src/sofa/runner.py or src/sofa/controller.py, or a duplicate def open_decision in src/sofa/decisions.py",
-            "evidence": "static source pin of the C11 grep: token open_decision absent from src/sofa/runner.py and src/sofa/controller.py, exactly one def open_decision in src/sofa/decisions.py at head 5aa34ba7; any textual introduction fails the case. The gates.raise_gate leg stays with the C11 checklist review: src/sofa/gates.py was not supplied to this step and is not asserted. The C12 mutation also trips this case (its import line carries the token)."
+            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "wrong_change": "runner.dispatch re-opens the answered gate: for a thread whose metadata.sofa.decision.state is approved with a bound operator_answer, dispatch calls sofa.decisions.open_decision again behind a fresh waiting gate instead of consuming the recorded answer",
+            "evidence": "case passes hermetically at head 0f196f0f: ledger, store, gateway, transport, worktree and the subprocess capacity probe faked; sofa.runner.result stubbed; sofa.decisions.open_decision patched and asserted uncalled; the transport receives session ses_answered and the work-item prompt. Runner proof recorded at this head: method mutation, proof pass. Under the declared mutation the patched open_decision receives the re-open call and the case fails. No inventory case covered dispatch gate handling, so this is new, not a duplicate.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")",
+              "new": "    if planning and not bundle.get(\"policy\", {}).get(\"owner\"):\n        raise Refused(\"planning requires a named decision owner\")\n    if (item[\"metadata\"][\"sofa\"].get(\"decision\") or {}).get(\"state\") == \"approved\":\n        from .decisions import open_decision as _reopen\n        _reopen(store, item, None, \"Re-open the answered gate?\", {}, bundle[\"queue\"], bundle[\"step\"])"
+            }
           }
         ],
-        "implement_head": "220f7f542f0ada92ea58851be4cecc079d6dbc06",
+        "implement_head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
         "corrections": 1,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_runner_does_not_reopen_gate_for_answered_thread (tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread) | KeyError: 'version' | FAILED (errors=1)"
+        "last_correction": "guard proof failed: C11 (OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback | criterion C10 has no executed guard proof",
+        "guard_proof_carry": {
+          "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
+          "digest": "cd4517995b5ddb6dc66ca2fcea14d0cdf562a9a41bdc948e11c117a5bf2781ef",
+          "proofs": [
+            {
+              "criterion": "C10",
+              "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+            },
+            {
+              "criterion": "C11",
+              "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+            },
+            {
+              "criterion": "C12",
+              "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C10",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+          },
+          {
+            "criterion": "C11",
+            "case": "OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+          },
+          {
+            "criterion": "C12",
+            "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+          }
+        ],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "scope": "In scope. tests/sofa/test_gates.py, src/sofa/decisions.py, src/sofa/runner.py all named touchpoints. src/sofa/controller.py touchpoint untouched by diff.",
+          "criteria": [
+            {
+              "id": "C10",
+              "verdict": "pass",
+              "evidence": "Executed triple green at head eeeafb65. `python -m ruff check .` exit 0, no diagnostics. `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics. unittest discover 1718/1718 passed exit 0, unfiltered. Baseline 1716/1716, same commands, no new diagnostic. pyproject.toml untouched by diff. Guard TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check: mutation proof pass at head eeeafb65, case red under declared F401 mutation in src/sofa/runner.py. Triple pinned by ProcessCheckCommandsGuard."
+            },
+            {
+              "id": "C11",
+              "verdict": "pass",
+              "evidence": "Named check is review diff, executed from supplied content. Diff docstring-only src/sofa/decisions.py:70-73, comment-only src/sofa/runner.py:726-728. No open_decision token added anywhere. Supplied sources: exactly one `def open_decision(` in src/sofa/decisions.py; token absent from src/sofa/runner.py and src/sofa/controller.py. release_task body untouched by diff. Guard OpenDecisionConstructionGuard green in head suite; mutation proof pass, re-open import into runner.py makes assertNotIn fail. Caveat: gates.raise_gate leg of expected grep, src/sofa/gates.py not supplied; file unchanged, outside touchpoints, guard evidence flags same limit."
+            },
+            {
+              "id": "C12",
+              "verdict": "pass",
+              "evidence": "Case tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread in runner inventory at revision eeeafb65 == head. Full suite 1718/1718 exit 0. Mutation proof pass at head eeeafb65: declared mutation re-opens approved thread's gate inside dispatch, patched sofa.decisions.open_decision receives call, case fails for this defect only. Case asserts open_decision.assert_not_called, session ses_answered preserved, prompt carries work item. Criterion expected note 'BLOCKED pending source read' superseded by executed guard plus inventory."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Diff small. All evidence supplied in one pass.",
+            "missing": "src/sofa/gates.py, src/sofa/delivery.py not supplied. C11 gates.raise_gate leg reviewed by diff only.",
+            "wanted": "Attach gates.py and delivery.py with coordinator-diff verifications.",
+            "cost": "Reading only. Diff plus five sources. One token rescan of runner.py.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Proof records name exact case, head, mutation path. Clean chain, no ambiguity."
+          },
+          "handover": {
+            "done": "Verified task sofa-ae0171e6cbc74b9a153685910098cfbc, title Whole-diff verification and runner no-reopen check. Criteria C10, C11, C12 all pass. Integrity sensors-intact. Change: docstring src/sofa/decisions.py:70-73, comment src/sofa/runner.py:726-728, guards tests/sofa/test_gates.py:182-288.",
+            "remains": "None for this verification round. Runner owns retry, rework, parking.",
+            "next": "Runner consumes per-criterion pass signals; no criterion needs implementer action.",
+            "decided": "C11 pass despite gates.py unsupplied. Diff adds no construction path. Guard pins coordinator modules. Rejected unverifiable: named check is 'review diff', fully executed from supplied content; round-fail disproportionate.",
+            "invariants": "Check triple: ruff check . ; mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guards tests/sofa/test_gates.py:185 and tests/sofa/test_lint_rule_set_guard.py:63. Single 'def open_decision(' stays in src/sofa/decisions.py.",
+            "verified": "Read supplied diff, five supplied sources, guard records, executed check results. Suite 1718/1718 exit 0 at head eeeafb65. Baseline 1716/1716. Three mutation proofs pass, all against src/sofa/runner.py at same head.",
+            "assumed": "gates.raise_gate in src/sofa/gates.py unchanged. delivery merge-approval caller unchanged. Both files unsupplied, absent from diff, outside touchpoints."
+          }
+        },
+        "prediction": {
+          "probability": 0.75,
+          "checklist": {
+            "review-behavior": "- Production diff is comments/docstring only: src/sofa/decisions.py hunk @@-67 docstring lines ~70-73; src/sofa/runner.py hunk @@+723 comment lines ~726-728.\n- C12 pins no-reopen: dispatch on approved thread must not call open_decision (tests/sofa/test_gates.py new RunnerDoesNotReopenGateTests, assertNotCalled + session 'ses_answered' + prompt carries 'Resumed thread').\n- src/sofa/controller.py is listed as touchpoint but has no diff hunk \u2014 controller behavior unverified this round; only the token-absence guard covers it.",
+            "review-test-evidence": "- C10 not run here: no shell/execution authority in this step; command = ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\n- C12 marked BLOCKED pending source read, per supplied criteria.\n- New tests subclass unittest.TestCase in tests/sofa/test_gates.py, so the '-p test_*.py' discovery executes the new surface.\n- Test comment records a live run: route gained provider/model/version/options after KeyError 'version' in diwan.identity (tests/sofa/test_gates.py, route block).\n- Guard asserts 'open_decision' absent from runner.py and controller.py and exactly one 'def open_decision(' in decisions.py (OpenDecisionConstructionGuard).\n- Gap: controller half pinned by grep only; re-gating via gates.raise_gate would not trip the token guard.",
+            "review-readability": "- Comments state the rule and pin the test, not mechanics: src/sofa/runner.py ~726-728, src/sofa/decisions.py ~70-73.\n- Class names carry intent: OpenDecisionConstructionGuard, RunnerDoesNotReopenGateTests.\n- Source-read helper line is ~105 chars (tests/sofa/test_gates.py _source); E501 off by ruff default, flag only if project enables it.\n- Dense mock chain is acceptable for a regression guard; failure modes commented inline.",
+            "review-error-handling": "- No new error paths: production change is a docstring and a comment only.\n- All I/O mocked out (transport returns '{}', subprocess.check_output mocked, worktree/publish/bridge patched) \u2014 no untrusted execution, no live-system access.\n- Prior unmocked-call failure (KeyError 'version') documented and fixed in the test comment.\n- Lenient MagicMock ledger/store/traces/gateway can only surface as a loud test failure, not a silent pass; acceptable here."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Small diff. Static pass fits one sitting.",
+            "missing": "No shell: C10, C12 unrunnable. src/sofa/controller.py source absent from input.",
+            "wanted": "Sandboxed check runner for C10 and C12. controller.py source shipped with diff.",
+            "cost": "Effort went to hunk line numbering, mock-chain tracing, guessing dispatch signature.",
+            "friction": "Executable criteria given, no execution authority. Touchpoints list controller.py; diff has no hunk there.",
+            "cheaper": "unsure",
+            "notes": "operator_answer supplied; no previous_findings, no implementer_responses. Prediction-only step: verdict not issued here."
+          },
+          "handover": {
+            "done": "Reviewed diff task sofa-ae0171e6cbc74b9a153685910098cfbc, head eeeafb65 vs base 5aa34ba, round 1. Four perspectives mapped. Production change is comments+docstring only. No previous_findings; convergence not assessable.",
+            "remains": "1) Run C10 command. 2) Run C12 test_runner_does_not_reopen_gate_for_answered_thread. 3) Read src/sofa/controller.py dispatch for no-reopen behavior.",
+            "next": "Run: ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+            "decided": "controller.py touchpoint treated as guard-only; no diff hunk exists. Rejected: trusting docstring controller claim without source. Main risk to prediction is unrun tests, not read code.",
+            "invariants": "open_decision stays sole gate constructor. No 'open_decision' token in runner.py/controller.py. tests/sofa/test_gates.py must stay under test_*.py discovery.",
+            "verified": "Static only: token absent in added lines, hunk ranges, discovery pattern match, no production path changed. Nothing executed.",
+            "assumed": "dispatch accepts state/owned kwargs. Mocks match internal calls. Implementer ran suite after KeyError fix. gates.raise_gate wraps open_decision."
+          }
+        },
+        "review": {
+          "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
+          "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
+          "stat": "src/sofa/decisions.py    |   4 ++\n src/sofa/runner.py       |   3 ++\n tests/sofa/test_gates.py | 104 +++++++++++++++++++++++++++++++++++++++++++++++\n 3 files changed, 111 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1718,
+                  "passed": 1718
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "scope": "In scope. tests/sofa/test_gates.py, src/sofa/decisions.py, src/sofa/runner.py all named touchpoints. src/sofa/controller.py touchpoint untouched by diff.",
+            "criteria": [
+              {
+                "id": "C10",
+                "verdict": "pass",
+                "evidence": "Executed triple green at head eeeafb65. `python -m ruff check .` exit 0, no diagnostics. `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics. unittest discover 1718/1718 passed exit 0, unfiltered. Baseline 1716/1716, same commands, no new diagnostic. pyproject.toml untouched by diff. Guard TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check: mutation proof pass at head eeeafb65, case red under declared F401 mutation in src/sofa/runner.py. Triple pinned by ProcessCheckCommandsGuard."
+              },
+              {
+                "id": "C11",
+                "verdict": "pass",
+                "evidence": "Named check is review diff, executed from supplied content. Diff docstring-only src/sofa/decisions.py:70-73, comment-only src/sofa/runner.py:726-728. No open_decision token added anywhere. Supplied sources: exactly one `def open_decision(` in src/sofa/decisions.py; token absent from src/sofa/runner.py and src/sofa/controller.py. release_task body untouched by diff. Guard OpenDecisionConstructionGuard green in head suite; mutation proof pass, re-open import into runner.py makes assertNotIn fail. Caveat: gates.raise_gate leg of expected grep, src/sofa/gates.py not supplied; file unchanged, outside touchpoints, guard evidence flags same limit."
+              },
+              {
+                "id": "C12",
+                "verdict": "pass",
+                "evidence": "Case tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread in runner inventory at revision eeeafb65 == head. Full suite 1718/1718 exit 0. Mutation proof pass at head eeeafb65: declared mutation re-opens approved thread's gate inside dispatch, patched sofa.decisions.open_decision receives call, case fails for this defect only. Case asserts open_decision.assert_not_called, session ses_answered preserved, prompt carries work item. Criterion expected note 'BLOCKED pending source read' superseded by executed guard plus inventory."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Diff small. All evidence supplied in one pass.",
+              "missing": "src/sofa/gates.py, src/sofa/delivery.py not supplied. C11 gates.raise_gate leg reviewed by diff only.",
+              "wanted": "Attach gates.py and delivery.py with coordinator-diff verifications.",
+              "cost": "Reading only. Diff plus five sources. One token rescan of runner.py.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Proof records name exact case, head, mutation path. Clean chain, no ambiguity."
+            },
+            "handover": {
+              "done": "Verified task sofa-ae0171e6cbc74b9a153685910098cfbc, title Whole-diff verification and runner no-reopen check. Criteria C10, C11, C12 all pass. Integrity sensors-intact. Change: docstring src/sofa/decisions.py:70-73, comment src/sofa/runner.py:726-728, guards tests/sofa/test_gates.py:182-288.",
+              "remains": "None for this verification round. Runner owns retry, rework, parking.",
+              "next": "Runner consumes per-criterion pass signals; no criterion needs implementer action.",
+              "decided": "C11 pass despite gates.py unsupplied. Diff adds no construction path. Guard pins coordinator modules. Rejected unverifiable: named check is 'review diff', fully executed from supplied content; round-fail disproportionate.",
+              "invariants": "Check triple: ruff check . ; mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guards tests/sofa/test_gates.py:185 and tests/sofa/test_lint_rule_set_guard.py:63. Single 'def open_decision(' stays in src/sofa/decisions.py.",
+              "verified": "Read supplied diff, five supplied sources, guard records, executed check results. Suite 1718/1718 exit 0 at head eeeafb65. Baseline 1716/1716. Three mutation proofs pass, all against src/sofa/runner.py at same head.",
+              "assumed": "gates.raise_gate in src/sofa/gates.py unchanged. delivery merge-approval caller unchanged. Both files unsupplied, absent from diff, outside touchpoints."
+            }
+          },
+          "prediction": {
+            "probability": 0.75,
+            "checklist": {
+              "review-behavior": "- Production diff is comments/docstring only: src/sofa/decisions.py hunk @@-67 docstring lines ~70-73; src/sofa/runner.py hunk @@+723 comment lines ~726-728.\n- C12 pins no-reopen: dispatch on approved thread must not call open_decision (tests/sofa/test_gates.py new RunnerDoesNotReopenGateTests, assertNotCalled + session 'ses_answered' + prompt carries 'Resumed thread').\n- src/sofa/controller.py is listed as touchpoint but has no diff hunk \u2014 controller behavior unverified this round; only the token-absence guard covers it.",
+              "review-test-evidence": "- C10 not run here: no shell/execution authority in this step; command = ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\n- C12 marked BLOCKED pending source read, per supplied criteria.\n- New tests subclass unittest.TestCase in tests/sofa/test_gates.py, so the '-p test_*.py' discovery executes the new surface.\n- Test comment records a live run: route gained provider/model/version/options after KeyError 'version' in diwan.identity (tests/sofa/test_gates.py, route block).\n- Guard asserts 'open_decision' absent from runner.py and controller.py and exactly one 'def open_decision(' in decisions.py (OpenDecisionConstructionGuard).\n- Gap: controller half pinned by grep only; re-gating via gates.raise_gate would not trip the token guard.",
+              "review-readability": "- Comments state the rule and pin the test, not mechanics: src/sofa/runner.py ~726-728, src/sofa/decisions.py ~70-73.\n- Class names carry intent: OpenDecisionConstructionGuard, RunnerDoesNotReopenGateTests.\n- Source-read helper line is ~105 chars (tests/sofa/test_gates.py _source); E501 off by ruff default, flag only if project enables it.\n- Dense mock chain is acceptable for a regression guard; failure modes commented inline.",
+              "review-error-handling": "- No new error paths: production change is a docstring and a comment only.\n- All I/O mocked out (transport returns '{}', subprocess.check_output mocked, worktree/publish/bridge patched) \u2014 no untrusted execution, no live-system access.\n- Prior unmocked-call failure (KeyError 'version') documented and fixed in the test comment.\n- Lenient MagicMock ledger/store/traces/gateway can only surface as a loud test failure, not a silent pass; acceptable here."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Small diff. Static pass fits one sitting.",
+              "missing": "No shell: C10, C12 unrunnable. src/sofa/controller.py source absent from input.",
+              "wanted": "Sandboxed check runner for C10 and C12. controller.py source shipped with diff.",
+              "cost": "Effort went to hunk line numbering, mock-chain tracing, guessing dispatch signature.",
+              "friction": "Executable criteria given, no execution authority. Touchpoints list controller.py; diff has no hunk there.",
+              "cheaper": "unsure",
+              "notes": "operator_answer supplied; no previous_findings, no implementer_responses. Prediction-only step: verdict not issued here."
+            },
+            "handover": {
+              "done": "Reviewed diff task sofa-ae0171e6cbc74b9a153685910098cfbc, head eeeafb65 vs base 5aa34ba, round 1. Four perspectives mapped. Production change is comments+docstring only. No previous_findings; convergence not assessable.",
+              "remains": "1) Run C10 command. 2) Run C12 test_runner_does_not_reopen_gate_for_answered_thread. 3) Read src/sofa/controller.py dispatch for no-reopen behavior.",
+              "next": "Run: ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "decided": "controller.py touchpoint treated as guard-only; no diff hunk exists. Rejected: trusting docstring controller claim without source. Main risk to prediction is unrun tests, not read code.",
+              "invariants": "open_decision stays sole gate constructor. No 'open_decision' token in runner.py/controller.py. tests/sofa/test_gates.py must stay under test_*.py discovery.",
+              "verified": "Static only: token absent in added lines, hunk ranges, discovery pattern match, no production path changed. Nothing executed.",
+              "assumed": "dispatch accepts state/owned kwargs. Mocks match internal calls. Implementer ran suite after KeyError fix. gates.raise_gate wraps open_decision."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "pyproject.toml + tests/",
+              "check": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "exit 0, no new ruff/mypy diagnostic, full suite green",
+              "id": "C10",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/decisions.py",
+              "check": "review diff: open_decision remains only gate constructor; release_task/merge approval untouched",
+              "expected": "grep open_decision shows only decisions.py constructors + gates.raise_gate call",
+              "id": "C11",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_gates.py",
+              "check": "test_runner_does_not_reopen_gate_for_answered_thread",
+              "expected": "runner dispatch skips re-open when decision approved (runner.py:98,188) \u2014 BLOCKED pending source read",
+              "id": "C12",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
+          "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
+          "opened": true,
+          "number": 331,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/331"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified change_risk high.\nRule: no downgrade below high.\nDiff: docstring, comments, tests only.\nNo executable production edit.\nNo API, wire, format change.\nNo migration, security, concurrency surface.\nActual risk not above high.\nHigh perspective set trimmed.\nKeep review-behavior.\nDocstring, comment claims need code check.\nKeep review-test-evidence.\nNew guards must pass, pin rule.\nDrop readability: docstring-only delta.\nDrop error-handling, component-design, state-resources, data-durability, architecture.\nNo matching delta in diff.\nReviewers 2: one per perspective.\nCap 3. Severity major: no reviewer cap.",
+          "evidence": "Read all three hunks.\nBase 5aa34ba7, head eeeafb65.\nsrc/sofa/decisions.py:70-73: docstring only.\nsrc/sofa/runner.py:726-728: comment only.\nProduction behavior untouched.\ntests/sofa/test_gates.py:185: guard block starts.\ntests/sofa/test_gates.py:191: source-grep guard class.\nGreps runner.py, controller.py sources.\ntests/sofa/test_gates.py:211: no-reopen test class.\ntests/sofa/test_gates.py:279: assert_not_called open_decision.\ntests/sofa/test_gates.py:282-283: session, prompt asserts.\ncontroller.py: unmodified touchpoint, test-read only.\nBasis check: runner.py:98,188 gate fields only.\ngrep claim: open_decision only in decisions.py constructors, gates.raise_gate.\nC10 build owned by runner step, not audited here.",
+          "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02"
+        },
+        "adversarial_review": {
+          "head": "eeeafb65cd87bb46b34865fd729253ec51b2eb02",
+          "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1807,
+                "passed": 1807
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "9ca6b9452824bdedb417e0ea74599df6e043f32d580206ea2644ef1d210cc4ab",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Base 5aa34ba7 \\u2192 head eeeafb65, round 1 (previous_findings empty; nothing to re-check, no divergence). The diff is docs+guards only: docstring src/sofa/decisions.py:70-73, comment src/sofa/runner.py:726-728, two guard classes tests/sofa/test_gates.py:182-288. No production behavior changes; every claim the added docs make about dispatch behavior describes base behavior that the new cases pin. Executed evidence supplied: ruff/mypy/unittest triple exit 0 at head eeeafb65, 1718/1718 unfiltered vs baseline 1716/1716 \\u2014 exactly the diff's +2 cases, both present in the runner inventory at revision eeeafb65 == head; no new diagnostic; pyproject.toml untouched by the diff. Mutation proofs pass for all three guards at head eeeafb65: an F401 decimal import into src/sofa/runner.py turns the pinned ruff case red (C10); a dynamic `from .decisions import open_decision as _reopen` for an approved thread fails both OpenDecisionConstructionGuard (token enters runner.py) and the C12 case (the patched mock receives the re-open call) \\u2014 the function-local import resolves the patched attribute, so assert_not_called binds (C11+C12). Static checks from supplied sources: exactly one `def open_decision(` in src/sofa/decisions.py; token `open_decision` absent from src/sofa/runner.py and src/sofa/controller.py; the comment the diff adds to runner.py contains no `open_decision` token, so the C11 guard is self-consistent with the diff. The C12 case is hermetic (ledger/store/gateway/transport/worktree/subprocess probe faked, result stubbed, bridge faked) and pins the resumed-thread scenario: open_decision never called, the recorded session ses_answered reaches the transport, and the prompt carries the work item. Docstring promises checked against coverage: 'only native-gate constructor' matches the one-def/no-token grep; 'pins both halves' matches \\u2014 the file's base ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate covers the classify/controller consume half and the new classes pin constructor exclusivity plus the runner consume half. Not findings, recorded observations: all three guard evidence prose strings cite head 0f196f0f while the proof records, inventory and executed suite are uniformly at head eeeafb65 \\u2014 the executed proofs govern and no repo artifact in this diff carries the stale hash; the C11 prose's gates.raise_gate leg (src/sofa/gates.py unsupplied, unchanged, outside touchpoints) stays with the diff review exactly as the verification record dispositioned. Scenarios checked: answered thread resumed (no re-open, session kept, item handed to the step), second construction path introduced (guards trip), touched module gains a lint diagnostic (build gate rejects). Empty-input/duplicate/failure-path scenarios are not applicable \\u2014 no code path is modified. Unreviewed: bodies of src/sofa/gates.py, src/sofa/controller.py, src/sofa/delivery.py, all unchanged by the diff.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized. Three-file docs+guards diff; every criterion arrived with executed evidence attached, so the step was pure adjudication, not re-running.\", \"missing\": \"src/sofa/gates.py body \\u2014 the C11 prose names a gates.raise_gate leg that cannot be grepped from the supplied sources.\", \"wanted\": \"Attach gates.py (and controller.py/delivery.py bodies) alongside coordinator diffs so unchanged legs of prose greps are checkable from source instead of by assumption.\", \"cost\": \"Reading only: diff, verification record, three guard records, one head-hash cross-check across evidence/proofs/inventory.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Guard evidence prose cites head 0f196f0f uniformly while proofs, inventory and the executed suite are at eeeafb65; the proofs govern. Flagged in evidence, not filed \\u2014 no repo artifact in this change carries the stale hash.\"}, \"handover\": {\"done\": \"Behavior review of task sofa-ae0171e6cbc74b9a153685910098cfbc at head eeeafb65 vs base 5aa34ba7: diff verified as docstring (src/sofa/decisions.py:70-73) + comment (src/sofa/runner.py:726-728) + guards (tests/sofa/test_gates.py:182-288); criteria C10, C11, C12 all pass; verdict LGTM with zero findings; round 1, converged.\", \"remains\": \"Nothing for the implementer. Merge routing belongs to the runner/promoter.\", \"next\": \"Runner consumes verdict LGTM for task sofa-ae0171e6cbc74b9a153685910098cfbc and advances it to merge.\", \"decided\": \"LGTM on the executed triple plus three mutation proofs. Rejected: blocking over the unsupplied gates.py leg \\u2014 the file is unchanged, outside touchpoints, and the C11 named check is 'review diff', which ran fully from supplied content. Rejected: filing the stale 0f196f0f head hash in guard evidence prose \\u2014 it is not a defect in this change and the proofs at head eeeafb65 govern.\", \"invariants\": \"Check triple: ruff check . ; mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Exactly one 'def open_decision(' in src/sofa/decisions.py; token open_decision absent from src/sofa/runner.py and src/sofa/controller.py. Guard cases tests.sofa.test_gates.OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate and tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread.\", \"verified\": \"By supplied executed results: suite 1718/1718 exit 0 at head eeeafb65 (baseline 1716/1716; both new cases in the inventory at that revision), three mutation proofs pass against src/sofa/runner.py at the same head. Statically from supplied sources: the C11 grep claims and self-consistency of the added runner comment with the token guard.\", \"assumed\": \"gates.raise_gate in src/sofa/gates.py unchanged and still delegating to open_decision; controller.py and delivery.py unchanged; base dispatch behavior (consume the approved answer, reuse the recorded session) unchanged \\u2014 the diff adds no production code.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Base 5aa34ba7 vs head eeeafb65 diff reviewed: src/sofa/decisions.py adds four docstring lines to open_decision, src/sofa/runner.py adds three comment lines in dispatch before queue = bundle['queue'], tests/sofa/test_gates.py adds two guard classes plus hashlib/json/runner imports; no executable src change and nothing removed or weakened. Executed checks at head: ruff exit 0 with no diagnostics, mypy exit 0 with no diagnostics, unittest 1718/1718 exit 0 (baseline 1716; the delta is exactly the two new cases OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate and RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread, both present in the inventory stamped at revision eeeafb65 == head). Criterion C10: triple green, pyproject.toml untouched, no new diagnostic, C10 guard proof pass under the declared F401 mutation. Criterion C11: the diff adds no open_decision token anywhere; the new static guard asserts the token absent from runner.py and controller.py and exactly one 'def open_decision(' in decisions.py, green in the same suite; the merge-approval constructor leg stays pinned by the pre-existing inventory case tests.sofa.test_gates.MergeApprovalOpenDecisionGuard.test_merge_approval_still_constructed_by_open_decision; the gates.raise_gate leg sits in unsupplied, diff-unchanged src/sofa/gates.py. Criterion C12: read the new behavioral case - the fixture item carries metadata.sofa.decision.state approved with operator_answer, sofa.decisions.open_decision is patched and asserted not called, and the transport is observed receiving session ses_answered and the item prompt, proving dispatch consumes the recorded answer on the real path rather than short-circuiting before the gate region; worktree, publish, result, bridge and the host-limit subprocess probe are faked hermetically inside a TemporaryDirectory. Guard proofs: all three records show method mutation, path src/sofa/runner.py, head eeeafb65, proof pass - under the declared mutation (a re-open branch on decision.state approved inserted into dispatch) each guard case fails, so both new pins are demonstrably sensitive to the defect class they claim to catch; the static token pin also catches from-import call sites that a runtime patch of sofa.decisions.open_decision would miss, while the behavioral case catches calls through the module attribute - complementary by construction. guard_rejections empty; previous_findings empty, so nothing to restate. Scope limits recorded, not findings: controller.py and gates.py sources were not supplied; the green static guard (which reads the real controller.py at test time) and the unchanged diff are the evidence for those legs.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized. The change is docstring, comment and two guard cases; the diff, check results, guard proofs and inventory arrived in one packet and a single careful read covered them.\", \"missing\": \"src/sofa/controller.py and src/sofa/gates.py were not supplied, so the controller token-absence leg rests on the green static guard reading that file at test time, and the gates.raise_gate leg rests on the unchanged diff plus a pre-existing inventory case rather than a direct read.\", \"wanted\": \"Attach src/sofa/controller.py and src/sofa/gates.py (or grep excerpts of both) with coordinator-diff reviews so the static-guard and raise_gate legs are directly readable instead of inferred.\", \"cost\": \"Reading: diff hunks plus both new test bodies line by line; re-deriving the mutation-sensitivity chain (mutation condition versus the planning flag versus the fixture item's decision state) to confirm the proof exercises the real dispatch region; one recount of the 1716-to-1718 case delta.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"The two new guards are complementary: the static token pin catches any appearance including from-imports the runtime patch would miss, and the behavioral case proves actual consumption of the approved answer. No candidate reached the actionable bar; the closest (guard enumerates only runner.py and controller.py) is outside its own declared wrong_change and the merge-approval leg is already pinned by an existing case.\"}, \"handover\": {\"done\": \"review-test-evidence review of task sofa-ae0171e6cbc74b9a153685910098cfbc (title: Whole-diff verification and runner no-reopen check) at head eeeafb65cd87bb46b34865fd729253ec51b2eb02 against base 5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b. Criteria C10, C11, C12 all verified pass. Verdict LGTM, change_risk low, zero findings. Change reviewed: docstring src/sofa/decisions.py:70-73, comment src/sofa/runner.py:726-728, guards tests/sofa/test_gates.py:185-288.\", \"remains\": \"Nothing for this review round; no implementer action follows from it.\", \"next\": \"Runner consumes this report and routes on the LGTM per the process; no file needs opening to resume.\", \"decided\": \"LGTM over reject or blocked: every criterion was checkable and green and both new pins are mutation-proven, so no open finding exists. Rejected filing a finding that OpenDecisionConstructionGuard enumerates only runner.py and controller.py: adding modules is outside the guard's declared wrong_change and the merge-approval constructor leg is already pinned by the existing inventory case tests.sofa.test_gates.MergeApprovalOpenDecisionGuard. Rejected treating the unsupplied controller.py and gates.py as blocked evidence: the static guard reads the real controller.py during the green suite run and neither file is touched by the diff.\", \"invariants\": \"Check triple stays: ruff check . ; mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Exactly one 'def open_decision(' remains in src/sofa/decisions.py; the token open_decision stays out of src/sofa/runner.py and src/sofa/controller.py; the cases tests.sofa.test_gates.OpenDecisionConstructionGuard.test_runner_and_controller_never_construct_a_gate and tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread stay present and green.\", \"verified\": \"Suite 1718/1718 exit 0 (baseline 1716, delta exactly the two new cases), ruff and mypy zero diagnostics, all at head eeeafb65; test_inventory_revision eeeafb65 equals head. Read both new test bodies: open_decision patched and asserted uncalled, transport observed with session ses_answered and the item prompt, static assertNotIn and count==1 reading sources at test time. Three guard proofs at the same head: method mutation, path src/sofa/runner.py, proof pass with guard cases failing under the declared re-open and F401 mutations.\", \"assumed\": \"src/sofa/controller.py holds no open_decision token and src/sofa/gates.py keeps its gates.raise_gate call: neither file was supplied, so the evidence is the green static guard case reading controller.py at test time and the diff showing both files untouched, not a direct read of their contents.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },

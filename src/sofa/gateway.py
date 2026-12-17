@@ -82,9 +82,9 @@ def local_origin(url):
     return url.rstrip("/")
 
 
-def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False):
+def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False, method=None):
     request = Request(url, headers={"Content-Type": "application/json", **headers},
-                      data=json.dumps(data).encode() if data is not None else None)
+                      data=json.dumps(data).encode() if data is not None else None, method=method)
     try:
         with build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout) as response:
             raw = response.read()

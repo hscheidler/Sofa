@@ -154,6 +154,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Correction limit 2 reached", text)
 
     def test_render_structures_queues_and_cost(self):
+        # Gate run sofa-1c9342d: this cost-table sensor stays as written; the
+        # foreign-ledger fix reads cost behind report.build, not here.
         data = dict(
             project="sofa", date="12/7/2026",
             issues=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
