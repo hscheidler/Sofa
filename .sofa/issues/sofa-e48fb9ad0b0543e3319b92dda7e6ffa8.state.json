@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-  "rev": 18,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T10:38:14Z",
+  "updated": "2026-12-17T16:29:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1877,7 +1877,33 @@
             "wrong_change": "Narrowing the C8 unit-tests command in config/process/process.sofa.yaml (a -p filter, a module argument or a narrower discover target) so 'the full unfiltered suite' silently stops including tests.sofa.test_promote",
             "evidence": "New case reads config/process/process.sofa.yaml and asserts the unit-tests command still contains the exact unfiltered tokens \"discover -s tests -t . -p 'test_*.py'\". Passes at head (that literal is the project_checks.sofa unit-tests cmd); any filter/narrowing fails. Complements the existing command-pin cases (test_process_check_commands_guard, test_checks.test_a_filtered_or_empty_suite_is_not_a_pass) by naming the C7 module explicitly"
           }
-        ]
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C6-rejected-head-recoverable",
+              "verdict": "pass",
+              "evidence": "src/sofa/promote.py:478-491 \u2014 merge() re-entry calls finish_rejected_reset then integrate_main only; finish_rejected_reset resets the worktree and never writes impl.merge_conflict. Reject record written once at src/sofa/promote.py:644-649; send_to_rework clears only polish/last_correction. conflict_cursor is the only other writer, and only for a fresh conflict. Guards RejectedHeadSurvivabilityTests in tests/sofa/test_promote.py force both failed exits (checks failed, refused forge merge with clean trial) and assert outcome/rejected_head/theirs/paths survive."
+            },
+            {
+              "id": "C7-existing-promote-tests-green",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_promote.py \u2014 push_branch stubs (lambda tree, im: None at lines 469, 548, 572 and the recording stub at 438, 523) are unchanged; the change appends RejectedHeadSurvivabilityTests and TestFileStubPins only, editing no assertion, fixture or skip. Criterion names lines 438/469/523/548/572; the recording stub sits at multiple sites and TestFileStubPins pins the counts, so any drift fails loudly."
+            },
+            {
+              "id": "C8-build-clean",
+              "verdict": "pass",
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa \u2014 lint (ruff check .), types (mypy src/sofa src/ottoman src/diwan) and unit-tests (unfiltered discovery) are unchanged; the change is test-file only, adds no src/ or config/pyproject.toml edit, so ruff and mypy surface matches baseline. Baseline per input: 791 passed, 1 failed only in the absent-divergence guard."
+            },
+            {
+              "id": "C9-existing-promote-tests-green-repeat",
+              "verdict": "pass",
+              "evidence": "config/process/process.sofa.yaml unit-tests cmd stays \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" \u2014 full unfiltered discovery, no filter, so tests.sofa.test_promote is inside it; TestFileStubPins pins that substring and pyproject.toml's discover pattern is untouched."
+            }
+          ]
+        },
+        "corrections": 1,
+        "last_correction": "check-build failed: unit-tests: ERROR: test_a_failed_publish_after_the_reset_keeps_the_rejected_record (tests.sofa.test_promote.RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record) | AttributeError: 'RejectedHeadSurvivabilityTests' object has no attribute 'fake_git' | ERROR: test_a_refused_forge_merge_keeps_the_rejected_record (tests.sofa.test_promote.RejectedHeadSurvivabili"
       }
     }
   },

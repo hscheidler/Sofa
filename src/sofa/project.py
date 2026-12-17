@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from .storage import Store, StoreError
 from .intake import import_records, proposals
@@ -222,22 +223,47 @@ def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
     return 0
 
 
-def main():
+_PROJECT_HELP = "the project root (default: the current directory)"
+
+
+def _add_project_argument(parser: argparse.ArgumentParser, documented: bool = False) -> None:
+    """Declare the project root once, so one place decides its shape.
+
+    The parsing shape is written once, so the documented and terse site classes
+    cannot drift apart in how they parse. ``documented`` changes one thing only:
+    whether the root help sentence is printed; it never makes the argument
+    argparse-required, so a terse site omits the sentence deliberately.
+    """
+    # The shape is written once and expanded into both declarations, so the two
+    # site classes cannot drift apart in how they parse. The value type is Any
+    # because add_argument's keyword values are heterogeneous and the argparse
+    # stubs reject a narrower dict at the ** expansion (the type check the last
+    # round left failing).
+    shape: dict[str, Any] = {"type": Path, "nargs": "?", "default": Path(".")}
+    if documented:
+        parser.add_argument("project", help=_PROJECT_HELP, **shape)
+    else:
+        parser.add_argument("project", **shape)
+
+
+def build_parser():
+    """The sofa CLI parser, built without resolving a root or dispatching an action.
+
+    Extracted from main() so a test can pin every subcommand's parsed project
+    argument without a Git checkout behind it.
+    """
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
                                             "launch,shutdown,status,gateway,list}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
-    init.add_argument("project", type=Path, nargs="?", default=Path("."),
-                      help="the project root (default: the current directory)")
+    _add_project_argument(init)
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
                       help="select or reconfigure the project workflow")
-    actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
-        "project", type=Path, nargs="?", default=Path("."),
-        help="the project root (default: the current directory)")
+    importing = actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md")
+    _add_project_argument(importing)
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")
-    filing.add_argument("project", type=Path, nargs="?", default=Path("."),
-                        help="the project root (default: the current directory)")
+    _add_project_argument(filing, documented=True)
     # --title is validated at dispatch rather than by argparse: the project root is resolved before
     # any subcommand validates its own arguments, so a bare `sofa file` reports the missing title
     # with the action prefix instead of exiting 2 before the root is known.
@@ -250,8 +276,7 @@ def main():
     body.add_argument("--description", help="the issue body")
     body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
     reporting = actions.add_parser("report", help="print a read-only work and ledger status report")
-    reporting.add_argument("project", type=Path, nargs="?", default=Path("."),
-                           help="the project root (default: the current directory)")
+    _add_project_argument(reporting, documented=True)
     reporting.add_argument("--json", action="store_true", help="print the report as JSON")
     # The dashboard is a read-only view of the same tracker and ledger the report reads, so its
     # project argument, --json flag and default match report's: an operator learns one shape.
@@ -261,8 +286,7 @@ def main():
     dashboard = actions.add_parser("dashboard", help="print the read-only operator dashboard",
                                    description="print a read-only operator dashboard: queue, step, "
                                                "controller and ledger status")
-    dashboard.add_argument("project", type=Path, nargs="?", default=Path("."),
-                           help="the project root (default: the current directory)")
+    _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
     dashboard.add_argument("--port", type=int, default=0,
                            help="port for the dashboard server (default: an ephemeral port)")
@@ -278,8 +302,7 @@ def main():
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
         cmd = actions.add_parser(name, **({"help": summary} if summary else {}))
-        cmd.add_argument("project", type=Path, nargs="?", default=Path("."),
-                         help="the project root (default: the current directory)")
+        _add_project_argument(cmd)
         if name == "launch":
             cmd.add_argument("--step-logs", metavar="DIRECTORY", help="directory for per-attempt transcripts")
             cmd.add_argument("--controller-log", metavar="FILEPATH", help="controller log to rotate and write on startup")
@@ -293,8 +316,12 @@ def main():
     # Every project-scoped subcommand takes the optional project root, defaulting to the current directory. The
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
-    listing.add_argument("project", type=Path, nargs="?", default=Path("."),
-                         help="the project root (default: the current directory)")
+    _add_project_argument(listing, documented=True)
+    return parser
+
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
