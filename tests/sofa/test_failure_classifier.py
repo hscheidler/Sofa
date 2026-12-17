@@ -231,6 +231,9 @@ class FailureContractTest(unittest.TestCase):
             "your last reply is missing these required keys": "output_contract",
             "your last reply has the wrong value type": "output_contract",
             "your last reply was rejected": "output_contract",
+            "expected list: criteria": "output_contract",
+            "cited path absent at base revision: implement.py:1996": "output_contract",
+            "citation gate needs the base-revision snapshot": "output_contract",
             "stopped before completion": "provider_timeout",
         }
         for text, expected in cases.items():
