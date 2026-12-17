@@ -72,6 +72,31 @@ class ReadmeVisitorGuards(unittest.TestCase):
         stale = ROOT_DESIGN_DOC.findall(README.read_text(encoding='utf-8'))
         self.assertEqual(stale, [])
 
+    def test_c4_readme_names_the_docs_design_home_of_the_moved_runbook(self):
+        # C4: the visitor README points at the moved operations runbook under docs/design.
+        text = README.read_text(encoding='utf-8')
+        self.assertIn(
+            'operations runbook](docs/design/process-definition.md#8-operations-runbook', text
+        )
+        for token in ('per_provider', 'daily_requests', 'scheduling.concurrency', 'step_logs'):
+            self.assertIn(
+                token,
+                (REPO / 'docs' / 'design' / 'process-definition.md').read_text(encoding='utf-8'),
+            )
+
+    def test_c6_readme_documents_the_full_unfiltered_suite_command(self):
+        # C6: the Contributing block documents the full unfiltered unit command.
+        self.assertIn(
+            'PYTHONPATH=src python -m unittest discover -s tests -t . -p "test_*.py"',
+            README.read_text(encoding='utf-8'),
+        )
+
+    def test_c7_readme_documents_the_pinned_lint_and_type_commands(self):
+        # C7: the Contributing block documents the pinned lint and type commands.
+        text = README.read_text(encoding='utf-8')
+        self.assertIn('python -m ruff check .', text)
+        self.assertIn('python -m mypy src/sofa src/ottoman src/diwan', text)
+
 
 if __name__ == '__main__':
     unittest.main()
