@@ -171,3 +171,28 @@ class ScanGuards(unittest.TestCase):
         self.assertNotIn("cursor", spec)
         # Other producers with a non-string `in` stay dropped.
         self.assertNotIn("internal-intake.classify", emitted)
+
+    def test_c9_full_suite_sensor_is_discovered_unfiltered(self):
+        """c9: this guard module is discovered unfiltered and stays lint-clean."""
+        import subprocess
+        import sys as _sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        # The full-suite check command (config/process/process.sofa.yaml) discovers
+        # tests -p 'test_*.py' unfiltered; this module must stay inside that set,
+        # otherwise a red guard here stops failing the project check.
+        discovered = subprocess.run(
+            [_sys.executable, "-m", "unittest", "discover", "-s", "tests",
+             "-t", ".", "-p", "test_*.py", "--collect-only"],
+            cwd=root, env={**__import__("os").environ, "PYTHONPATH": str(root / "src")},
+            capture_output=True, text=True)
+        self.assertEqual(discovered.returncode, 0, discovered.stderr[-2000:])
+        self.assertIn("test_c5_self_improvement_compute_steps_are_bound", discovered.stderr)
+        lint = subprocess.run(
+            [_sys.executable, "-m", "ruff", "check", str(Path(__file__))],
+            cwd=root, capture_output=True, text=True)
+        self.assertEqual(lint.returncode, 0, lint.stdout[-2000:])
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertIn("test_c5_self_improvement_compute_steps_are_bound", source)
+        self.assertIn("self-improvement.scan-retrospectives", source)
