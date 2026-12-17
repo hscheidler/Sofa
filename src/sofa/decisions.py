@@ -84,6 +84,16 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
+    if gate.get("status") != "open":
+        # A task can hit the same gate title again after an earlier answer (for example a repeated guard-repair
+        # no-progress gate). Reusing the closed gate leaves a waiting decision attached to a closed prerequisite,
+        # so decide() refuses with "native gate closed outside the decision protocol". Reopen the native gate
+        # before writing the fresh waiting record.
+        if hasattr(store, "tracker"):
+            store.tracker.reopen(gate["id"])
+            gate = store.issue(gate["id"])
+        else:
+            gate = {**gate, "status": "open"}
     if deadline is None:
         # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
         # whose deadline has already passed, and a second decision on a long-lived item would get no window at
@@ -255,6 +265,68 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
         return d
 
 
+def _repaired(store, item, gate_id, reason, now):
+    """Supersede a stale decision and report the repair under the waiter's own id.
+
+    ``supersede_decision`` returns the decision block, whose ``id`` is the native gate, while every other record
+    this sweep reports names the waiter it settled. One helper keeps a sweep's results keyed by waiter id, so a
+    consumer resolving ``r["id"]`` reads the repaired item rather than the gate that lived behind it.
+    """
+    supersede_decision(store, item["id"], reason=reason, now=now)
+    return {"id": item["id"], "state": "superseded", "gates": [gate_id]}
+
+
+def _decidable(d):
+    """The state of a decision block this sweep can act on, or ``None`` when the block was damaged.
+
+    The sweep reads a gate ``id`` and, while the decision waits, a ``deadline``; replaying a terminal decision
+    also needs the ``actor`` and ``answer`` that ``decide`` checks its replay against. A block missing any of
+    them -- or one that is absent, not a mapping, or in a state no branch handles -- is damage from a partial
+    unwind or a hand edit, and ``_repair_damaged_decision`` takes it below instead of a ``KeyError`` aborting
+    every other waiter in the sweep.
+    """
+    if not isinstance(d, dict) or not isinstance(d.get("id"), str):
+        return None
+    state = d.get("state")
+    if state == "waiting":
+        # ``isinstance`` alone accepts a deadline that cannot be parsed or that carries no zone. The sweep's
+        # ``now`` is timezone-aware, so ``now >= datetime.fromisoformat(...)`` would raise out of the whole
+        # tick and abandon every other waiter. An unreadable deadline is damage like any other, so it takes
+        # the same repair path as a missing one.
+        try:
+            deadline = datetime.fromisoformat(d["deadline"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return state if deadline.utcoffset() is not None else None
+    if state == "superseded":
+        return state
+    if state in TERMINAL_DECISION_STATES and isinstance(d.get("actor"), str) and isinstance(d.get("answer"), str):
+        return state
+    return None
+
+
+def _repair_damaged_decision(store, item, *, past_gate):
+    """Settle a ``sofa:waiting`` item whose decision block cannot be decided.
+
+    The gate id lived only in the lost record, so an open native gate is found through the waiter's own
+    ``blocks`` edge: left open it keeps the waiter out of ``store.ready`` while dropping the label removes the
+    only marker that offered the item to a repair, which would strand it for good. A waiter that is still open
+    and still at ``human-gate`` is not repaired at all -- a record may be restored and the question answered --
+    so its gate and label stay. The write runs under the decision lock, like every other record write in this
+    sweep, and takes no writer flock, so it cannot deadlock against ``decide``'s writer-then-decision order.
+    """
+    if not past_gate and item["status"] != "closed":
+        return []
+    with _decision_lock(store):
+        gates = [g for g in store.gates_for(item["id"]) if g.get("status") == "open"]
+        for gate in gates:
+            store.resolve_gate(gate["id"], "superseded: decision record damaged")
+        if "sofa:waiting" in store.issue(item["id"]).get("labels", []):
+            store.update(item["id"], remove=["sofa:waiting"])
+    # Reported like every other repair in this sweep: the label drop would otherwise be a silent mutation.
+    return [{"id": item["id"], "state": "superseded", "gates": [g["id"] for g in gates]}]
+
+
 def answer(store, gate_id, action, actor, reply):
     """One-action inbox answer: resolve the waiter behind a gate id, then let `decide` write it.
 
@@ -403,25 +475,63 @@ def _escalate(store, item, now):
 
 
 def tick(store, now=None):
+    """Expire overdue decisions and repair a waiting decision whose waiter stopped waiting.
+
+    ``Store.close`` is reached from paths that do not unwind a decision (promote, delivery, alarm, recovery), and a
+    waiter whose ``next_step`` moved on keeps its decision and native gate open; either way the item is stranded -
+    closed with a live question, or blocked out of its own queue (observed on gate sofa-b43yuuxybpohyte5).
+    ``refill`` calls this every cycle, so the tick is the boot repair: supersede the stale decision, close the gate
+    and drop the label, without asking the operator or raising an expiry notification. A waiter still sitting at
+    ``human-gate`` inside its deadline is a real open question and is left alone.
+    """
     now = now or utcnow()
     need(now.utcoffset() is not None, "decision clock must be timezone-aware")
     results = []
+    # ``rows`` leaves ``status`` as ``None`` (planning.rows) and the store reads that as "every status": this
+    # single scan already returns a closed waiter a close path left with a live decision, so the closed repair
+    # needs no second query.
     for item in rows(store, "--label", "sofa:waiting"):
-        d = item["metadata"]["sofa"]["decision"]
-        if d["state"] != "waiting":
-            results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-            continue
-        # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
-        # deadline records both instead of letting the later one hide the earlier.
-        if d.get("remind_at") and not _reminded(item["metadata"]["sofa"], d) and _due(d["remind_at"], now):
-            _record_reminder(store, item, now)
-        if not _due(d["deadline"], now) or d.get("escalated_at"):
-            continue
-        if d.get("escalate_to"):
-            _escalate(store, item, now)
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision")
+        state = _decidable(d)
+        # One definition of "the waiter stopped waiting", shared by the damaged repair and the last branch: an
+        # explicit move past the gate. A record that never wrote ``next_step`` (an older item, a fixture built
+        # before the gate step) is still a gate question, and its own deadline decides it.
+        past_gate = sofa.get("next_step") not in (None, "human-gate")
+        if state is None:
+            results.extend(_repair_damaged_decision(store, item, past_gate=past_gate))
+        elif item["status"] == "closed":
+            # A close path that did not unwind (promote, delivery, alarm, recovery) leaves the question live on a
+            # closed item, and nobody can answer a closed waiter: supersede it here rather than ask. The unwind is
+            # idempotent, so a waiter ``Store.close`` already unwound costs one read and no write.
+            results.append(_repaired(store, item, d["id"], "waiter closed", now))
+        elif state == "superseded":
+            # ``decide`` replays only approved, denied or expired; the superseded terminal belongs to
+            # ``supersede_decision``, which also finishes its history entry and its gate close. Reported by the
+            # waiter's own id -- the shape ``_repair_damaged_decision`` reports -- so one sweep's results name the
+            # items it repaired instead of each item's gate, whose id lives only in the decision block.
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
+        elif state != "waiting":
+            # A decision already made but not yet published -- the answer written, the native gate still open --
+            # is completed by replaying it through ``decide``.
+            results.append(decide(store, item["id"], d["id"], state, d.get("actor"), d.get("answer"), now=now))
+        elif past_gate:
+            # An advanced waiter is repaired before the deadline and the reminder pass: a live question on a
+            # waiter that moved on must not be reminded or escalated, and superseding closes its gate and drops
+            # the label just as an expiry would.
+            results.append(_repaired(store, item, d["id"], "waiter left human-gate", now))
         else:
-            results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
-                                  "Decision deadline elapsed", now=now))
+            # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
+            # deadline records both instead of letting the later one hide the earlier.
+            if d.get("remind_at") and not _reminded(sofa, d) and _due(d["remind_at"], now):
+                _record_reminder(store, item, now)
+            if not _due(d["deadline"], now) or d.get("escalated_at"):
+                continue
+            if d.get("escalate_to"):
+                _escalate(store, item, now)
+            else:
+                results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
+                                      "Decision deadline elapsed", now=now))
     return results
 
 
@@ -444,14 +554,14 @@ def validate_task(store, task, *, resume=False):
     required = {tuple(e) for e in m["required_links"]}
     need((m["parent"], "discovered-from" if diagnostic else "parent-child") in required
          and required <= edges(store, task["id"]), "required task links missing")
-    sensors = [store.issue(i)["metadata"]["sofa"]["criterion"] for i, k in required if k == "validates"]
-    need(criteria(sensors) == criteria(m["done_criteria"]), "task criteria do not match linked sensors")
+    task_criteria = criteria(m["done_criteria"])
     if not diagnostic:
         t, = [t for t in parent["plan"] if derived(m["parent"], "task", t["key"]) == task["id"]]
         need(all((derived(m["parent"], "task", d), "blocks") in required for d in t["depends_on"])
              and m["assessment"] == parent["assessment"], "task diverged from classified plan")
         defined = criteria(parent["done_criteria"])
-        need({c["id"] for c in sensors} == set(t["criteria"]) and all(defined.get(c["id"]) == c for c in sensors),
+        need(set(task_criteria) == set(t["criteria"])
+             and all(defined.get(key) == c for key, c in task_criteria.items()),
              "criteria differ from issue definition")
 
 

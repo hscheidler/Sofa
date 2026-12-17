@@ -51,8 +51,10 @@ stop with a configuration error if the block is missing.
      execute, is unverifiable: report it as such. The criterion
      belongs to this task, so a criterion not verified as met is not met: the
      round fails and the criterion gets rewritten with a check
-   - a guard whose mutation proof did not fail the guard's own case is not a
-     sensor: say so, and name the case and the mutation that let it pass
+   - a guard whose proof did not fail the guard's own case (deterministic
+     differential proof against the reverted implementation, or the optional
+     textual mutation fast path) is not a sensor: say so, and name the case
+     and proof record that let it pass
    - score the criterion for the task it belongs to, so a batch reports which
      task within it failed, not just that the batch failed
 

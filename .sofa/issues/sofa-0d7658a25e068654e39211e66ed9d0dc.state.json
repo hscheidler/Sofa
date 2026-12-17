@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-0d7658a25e068654e39211e66ed9d0dc",
-  "rev": 26,
+  "rev": 56,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2730703452d452f1f0dda0de",
+    "expires": 1797499533.1880467
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0d7658a25e068654e39211e66ed9d0dc",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-16T15:17:03Z",
+  "updated": "2026-12-17T08:28:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,22 +79,6 @@
         [
           "sofa-jkrzb4cuzxakgqyo",
           "parent-child"
-        ],
-        [
-          "sofa-1dcc1880e14dbce33b7f0b1bb71a888d",
-          "validates"
-        ],
-        [
-          "sofa-48c951733354e4e9de66319f25c5d008",
-          "validates"
-        ],
-        [
-          "sofa-9f1907ed503a76129a1039386c04a929",
-          "validates"
-        ],
-        [
-          "sofa-ce688371c797618498cf71c0a6083e5d",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -100,14 +88,14 @@
         "tests/sofa/test_promote.py:466 (unchanged, non-cap value assert)",
         "config/process/process.sofa.yaml:342-350 (checks to run, unchanged)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "f4aa1052ac804528958a50a91e453da9",
       "approval_required": false,
       "impl": {
         "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
         "branch": "sofa/task-sofa-0d7658a25e068654e39211e66ed9d0dc",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-0d7658a25e068654e39211e66ed9d0dc",
-        "head": "f196e1ee8e21ce214ccc9045d754a427e3778e36",
+        "head": "10e229765b544795834fb6940319d124463f05f3",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -264,8 +252,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1115,
-                "passed": 1115
+                "total": 1117,
+                "passed": 1117
               },
               "failures": [],
               "passed": true
@@ -308,7 +296,7 @@
           ],
           "passed": true
         },
-        "protection_head": "2412b5dec5a74ccf88f3408a093d2a2f06d97ffd",
+        "protection_head": "b4393a5215653866fc43412d41f1569cea855c83",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1041,6 +1029,7 @@
           "tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings",
           "tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_ignores_minor_only_growth",
           "tests.sofa.test_promote.AddressedFindingTests.test_the_owner_text_marks_a_finding_addressed_without_a_status_field",
+          "tests.sofa.test_promote.CapParkMutantProofTests.test_the_cap_park_value_asserts_are_red_on_a_base_none_mutant",
           "tests.sofa.test_promote.DecisionTests.test_a_finding_that_survives_the_limit_escalates",
           "tests.sofa.test_promote.DecisionTests.test_a_first_review_never_escalates",
           "tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates",
@@ -1083,6 +1072,7 @@
           "tests.sofa.test_promote.MergeConflictTests.test_a_resolution_committed_before_the_head_write_is_not_replayed",
           "tests.sofa.test_promote.MergeConflictTests.test_a_return_to_review_keeps_the_pull_request_queue_label",
           "tests.sofa.test_promote.MergeConflictTests.test_an_out_of_scope_edit_is_refused_not_written",
+          "tests.sofa.test_promote.MergeConflictTests.test_cap_park_record_keeps_the_seeded_three_way_values",
           "tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome",
           "tests.sofa.test_promote.MergeConflictTests.test_first_conflict_writes_the_exact_record_key_set",
           "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
@@ -1429,65 +1419,92 @@
         "guards": [
           {
             "criterion": "c1",
-            "path": "src/sofa/promote.py:456-460 (guarded surface)",
+            "path": "tests/sofa/test_promote.py:539-552",
             "case": "tests.sofa.test_promote.MergeConflictTests.test_a_repeated_conflict_parks_at_the_round_cap",
-            "wrong_change": "the round cap stops parking a round-2 conflict, so a survived conflict keeps cycling paid merge/review rounds",
+            "wrong_change": "cap branch stops parking a round-2 conflict, or the cap spread drops the prior record's paths, base, ours or theirs",
+            "evidence": "Existing inventory case referenced, not duplicated. Value asserts present at head: mc paths, base==BASE0, ours==OURS0, theirs==THEIRS0. Case also pins 'parked', round==2, park_reason naming path and 'merge conflict', sofa:q-failed-work add. Seeds :545, round :549, park_reason, label untouched.",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "                if prior_round >= CONFLICT_ROUNDS:",
-              "new": "                if prior_round > CONFLICT_ROUNDS:"
-            },
-            "evidence": "Existing case referenced, not duplicated (c1 inventory case already holds). At head: merge returns 'parked', round stays 2, park_reason names 'merge conflict' and 'src/sofa/x.py', sofa:q-failed-work added. With the mutation the cap branch is skipped, merge records round 3 and returns 'merge-conflict', so assertEqual(p.merge(t, m), 'parked') fails RED. No existing assertion touched."
+              "old": "impl[\"merge_conflict\"] = {**(impl.get(\"merge_conflict\") or {}), \"paths\": list(conflicts)}",
+              "new": "impl[\"merge_conflict\"] = {**(impl.get(\"merge_conflict\") or {}), \"base\": None, \"paths\": list(conflicts)}"
+            }
+          },
+          {
+            "criterion": "c2",
+            "path": "tests/sofa/test_promote.py (new MergeConflictTests.test_cap_park_record_keeps_the_seeded_three_way_values)",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_cap_park_record_keeps_the_seeded_three_way_values",
+            "wrong_change": "cap spread nulls the copied base (or ours/theirs): the parked record cannot be read through on resume",
+            "evidence": "New focused case added by the single edit below: seeds the round-2 record, asserts the copied base/ours/theirs tuple. Red under the exact base-None mutation, green at head. Repairs previous_attempt_failed: the dropped self-proof class CapParkMutantProofTests had no production preimage and no mutation fallback, so no executable proof. Distinct registered case name, so prove-guards dedupe-by-case keeps c1 and c2 separate.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "impl[\"merge_conflict\"] = {**(impl.get(\"merge_conflict\") or {}), \"paths\": list(conflicts)}",
+              "new": "impl[\"merge_conflict\"] = {**(impl.get(\"merge_conflict\") or {}), \"base\": None, \"paths\": list(conflicts)}"
+            }
           },
           {
             "criterion": "c3",
             "path": "src/sofa/promote.py:469-473; tests/sofa/test_promote.py:466",
             "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
-            "wrong_change": "the non-cap conflict record stops seeding base=merge-base, ours=HEAD, theirs=origin/main, or the resolver context stops citing BASE0/OURS0/THEIRS0 per conflicted path",
+            "wrong_change": "non-cap conflict record stops seeding base=merge-base, ours=HEAD, theirs=origin/main, or resolver context stops citing BASE0/OURS0/THEIRS0 per conflicted path",
+            "evidence": "Existing cases referenced, not duplicated: tuple assert at tests/sofa/test_promote.py:466 pins (BASE0, OURS0, THEIRS0); test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only pins three REV-tagged diffs per conflicted path and excludes src/sofa/y.py; test_first_conflict_writes_the_exact_record_key_set pins the exact key set {paths, base, ours, theirs, round}.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "                                          \"theirs\": self.git(tree, \"rev-parse\", \"origin/main\"),",
               "new": "                                          \"theirs\": \"WRONG0\","
-            },
-            "evidence": "Protected by existing cases, referenced not duplicated: test_resolved_conflict_reenters_review_not_merge pins (mc['base'], mc['ours'], mc['theirs']) == (BASE0, OURS0, THEIRS0) at tests/sofa/test_promote.py:466 and test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only pins REV:BASE0/OURS0/THEIRS0 in the resolver context; test_first_conflict_writes_the_exact_record_key_set pins the exact key set. All green at head; the mutation fails the tuple assert RED."
+            }
           },
           {
             "criterion": "c4",
             "path": "config/process/process.sofa.yaml:342-350",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "project_checks.sofa loses or narrows the pinned lint, types or full unfiltered unit-suite command, so check-build would gate on less than the configured build rule",
+            "wrong_change": "project_checks.sofa loses or narrows the pinned lint, types or full unfiltered unit-suite command",
+            "evidence": "Existing case referenced, not duplicated. Recorded baseline at head: lint exit 0, types exit 0, unit suite 1115/1115 pass. No production line edited by this step.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
               "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_promote*.py'\", expect: full-unfiltered-suite-passed }"
-            },
-            "evidence": "Protected by existing case, referenced not duplicated; the config is a read touchpoint this task does not edit. A filtered discover pattern is exactly the wrong change the named guard exists to catch (cf. test_checks.test_a_filtered_or_empty_suite_is_not_a_pass). Commands themselves executed at head: lint exit 0, types exit 0, full suite 1115/1115 passed."
+            }
           }
         ],
         "corrections": 1,
-        "last_correction": "criterion c2 has no executed guard proof",
-        "implement_head": "f196e1ee8e21ce214ccc9045d754a427e3778e36",
+        "last_correction": "guard proof failed: c2 (tests.sofa.test_promote.CapParkMutantProofTests.test_the_cap_park_value_asserts_are_red_on_a_base_none_mutant, None): the guard has no executable proof: no implementation diff to revert and no {path,old,new} mutation fallback",
+        "implement_head": "10e229765b544795834fb6940319d124463f05f3",
         "guard_proofs": [
           {
             "criterion": "c1",
             "case": "tests.sofa.test_promote.MergeConflictTests.test_a_repeated_conflict_parks_at_the_round_cap",
             "path": "src/sofa/promote.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "10e229765b544795834fb6940319d124463f05f3"
+          },
+          {
+            "criterion": "c2",
+            "case": "tests.sofa.test_promote.MergeConflictTests.test_cap_park_record_keeps_the_seeded_three_way_values",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "10e229765b544795834fb6940319d124463f05f3"
           },
           {
             "criterion": "c3",
             "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
             "path": "src/sofa/promote.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "10e229765b544795834fb6940319d124463f05f3"
           },
           {
             "criterion": "c4",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "path": "config/process/process.sofa.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "10e229765b544795834fb6940319d124463f05f3"
           }
         ],
         "verification": {
@@ -1600,31 +1617,46 @@
             "at": "2026-12-16T00:04:21Z"
           }
         ],
-        "test_inventory_revision": "f196e1ee8e21ce214ccc9045d754a427e3778e36",
+        "test_inventory_revision": "10e229765b544795834fb6940319d124463f05f3",
         "guard_proof_carry": {
-          "head": "f196e1ee8e21ce214ccc9045d754a427e3778e36",
-          "digest": "d742335804ad7bb6484a08e4a7d4bd4b7073637b150365f1ed12d7b69b2d707d",
+          "head": "10e229765b544795834fb6940319d124463f05f3",
+          "digest": "26198237e49016703e15bea57847e51d13c879eb73c3a21d8bec1f71dfb8e48e",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_promote.MergeConflictTests.test_a_repeated_conflict_parks_at_the_round_cap",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "10e229765b544795834fb6940319d124463f05f3"
+            },
+            {
+              "criterion": "c2",
+              "case": "tests.sofa.test_promote.MergeConflictTests.test_cap_park_record_keeps_the_seeded_three_way_values",
+              "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "10e229765b544795834fb6940319d124463f05f3"
             },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
               "path": "src/sofa/promote.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "10e229765b544795834fb6940319d124463f05f3"
             },
             {
               "criterion": "c4",
               "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
               "path": "config/process/process.sofa.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "10e229765b544795834fb6940319d124463f05f3"
             }
           ]
         },
@@ -1639,5 +1671,5 @@
     }
   },
   "acceptance_criteria": "`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v` -> 13 tests pass; park case returns 'parked', round stays 2, park_reason names path and 'merge conflict', label sofa:q-failed-work added\nRun park case against in-memory mutant of src/sofa/promote.py:460 spread with `\"base\": None` added, extended by one triple assertEqual; harness at /tmp/rc.py pattern (in-process module replace, read-only checkout) -> RED on mutant (base None vs BASE0), GREEN on HEAD promote.py; before change: mutant GREEN (gap proven)\n`PYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests.test_conflict_is_recorded_as_machine_readable_outcome tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge tests.sofa.test_promote.MergeConflictTests.test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only` -> Green before and after; non-cap spread still seeds merge-base/HEAD/origin/main; resolver context still cites BASE0/OURS0/THEIRS0\n`python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> lint exit 0, types exit 0, full unfiltered suite pass, zero new ruff/mypy/unittest diagnostics on candidate revision",
-  "master_sha256": "27d019562728f90f4567cd294affb305a0376e620f517e90cca7d0802739319f"
+  "master_sha256": "e044fd6239ce4d32da4d77eff1eab1532770d54bd0e14c04577bbe90574bf0ce"
 }

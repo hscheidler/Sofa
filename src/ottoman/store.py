@@ -119,7 +119,17 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
-    _fsync_dir(path.parent)
+    try:
+        _fsync_dir(path.parent)
+    except OSError as exc:
+        # The rename already landed: the target holds the new bytes, only the directory entry may not be durable.
+        # A bare fsync errno carries no file name and is indistinguishable from a write that never applied, so
+        # the caller is told the bytes are in place at this path but the write is not verified durable.
+        # Re-raised as the original class: a handler matching a subclass or a strerror keeps classifying this
+        # failure; an unset strerror reads as unknown, never "None".
+        raise type(exc)(exc.errno,
+                        f"applied but not verified durable: {path} holds the new bytes; "
+                        f"fsync of {path.parent} failed: {exc.strerror or 'unknown error'}") from exc
 
 
 def _atomic_write(path, text):
@@ -205,11 +215,12 @@ class Tracker:
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
         # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
-        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
+        # and reports a mismatch without repairing it. The hash is set on the caller's own state dict, so the
+        # dict create()/update() hand back names the master bytes the state file was written against.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
-        master_sha = _sha256(master_bytes)
-        state_bytes = _atomic_write(self._state_path(iid),
-                                    json.dumps({**state, "master_sha256": master_sha}, indent=2) + "\n")
+        state["master_sha256"] = _sha256(master_bytes)
+        master_sha = state["master_sha256"]
+        state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             # **event is spread before the integrity fields, so an event key that happens to be named
             # master_sha256 or state_sha256 cannot overwrite the hashes of the bytes just written.
@@ -464,6 +475,16 @@ class Tracker:
         front, text = _split_master(path.read_text(encoding="utf-8"))
         return {"key": key, "text": text, **front}
 
+    def memory_delete(self, key):
+        """Delete one memory note; a missing note is a no-op."""
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
     def memory_search(self, *, link=None, include_expired=False, problems=None):
         """Every memory note, with a damaged note named instead of raised.
 
@@ -537,7 +558,9 @@ class Tracker:
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
-                    self._park(iid, path.name)
+                    problem = self._park(iid, path.name)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
