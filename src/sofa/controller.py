@@ -152,7 +152,10 @@ def step_selector(steps, name):
     else:
         labels = [PREFIX+name]
         excluded += [PREFIX+n for n in steps if n != name]
-    return labels, excluded, spec["type"]
+    # Planning queues are work-class-agnostic: an intake item filed as a chore, task or enhancement must
+    # still reach its entry/classification step. Delivery steps keep their issue-type filter.
+    type_ = spec["type"] if spec.get("delivery") or "process" not in spec else None
+    return labels, excluded, type_
 
 
 def ready(repo, env, steps, name, claim=False):

@@ -1541,6 +1541,20 @@ class AccountingTests(unittest.TestCase):
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 
+    def test_planning_selector_accepts_any_issue_type_while_delivery_keeps_its_filter(self):
+        from sofa.controller import step_selector
+
+        planning = {"internal-intake.separate-defects": dict(
+            type="chore", queue="internal-issues", cursor="separate-defects", first=True,
+            process="internal-intake", timeout_seconds=60)}
+        labels, excluded, type_ = step_selector(planning, "internal-intake.separate-defects")
+        self.assertEqual(labels, ["sofa:q-internal-issues"])
+        self.assertIsNone(type_)
+        delivery = {"implement.implement": dict(
+            type="task", queue="ready-for-implementation", cursor="implement", delivery=True,
+            process="implement", timeout_seconds=60)}
+        self.assertEqual(step_selector(delivery, "implement.implement")[2], "task")
+
     def test_a_busy_delivery_model_does_not_starve_the_classifier_slot(self):
         from sofa.controller import Controller
         from sofa.controller import Worker
