@@ -117,6 +117,27 @@ class DispatchShapeGuard(unittest.TestCase):
             # the persisted marker closes the item with the pipeline's default reason.
             store.close.assert_called_once_with("sofa-x", "closed by the planning pipeline")
 
+    def test_the_park_gate_comment_moves_with_the_branch_into_the_helper(self):
+        # C5: the park/gate explanation does not merely survive somewhere in the file - it moves WITH
+        # the dispatch branch into the module-level helper. A move that strands the comment behind in
+        # project(), or drops prose while relocating, fails here; the plain needle check in
+        # test_the_gate_decision_block_stays_in_a_module_level_helper would still pass if the comment
+        # stayed behind.
+        source = _planning_source().read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        helpers = [node for node in tree.body
+                   if isinstance(node, ast.FunctionDef) and node.name == "_project_dispatch"]
+        self.assertEqual(len(helpers), 1, "the dispatch helper must stay module-level")
+        helper = helpers[0]
+        lines = source.splitlines()
+        for needle in ("restate check above judged new",
+                       "never asked the same thing twice",
+                       "The import stays here so the restate-park path never needs the decision module."):
+            self.assertTrue(
+                any(needle in line and helper.lineno <= number + 1 <= helper.end_lineno
+                    for number, line in enumerate(lines)),
+                f"park/gate comment needle not inside _project_dispatch: {needle}")
+
 
 if __name__ == "__main__":
     unittest.main()
