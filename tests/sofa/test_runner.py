@@ -2213,28 +2213,20 @@ class ScopeCheckBundleGuard(unittest.TestCase):
     out-of-scope gate route and the scope-check contract wording stay byte-identical."""
 
     def test_scope_check_step_bundles_the_scope_check_skill(self):
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
+        from sofa.profile import load_profile
 
         p, versions = load_profile(name="sofa")
         self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
         # The rebind keeps the step's inputs and cost band: config/process/process.sofa.yaml:140-141.
         self.assertEqual(p["steps"]["scope-check"]["requires"], ["item", "item.problem"])
         self.assertEqual(p["steps"]["scope-check"]["cost"], "s")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         self.assertEqual(bundle["skill"], "scope-check")
         self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
 
     def test_classify_step_keeps_the_classify_work_items_skill(self):
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="internal-defect", step="classify", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), profile="sofa",
+                         process="internal-defect", step="classify")
         self.assertEqual(bundle["skill"], "classify-work-items")
 
     def test_the_sofa_profile_binds_the_scope_check_skill(self):
@@ -2288,13 +2280,7 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # any classify/severity/risk/cost/priority rating block. Fails while the dedupe-only
         # empty branch at src/sofa/runner.py:156 has not been extended to scope-check,
         # because the classification vocabulary is then appended after that heading.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         self.assertIn("Scope-check", bundle["prompt"])
         for heading in ("Project vocabulary:", "Classify severity", "Classify risk",
                         "Estimate implementation cost", "Derive priority"):
@@ -2305,24 +2291,15 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # still gets no Project vocabulary block) and classify keeps the full classification
         # vocabulary. Fails if the branch is rewritten instead of extended (dedupe loses the
         # exemption) or if classify/classify-indirect are swept into the exemption.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        dedupe = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="internal-intake", step="dedupe", gate_owner="owner")
+        dedupe = _bundle(_planning_settings(131072), "internal-intake", "dedupe", profile="sofa")
         self.assertNotIn("Project vocabulary:", dedupe["prompt"])
-        classify = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                   process="internal-defect", step="classify", gate_owner="owner")
+        classify = _bundle(_planning_settings(131072), "internal-defect", "classify", profile="sofa")
         self.assertIn("Project vocabulary:", classify["prompt"])
         # C2/C6 sensor: classify-indirect keeps classify's full vocabulary. A sweep that adds
         # only classify-indirect to the empty-vocabulary branch of src/sofa/runner.py drops
         # this heading while the dedupe and classify assertions above stay green.
-        indirect = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                   process="imported-refactoring", step="classify-indirect", gate_owner="owner")
+        indirect = _bundle(_planning_settings(131072), profile="sofa",
+                           process="imported-refactoring", step="classify-indirect")
         self.assertIn("Project vocabulary:", indirect["prompt"])
         self.assertIn("dispositions", indirect["prompt"])
         self.assertIn("report_ranks", indirect["prompt"])
@@ -2331,13 +2308,9 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
         # (boolean) and reason (string) beside the common retrospective and hand-over
         # blocks. Fails if the schema gains a key (e.g. evidence) or a field type changes.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import answer_schema, bundle_for_step
+        from sofa.runner import answer_schema
 
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         schema = answer_schema(bundle)
         self.assertEqual(set(schema["properties"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
         self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
@@ -2417,8 +2390,6 @@ class PlannerContextTokenTests(unittest.TestCase):
     def test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused(self):
         from diwan import identity
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -2436,7 +2407,6 @@ class PlannerContextTokenTests(unittest.TestCase):
                 with self.assertRaisesRegex(Refused, "alias-no-window"):
                     project_config.context_tokens("alias-no-window")
 
-        p, versions = load_profile()
         settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
                         copilot_variants={},
                         budget_classes={name: dict(tokens=1024, usd=0)
@@ -2444,9 +2414,7 @@ class PlannerContextTokenTests(unittest.TestCase):
                         host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                          min_free_disk_bytes=0),
                         step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
-        bundle = bundle_for_step(settings, p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
         self.assertEqual(identity({**route, "context_tokens": 1}), identity({**route, "context_tokens": 2}))
@@ -2459,8 +2427,6 @@ class ContextTokensGuard(unittest.TestCase):
         # settings, never from the step token budget; the value stays outside the route identity; an alias
         # without a positive integer entry is refused by name before the ledger admits a run.
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -2478,7 +2444,6 @@ class ContextTokensGuard(unittest.TestCase):
                     with self.assertRaisesRegex(Refused, alias):
                         project_config.context_tokens(alias)
 
-        p, versions = load_profile()
         settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
                         copilot_variants={},
                         budget_classes={name: dict(tokens=1024, usd=0)
@@ -2486,9 +2451,7 @@ class ContextTokensGuard(unittest.TestCase):
                         host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                          min_free_disk_bytes=0),
                         step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
-        bundle = bundle_for_step(settings, p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
         self.assertNotEqual(route["context_tokens"], 1024)  # 1024 is this test's budget['tokens']
@@ -2539,15 +2502,9 @@ class PlannerContextTokenRefusalTests(unittest.TestCase):
     def test_a_non_positive_settings_window_is_refused_by_the_route_builder(self):
         # Guard for the runner branch: settings carrying a bad context_tokens are a Refused naming the value,
         # so a caller outside plan() cannot put a bogus window on the strata route.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile()
         for bad in (0, -5, True, "131072", 1.5):
             with self.subTest(context_tokens=bad), self.assertRaisesRegex(Refused, "positive integer"):
-                bundle_for_step(_planning_settings(bad), p, versions, "fixture",
-                                lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+                _bundle(_planning_settings(bad), "imported-refactoring", "plan-tasks")
 
 
 class PlannerSettingsContextTokensTests(unittest.TestCase):
@@ -2555,9 +2512,7 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
     # planner-timing.json's entry for op["model"], so dropping that hop leaves the route without one.
     def test_planner_settings_carry_the_alias_window_onto_the_strata_route(self):
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
         from sofa.project_planner import planner_settings
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -2570,10 +2525,7 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
                 with self.assertRaisesRegex(Refused, "alias-missing"):
                     planner_settings({"model": "alias-missing", "timeout": 600})
                 settings = planner_settings({"model": "alias-a", "timeout": 600})
-                p, versions = load_profile()
-                bundle = bundle_for_step(settings, p, versions, "fixture",
-                                         lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                         process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+                bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
 
@@ -2738,6 +2690,72 @@ def _planning_settings(context_tokens):
                 host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                  min_free_disk_bytes=0),
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+
+
+def _bundle(settings, process, step, gate_owner="owner", profile=None):
+    """One step bundle for a guard case, built from a profile this call reloads.
+
+    Every call re-reads the profile and returns a fresh bundle: no cache and no module-level state, so a
+    later case cannot inherit a bundle an earlier case mutated. ``profile=None`` keeps the loader's own
+    default, which is the profile each converted site asked for before this helper existed.
+    """
+    from sofa.profile import ROOT, load_profile, resource
+    from sofa.runner import bundle_for_step
+    p, versions = load_profile() if profile is None else load_profile(name=profile)
+    return bundle_for_step(settings, p, versions, "fixture",
+                           lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                           process=process, step=step, gate_owner=gate_owner)
+
+
+class BundleSiteGuard(unittest.TestCase):
+    """protect-tests guard for C1: the converted sites keep one shared pinned-loader lambda.
+
+    Wrong change caught: a site reverts to an inline bundle_for_step(...) carrying its own
+    pinned-loader lambda, or the helper disappears, so the lambda count rises above 1 and the
+    six sites no longer share the one pinned loader.
+    """
+
+    def test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper(self):
+        text = Path(__file__).read_text(encoding="utf-8")
+        # Needles are concatenated so this guard's own source never matches them.
+        needle_lambda = ("lambda name: resource(ROOT, name)" + ".read_bytes()"
+                         + ".decode(\"utf-8-sig\")")
+        self.assertEqual(text.count(needle_lambda), 1)
+        self.assertEqual(text.count("def _bundle" + "("), 1)
+        self.assertGreaterEqual(text.count("_bundle" + "("), 12)
+
+
+class BundleFreshnessGuard(unittest.TestCase):
+    """protect-tests guard for C7: the helper reloads the profile and returns a fresh bundle per
+    call, with no module-level cache or shared mutable state.
+
+    Wrong change caught: a cache in _bundle, so every caller receives the same dict and one
+    case's mutation leaks into every later case.
+    """
+
+    def test_the_bundle_helper_returns_a_fresh_bundle_on_every_call(self):
+        first = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        first["skill"] = "mutated-marker"
+        second = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        self.assertIsNot(second, first)
+        self.assertEqual(second["skill"], "plan-and-tasks")
+        self.assertIsNot(second["routes"][0], first["routes"][0])
+
+
+class BundleSignatureGuard(unittest.TestCase):
+    """protect-tests guard for C8: the change touches tests/sofa/test_runner.py only, so the
+    runner helper keeps its exact signature.
+
+    Wrong change caught: bundle_for_step's parameter list is edited, breaking the helper's
+    positional call contract and the promised unchanged runner boundary.
+    """
+
+    def test_bundle_for_step_keeps_its_runner_signature(self):
+        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "def bundle_for_step(settings, p, versions, version, pinned, process, step, "
+            "gate_owner):", source)
 
 
 class TestPlanning(unittest.TestCase):
