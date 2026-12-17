@@ -2370,7 +2370,7 @@ class Worker:
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
-                       and not self.pending_guard(g, inventory)]
+                       and not self.pending_guard(g, inventory, tree)]
             if unknown:
                 permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
                              or "none declared")
@@ -2589,12 +2589,13 @@ class Worker:
         return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
 
     @staticmethod
-    def pending_guard(guard, inventory):
-        """A guard that names a case in a module which does not collect yet — its own new test imports production
-        code the implement step has not written. The case cannot be in the inventory until implement lands, so
-        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder).
-        Match by the case's module or the guard's own test path, so a guard naming the production path is still
-        recognised."""
+    def pending_guard(guard, inventory, tree=None):
+        """A guard that names a case in a module which does not collect yet - its own new test imports production
+        code the implement step has not written, or defines the case class conditionally on the new symbol. The
+        case cannot be in the inventory until implement lands, so the unknown-case check must not refuse it
+        (unittest reports an entirely unimportable module as a ``_FailedTest`` placeholder). A partially
+        collected module is still pending when the named class and method are literally defined in the test file.
+        """
         case = str((guard or {}).get("case") or "")
         module = case.rsplit(".", 2)[0] if case.count(".") >= 2 else ""
         path = str((guard or {}).get("path") or "")
@@ -2603,6 +2604,16 @@ class Worker:
             if not entry.startswith("unittest.loader._FailedTest."):
                 continue
             if (module and entry.endswith("." + module)) or (stem and entry.rsplit(".", 1)[-1] == stem):
+                return True
+        if tree is not None and path.endswith(".py") and case.count(".") >= 2:
+            fp = Path(tree) / touchpoint_path(path)
+            class_name, method_name = case.split(".")[-2:]
+            try:
+                source = fp.read_text(encoding="utf-8", errors="replace") if fp.is_file() else ""
+            except _READ_ERRORS:
+                source = ""
+            if (re.search(r"\bclass\s+" + re.escape(class_name) + r"\b", source)
+                    and re.search(r"\bdef\s+" + re.escape(method_name) + r"\b", source)):
                 return True
         return False
 

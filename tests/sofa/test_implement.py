@@ -855,6 +855,20 @@ class StepTests(unittest.TestCase):
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_other.py"}, inventory))
         self.assertFalse(w.pending_guard({"path": ""}, inventory))
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, []))
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_cond.py").write_text(
+                "class ReuseCase:\n    def test_reuse(self):\n        pass\n\n"
+                "if _READY:\n    class CountDriftCase:\n        def test_quoted_count(self):\n            pass\n",
+                encoding="utf-8")
+            partial = ["tests.sofa.test_cond.ReuseCase.test_reuse"]
+            self.assertTrue(w.pending_guard(
+                {"path": "tests/sofa/test_cond.py",
+                 "case": "tests.sofa.test_cond.CountDriftCase.test_quoted_count"}, partial, tree))
+            self.assertFalse(w.pending_guard(
+                {"path": "tests/sofa/test_cond.py",
+                 "case": "tests.sofa.test_cond.CountDriftCase.test_typo"}, partial, tree))
 
     def test_a_protection_correction_returns_to_the_protection_step(self):
         w = worker()

@@ -131,3 +131,98 @@ class ScanGuards(unittest.TestCase):
         for bad in (0, -1, True, "3", None):
             with self.assertRaises(ValueError):
                 scan([_retro(missing="a finding that must not be swallowed")], {}, bad)
+
+    def test_c5_self_improvement_compute_steps_are_bound(self):
+        """c5: planner binds self-improvement compute legs; others stay dropped."""
+        import sys
+        from unittest.mock import patch
+
+        from sofa import project_planner
+
+        profile = {
+            "project": "chufu",
+            "processes": [
+                {"name": "self-improvement", "in": ["internal-enhancements"],
+                 "graph": "scan-retrospectives"},
+                {"name": "internal-intake", "in": None, "graph": "classify"},
+            ],
+            "steps": {"scan-retrospectives": {"mechanism": "compute"},
+                      "classify": {"mechanism": "model"}},
+        }
+        template = {"profile": "chufu",
+                    "processes": ["self-improvement", "internal-intake"]}
+        bindings = project_planner.Bindings(
+            {"timeout": 60}, profile, {}, {}, "stamp", "chufu", "chufu")
+        with patch.object(project_planner, "bindings", return_value=bindings), \
+                patch.object(project_planner, "project_models", return_value={}):
+            emitted = project_planner.steps(
+                None, {"models": {}, "skills": {}}, template)
+        self.assertIn("self-improvement.scan-retrospectives", emitted)
+        spec = emitted["self-improvement.scan-retrospectives"]
+        self.assertEqual(spec["type"], "chore")
+        self.assertEqual(spec["process"], "self-improvement")
+        self.assertEqual(spec["stamp"], "stamp")
+        self.assertGreaterEqual(spec["timeout_seconds"], 600)
+        command = spec["command"]
+        self.assertIsInstance(command, list)
+        # The isolation scan_command() documents: this interpreter with -I, nothing else.
+        self.assertEqual(command[0], sys.executable)
+        self.assertEqual(command[1], "-I")
+        self.assertTrue(str(command[-2]).endswith("self_improvement.py"))
+        self.assertEqual(command[-1], "--scan")
+        # A compute leg is not a queue-served model turn.
+        self.assertNotIn("queue", spec)
+        self.assertNotIn("cursor", spec)
+        # Other producers with a non-string `in` stay dropped.
+        self.assertNotIn("internal-intake.classify", emitted)
+        # The 4x multiplier is pinned apart from the 600s floor: 4*300=1200 > 600.
+        slow = project_planner.Bindings(
+            {"timeout": 300}, profile, {}, {}, "stamp", "chufu", "chufu")
+        with patch.object(project_planner, "bindings", return_value=slow), \
+                patch.object(project_planner, "project_models", return_value={}):
+            slow_emitted = project_planner.steps(
+                None, {"models": {}, "skills": {}}, template)
+        self.assertEqual(
+            slow_emitted["self-improvement.scan-retrospectives"]["timeout_seconds"], 1200)
+        # The carve-out is the list shape the contract names; any other `in` stays
+        # dropped, including self-improvement's own declared input.
+        junk = {**profile, "processes": [{**profile["processes"][0], "in": None},
+                                         profile["processes"][1]]}
+        junk_bindings = project_planner.Bindings(
+            {"timeout": 60}, junk, {}, {}, "stamp", "chufu", "chufu")
+        with patch.object(project_planner, "bindings", return_value=junk_bindings), \
+                patch.object(project_planner, "project_models", return_value={}):
+            junk_emitted = project_planner.steps(
+                None, {"models": {}, "skills": {}}, template)
+        self.assertNotIn("self-improvement.scan-retrospectives", junk_emitted)
+
+    def test_c9_full_suite_sensor_is_discovered_unfiltered(self):
+        """c9: this guard module is discovered unfiltered and stays lint-clean."""
+        import subprocess
+        import sys as _sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        # The full-suite check command (config/process/process.sofa.yaml) discovers
+        # tests -p 'test_*.py' unfiltered; this module must stay inside that set,
+        # otherwise a red guard here stops failing the project check. `unittest
+        # discover` has no --collect-only flag, so the loader is driven in-process:
+        # it loads exactly the modules that check loads and runs none of them.
+        suite = unittest.defaultTestLoader.discover(str(root / "tests"), pattern="test_*.py",
+                                                    top_level_dir=str(root))
+        loaded, pending = [], [suite]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, unittest.TestSuite):
+                pending.extend(node)
+            else:
+                loaded.append(node.id())
+        self.assertIn("tests.sofa.test_self_improvement.ScanGuards."
+                      "test_c5_self_improvement_compute_steps_are_bound", loaded)
+        lint = subprocess.run(
+            [_sys.executable, "-m", "ruff", "check", str(Path(__file__))],
+            cwd=root, capture_output=True, text=True)
+        self.assertEqual(lint.returncode, 0, lint.stdout[-2000:])
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertIn("test_c5_self_improvement_compute_steps_are_bound", source)
+        self.assertIn("self-improvement.scan-retrospectives", source)
