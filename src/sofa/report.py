@@ -29,6 +29,38 @@ def _labels(issue):
     return issue.get("labels") or []
 
 
+_PR_STATES = ("in_review", "gated", "abandoned")
+_PR_SHOWN_MAX = 12
+
+
+def _is_parked(issue):
+    return (issue.get("status") != "closed"
+            and ("sofa:q-failed-work" in _labels(issue)
+                 or _meta(issue).get("next_step") == "parked"))
+
+
+def _pull_requests(issues):
+    """Local PR records only: no forge call, no network. Oldest updated first, capped."""
+    records = []
+    for issue in issues:
+        if issue.get("status") == "closed":
+            continue
+        pr = _meta(issue).get("pull_request")
+        if not isinstance(pr, dict):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        if _is_parked(issue) and state != "abandoned":
+            bucket = "parked_open"
+        elif state in _PR_STATES:
+            bucket = state
+        else:
+            continue
+        records.append({"id": issue.get("id"), "number": pr.get("number"),
+                        "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
+    records.sort(key=lambda r: (not r["updated_at"], r["updated_at"], r["id"] or ""))
+    return records[:_PR_SHOWN_MAX]
+
+
 # A step failure is transient when retrying without operator action is the right response (a provider rate
 # limit, an unavailable deployment, an interrupted turn, a settings reload, or a provider/model answer that
 # did not arrive as the step expected); anything else needs a person.
@@ -324,6 +356,8 @@ def build(store, ledger_path, log_dir, project):
         budget = cached(Path(store.workspace))
     except (AttributeError, OSError):
         budget = None
+    pull_requests = _pull_requests(issues)
+    pr_field: dict[str, object] = {"pull_requests": pull_requests} if pull_requests else {}
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
@@ -348,6 +382,7 @@ def build(store, ledger_path, log_dir, project):
                  "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
+        **pr_field,
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
@@ -404,6 +439,14 @@ def render(data):
                   *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    pull_requests = data.get("pull_requests") or []
+    if pull_requests:
+        lines.append("PULL REQUESTS (open; oldest first)")
+        for pr in pull_requests:
+            lines.append("  %-36s #%s %-11s %s" % (
+                pr.get("id", ""), pr.get("number", "?"), pr.get("state", ""),
+                pr.get("updated_at", "")))
         lines.append("")
     lines += [
         "STEP RUNS",

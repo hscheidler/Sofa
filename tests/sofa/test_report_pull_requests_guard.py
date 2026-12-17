@@ -113,11 +113,21 @@ class PullRequestReportGuards(unittest.TestCase):
              "metadata": {"sofa": {"source": {"path": "internal"}}}},
         ]
         data = build_over(issues)
-        self.assertEqual(data["pull_requests"], [])
+        # c3 pins the payload itself: with no PR metadata the key is absent, so a consumer
+        # that fixes build()'s key set (the dashboard contract test) sees no change at all.
+        self.assertNotIn("pull_requests", data)
         text = report.render(data)
         self.assertNotIn("PULL REQUESTS", text)
         self.assertEqual(data["internal"]["failed_work"], 0)
         self.assertNotIn("sofa-plain", text)
+
+    def test_a_duplicate_close_of_other_class_stays_duplicate(self):
+        """Review guard: a genuine duplicate close on a work_class=other item stays
+        duplicate; the legacy dedupe carve-out applies only to the unique decision."""
+        issue = {"close_reason": "Duplicate: sofa-a",
+                 "metadata": {"sofa": {"work_class": "other",
+                                       "dedupe": {"decision": "duplicate"}}}}
+        self.assertEqual(report.outcome(issue), "duplicate")
 
     def test_report_gains_no_network_call(self):
         """c15: report.py imports no HTTP or forge client: PR state comes from the local
