@@ -8,6 +8,7 @@ to ``implement`` (rework) on its existing worktree; a correction limit parks it 
 """
 
 import hashlib
+import importlib
 import json
 import re
 import shutil
@@ -218,20 +219,24 @@ def reanchor(findings, tree=None, head=None):
 
 class Promoter(Worker):
     def perspectives(self, m):
-        """The review perspectives the task's risk and severity select, and the reviewer cap."""
-        assessment = m.get("assessment") or {}
-        risk = self.risk.get(assessment.get("change_risk"), {})
-        severity = self.severity.get(assessment.get("severity"), {})
-        names = list(dict.fromkeys([*risk.get("review_perspectives", []),
-                                    *severity.get("review_extra_perspectives", [])]))
-        if not names:
-            names = ["review-behavior", "review-test-evidence"]
-        reviewers = min(risk.get("reviewers_max") or 1, severity.get("reviewers_max") or len(names))
-        return names, max(1, reviewers)
+        """The review perspectives the task's risk and severity select, and the reviewer cap.
+
+        A valid risk-audit record for the reviewed head narrows this to its approved subset; without one the
+        profile's risk/severity defaults remain authoritative.
+        """
+        from .improvements import review_perspectives_for
+        policy = {"risk": self.risk, "severity": self.severity}
+        audit = (m.get("impl") or {}).get("risk_audit")
+        head = getattr(self, "_review_head", None)
+        if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
+            audit = None
+        return review_perspectives_for(policy, m.get("assessment") or {}, audit)
 
     def validate(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
+        if step == "risk-audit":
+            return self.risk_audit(task, m)
         if step == REVIEW:
             return self.review(task, m)
         if step == MERGE:
@@ -240,16 +245,37 @@ class Promoter(Worker):
             return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
-    def stale_guards_at_head(self, guards, tree, head):
-        """Mark each guard whose declared mutation preimage is absent at head.
+    def risk_audit(self, task, m):
+        """Verify actual change risk against classification and select the sufficient review subset."""
+        from .improvements import validate_risk_audit
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        head = self.git(tree, "rev-parse", "HEAD")
+        context = dict(self.context(task, m, "risk-audit", tree),
+                       assessment=m.get("assessment") or {},
+                       risk=self.risk, severity=self.severity)
+        out, run = self.model_turn(task, "risk-audit", context, process="validate-and-merge")
+        self.finalize(run, out)
+        audit = validate_risk_audit(self.risk, self.severity, m.get("assessment") or {}, out)
+        audit["head"] = head
+        impl["risk_audit"] = audit
+        self.log("implement.risk_audit", issue=task["id"], head=head,
+                 classified=audit["classified_risk"], actual=audit["change_risk"],
+                 raised=audit["raised"], perspectives=audit["perspectives"], reviewers=audit["reviewers"])
+        if audit["raised"]:
+            self.log("implement.risk_raised", issue=task["id"], classified=audit["classified_risk"],
+                     actual=audit["change_risk"], reason=audit["rationale"][:300])
+        return self.project_validate(task, m, REVIEW)
 
-        A guard is a regression sensor, and its ``mutation`` declares the wrong change that must make the
-        guard's case fail. The preimage is a literal of the file that mutation edits, so a change which already
-        rewrote that literal leaves the declared wrong change unapplicable: the guard is stale against this head
-        and a reader must be told which head it was declared at, plus the head text to copy, instead of reading
-        the guard as a live sensor. An absent or unreadable file cannot hold the preimage either, so it is stale
-        too with its own note. A guard with no executable {path,old,new} mutation carries nothing to check here.
+    def stale_guards_at_head(self, guards, tree, head, proofs=()):
+        """Mark each guard whose declared optional mutation preimage is absent at head.
+
+        A guard whose deterministic differential proof passed is live regardless of an optional textual
+        mutation; a stale fast path is ignored, not presented as a stale sensor. Without a passing proof
+        an absent/unreadable preimage is still annotated with the head text for a reader.
         """
+        proven = {(str(p.get("case") or ""), str(p.get("criterion") or ""))
+                  for p in (proofs or []) if isinstance(p, dict) and p.get("proof") == "pass"}
         annotated = []
         for guard in guards or []:
             if not isinstance(guard, dict):
@@ -258,6 +284,9 @@ class Promoter(Worker):
             guard = dict(guard)
             for key in ("stale", "head_excerpt", "stale_against"):
                 guard.pop(key, None)
+            if (str(guard.get("case") or ""), str(guard.get("criterion") or "")) in proven:
+                annotated.append(guard)
+                continue
             mutation = guard.get("mutation")
             raw = mutation.get("path") if isinstance(mutation, dict) else None
             old = mutation.get("old") if isinstance(mutation, dict) else None
@@ -289,11 +318,21 @@ class Promoter(Worker):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
-        names, _reviewers = self.perspectives(m)
+        if isinstance(previous, dict):
+            # A stored open entry that is not a record (a legacy null or scalar) proves no approved
+            # severity. Drop such entries once here so the prompt, convergence and the operator-approval
+            # lapse check all treat that signature as unapproved instead of ranking against an empty dict.
+            for stale_key in ("open", "findings"):
+                if isinstance(previous.get(stale_key), dict):
+                    previous = {**previous, stale_key: {k: v for k, v in previous[stale_key].items()
+                                                       if isinstance(v, dict)}}
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        self._review_head = head
+        names, _reviewers = self.perspectives(m)
         if impl.get("guards"):
             # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
-            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head)
+            impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
+                                                       impl.get("guard_proofs") or [])
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -326,12 +365,42 @@ class Promoter(Worker):
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
                        previous_findings=reanchor(previous_open, tree, head))
+        # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
+        # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
+        # at the first unfinished perspective instead of paying for the finished ones again.
+        from . import carry
+        review_key = carry.input_key(
+            REVIEW, head=head, base=base, names=list(names),
+            checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True),
+            # A same-head rework round has no new commit, so corrections is the input that tells this
+            # round apart from the one it corrects; without it the pre-rework verdicts are replayed.
+            corrections=json.dumps(impl.get("corrections", 0), sort_keys=True, default=str))
+        carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
+            raw = carried.get(name)
+            if isinstance(raw, str):
+                try:
+                    saved = json.loads(raw)
+                except (TypeError, ValueError):
+                    saved = None
+                # Only a report that carries a verdict is a finished perspective. A verdict-less
+                # saved value would let the merged set look complete and a review write a verdicts
+                # map containing None, so it is re-run like a missing one.
+                if isinstance(saved, dict) and saved.get("verdict"):
+                    reports[name] = saved
+                    continue
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
+            if hasattr(self.store, "update"):
+                try:
+                    carry.put(self.store, task, REVIEW, review_key, name, json.dumps(out), cap=200000)
+                except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
+                    self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
+                             error=str(exc)[:200])
         decision, in_scope, out_of_scope = self.decide(reports, names)
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
@@ -349,7 +418,7 @@ class Promoter(Worker):
             # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
             # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
             # stricter of the two makes that explicit and never drops an adjustment decide() applied.
-            rerouted = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            rerouted = self.route_review(in_scope, {n: reports[n].get("verdict") for n in names})
             decision = self.stricter(decision, rerouted)
         if m.get("operator_merge_approved") and decision != "accept":
             # The operator already approved merging this task as-is through a review gate. Subsequent
@@ -361,7 +430,7 @@ class Promoter(Worker):
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
-        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
+        follow_ups = [self.record_observation(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
@@ -369,7 +438,14 @@ class Promoter(Worker):
                                           base_probes=base_probes)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
-        self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
+        number = (impl.get("pull_request") or {}).get("number")
+        posted_key = impl.get("review_posted_key")
+        # Round identity is the carry key, not the head: a same-head rework round has a new key,
+        # so the prior round's posted marker cannot shield this round's crash window.
+        impl["review_pending_key"] = review_key
+        if number and posted_key != review_key:
+            if self.comment(number, self.review_report(m, decision)):
+                impl["review_posted_key"] = review_key
         if decision == "accept":
             # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates
             # are RFC 7386 merge patches, so dropping the key in Python would leave the stored stale value behind
@@ -514,16 +590,23 @@ class Promoter(Worker):
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
+        """Post a review comment and report whether the forge accepted it.
+
+        The caller records the round as announced only on True: a failed send must stay owed on the next
+        attempt instead of the marker suppressing the retry.
+        """
         if not number:
-            return
+            return False
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):
-            return
+            return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 30)
+                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
+            return False
+        return True
 
     def followup_title(self, finding, task):
         """A concise, human-understandable title: what the item asks for (the fix) or what is wrong (the
@@ -582,10 +665,27 @@ class Promoter(Worker):
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
 
+    def record_observation(self, task, m, key, finding):
+        """Record an out-of-scope observation in the cited source file's memory.
+
+        Real Ottoman stores carry file-scoped observation notes; lightweight test doubles without the memory
+        API keep the legacy follow-up filing path so the review projection remains testable.
+        """
+        from .improvements import record_review_finding
+        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+            return self.file_followup(task, m, key, finding)
+        observation = record_review_finding(self.store, task, finding, key=key)
+        if observation is None:
+            return self.file_followup(task, m, key, finding)
+        self.log("review.observation_recorded", issue=task["id"], path=observation["path"],
+                 observation=observation["id"])
+        return {"id": "observation:" + observation["id"], "title": observation.get("scenario", "")[:120]}
+
     def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
+        from .project import declared_profile
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -595,8 +695,11 @@ class Promoter(Worker):
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
         _, template, _ = load_workflow(self.repo)
-        source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
-                  or {}).get("path") or "internal"
+        # A template that declares neither `profile` nor `planner` is refused here, before any profile is
+        # loaded; a non-mapping template is refused the same way, not left to raise AttributeError. The
+        # normalization is project.declared_profile's, so this call site and `sofa file` cannot drift apart.
+        name = declared_profile(template)
+        source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
         need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
              "review has no reviewed 40-character base commit: " + repr(base))
@@ -665,11 +768,12 @@ class Promoter(Worker):
         DECISIONS: accept < polish < rework < gate."""
         return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
 
-    def route(self, in_scope, verdicts):
+    def route_review(self, in_scope, verdicts):
         """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
         or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
         mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
-        gate the change after the route split."""
+        gate the change after the route split. This must not be named `route`: Worker.route(step, meta) selects
+        the model route model_turn calls before inference."""
         open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
         if "blocked" in verdicts or "critical" in open_severities:
@@ -729,7 +833,7 @@ class Promoter(Worker):
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
         verdicts = {reports[n].get("verdict") for n in names}
-        return self.route(in_scope, verdicts), in_scope, out_of_scope
+        return self.route_review(in_scope, verdicts), in_scope, out_of_scope
 
     def scope_by_base(self, findings, base):
         """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
@@ -1224,7 +1328,7 @@ class Promoter(Worker):
                     and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
             self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
             return self.project_validate(task, m, MERGE)
-        return self.project_validate(task, m, REVIEW)
+        return self.project_validate(task, m, "risk-audit")
 
     def merge_main_after_resolution(self, tree, paths):
         """Complete the real merge with origin/main after the resolver committed its resolution.
@@ -1465,7 +1569,7 @@ class Promoter(Worker):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
+                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -1480,7 +1584,7 @@ class Promoter(Worker):
         try:
             local_json(self.api(remote) + f"/pulls/{number}/merge",
                        {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 60, allow_empty=True)
+                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
@@ -1495,15 +1599,108 @@ class Promoter(Worker):
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True
 
+    def store_commit_helper(self):
+        """The store-commit helper when this revision ships it, else None.
+
+        A revision with no helper keeps today's behaviour. A helper that exists but fails
+        to import disables the recovery, so that condition is logged under its own event
+        instead of being reported as an ordinary merge divergence.
+        """
+        try:
+            return importlib.import_module(".store_commit", __package__)
+        except ModuleNotFoundError as exc:
+            if str(exc.name or "").endswith("store_commit"):
+                return None
+            self.log("merge.store_helper_import_failed", error=str(exc))
+            return None
+        except ImportError as exc:
+            self.log("merge.store_helper_import_failed", error=str(exc))
+            return None
+
+    def store_only_ahead(self, helper):
+        """Whether every local path ahead of origin/main is inside store_commit.SCOPE.
+
+        The probe is conservative: no helper, no scope, no commits or an unreadable git
+        answer all return False, so a real divergence keeps today's failure path. Rename
+        detection is disabled so a move out of scope still lists its source path.
+        """
+        scope = getattr(helper, "SCOPE", None)
+        if not scope:
+            return False
+        try:
+            # Count commits rather than formatting an empty log line: `--format=` prints a
+            # whitespace-only line per commit, which a strip() would read as no commits ahead.
+            ahead = str(self.git(self.repo, "rev-list", "--count", "origin/main..HEAD")).strip()
+            if not ahead.isdigit() or int(ahead) == 0:
+                return False
+            # Three-dot diffs against the merge base: a two-dot diff also lists origin/main's
+            # own changes, so merged non-store work would block the store-only recovery.
+            listing = self.git(self.repo, "diff", "--name-only", "--no-renames", "origin/main...HEAD")
+        except Refused:
+            return False
+        paths = [line.strip() for line in str(listing).splitlines() if line.strip()]
+        if not paths:
+            return False
+
+        def inside(path):
+            for prefix in scope:
+                prefix = str(prefix)
+                if path == prefix or path.startswith(prefix.rstrip("/") + "/"):
+                    return True
+            return False
+
+        return all(inside(path) for path in paths)
+
+    def rebase_in_progress(self):
+        """Whether the checkout carries a stopped rebase from a failed sync."""
+        for name in ("rebase-merge", "rebase-apply"):
+            try:
+                path = self.git(self.repo, "rev-parse", "--git-path", name)
+            except Refused:
+                continue
+            if not path:
+                continue
+            # git answers --git-path relative to its own working directory (the checkout root), while
+            # Path.exists() resolves against the process CWD: anchor a relative answer to the checkout, else
+            # the abort hint is silently dropped whenever the process runs outside the project checkout.
+            resolved = Path(path)
+            if not resolved.is_absolute():
+                resolved = Path(self.repo) / resolved
+            if resolved.exists():
+                return True
+        return False
+
     def refresh_main(self):
         """Fast-forward the project checkout so the next task's worktree branches from the merged revision."""
-        for args in (("-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main"),
-                     ("merge", "--ff-only", "origin/main")):
-            try:
-                self.git(self.repo, *args)
-            except Refused as exc:
-                self.log("merge.main_refresh_failed", error=str(exc))
-                return
+        try:
+            self.git(self.repo, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        except Refused as exc:
+            self.log("merge.main_refresh_failed", error=str(exc))
+            return
+        try:
+            self.git(self.repo, "merge", "--ff-only", "origin/main")
+            return
+        except Refused as exc:
+            helper = self.store_commit_helper()
+            if helper is not None and self.store_only_ahead(helper):
+                sync = getattr(helper, "sync", None)
+                if sync is not None:
+                    try:
+                        sync(self.repo)
+                    except Exception as sync_exc:
+                        note = str(sync_exc)
+                        if self.rebase_in_progress():
+                            note += " (rebase in progress: run git rebase --abort)"
+                        self.log("merge.main_refresh_failed", error=note)
+                        return
+                    try:
+                        self.git(self.repo, "merge", "--ff-only", "origin/main")
+                        return
+                    except Refused as retry_exc:
+                        self.log("merge.main_refresh_failed", error=str(retry_exc))
+                        return
+            self.log("merge.main_refresh_failed", error=str(exc))
+            return
 
     def test_inventory_revision(self, tree):
         """The revision `test_inventory` collected from: the head the task tree holds.

@@ -7,6 +7,7 @@ typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ottoman import IssueError, Tracker
@@ -22,6 +23,51 @@ def _sofa_meta(row):
     metadata = row.get("metadata") if isinstance(row, dict) else None
     sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
     return sofa if isinstance(sofa, dict) else {}
+
+
+# A stamp the parser rejects is read on every ready scan, so reporting it on each read would flood the
+# activity log: one record per item and stamp, bounded so a store of broken stamps cannot grow it.
+_REPORTED_STAMPS: set = set()
+_REPORTED_STAMPS_CAP = 256
+
+
+def _report_unreadable(row, stamp):
+    """Name one rejected ``retry_due`` through the activity log, once per item and stamp."""
+    issue = row.get("id") if isinstance(row, dict) else None
+    key = (issue, stamp)
+    if key in _REPORTED_STAMPS:
+        return
+    if len(_REPORTED_STAMPS) >= _REPORTED_STAMPS_CAP:
+        _REPORTED_STAMPS.clear()
+    _REPORTED_STAMPS.add(key)
+    from .activity import activity
+    activity("retry_due.unreadable", issue=issue, stamp=stamp[:64])
+
+
+def retry_due(row):
+    """When an item's durable backoff ends, or None when it carries no stamp.
+
+    ``metadata.sofa.retry_due`` is stored state, so a restarted controller — which builds a fresh Store over
+    the same workspace — keeps the backoff instead of resetting it and claiming an item early. A stamp that
+    cannot be parsed is not evidence of a backoff: read it as none and name it once, because failing closed
+    would leave a hand-edited or truncated item unclaimable forever with nothing saying why.
+    """
+    stamp = _sofa_meta(row).get("retry_due")
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    text = stamp[:-1] + "+00:00" if stamp.endswith("Z") else stamp
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        _report_unreadable(row, stamp)
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def backing_off(row, now):
+    """Whether a stored retry_due still lies ahead of `now`; a missing or elapsed stamp is claimable."""
+    due = retry_due(row)
+    return due is not None and due > now
 
 
 def issue_parent(row):
@@ -345,13 +391,16 @@ class Store:
 
     def ready_from(self, records, *, labels=(), exclude=(), type=None):
         """The ready rows for one selector, from preloaded `records`: the same filter as `_ready` (open,
-        unassigned, the required labels, no excluded label, and no open `blocks` prerequisite)."""
+        unassigned, the required labels, no excluded label, no open `blocks` prerequisite, and no stored backoff
+        whose ``retry_due`` is still ahead)."""
         wanted, excluded = set(labels), set(exclude)
+        now = datetime.now(timezone.utc)
         by_id = {r["id"]: r for r in records}
         candidates = [r for r in records
                       if r.get("status") == "open" and not r.get("assignee")
                       and (type is None or r.get("type") == type)
-                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))]
+                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))
+                      and not backing_off(r, now)]
         return [r for r in candidates if all(
             edge.get("type") != "blocks"
             or by_id.get(edge["target"], {"status": "closed"}).get("status") == "closed"
@@ -417,6 +466,13 @@ class Store:
         """The notes whose graph links name `link` (the outgoing edges' reverse)."""
         return [{"key": note["key"], "text": note["text"], "links": list(note.get("links") or [])}
                 for note in self.tracker.memory_search(link=link)]
+
+    def memory_put(self, key, text, *, source=(), links=()):
+        return self.tracker.memory_put(key, text, source=source, links=links)
+
+    def forget_memory(self, key):
+        """Remove one memory note (for example an empty file-observation note)."""
+        return self.tracker.memory_delete(key)
 
     # --- step projection -----------------------------------------------------------------
     def project_step(self, item, run, actor, trace, pin, output):
