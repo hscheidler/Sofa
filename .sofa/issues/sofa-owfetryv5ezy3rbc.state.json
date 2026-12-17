@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-owfetryv5ezy3rbc",
-  "rev": 30,
+  "rev": 36,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:deferred:internal-defect.classify:2",
-    "sofa:next-define-done"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T14:12:51Z",
+  "updated": "2026-12-15T17:30:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -38,11 +38,13 @@
         "44d5c167f1fb4acaa1c593eee039ebac",
         "3e7b0968958c4e81b81f05bbafb5b007",
         "4f6819c38eaa47688ec34acb176a8c0f",
-        "b6dbb3ee21a74706b6706f633926ae97"
+        "b6dbb3ee21a74706b6706f633926ae97",
+        "c16b71e038f24c7b8b883c1dcc8ed8a6",
+        "11e51c9ae2b54284af9e4acec9d7cae1"
       ],
-      "last_step_run": "b91e87a4f85a4516b086c9a09e3f7536",
-      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
-      "next_step": "define-done",
+      "last_step_run": "feb6ab2d429446f18190c076f3a24fbb",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Shared idiom confirmed at src/sofa/project.py:76-88: create() then conditional corrective store.update() digest. tests/sofa/test_project_file.py:35-48 pins digest == sha256(stored body). Item's alarm.py absent at this revision: `find . -name alarm.py` and `find / -name alarm.py` returned nothing; `grep -rn alarm src/sofa` hits runner.py only. Candidate sofa-zik53d74o7aq6yy4 asks to build an alarm subsystem (severity, channels, silence); different work, different fix. Candidates sofa-i2wvnpiur5h7gc2j (controller notes/metadata RMW), sofa-spcrepkntj2bdbhm / sofa-vf5nmg5yvlqluwwp / sofa-jyvvbaxgsde6nqca / sofa-arcoq7lqqwvtksp6 (ottoman fsync, hash consumers), sofa-qlepp77dop25ytjw (initialize_config two-write) all are crash/atomicity defects in other components; same class of cause, different required fix. No item proposes hardening file_issue's two-write window or dedupe re-checking metadata.sofa.source. Unverified: alarm.py create/dedupe path at reporter's revision; runner.py:152 dedupe compares wording only, runner.py:471 refuses records lacking entry_sha256.",
@@ -206,7 +208,115 @@
           "at": "2026-12-13T13:17:06.250017+00:00"
         }
       ],
-      "operator_answer": "No branch needed: src/sofa/alarm.py and tests/sofa/test_alarm_trusted_record_idiom.py are on main (the alarm feature merged); read them at the current revision. Classify as assessed."
+      "operator_answer": "No branch needed: src/sofa/alarm.py and tests/sofa/test_alarm_trusted_record_idiom.py are on main (the alarm feature merged); read them at the current revision. Classify as assessed.",
+      "design": "Chosen: digest the body exactly as the store will persist it, before the single create write. Store rule is `body.strip()` in `_dump_master` (src/ottoman/store.py:56); create does one atomic master+state write (src/ottoman/store.py:130-133,140-158). file_issue today digests raw input (src/sofa/project.py:78) then re-reads and conditionally corrects (src/sofa/project.py:81-88) \u2014 two writes, crash window between them. Fix: one shared `stored_digest(body)` helper (normalize with strip, then sha256) used by file_issue and promote.file_followup (src/sofa/promote.py:257-292, digest at :281); pass normalized body and matching digest to store.create; delete read-back and corrective store.update.\nRejected A: make dedupe re-verify/re-correct metadata.sofa.source \u2014 dedupe path exists only in item's absent alarm.py; does not close first-write window; keeps two writes.\nRejected B: document manual metadata repair \u2014 leaves a persisted trusted record dispatch refuses (src/sofa/runner.py:466-471), violates item contract.\nRejected C: normalize inside ottoman create and return the stored body \u2014 changes every store caller and the on-disk writer's contract; blast radius wider than needed.\nBoundaries unchanged: file_issue signature and return dict; metadata.sofa.source shape {path,revision,entry_sha256}; label sofa:q-internal-issues; intake identity refusal src/sofa/intake.py:86-89; runner refusal src/sofa/runner.py:471; no new dependency; event emission ordering is out of scope (no alarm.raised in this checkout).\nUnresolved: src/sofa/alarm.py and tests/sofa/test_alarm_trusted_record_idiom.py are absent at HEAD 61d8ccfac despite the approved operator answer; origin/sofa/task-sofa-owfetryv5ezy3rbc and base cca3c939 absent (git rev-parse/git cat-file failed). Alarm portion of C5 cannot be designed or checked here; shared helper keeps it applicable.\nRisk high: persisted metadata contract, several files (project.py, promote.py), thin coverage (only steady-state test). Cost s: three touchpoints, no API change.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_alarm_trusted_record_idiom.py::InterruptedAlarmCreateDigestTest::test_interrupted_create_leaves_digest_matching_stored_body (absent at HEAD 61d8ccfac; plan port to tests/sofa/test_project_file.py)",
+          "check": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description)",
+          "expected": "stored record digest equals sha256 of stored (whitespace-stripped) body; no corrective second write needed",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py:30-48 (exists, green now)",
+          "check": "test: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
+          "expected": "file_issue saves description 'Body text with a trailing newline' and entry_sha256 == sha256(stored description); passes before and after",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new test in tests/sofa/test_project_file.py; instrument Store.update to record calls",
+          "check": "test: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write",
+          "expected": "one write, digest of stripped body; corrective update path at src/sofa/project.py:86-88 not taken",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new test beside tests/sofa/test_project_file.py; src/sofa/promote.py:257-292",
+          "check": "test: Promote.file_followup persisted record digest == sha256(stored description)",
+          "expected": "review-finding body digest matches stored body, same helper as file_issue",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/alarm.py absent at HEAD; item lines :88-105,:120-125 unverifiable",
+          "check": "test: alarm create crash window and dedupe never repairing metadata.sofa.source (blocked: no code to bind)",
+          "expected": "alarm create uses shared digest helper and dedupe re-verifies metadata.sofa.source",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/intake.py:86-89; src/sofa/runner.py:466-471",
+          "check": "test: import_records with mismatched entry_sha256 raises ValueError; runner refuses record missing entry_sha256",
+          "expected": "dispatch and intake still refuse a mismatched or digest-less trusted record",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff --stat",
+          "check": "git diff: single create write, no read-back plus store.update in create path; no new dependency",
+          "expected": "diff removes src/sofa/project.py:81-88 read-back/corrective update; adds one normalization helper",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C7"
+          ],
+          "depends_on": [],
+          "description": "Add stored_digest(body) to src/sofa/project.py: namespace the body exactly as the store persists it (body.strip(), src/ottoman/store.py:56), then sha256. In file_issue (src/sofa/project.py:62-89) build metadata.sofa.source.entry_sha256 from stored_digest(description) before store.create, compute the digest once, and delete the stored-body read-back plus corrective store.update (src/sofa/project.py:82-88). The single store.create (:80) is the only write. Port the crash-window oracle into tests/sofa/test_project_file.py as a new test: instrument Store.update to fail/record, call file_issue with padded body 'x  \\t\\n', assert store.update was not called and persisted metadata.sofa.source.entry_sha256 == sha256(stored description) from the first write. Keep tests/sofa/test_project_file.py:16-48 untouched and green. Must hold afterwards: digest matches stored body with no second write; file_issue return dict and signature unchanged; no new dependency. If src/sofa/alarm.py is present on the task branch, its create path uses the same stored_digest; if absent, record that C1/C5 stay unexecuted (alarm feature not in tree).",
+          "key": "T1",
+          "title": "Add stored_digest helper and one-write digest in file_issue",
+          "touchpoints": [
+            "src/sofa/project.py:62-89",
+            "tests/sofa/test_project_file.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C4"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "In Promoter.file_followup (src/sofa/promote.py:262-296) compute entry_sha256 from stored_digest(body) using the T1 helper from src/sofa.project, replacing hashlib.sha256(body.encode()) at src/sofa/promote.py:281, so the review-finding record's digest equals sha256 of the stored description. Keep the local hashlib import only where still needed. Add a test beside tests/sofa/test_promote.py that stubs the store create and asserts the persisted metadata.sofa.source.entry_sha256 == sha256(stored body) with no corrective update (FakeStore at tests/sofa/test_promote.py:11-32 needs a create stub). Must hold afterwards: followup idempotency via external_ref unchanged; title, labels, origin metadata unchanged; existing test_promote cases green.",
+          "key": "T2",
+          "title": "Digest stored body in promote.file_followup",
+          "touchpoints": [
+            "src/sofa/promote.py:262-296",
+            "tests/sofa/test_promote.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5",
+            "C6"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Pin the trust guards so a digest repaired by T1 is still the only accepted form. Add tests: import_records raises ValueError on a reused record whose metadata.sofa.source.entry_sha256 differs from the stored record (src/sofa/intake.py:76-85), and the runner's trusted-intake check refuses a record missing entry_sha256 or carrying a body-mismatched one (src/sofa/runner.py:470-471,530-537). Place runner guard in tests/sofa/test_runner.py, intake guard in tests/sofa/test_intake_contract.py or tests/sofa/test_intake.py. No production change expected; if the runner check does not hash the stored body, change nothing and record C5's alarm-side half as unexecuted (src/sofa/alarm.py absent). Must hold afterwards: refusals still name the record, no crash path; existing intake and runner tests green.",
+          "key": "T3",
+          "title": "Guard tests: intake and runner refuse mismatched trusted digests",
+          "touchpoints": [
+            "tests/sofa/test_intake.py",
+            "tests/sofa/test_runner.py",
+            "src/sofa/intake.py:76-85",
+            "src/sofa/runner.py:470-471"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a008d1622829b869b617b31f3ebc8e14",
+        "sofa-3084675eb5836c01c07ad6d2107500b1",
+        "sofa-dfa6b160a2861d63b97bb9d06eb69d98"
+      ]
     }
   },
   "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2/6; no retry charged",

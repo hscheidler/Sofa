@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-v6synokymga3jxen",
-  "rev": 2,
-  "status": "open",
+  "rev": 43,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:8",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T14:21:41Z",
-  "closed": null,
+  "updated": "2026-12-15T12:59:54Z",
+  "closed": {
+    "at": "2026-12-15T12:59:54Z",
+    "reason": "All 1 planned tasks completed (last sofa-653154d143d94c8bf62ac7a5f3862a5d)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +30,172 @@
         "signature": "782b605706cb2bdc4694280e675321f74c3d466eb9aa088a3ef6bc5a4389ae10",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "research_carry": "- `cd /source && wc -l src/sofa/decisions.py && sed -n '50,140p' src/sofa/decisions.py\n</parameter>\n</function >\n<parameter=tool>\ninspect_source\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\narchitecture` -> 329 src/sofa/decisions.py persist(store, task, add=[\"sofa:waiting\"]) else: persist(store, task, add=[\"sofa:q-\" + queue]) def decide(store, waiter, gate_id, action, actor, answer, *, now=None): \"\"\"Operator entry point, not an agent tool. Serialize expiry and manual decisions.\"\"\" now = now or utcnow() need(now.utcoffset() is not None, \"decision clock must be timezone-aware\") with writer(store): item",
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Operator answer (decision sofa-6i5kth7kxe6e3pes, binding) settles route: accept two-phase write, replay self-heal is the repair path, no transaction or startup sweep. Read src/sofa/decisions.py:59-104: decide persists waiter (:95), persists gate (:99), resolve_gate (:100), removes sofa:waiting (:101-102); else branch (:96-97) replays terminal decisions. tick (:107-118) replays any sofa:waiting item with state != \"waiting\" via decide, closing the gate immediately \u2014 reporter's \"gate stays open until deadline expiry\" is false in code. Controller fix 48d52c4 (run tick on 60s timer) is not in this checkout: no decisions.tick import in src/sofa/controller.py; only experiment.py:14 imports tick. Remaining scoped work: replay-after-crash test \u2014 tests/sofa/test_decisions.py holds 5 tests (:32,:40,:48,:66,:80), none cover replay/crash; tests/sofa/test_decision_unwind.py named by item does not exist. Behavior matches the accepted contract, so no defect; new test coverage is a capability request -> enhancement.",
+      "step_runs": [
+        "ab96059ea16d44cc860190644b53a973",
+        "e1d601cf6316443f916aba148315f5db",
+        "3c746d5a1020448b834d18f5d7af8e67",
+        "8ac5d83ede4043d98627fe911a524b00",
+        "0df1720333974bf9a7fc8977bc1bc3e9",
+        "7fc87643d8ee4aca9505336a092e71a0",
+        "6d30ce24e58c4f1587532910c62e54d3",
+        "4a759a7f7e514f3ba359548e2d4326f2",
+        "f963322f1c284e80bfd45389698b3c93"
+      ],
+      "last_step_run": "0f489a9d2dea4c49a9c3899fde277b15",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "decision": {
+        "id": "sofa-6i5kth7kxe6e3pes",
+        "run": "1a40d33344c84b7bacbdd762e1ebdfb6",
+        "owner": "vscode",
+        "question": "Open src/sofa/decisions.py:104-116 and confirm the replay branch closes the gate on the next tick, then ask the owner the deciding question.",
+        "deadline": "2026-12-22T03:58:16+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Confirmed by reading src/sofa/decisions.py:55-121: decide persists the waiter decision first and retains sofa:waiting until the gate is resolved; tick replays terminal decisions by calling decide again with state/actor/answer, which resolves the native gate and removes sofa:waiting. The controller did not invoke decisions.tick at all, so replay/expiry never ran in controller mode; fixed in 48d52c4 to run it on a 60s timer. Policy decision: accept the two-phase write with the replay self-heal; no cross-item transaction or extra startup sweep now. Route this item through normal classification, and add a replay-after-crash test if none exists.",
+        "at": "2026-12-15T04:19:05.638749+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-6i5kth7kxe6e3pes",
+          "run": "1a40d33344c84b7bacbdd762e1ebdfb6",
+          "owner": "vscode",
+          "question": "Open src/sofa/decisions.py:104-116 and confirm the replay branch closes the gate on the next tick, then ask the owner the deciding question.",
+          "deadline": "2026-12-22T03:58:16+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Confirmed by reading src/sofa/decisions.py:55-121: decide persists the waiter decision first and retains sofa:waiting until the gate is resolved; tick replays terminal decisions by calling decide again with state/actor/answer, which resolves the native gate and removes sofa:waiting. The controller did not invoke decisions.tick at all, so replay/expiry never ran in controller mode; fixed in 48d52c4 to run it on a 60s timer. Policy decision: accept the two-phase write with the replay self-heal; no cross-item transaction or extra startup sweep now. Route this item through normal classification, and add a replay-after-crash test if none exists.",
+          "at": "2026-12-15T04:19:05.638749+00:00"
+        }
+      ],
+      "operator_answer": "Confirmed by reading src/sofa/decisions.py:55-121: decide persists the waiter decision first and retains sofa:waiting until the gate is resolved; tick replays terminal decisions by calling decide again with state/actor/answer, which resolves the native gate and removes sofa:waiting. The controller did not invoke decisions.tick at all, so replay/expiry never ran in controller mode; fixed in 48d52c4 to run it on a 60s timer. Policy decision: accept the two-phase write with the replay self-heal; no cross-item transaction or extra startup sweep now. Route this item through normal classification, and add a replay-after-crash test if none exists.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. Checked replay code: `decisions.py:96-97` else-branch accepts terminal replay; `decisions.py:107-118` tick replays waiting-labelled items. Missing coverage confirmed: `tests/sofa/test_decisions.py` tests at :32,:40,:48,:66,:80, none replay/crash. Closest candidates rejected: sofa-vntrm7d4l6cqgln4 (decisions left open when waiter closed/left human-gate; different trigger, repair targets closed item not crash replay); sofa-vf5nmg5yvlqluwwp (store fsync durability, src/ottoman/store.py); sofa-owfetryv5ezy3rbc (alarm entry_sha256 digest); sofa-nk2gmhtqflw5ee2l (inbox consequence text parity). Item asks only for replay-after-crash test; distinct deliverable.",
+        "compared": [
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-ec5m3i2d55yszfhv",
+          "sofa-k7jl6h5u3kynw4rh",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-z44uaorgrpg3vokw",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "problem": "Crash between waiter persist (decisions.py:95) and gate resolve (decisions.py:99-101) leaves decision terminal, native gate open; repair is replay, repair driver not wired in this revision.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Requested work covers new test coverage of decisions.py: replay-after-crash behaviour of decide and tick. That work changes behaviour this project owns and removes no defect. The owner decision accepts this residue; the remaining deliverable is coverage, not a change in another product."
+      },
+      "design": "Chosen: pin accepted two-phase write with replay-after-crash tests in tests/sofa/test_decisions.py; no source change. Files: tests/sofa/test_decisions.py only (new methods, class ManualGateTests). Helper mirrors decide phase 1: open_decision(:19-34), next_step human-gate + persist add sofa:waiting (:50), then hand-apply decide mutations d.update(state/actor/answer/at) + decisions append + labels (:73-94) without gate persist(:100)/resolve_gate(:101)/waiting removal(:102-103). Then tick(:107-118) replay branch(:112-113). Interfaces: decide(:55), tick(:107), persist(planning.py:492), store.resolve_gate(storage.py:190), store.issue(:61). No API change, no third-party dep.\n\nRejected: cross-item transaction (operator sofa-6i5kth7kxe6e3pes rejects; persist writes one item, planning.py:492-497); startup repair sweep (duplicates tick); real SIGKILL subprocess (no hook between :94 and :101, flaky); crash hook in decide (production change for a coverage task).\n\nBoundaries: production behaviour unchanged; writer lock semantics (planning.py:128-133) unchanged; decide/tick signatures unchanged; existing 5 tests and planning_conformance expiry (:179-182) must stay green. Residue accepted: gate open between crash and next tick, bounded by tick cadence (60s after 48d52c4) or gate_seconds.\n\nObserved now at b3cda37 via throwaway script (not committed): residue gate open, tick returned ['approved'], gate closed, sofa:waiting gone, next worktree, decisions 1, second tick []. So the new tests are green-on-arrival pins, not red tests. Reporter claim 'open until deadline expiry' is false: replay closes at first tick (decisions.py:112-113).",
+      "assessment": {
+        "basis": "- reporter claim 'gate stays open until deadline expiry' false in code. `tick` (src/sofa/decisions.py:107-118) replays any sofa:waiting item with state != waiting via decide, closing gate immediately.\n- decide order confirmed: waiter persist :104, gate persist :107, resolve_gate :108, waiting removed :109-110. Replay branch :112-113.\n- no crash/replay test. tests/sofa/test_decisions.py holds 5 tests (:32,:40,:48,:66,:80). File names item's test_decision_unwind.py, absent from tests/sofa/.\n- reporter trust reported-only: structural two-phase write confirmed in code, impact claim contradicted by code.\n- operator decision sofa-6i5kth7kxe6e3pes binding: accept two-phase write plus replay self-heal, no transaction, no startup sweep. Remaining deliverable is test coverage -> enhancement, not defect.\n- 48d52c4 not in checkout: `git cat-file -t 48d52c4` -> not a valid object. No decisions.tick import in src/sofa/controller.py; only src/sofa/experiment.py:14,313 calls tick. Controller wiring out of scope here.\n- severity trivial: one file, test-only, no production behavior change. Cost s: one file, two new methods, no rewrite, no API change.\n- risk low: no public API change, existing suite stays green, local revert.\n- priority normal: operator routed item to normal classification; small, low-risk, unmeasured-free coverage need, backlog rule for unmeasured performance does not apply.\n- scope_changes_cost cleared: operator answer moved atomic write and startup sweep out of this item.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Test-only change. Delete added methods in tests/sofa/test_decisions.py, rerun suite. No data, no consumers, no production artifact touched.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "reported-only",
+        "value": "Coverage pin for operator-accepted crash residue. Guards decide/tick replay contract. No defect removed, no behavior change."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions.py (new ManualGateTests.test_tick_replays_a_decision_a_crash_left_unresolved)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_replays_a_decision_a_crash_left_unresolved",
+          "expected": "pass. After helper leaves residue (waiter decision terminal, gate open, sofa:waiting retained), tick returns one 'approved' result; store.issue(gate_id)['status']=='closed'; 'sofa:waiting' gone; next_step=='worktree'; 'sofa:q-ready-for-implementation' present; len(decisions)==1",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py (new ManualGateTests.test_tick_is_a_noop_after_the_replay)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_is_a_noop_after_the_replay",
+          "expected": "pass. Second tick returns []; gate stays closed; decisions length unchanged",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py:32,40,48,66,80",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
+          "expected": "5 existing tests stay green; new methods add to them, no edits to existing bodies",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:179-182",
+          "check": "tick expiry assertions in planning_conformance",
+          "expected": "unchanged: overdue waiting decision expires via tick; second tick false. Test-only task touches no source",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:335-345",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "lint exit-zero, types exit-zero, full unfiltered suite passed on candidate revision, no new ruff/mypy diagnostic",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py (no decisions.tick import at b3cda37)",
+          "check": "code read: controller mode never calls decisions.tick; operator says fixed in 48d52c4, absent from checkout",
+          "expected": "recorded only. Controller wiring is not this item; green C1 does not prove controller-mode replay",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "Append two methods to class ManualGateTests in tests/sofa/test_decisions.py, no source change. (1) test_tick_replays_a_decision_a_crash_left_unresolved: build waiter via helper (:27-29); open_decision(:19-34); set next_step=\"human-gate\"; persist add sofa:waiting (mirror :50-52). Then hand-apply only decide phase 1 (decisions.py:85-94): d.update(state=\"approved\", actor=\"operator\", answer=\"go\", at=now.isoformat()), append copy to matters decisions list, set next_step=\"worktree\" and labels sofa:q-ready-for-implementation. Stop before gate persist (:99), resolve_gate (:100), waiting removal (:101-102). Assert pre-state: decision state approved, gate status open, sofa:waiting present. Call tick(store); assert one result state \"approved\"; store.issue(gate_id)['status']=='closed'; 'sofa:waiting' not in labels; next_step=='worktree'; 'sofa:q-ready-for-implementation' present; len(decisions)==1. (2) test_tick_is_a_noop_after_the_replay: after above residue, tick once, then assert second tick returns [] (falsy), gate still closed, decisions length unchanged. Pin accepted residue in comment: gate open between crash and next tick, bounded by tick cadence (60s after 48d52c4) or gate_seconds. Do not edit existing test bodies.",
+          "key": "T1",
+          "title": "Pin crash replay: tick closes gate left open by phase-1 crash",
+          "touchpoints": [
+            "tests/sofa/test_decisions.py (ManualGateTests, append two methods)",
+            "src/sofa/decisions.py:107-118 (tick replay branch :112-113, read-only)",
+            "src/sofa/decisions.py:55-104 (decide write order, read-only)",
+            "src/sofa/planning.py:492-497 (persist one item per call, read-only)",
+            "src/sofa/storage.py:190-191 (resolve_gate, read-only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-653154d143d94c8bf62ac7a5f3862a5d"
+      ]
     }
   },
-  "master_sha256": "40a7c9b9755ab38e11ee8575feafeaeefcdbcf45d49155ecc5d289e659c04f1d"
+  "master_sha256": "d3d73d3e8198dcadd308586836c5faedd2a278297c6001fa1e6cc81e7cf25e29",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 7; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 8; no retry charged"
 }

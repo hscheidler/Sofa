@@ -33,7 +33,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertTrue(any(k.endswith("/SKILL.md") for k in versions))
 
     def test_planning_order_declares_served_keys(self):
-        """c1: both shipped profiles load; every `scheduling.planning_order`
+        """Both shipped profiles load; every `scheduling.planning_order`
         entry is a string `proc.step` with `proc` in `processes` and `step`
         in that process graph; no duplicate; nonempty. Red before the
         change: the key is absent and the read fails with `KeyError`."""
@@ -58,29 +58,97 @@ class ProfileTests(unittest.TestCase):
                     seen.add(key)
 
     def test_planning_order_equals_the_served_step_reversal(self):
-        """c8: the declared planning_order equals the exact reverse of
-        today's served emission (project_planner.py:71-131): every planning
-        graph is emitted forward and `reproduce` is emitted last, so the
-        reverse starts with `internal-defect.reproduce`, then
-        validate-and-merge and implement reversed, then the planning groups
-        reversed. The design-sketch order (merge, adversarial-review or
-        reproduce after implement) fails here."""
-        groups = ["internal-intake", "internal-defect", "unreproducible", "enhancement",
-                  "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
+        """The declared planning_order equals the frozen served-emission reversal.
+
+        The oracle is a frozen literal with provenance project_planner.py:71-131:
+        the planning groups are emitted forward and `reproduce` is emitted last,
+        so the served reversal opens with `internal-defect.reproduce`.
+
+        The rule this case enforces is one-directional. A profile-side
+        `planning_order` edit fails here, because the frozen literal does not
+        move with the profile. A planner-side emission change does not fail
+        here -- neither the profile nor the literal changes -- and is caught
+        only when this literal is regenerated from project_planner.py:71-131;
+        pinning the literal to the live emitter is filed as separate work.
+        Deriving the oracle from the same profile graphs was rejected: it
+        compares the profile to a copy of itself and detects nothing, which is
+        the defect this case is written against.
+        """
+        served = {
+            "mvp": [
+                "internal-defect.reproduce",
+                "validate-and-merge.merge",
+                "validate-and-merge.adversarial-review",
+                "implement.referee",
+                "implement.review-prepare",
+                "implement.verify-quality",
+                "implement.verify-done",
+                "implement.check-build",
+                "implement.implement",
+                "implement.protect-tests",
+                "implement.related-tasks",
+                "implement.worktree",
+                "imported-ktlo.plan-tasks",
+                "imported-ktlo.define-done",
+                "imported-ktlo.classify-indirect",
+                "imported-refactoring.plan-tasks",
+                "imported-refactoring.define-done",
+                "imported-refactoring.classify-indirect",
+                "enhancement.plan-tasks",
+                "enhancement.define-done",
+                "enhancement.classify",
+                "unreproducible.diagnostic-coverage",
+                "internal-defect.plan-tasks",
+                "internal-defect.define-done",
+                "internal-defect.classify",
+                "internal-defect.diagnostic-coverage",
+                "internal-intake.dedupe",
+                "internal-intake.separate-defects",
+            ],
+            "sofa": [
+                "internal-defect.reproduce",
+                "validate-and-merge.merge",
+                "validate-and-merge.adversarial-review",
+                "validate-and-merge.risk-audit",
+                "validate-and-merge.merge-conflict",
+                "implement.referee",
+                "implement.review-prepare",
+                "implement.verify-quality",
+                "implement.verify-done",
+                "implement.check-build",
+                "implement.implement",
+                "implement.protect-tests",
+                "implement.related-tasks",
+                "implement.worktree",
+                "imported-ktlo.plan-tasks",
+                "imported-ktlo.define-done",
+                "imported-ktlo.classify-indirect",
+                "imported-ktlo.assess-finding",
+                "imported-refactoring.plan-tasks",
+                "imported-refactoring.define-done",
+                "imported-refactoring.classify-indirect",
+                "enhancement.plan-tasks",
+                "enhancement.define-done",
+                "enhancement.classify",
+                "enhancement.design",
+                "enhancement.scope-check",
+                "enhancement.understand-problem",
+                "unreproducible.diagnostic-coverage",
+                "internal-defect.plan-tasks",
+                "internal-defect.define-done",
+                "internal-defect.classify",
+                "internal-defect.diagnostic-coverage",
+                "internal-defect.bisect-blame",
+                "improvement-review.review-low-value-candidates",
+                "improvement-review.review-file-memory",
+                "internal-intake.dedupe",
+                "internal-intake.separate-defects",
+            ],
+        }
         for name in ("mvp", "sofa"):
             with self.subTest(name=name):
                 p, _ = load_profile(name=name)
-                by_name = {proc["name"]: proc for proc in p["processes"]}
-                emitted = []
-                for proc_name in groups:
-                    graph = [s.strip() for s in by_name[proc_name]["graph"].split("->")]
-                    for step in graph:
-                        if proc_name == "internal-defect" and step == "reproduce":
-                            continue
-                        emitted.append(f"{proc_name}.{step}")
-                emitted.append("internal-defect.reproduce")
-                self.assertEqual(p["scheduling"]["planning_order"],
-                                 list(reversed(emitted)))
+                self.assertEqual(p["scheduling"]["planning_order"], served[name])
 
     def test_planning_order_absent_stays_legal(self):
         """The key is optional: a profile without `scheduling.planning_order`
@@ -744,6 +812,45 @@ class ProfileTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
 
+    ROTATION_PERSPECTIVES = (
+        "review-journey-correctness",
+        "review-journey-recovery",
+        "review-privacy",
+        "review-production-operations",
+        "review-protocol-contract",
+        "review-protocol-resilience",
+        "review-security-access-control",
+        "review-security-attack-surface",
+        "review-security-memory-concurrency",
+        "review-build-supply-chain",
+        "review-release-recovery",
+    )
+
+    def test_sofa_review_skills_bind_the_25_rotation_perspectives(self):
+        """c6: the Sofa profile's review_skills carries the 14 shipped names plus
+        the 11 rotation perspectives, and every one of them resolves to exactly
+        one config/skills/review/<name>/SKILL.md. `load_profile` raises unless
+        every bound name resolves (src/sofa/profile.py:425-441), so reaching the
+        subset assert proves the resolution must-hold; the resolved names are the
+        exact keys the delivery perspectives map derives at src/sofa/runner.py:189
+        (`for k in p["review_skills"]`). Red before the change: the 11 names are
+        absent from review_skills. Guards dropping, mistyping or not appending a
+        rotation name, and the verify-quality checklist / risk-effect
+        perspectives subset rules staying resolvable over the extended set."""
+        p, _ = load_profile(name="sofa")
+        skills = set(p["review_skills"])
+        missing = [name for name in self.ROTATION_PERSPECTIVES if name not in skills]
+        self.assertEqual(
+            missing, [],
+            "review_skills must bind the rotation perspectives; missing: " + ", ".join(missing))
+        self.assertEqual(len(p["review_skills"]), 25)
+        self.assertEqual(sorted(p["review_skills"][:14]), sorted(
+            ["review-behavior", "review-test-evidence", "review-readability",
+             "review-error-handling", "review-component-design", "review-state-resources",
+             "review-data-durability", "review-architecture", "review-api-contract",
+             "review-api-consumer-fit", "review-documentation", "review-performance",
+             "review-security-input-handling", "review-build-reproducibility"]))
+
     def test_validate_and_merge_conflict_route_pins_rework(self):
         """c8-guard: validate-and-merge declares `merge.conflict: rework` and
         the required-route check rejects a profile missing that route. Red
@@ -768,6 +875,108 @@ class ProfileTests(unittest.TestCase):
         del proc["routes"]["merge"]["conflict"]
         with self.assertRaises(ValueError):
             validate_profile(p, voc)
+
+    def test_routed_outcomes_must_be_declared_signals(self):
+        '''A route naming an outcome the step does not declare is rejected with
+        a step- and outcome-named ValueError. The shipped profiles declare
+        `merge` signals [pass, fail]; a `conflict` route on mvp is undeclared
+        and must fail. Red before: validate_profile accepted it.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='mvp')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'validate-and-merge')
+        proc['routes']['merge']['conflict'] = 'rework'
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid merge\.conflict route: merge declares no conflict signal'):
+            validate_profile(p, voc)
+
+    def test_dict_signals_accept_declared_outcome_and_reject_unknown(self):
+        '''verify-done declares a dict of signal groups; a routed outcome in
+        any group's values is accepted, an undeclared one is rejected. The
+        helper unions dict values, so the `integrity` group's `sensors-intact`
+        is a declared outcome.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'sensors-intact': 'rework'}}
+        validate_profile(p, voc)
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid verify-done\.unknown-signal route: verify-done declares no unknown-signal signal'):
+            validate_profile(p, voc)
+
+    def test_step_without_signals_stays_exempt(self):
+        '''A step that declares no `signals` keeps accepting its routes. mvp
+        classify routes `clarification-needed` to the human gate; adding a
+        second undeclared outcome still validates because there is no signal
+        set to check against.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='mvp')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'internal-defect')
+        proc['routes']['classify']['unclassified'] = 'rework'
+        validate_profile(p, voc)
+
+    def test_merge_fail_pin_wins_over_a_declared_signal(self):
+        '''The pinned merge.fail route keeps its reviewed target. merge
+        declares `fail`, so the signals check would accept any target; the pin
+        still rejects human-gate with the existing message.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'validate-and-merge')
+        proc['routes']['merge']['fail'] = 'human-gate'
+        with self.assertRaisesRegex(ValueError, r'invalid merge\.fail route: expected rework'):
+            validate_profile(p, voc)
+
+    def test_malformed_signals_shape_is_rejected(self):
+        '''A bare string `signals` is a shape error naming the step, not a
+        silent exemption: otherwise a routed undeclared outcome would pass.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['verify-done']['signals'] = 'sensors-intact'
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for verify-done: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
+    def test_dict_signal_group_that_is_not_a_list_is_a_shape_error(self):
+        '''A mapping whose group value is a scalar is a shape error naming the
+        step, not a misleading declares-no-X-signal message.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['verify-done']['signals'] = {'integrity': 'sensors-intact'}
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for verify-done: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
+    def test_unrouted_malformed_signals_shape_is_rejected(self):
+        '''The shape check runs for every step, not only routed ones: a
+        malformed declaration on a step no process routes still fails at load.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['merge-conflict']['signals'] = 'resolved'
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for merge-conflict: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
+    def test_promoter_parks_an_unresolvable_conflict_itself(self):
+        '''c8: the conflict disposition stays promoter-side. The done check
+        greps src/sofa/promote.py for the unresolvable-conflict park site;
+        this case makes that grep executable, so moving conflict handling out
+        of the promoter (a new step or a profile-side route) fails here
+        instead of leaving the mvp/sofa conflict disposition silently moved.
+        Red-able only by editing promote.py, which is outside this task's edit
+        set: its mutation exists for the proof and is reverted afterwards.'''
+        needle = ('m["park_reason"] = ("unresolvable merge conflict with main '
+                  'after %d round(s): %s"')
+        source = (ROOT / "src" / "sofa" / "promote.py").read_text(encoding="utf-8")
+        self.assertIn(needle, source)
 
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
@@ -842,7 +1051,7 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
 
 
 class ModelInventoryWiringTests(unittest.TestCase):
-    """c1-new-direct-test: the real `model_inventory` must drive `local_json`.
+    """The real `model_inventory` must drive `local_json`.
 
     Every init case mocks `model_inventory` wholesale, so no existing case
     reaches the wiring at src/sofa/project_config.py:271: the
@@ -850,12 +1059,12 @@ class ModelInventoryWiringTests(unittest.TestCase):
     positional arguments. These cases patch only `local_json` (bound at
     src/sofa/project_config.py:13) and assert the full four-argument call
     tuple, so the named wrong changes fail instead of passing silently:
-    an altered or dropped timeout (c2), a discarded `headers` mapping
-    (c2, c4) and a base whose trailing slash is not stripped (c3).
+    an altered or dropped timeout, a discarded `headers` mapping and a base
+    whose trailing slash is not stripped.
     """
 
     def test_model_inventory_passes_the_exact_local_json_tuple(self):
-        """c1/c2/c4: the real `model_inventory` drives `local_json` with exactly
+        """The real `model_inventory` drives `local_json` with exactly
         (url, {}, None, 10). Asserting the whole call object, not only
         `call_args[0][0]`, makes a narrowed or widened timeout and a dropped
         headers mapping fail here instead of passing silently."""
@@ -873,7 +1082,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
         self.assertEqual(fetch.call_args[1], {})
 
     def test_trailing_slash_base_and_headers_reach_local_json_unharmed(self):
-        """c2/c3/c4: a base with a trailing slash reaches `local_json` as one
+        """A base with a trailing slash reaches `local_json` as one
         single-slash `/v1/models` URL, and the caller's headers arrive as the
         second positional argument with the same timeout."""
         from unittest import mock
@@ -891,7 +1100,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
                       {"Authorization": "Bearer x"}, None, 10))
 
     def test_plain_headers_are_forwarded_not_dropped(self):
-        """c2/c4: a headers mapping without a bearer prefix is still forwarded
+        """A headers mapping without a bearer prefix is still forwarded
         unchanged; a `{}` that replaces `headers or {}` fails here."""
         from unittest import mock
 
@@ -907,7 +1116,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
             mock.call("http://127.0.0.1:4123/v1/models", {"Authorization": "x"}, None, 10))
 
     def test_the_local_url_guard_runs_before_any_fetch(self):
-        """c3/c4: the real `model_inventory` runs `_local_v1_models_url` first, so
+        """The real `model_inventory` runs `_local_v1_models_url` first, so
         a refused base raises the reviewed ValueError text and `local_json` is
         never called."""
         from unittest import mock

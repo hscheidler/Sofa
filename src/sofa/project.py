@@ -59,9 +59,11 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
-def file_issue(repo, env, title, description):
+def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=False):
     """File one trusted internal issue for intake. The runner trusts a record whose source path matches the
-    profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest."""
+    profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest.
+    Optional intake_evidence (complete failing sensor, expected/observed, location, revision) or trivial
+    marks a fast-track internal defect for the planner."""
     from .project_config import load_workflow
     from .profile import load_profile
     title = title.strip()
@@ -74,8 +76,16 @@ def file_issue(repo, env, title, description):
     profile, _versions = load_profile(name=name)
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
-    metadata = {"sofa": {"schema_version": 1, "source": {
-        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
+    sofa = {"schema_version": 1, "source": {
+        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}
+    if intake_evidence is not None:
+        from .improvements import evidence_from_metadata
+        if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
+            raise ValueError("intake evidence needs location, test_ref or command, expected and observed")
+        sofa["intake_evidence"] = intake_evidence
+    if trivial:
+        sofa["trivial"] = True
+    metadata = {"sofa": sofa}
     with serving(repo, env) as store:
         # The same problem may already be in the system: add this filing's detail to that item instead of
         # creating a second one, so intake is not spent on a duplicate the dedupe step would close later.
@@ -201,6 +211,10 @@ def main():
     # any subcommand validates its own arguments, so a bare `sofa file` reports the missing title
     # with the action prefix instead of exiting 2 before the root is known.
     filing.add_argument("--title", help="the issue title")
+    filing.add_argument("--evidence", help="JSON object of pinned intake evidence "
+                        "(location, test_ref or command, expected, observed, optional revision/scenario)")
+    filing.add_argument("--trivial", action="store_true",
+                        help="mark an internally logged defect trivial to skip the heavy intake graph")
     body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
     body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
@@ -278,7 +292,9 @@ def main():
                 description = sys.stdin.read()  # a heredoc, a pipe or a redirect
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
-            print(json.dumps(file_issue(repo, env, args.title, description)))
+            evidence = json.loads(args.evidence) if args.evidence else None
+            print(json.dumps(file_issue(repo, env, args.title, description,
+                                        intake_evidence=evidence, trivial=args.trivial)))
             return 0
         if args.action == "report":
             from . import report as report_module

@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "id": "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:21:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5f235c44fd994581946ec3cfd39ee40a",
+      "parent": "sofa-4qlrvoyacfytirqh",
+      "base": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- src/diwan/__init__.py:453 `begin_request(self, run, route, max_input, max_output)`; guard text \"invalid request token bounds\" says tokens. - src/diwan/__init__.py:487 `worst = max_input * units(input_usd_per_token) + ...`; :489 `max_input + max_output + tokens > r[\"tokens\"]`. - src/diwan/__init__.py:523 `input_tokens > q[\"max_input\"]` compares real tokens to byte count; never fires. - Callers pass bytes: src/sofa/gateway.py:570 `bound = sum(len(...encode()) + 64 ...)` -> :598 `ledger.begin_request(run, route, bound, output)`; src/sofa/implement.py:512 same byte sum -> :526 `begin_request(run, route, bound, cap)`. - Contract contradiction documented: src/sofa/gateway.py:290 comment, :293 `BYTES_PER_TOKEN = 4`, :322-323 `_window_size` converts bytes only here. - Reproduction sensor red (metadata reproduction.observed): `tests/diwan/test_ledger_max_input_units.py` refuses `begin_request` for 4000 bytes vs 2500-token reserve. - Reporter refusal for sofa-876882f29bee5d112c0b57ccdcece77e not verifiable; id absent from checkout (dedupe evidence). - Not checked: whether any settled `requests` rows exist in a live ledger with byte `max_input`; no live DB inspected.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "measurement": "tests/diwan/test_ledger_max_input_units.py",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Who owns unit conversion: callers pass conservative token estimate, or ledger converts bytes? Bytes/token constant for code/JSON unmeasured.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Code revert restores old unit; no schema change (requests.max_input column unchanged, src/sofa/project_gc.py:20 lists columns). - Residual: in-flight reserved runs hold byte `max_input`; drain or reset ledger run rows before revert. - Evidence: signature and column list only; no live ledger inspected.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "- Unblocks large-context implement turns. - Kills dead settle bound check. - Stops ~4x ceiling over-booking."
+      },
+      "pool": "chufu",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml:338-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full suite green, no new ruff/mypy diagnostic",
+          "id": "c9-build-and-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-4qlrvoyacfytirqh",
+          "parent-child"
+        ],
+        [
+          "sofa-390a1de79aaf2434f891b2afa41197f0",
+          "blocks"
+        ],
+        [
+          "sofa-848a045f9a3382a827f76087bb6fe0c1",
+          "blocks"
+        ],
+        [
+          "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+          "blocks"
+        ],
+        [
+          "sofa-d7da11af0d08728e92eec9730463221d",
+          "blocks"
+        ],
+        [
+          "sofa-05d1863951d295581e8fb5a8b189a15b",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "pyproject.toml",
+        "config/process/process.sofa.yaml:338-341"
+      ],
+      "next_step": "worktree",
+      "released_by": "5f235c44fd994581946ec3cfd39ee40a",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-g6t5amhoqdgdi2cg",
+        "run": "5f235c44fd994581946ec3cfd39ee40a",
+        "owner": "vscode",
+        "question": "Approve high risk for Build and full suite green? Rollback: - Code revert restores old unit; no schema change (requests.max_input column unchanged, src/sofa/project_gc.py:20 lists columns). - Residual: in-flight reserved runs hold byte `max_input`; drain or reset ledger run rows before revert. - Evidence: signature and column list only; no live ledger inspected.",
+        "deadline": "2026-12-22T01:40:31+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+        "at": "2026-12-15T01:46:01.545213+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-g6t5amhoqdgdi2cg",
+          "run": "5f235c44fd994581946ec3cfd39ee40a",
+          "owner": "vscode",
+          "question": "Approve high risk for Build and full suite green? Rollback: - Code revert restores old unit; no schema change (requests.max_input column unchanged, src/sofa/project_gc.py:20 lists columns). - Residual: in-flight reserved runs hold byte `max_input`; drain or reset ledger run rows before revert. - Evidence: signature and column list only; no live ledger inspected.",
+          "deadline": "2026-12-22T01:40:31+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+          "at": "2026-12-15T01:46:01.545213+00:00"
+        }
+      ],
+      "operator_answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates."
+    }
+  },
+  "acceptance_criteria": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full suite green, no new ruff/mypy diagnostic",
+  "master_sha256": "4d23cb90187ad94881a00d03ead8198dbe72d4059bfa92255d285ba11d5dfdf2"
+}

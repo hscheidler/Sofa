@@ -1,13 +1,12 @@
 """The failure contract that the ledger's retirement derives from.
 
 `read_worker_error` reads the pinned step transcript and `classify` maps one failure text to one
-class, so a retry decision reads evidence rather than wording. `retire_local_attempt` is the only
-writer wired to this module here: cancel_local_attempt, defer_local_attempt and the
-MODEL_UNAVAILABLE prefix site keep their inline logic until the separate migration work item.
+failure class, so retry, deferral and budget accounting read evidence rather than wording.
 
-`classify` grades the exact string the writer records, so a persisted (error, error_class) pair
-never disagrees: `retire_local_attempt` chooses the recorded text first (caller error, worker
-transcript line, earlier row error) and only then classifies that same text.
+Only `work_contract` failures belong to the work item: they consume its correction/retry budget and
+can end in `failed-work`. Provider, gateway, timeout and output-contract failures describe the
+service or the model call, not the candidate, so they must never consume that budget; the controller
+defers transient ones and trips a provider-level pause/alarm on configuration and budget faults.
 """
 
 import json
@@ -25,39 +24,169 @@ MAX_LINE_CHARS = 1 << 20
 # transcript to completion. Past this many characters the scan stops and returns the best text found so far.
 MAX_SCAN_CHARS = 8 << 20
 
-TRANSIENT_SIGNALS = (
+PROVIDER_PRE_INFERENCE = "provider_pre_inference"
+PROVIDER_CONFIGURATION = "provider_configuration"
+PROVIDER_BUDGET = "provider_budget"
+PROVIDER_TIMEOUT = "provider_timeout"
+OUTPUT_CONTRACT = "output_contract"
+WORK_CONTRACT = "work_contract"
+INTERRUPTED = "interrupted"
+
+FAILURE_CLASSES = (
+    PROVIDER_PRE_INFERENCE,
+    PROVIDER_CONFIGURATION,
+    PROVIDER_BUDGET,
+    PROVIDER_TIMEOUT,
+    OUTPUT_CONTRACT,
+    WORK_CONTRACT,
+    INTERRUPTED,
+)
+# Failure classes that never charge the work item's correction/retry budget.
+NON_WORK_CLASSES = frozenset({
+    PROVIDER_PRE_INFERENCE, PROVIDER_CONFIGURATION, PROVIDER_BUDGET, PROVIDER_TIMEOUT,
+    OUTPUT_CONTRACT, INTERRUPTED,
+})
+# Provider faults that must fail fast at controller level (pause/alarm), not per-item retry.
+PROVIDER_FAULT_CLASSES = frozenset({PROVIDER_CONFIGURATION, PROVIDER_BUDGET})
+# Non-work failures that are safely retried after a model/controller backoff.
+RETRYABLE_NON_WORK_CLASSES = frozenset({PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, OUTPUT_CONTRACT})
+
+_PRE_INFERENCE_SIGNALS = (
     "model unavailable",
     "model_unavailable",
     "deployment unavailable",
     "deployment_unavailable",
+    "unavailable",
     "rate limit",
     "rate_limit",
-    "interrupted turn",
-    "interrupted_turn",
-    "timeout",
-    "timed out",
+    "rate limited",
+    "too many requests",
+    "no inference",
+    "connection",
+    "bad gateway",
+    "gateway upstream error",
+    "gateway timeout",
+    "unreconciled provider request",
+    "run not admitted or project paused",
     "settings reload",
     "settings_reload",
-    # A concurrent writer briefly holding the SQLite ledger must be retried, not parked as fatal.
+    "project settings changed",
     "database is locked",
     # A forge momentarily refusing a merge ("Please try again later") must retry the step, never rework.
     "temporarily unavailable",
     "try again later",
-    # A pool paused by an unreconciled request is transient: the controller retires the worker-less
-    # reservation and clears the pause, so a step refused by it should defer, not fail and charge a retry.
-    "unreconciled provider request",
-    # The same pause, refused at request time: `begin_request` raises this when the pool it reads is paused (or
-    # the run is no longer reserved), which is a pre-inference refusal — nothing was generated — so it must
-    # defer like the pause itself instead of charging the item a retry for a provider-side stall.
-    "run not admitted or project paused",
-    # A worker pins the workflow stamp at launch and refuses when the config on disk changed under it (e.g. a
-    # deploy syncs config before draining). report.failure_class already calls this transient; the retirement
-    # path must agree, so the step defers until the relaunch instead of charging the item a retry.
-    "project settings changed",
+    "service unavailable",
+    "overloaded",
+)
+
+_TIMEOUT_SIGNALS = (
+    "timeout",
+    "timed out",
+    "deadline exceeded",
+    "deadline reached",
+    "step interrupted: deadline",
+    "interrupted turn",
+    "interrupted_turn",
+    "stopped before completion",
+    "forced shutdown",
+    "timeoutexpired",
+)
+
+_BUDGET_SIGNALS = (
+    "provider credit exhausted",
+    "credit exhausted",
+    "budget-exhausted",
+    "budget exhausted",
+    "gateway budget-exhausted",
+    "daily budget",
+    "quota exceeded",
+    "insufficient credit",
+    "insufficient balance",
+    "insufficient funds",
+    "insufficient_quota",
+    "payment required",
+    "http 402",
+)
+
+_CONFIGURATION_SIGNALS = (
+    "credentials rejected",
+    "credentials expired",
+    "credential",
+    "unauthorized",
+    "forbidden",
+    "route differs from the approved",
+    "different or missing deployment id",
+    "deployment authorization",
+    "no endpoints found",
+    "model_not_found",
+    "model not found",
+    "model does not exist",
+    "unknown model",
+    "deployment not found",
+    "invalid model",
+    "http 401",
+    "http 403",
+    "http 404",
+)
+
+_OUTPUT_CONTRACT_SIGNALS = (
+    "did not return a single complete response",
+    "did not return plain assistant text",
+    "did not finish the answer",
+    "assistant reply is not a single json object",
+    "expected a json object",
+    "tool call markup as final text",
+    "tool-call markup as final text",
+    "tool markup as final text",
+    "unexpected tools or non-text provider output",
+    "unexpected tools or non text provider output",
+    "incomplete handover",
+    "incomplete retrospective",
+    "invalid retrospective",
+    "unknown protection verdict",
+    "unknown test integrity",
+    "missing text",
+    "missing or duplicated criterion",
+    "invalid criterion verdict",
+    "invalid review prediction",
+    "invalid review checklist",
+    "invalid referee decision",
+    "invalid not_reproduced_kind",
+    "invalid category-only result",
+    "invalid dedupe decision",
+    "invalid review probability",
+    "empty response",
+    "non json response",
+    "non-json response",
+    "your last reply",
+    "edit would overwrite",
+    "edit preimage is missing or ambiguous",
+    "the proposed edit did not apply",
+    "the declared mutation did not apply",
+    "the guard edit did not apply",
+    "invalid edit",
+    "possible secret in model edit",
+    "pending request or step iteration limit",
+    "step iteration limit",
+    "context threshold reached",
+    "edits must be an array",
+    "guards must be an array",
+    "criteria must be an array",
+    "provider did not finish the answer",
+    "provider did not return a single complete response",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.
-TRANSIENT_PATTERNS = (re.compile(r"\b429\b"),)
+_TRANSIENT_PATTERNS = (
+    re.compile(r"\b429\b"),
+    re.compile(r"\b(?:500|502|503|504|408)\b"),
+)
+_CONFIG_PATTERNS = (
+    re.compile(r"\b(?:401|403|404)\b"),
+)
+_BUDGET_PATTERNS = (
+    re.compile(r"\b402\b"),
+)
 
 
 def clean(text):
@@ -69,25 +198,46 @@ def clean(text):
 
 
 def classify(text, reason=""):
-    """'interrupted' for absent evidence, 'transient' for a documented retryable signal, else 'fatal'.
+    """Map one failure evidence text to its failure taxonomy class.
 
-    `reason` is the caller's retirement wording. It is accepted so a caller can pass its context and is
-    never classified: absent transcript text stays 'interrupted' whatever that wording says, which keeps
-    a reason of 'interrupted' from being graded fatal by accident.
+    Absent evidence stays 'interrupted' whatever wording the caller supplies as `reason`. The
+    returned class distinguishes the provider/gateway, timeout and output-contract failures from
+    a work-contract failure; only `work_contract` charges the work item's correction budget.
     """
     if reason is not None and not isinstance(reason, str):
         raise TypeError("failure reason must be text")
     cleaned = clean(text)
     if cleaned is None:
-        return "interrupted"
+        return INTERRUPTED
     # Fold hyphens to spaces so hyphenated and spaced spellings meet the listed space forms:
     # 'rate-limit' -> 'rate limit', 'timed-out' -> 'timed out', '429-throttled' -> '429 throttled'.
     folded = " ".join(cleaned.lower().replace("-", " ").split())
-    if any(signal in folded for signal in TRANSIENT_SIGNALS):
-        return "transient"
-    if any(pattern.search(folded) for pattern in TRANSIENT_PATTERNS):
-        return "transient"
-    return "fatal"
+    if "temporarily unavailable" in folded or "try again later" in folded:
+        return PROVIDER_PRE_INFERENCE
+    if any(pattern.search(folded) for pattern in _BUDGET_PATTERNS) or any(
+            signal in folded for signal in _BUDGET_SIGNALS):
+        return PROVIDER_BUDGET
+    if any(pattern.search(folded) for pattern in _CONFIG_PATTERNS) or any(
+            signal in folded for signal in _CONFIGURATION_SIGNALS):
+        return PROVIDER_CONFIGURATION
+    if any(signal in folded for signal in _TIMEOUT_SIGNALS):
+        return PROVIDER_TIMEOUT
+    if any(signal in folded for signal in _OUTPUT_CONTRACT_SIGNALS):
+        return OUTPUT_CONTRACT
+    if any(signal in folded for signal in _PRE_INFERENCE_SIGNALS) or any(
+            pattern.search(folded) for pattern in _TRANSIENT_PATTERNS):
+        return PROVIDER_PRE_INFERENCE
+    return WORK_CONTRACT
+
+
+def charges_item_budget(text, reason=""):
+    """True only for a work-contract failure: the candidate, not the provider/model, is at fault."""
+    return classify(text, reason) == WORK_CONTRACT
+
+
+def is_provider_fault(text, reason=""):
+    """True for configuration/budget faults the controller pauses on instead of retrying per item."""
+    return classify(text, reason) in PROVIDER_FAULT_CLASSES
 
 
 def _worker_error(line):

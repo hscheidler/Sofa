@@ -1,0 +1,251 @@
+"""Resolve citation tokens against a read-only snapshot tree.
+
+Why: an answer that cites ``src/x.py:1-3`` or ``tests/t.py:Case.test_x`` is a
+claim about the base revision. A citation the tree refutes must not reach a
+gate as if it were checked, so the scanner returns the first refusal and lets
+the caller act on it. The scanner never raises: an unreadable file is a skip,
+not a crash in the middle of a gate. ``strict=True`` turns the skips that hide
+an unverified claim — an unreadable source and an unparseable one — into
+refusals: a caller that must not publish an unchecked citation cannot read
+"could not check" as "nothing wrong".
+
+Limits (documented, not bugs): a token with no ``/`` and no known file suffix
+is not treated as a citation, and a dotted symbol only has its first component
+verified against module-level names.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import re
+
+ABSENT_PATH = "cited path absent at base revision: "
+RANGE_PAST_EOF = "cited range past EOF: "
+SYMBOL_UNDEFINED = "cited symbol not defined: "
+TEST_CASE_MISSING = "cited test case not found: "
+UNREADABLE = "cited source unreadable at base revision: "
+UNPARSEABLE = "cited source unparseable at base revision: "
+
+_EXEMPT_PREFIXES = (
+    ".sofa/issues",
+    ".sofa/history",
+    ".sofa/attachments",
+)
+_SUFFIXES = frozenset(
+    {
+        "py",
+        "md",
+        "txt",
+        "yaml",
+        "yml",
+        "json",
+        "jsonl",
+        "toml",
+        "cfg",
+        "ini",
+        "sh",
+        "rst",
+    }
+)
+_TRIM = ",;.)]}\"'`"
+_TRIM_LEAD = "`'\"([{"
+_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
+
+
+def resolve(
+    tree: str | None,
+    text: str,
+    *,
+    tests_only: bool = False,
+    strict: bool = False,
+) -> str:
+    """Return "" when every citation resolves, else the first refusal message.
+
+    ``strict`` decides what a check that cannot be made means. By default an
+    unreadable or unparseable source is a skip; in strict mode it is a refusal
+    (UNREADABLE, UNPARSEABLE), so a gate that must not pass an unverified
+    citation sees the uncheckable case as a refusal instead of a pass. A range
+    that cannot be counted (MemoryError) refuses as UNREADABLE too; the default
+    ``False`` keeps every existing caller on the documented skip.
+    """
+    if not tree or not text:
+        return ""
+    for token in _tokens(text):
+        if not _is_citation(token):
+            continue
+        refusal = _check(tree, token, tests_only, strict)
+        if refusal:
+            return refusal
+    return ""
+
+
+def _tokens(text: str) -> list[str]:
+    trimmed = (raw.lstrip(_TRIM_LEAD).rstrip(_TRIM) for raw in text.split())
+    return [token for token in trimmed if token]
+
+
+def _is_citation(token: str) -> bool:
+    if "://" in token:
+        return False
+    if "/" in token:
+        return True
+    path = token.partition(":")[0]
+    _, dot, suffix = path.rpartition(".")
+    return bool(dot) and suffix.lower() in _SUFFIXES
+
+
+def _is_exempt(path: str) -> bool:
+    return any(
+        path == prefix or path.startswith(prefix + "/")
+        for prefix in _EXEMPT_PREFIXES
+    )
+
+
+def _is_safe(path: str) -> bool:
+    if path.startswith("/") or os.path.isabs(path):
+        return False
+    return all(part not in ("", ".", "..", ".git") for part in path.split("/"))
+
+
+def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
+    path, _, rest = token.partition(":")
+    if not path or _is_exempt(path):
+        return ""
+    if not _is_safe(path):
+        return ABSENT_PATH + token
+    full = os.path.join(tree, path)
+    try:
+        found = os.path.isfile(full)
+    except (OSError, ValueError):
+        # A path the kernel layer cannot encode (NUL byte, lone surrogate from
+        # surrogateescape decoding) makes stat raise; refuse it instead of
+        # aborting the scan the module promises never to raise out of.
+        return ABSENT_PATH + token
+    if not found:
+        return ABSENT_PATH + token
+    if rest.startswith(":"):
+        rest = rest[1:]
+    is_range = bool(rest) and bool(_RANGE_RE.match(rest))
+    is_symbol = bool(rest) and not is_range and path.endswith(".py")
+    if not (is_range or is_symbol):
+        # A bare path token claims only existence: reading content here would
+        # turn the gate into a full-file read per token and buy nothing.
+        return ""
+    source = _read_text(full)
+    if source is None:
+        return UNREADABLE + token if strict else ""
+    if is_range:
+        return _check_range(token, rest, source, strict)
+    return _check_symbol(token, path, source, rest, tests_only, strict)
+
+
+def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
+    match = _RANGE_RE.match(rest)
+    if match is None:
+        return ""
+    try:
+        start = int(match.group(1))
+        end = int(match.group(2)) if match.group(2) else start
+    except ValueError:
+        # A digit string past CPython's int-string conversion limit (4300
+        # digits by default) cannot name a real line of any file: refuse it
+        # instead of letting the conversion abort the scan mid-gate.
+        return RANGE_PAST_EOF + token
+    try:
+        total = len(source.splitlines())
+    except MemoryError:
+        # A file that cannot be split into lines is a skip, not a crash: the
+        # module promises resolve() never raises for any snapshot content. In
+        # strict mode the citation stays unverified, so refuse it instead.
+        return UNREADABLE + token if strict else ""
+    if start < 1 or end < start or end > total:
+        return RANGE_PAST_EOF + token
+    return ""
+
+
+def _check_symbol(
+    token: str,
+    path: str,
+    source: str,
+    rest: str,
+    tests_only: bool,
+    strict: bool,
+) -> str:
+    module = _parse(source)
+    if module is None:
+        return UNPARSEABLE + token if strict else ""
+    if tests_only and path.startswith("tests/"):
+        return _check_test_case(token, module, rest)
+    head = rest.split(".", 1)[0]
+    if head in _module_names(module):
+        return ""
+    return SYMBOL_UNDEFINED + token
+
+
+def _check_test_case(token: str, module: ast.Module, rest: str) -> str:
+    classes = {
+        node.name: node for node in module.body if isinstance(node, ast.ClassDef)
+    }
+    functions = {
+        node.name
+        for node in module.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    parts = rest.split(".")
+    if len(parts) == 2:
+        owner = classes.get(parts[0])
+        if owner is not None and any(
+            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and item.name == parts[1]
+            for item in owner.body
+        ):
+            return ""
+    elif len(parts) == 1 and (parts[0] in classes or parts[0] in functions):
+        return ""
+    return TEST_CASE_MISSING + token
+
+
+def _module_names(module: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in module.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                names.update(_assigned_names(target))
+        elif isinstance(node, ast.AnnAssign):
+            names.update(_assigned_names(node.target))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".", 1)[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                names.add(alias.asname or alias.name)
+    return names
+
+
+def _assigned_names(node: ast.expr) -> set[str]:
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, (ast.Tuple, ast.List)):
+        names: set[str] = set()
+        for element in node.elts:
+            names.update(_assigned_names(element))
+        return names
+    return set()
+
+
+def _parse(source: str) -> ast.Module | None:
+    try:
+        return ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+def _read_text(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except (OSError, ValueError, MemoryError):
+        return None
