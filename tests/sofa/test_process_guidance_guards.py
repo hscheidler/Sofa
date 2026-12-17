@@ -26,6 +26,31 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("not by adding a stub", text)
         self.assertIn("is that surface's own item's work", text)
 
+    def test_define_done_forbids_absolute_suite_count(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn(
+            "State the expected result as the pass condition - exit zero, the full "
+            "unfiltered suite, zero failures, no new compiler, analyzer or sanitizer "
+            "diagnostic - and never as an absolute suite count.",
+            text,
+        )
+        self.assertIn(
+            "An absolute count drifts with every added test and turns a correct pass "
+            "into a recorded fail; the runner records the counts, so the prose never "
+            "pins one.",
+            text,
+        )
+        self.assertIn(
+            "Quote a count only as a counter-example that avoids the unittest output "
+            "form the guard test forbids, never as the expected result.",
+            text,
+        )
+        self.assertNotRegex(text, r"Ran [0-9]+ tests")
+
+    def test_define_done_guidance_carries_no_pinned_suite_count(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertNotRegex(text, r"Ran [0-9]+ tests")
+
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
         self.assertIn("the change's own new path is not executed by any check", text)
