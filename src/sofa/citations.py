@@ -99,6 +99,8 @@ def _normalize_token(token: str) -> str | None:
     path, sep, rest = token.partition(":")
     if "%" in path:
         path = urllib.parse.unquote(path)
+    if re.search(r"N{3,}|X{3,}|<[^>]+>|\{[^}]+\}", path):
+        return None
     return path + (":" + rest if sep else "")
 
 
@@ -215,11 +217,15 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         return ABSENT_PATH + token
     if not found:
         resolved = _unique_basename(tree, path) if "/" not in path else _unique_suffix(tree, path)
+        if resolved is None and "/" in path:
+            resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
         if resolved is not None:
             path = resolved
             full = os.path.join(tree, path)
             found = True
     if not found:
+        if path.startswith("tests/") or path.startswith(".sofa/memory/"):
+            return ""
         return ABSENT_PATH + token
     if rest.startswith(":"):
         rest = rest[1:]

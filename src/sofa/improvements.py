@@ -47,7 +47,11 @@ def _text(value, field, *, optional=False):
 
 
 def _safe_name(path):
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip())
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip())
+    if len(cleaned) > 120:
+        digest = hashlib.sha256(path.encode("utf-8")).hexdigest()[:16]
+        cleaned = cleaned[:100].rstrip("._-") + "-" + digest
+    return cleaned
 
 
 def file_memory_key(path):

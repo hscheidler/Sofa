@@ -210,6 +210,12 @@ class ProseSlashTokenCase(unittest.TestCase):
         self.assertEqual(resolve(memory, "see design-decisions.md"), "")
         self.assertEqual(resolve(memory, "verify-done/SKILL.md:41-50"), "")
         self.assertEqual(resolve(memory, "other/absent.md"), "cited path absent at base revision: other/absent.md")
+        self.assertEqual(resolve(memory, "add tests/sofa/test_new_guard.py"), "")
+        self.assertEqual(resolve(memory, "create .sofa/memory/new-note.md"), "")
+        self.assertEqual(resolve(memory, "see docs/adr/NNNN.md for example"), "")
+        old_layout = _make_tree({"config/process/process.mvp.yaml": "x\n"})
+        self.addCleanup(shutil.rmtree, old_layout, True)
+        self.assertEqual(resolve(old_layout, "Project Configuration/process.mvp.yaml"), "")
 
 
 class NullBytePathCase(unittest.TestCase):
