@@ -5,12 +5,14 @@ The pre-existing ``decide`` and ``recovery`` contracts, and the store's ready qu
 rewire pointed the link the other way, nothing could answer a gate: ``decide`` refused "missing native manual
 gate" and every human gate stalled forever. These tests pin the wiring and the answer path.
 """
+import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from diwan import Refused
-from sofa.decisions import decide, open_decision
+from sofa.decisions import decide, open_decision, tick
 from sofa.planning import persist
 from sofa.storage import Store
 
@@ -150,6 +152,43 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(after["metadata"]["sofa"]["decision"]["answer"], first["answer"])
         self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
         self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+
+
+    def parked_waiter(self):
+        """Open one merge-approval gate on a fresh waiter parked at the merge."""
+        w = self.waiter(labels=["sofa:step-pending"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve the merge?",
+                      {"owner": "operator", "gate_seconds": 3600}, "pull-request", "merge")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        return w["id"], self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+
+    def test_park_sets_pr_reconcile_pending_and_makes_no_forge_call(self):
+        # c8: a deny or an expiry parks the waiter with pr_reconcile=pending, so the
+        # reconcile-prs sweep, not decide, comments and closes the pull request later.
+        # decide has no op/repo handle and must not import promote to reach the forge
+        # (that import would cycle back through decisions, promote.py:17).
+        waiter, gate_id = self.parked_waiter()
+        saved = sys.modules.pop("sofa.promote", None)
+        try:
+            decide(self.store, waiter, gate_id, "denied", "operator", "not now")
+            denied = self.store.issue(waiter)
+            self.assertEqual(denied["metadata"]["sofa"]["next_step"], "parked")
+            self.assertEqual(denied["metadata"]["sofa"]["pr_reconcile"], "pending")
+            self.assertNotIn("sofa.promote", sys.modules)
+        finally:
+            if saved is not None:
+                sys.modules["sofa.promote"] = saved
+
+        waiter, gate_id = self.parked_waiter()
+        d = self.store.issue(waiter)["metadata"]["sofa"]["decision"]
+        late = datetime.fromisoformat(d["deadline"]) + timedelta(seconds=1)
+        out = tick(self.store, now=late)
+        self.assertEqual([r["state"] for r in out], ["expired"])
+        expired = self.store.issue(waiter)
+        self.assertEqual(expired["metadata"]["sofa"]["next_step"], "parked")
+        self.assertEqual(expired["metadata"]["sofa"]["pr_reconcile"], "pending")
 
 
 if __name__ == "__main__":
