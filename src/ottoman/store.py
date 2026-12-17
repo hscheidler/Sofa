@@ -13,6 +13,7 @@ reconciliation described in the design are a later optimisation. A single writer
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -32,6 +33,8 @@ OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
 # and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
 # pins the two strings together).
 PARK = "sofa:needs-inspection"
+
+logger = logging.getLogger(__name__)
 
 
 def _now():
@@ -53,6 +56,26 @@ def _split_master(text):
     front = yaml.safe_load("\n".join(lines[1:end])) or {}
     body = "\n".join(lines[end + 1:]).strip("\n")
     return front, body
+
+
+def _read_memory_note(path):
+    """Read one memory note, naming the file's own defect instead of raising it.
+
+    A bulk scan over memory/ that raises on the first damaged file hides every note behind it, so an
+    unreadable file, front matter that is not a mapping, or a links value the note format does not allow comes
+    back as a problem string naming the file. memory_get keeps raising: there the caller asked for that one note.
+    """
+    try:
+        front, text = _split_master(path.read_text(encoding="utf-8"))
+    except (IssueError, OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        return None, f"corrupt memory note {path.name}: {exc}"
+    if not isinstance(front, dict):
+        return None, f"corrupt memory note {path.name}: front matter is not a mapping"
+    links = front.get("links")
+    if links is not None and not isinstance(links, list):
+        # Worded as the health sweep words it, so the note and its defect read the same in both reports.
+        return None, f"corrupt memory note {path.name}: {path.parent.name}/{path.name} has a non-list links value"
+    return (front, text), None
 
 
 def _dump_master(front, body):
@@ -96,7 +119,17 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
-    _fsync_dir(path.parent)
+    try:
+        _fsync_dir(path.parent)
+    except OSError as exc:
+        # The rename already landed: the target holds the new bytes, only the directory entry may not be durable.
+        # A bare fsync errno carries no file name and is indistinguishable from a write that never applied, so
+        # the caller is told the bytes are in place at this path but the write is not verified durable.
+        # Re-raised as the original class: a handler matching a subclass or a strerror keeps classifying this
+        # failure; an unset strerror reads as unknown, never "None".
+        raise type(exc)(exc.errno,
+                        f"applied but not verified durable: {path} holds the new bytes; "
+                        f"fsync of {path.parent} failed: {exc.strerror or 'unknown error'}") from exc
 
 
 def _atomic_write(path, text):
@@ -182,11 +215,12 @@ class Tracker:
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
         # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
-        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
+        # and reports a mismatch without repairing it. The hash is set on the caller's own state dict, so the
+        # dict create()/update() hand back names the master bytes the state file was written against.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
-        master_sha = _sha256(master_bytes)
-        state_bytes = _atomic_write(self._state_path(iid),
-                                    json.dumps({**state, "master_sha256": master_sha}, indent=2) + "\n")
+        state["master_sha256"] = _sha256(master_bytes)
+        master_sha = state["master_sha256"]
+        state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             # **event is spread before the integrity fields, so an event key that happens to be named
             # master_sha256 or state_sha256 cannot overwrite the hashes of the bytes just written.
@@ -504,10 +538,33 @@ class Tracker:
         front, text = _split_master(path.read_text(encoding="utf-8"))
         return {"key": key, "text": text, **front}
 
-    def memory_search(self, *, link=None, include_expired=False):
+    def memory_delete(self, key):
+        """Delete one memory note; a missing note is a no-op."""
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
+    def memory_search(self, *, link=None, include_expired=False, problems=None):
+        """Every memory note, with a damaged note named instead of raised.
+
+        A bulk reader that stops at the first corrupt file costs the caller every note behind it, so the scan
+        continues: the problem is appended to `problems` when the caller passed a list, and logged for a caller
+        that passed nothing, so the file's name reaches an operator either way.
+        """
         found = []
         for path in sorted(self.memory_dir.glob("*.md")):
-            front, text = _split_master(path.read_text(encoding="utf-8"))
+            note, problem = _read_memory_note(path)
+            if problem is not None:
+                if problems is not None:
+                    problems.append(problem)
+                else:
+                    logger.warning("%s", problem)
+                continue
+            front, text = note
             if not include_expired and front.get("expires") and front["expires"] < _now():
                 continue
             if link and link not in (front.get("links") or []):
