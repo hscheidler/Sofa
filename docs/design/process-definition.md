@@ -153,7 +153,7 @@ permitted value wherever noted, and an absent field is a malformed finding:
 | Field | Values |
 |---|---|
 | `id` | `finding-<n>` within this change |
-| `signature` | `attribution` + `location` + `scenario or criterion` — the dedup key; equal signatures are one finding |
+| `signature` | `attribution` + `location` + `cause` — the dedup key; equal signatures are one finding. `cause` is the reviewer-declared stable token naming the problem: a restated finding copies the previous round's `cause` from `previous_findings`, and a new `cause` is only for a problem the previous round did not report. A previous finding that carries no `cause` is re-stated without one, so its signature falls back to `attribution` + `location` + `scenario` and matches the stored one |
 | `location` | `path` with base and head ranges, or `unchanged` for a defect outside the diff |
 | `attribution` | `introduced` · `newly-exposed` · `pre-existing-unrelated` |
 | `scenario` | input or call sequence that reaches it |
@@ -417,9 +417,24 @@ so an exit-gate timer runs alongside its preparation task — right for a cooldo
 deadline after an event.
 
 In M1 decisions and risk approvals are recorded and answered manually in Beads. Only the
-affected item waits; expiry parks and notifies without approving. M2 adds the agent message
-board and an inbox over these decisions. It does not recreate gates or change the version under
-which an in-flight item runs.
+affected item waits; expiry parks and notifies without approving.
+M2 adds the agent message board and an inbox over these decisions. It does not recreate gates
+or change the version under which an in-flight item runs.
+
+**Decision — every §4a clause has one named implementation point in M1.** The Workbench
+inbox is M2 (declared `absent` in `config/process/process.sofa.yaml`); M1 carries the same
+contract on the gate record and on the work item, so no §4a clause is left without a named
+implementation point while the inbox is missing.
+
+| §4a clause | implementation point |
+|---|---|
+| aggregate | one read over the project store: a gated item is absent from `sofa.decisions.offers` tasks and reported as a blocker, so one query answers for every open gate the operator owns |
+| order | the gate's blocked work item carries its `priority.yaml` rank; the number of items the gate blocks is the second key, and the screen that sorts on both arrives with the inbox in M2 |
+| situation, choices, consequences, link | the gate record holds the question with its choices and their consequences, plus the link to the work item it blocks |
+| one action | `sofa.decisions.decide` records one decision per gate: a non-owner answer is refused, and repeating an answer leaves one record (`tests/sofa/planning_conformance.py`) |
+| owner, deadline, reminders, escalation | `owner` and `deadline` ride on the gate; `human_gate.on_timeout: park-and-notify` notifies the operator and parks the item instead of approving it, and `sofa.decisions.tick` marks a passed deadline `expired` |
+| who and when | the recorded decision keeps the actor who answered and the time it was answered; `tests/sofa/test_inbox.py` (`InboxAnswerTests.test_inbox_answer_records_actor_and_time`) reads both back |
+| channels through adapters | a channel is an adapter entry: `human_gate.channel: beads` is the one this build answers in, and `alarms.channels.configured` names the channels a deployment may add |
 
 **Gap G5 — a gate cannot branch on its own timeout.** Beads gates have no timeout semantics beyond
 `timer`, and a `gh:*` timeout escalates rather than acts. "If the reporter does not answer in time,
@@ -516,9 +531,11 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: git_host 4; Chufu 1 | declared and validated only |
 | `agent_pool` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: max 4; Chufu 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8; other deployments 1 | enforced by the gateway, not by the controller |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller |
 
-Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, other deployments 1), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, the same 8 carried by glm at `gateway/strata.yaml:34` and by the remaining catalog routes at `gateway/strata.yaml:56`; 1 is only the fallback for an entry that sets no cap), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+
+Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`gateway/strata.yaml` lines 28, 34 and 56 — deepseek, glm and the remaining catalog routes), so the earlier `other deployments 1` claim was wrong: 1 is only the fallback for a deployment entry that sets no cap. The profile's `per_provider` strata value (4) sits below that catalog cap (8), so the profile narrows concurrency and never asks for more than the gateway enforces. Guards: `tests/sofa/test_concurrency_limit_single_source.py` pins this profile-versus-catalog relation, and `tests/sofa/test_concurrency_knob_doc_guard.py` pins this table and paragraph, including a row case that fails if the corrected cap wording is reverted.
 
 `per_queue`, `per_provider`, `per_resource` and `agent_pool` are declared in the profile and validated by `profile.validate_profile`, but the controller does not enforce them today: only `per_project` is read, by `concurrency()`. `concurrency()` falls back to 1 on any exception raised by the profile loader, so a broken profile narrows concurrency instead of widening it.
 

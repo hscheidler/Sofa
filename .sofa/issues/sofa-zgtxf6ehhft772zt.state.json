@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-zgtxf6ehhft772zt",
-  "rev": 26,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f94ed0ccfed5355b847a8036",
-    "expires": 1797306204.670684
-  },
+  "rev": 34,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-defects",
     "sofa:step-pending",
-    "sofa:next-classify",
-    "sofa:deferred:internal-defect.classify:1"
+    "sofa:deferred:internal-defect.classify:2"
   ],
-  "updated": "2026-12-15T02:43:24Z",
+  "updated": "2026-12-15T04:19:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,9 +35,12 @@
         "c1817dfad5ee4dca8170fcf5cf05e155",
         "06ca2c9fac844b799c91807403631225",
         "f54048f09bc145a895ebb12f4c63e808",
-        "218440769a6144fabc01ecf146dae6af"
+        "218440769a6144fabc01ecf146dae6af",
+        "9e6ced5aedce4051b43144fac637a108",
+        "df6f6558fb194951bbcf565d2ceac6ae",
+        "34d95b3aaf0f45b69493a049a63d4587"
       ],
-      "last_step_run": "f7618a6f246a41a084b6b8ee09c376fd",
+      "last_step_run": "568d54b7fed24011ba19b42d9cbb5d86",
       "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
       "decision": {
         "id": "sofa-uyzgtkfekxkgiczg",
@@ -58,7 +55,7 @@
         "answer": "Degrade gracefully to empty figures; a crash is not an acceptable report contract. A read-only report pointed at a foreign or half-created ledger (a runs table without a requests table, or any missing expected table/column) must not raise sqlite3.OperationalError: _has_runs_table() already degrades a missing runs table to empty figures, so probe for the requests table too (or catch the OperationalError reading cost) and return the empty cost table, keeping report/status usable. Classify this as a real defect and route it from intake; no further operator question is needed.",
         "at": "2026-12-15T00:47:02.676523+00:00"
       },
-      "next_step": "classify",
+      "next_step": "planned",
       "decisions": [
         {
           "id": "sofa-uyzgtkfekxkgiczg",
@@ -282,9 +279,160 @@
           "wanted": "One pre-created writable scratch directory usable for the whole step."
         }
       },
-      "diagnostics": []
+      "diagnostics": [],
+      "assessment": {
+        "basis": "- report.py:135 runs read, report.py:136-139 requests read, both in _ledger.\n- grep src+tests: no _has_runs_table, no OperationalError catch at this revision.\n- tests/sofa/test_report.py:90-91 only happy-path ledger dicts; no missing-table case.\n- runner red sensor: unit-tests FAIL test_runs_only_ledger_renders_empty_cost_figures.\n- operator binding: degrade, never raise; crash not contract.\n- severity match: crash on rare foreign/half-created ledger, localized, no wrong figures -> minor (impact degraded, likelihood rare).\n- scope: item stays requests-probe in _ledger; wider 'any missing table/column' hardening = separate items.\n- check missed: no live sqlite repro run this step; _read_only needs absolute path.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "unit-tests: FAIL tests.sofa.test_report_missing_requests_table.MissingRequestsTableLedgerTest.test_runs_only_ledger_renders_empty_cost_figures (sqlite3.OperationalError: no such column: state), tree .../work/sofa-zgtxf6ehhft772zt",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of one commit in src/sofa/report.py restores prior raise; no data, no consumers, no migration; verified by code shape only (no patch exists yet).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Real defect: _ledger raises on ledger missing requests table; operator contract says degrade to empty figures."
+      },
+      "design": "Design: uniform ledger-shape degradation in report._ledger (src/sofa/report.py:130-141).\nChosen: probe shape first, read second.\n- Add one private helper (e.g. _ledger_columns(db, table) via PRAGMA table_info / sqlite_master).\n- Read runs only when table runs exists with column state; else runs={}.\n- Read cost only when table requests exists with route,input,output,cost; else cost=[].\n- Sums requests/spent_pico_usd from whichever halves exist; empty halves give 0.\nRejected: catch sqlite3.OperationalError around each query.\n- Reason: 'database is locked' and corrupt-file errors are also OperationalError; a blanket catch hides a busy ledger and kills dashboard's unreadable marker (src/sofa/dashboard.py:92-106).\nRejected: docstring-only narrow contract (only missing runs degrades).\n- Reason: operator answer sofa-uyzgtkfekxkgiczg: any missing expected table/column degrades, never raises.\nRejected: stub/dummy cost rows.\n- Reason: empty figures are the contract; fabricated rows lie.\nFiles touched: src/sofa/report.py only (_ledger + helper). Tests: item sensor tests/sofa/test_report_missing_requests_table.py, plus a shared ledger-shape test module.\nBoundaries unchanged:\n- _ledger signature and returned key set {runs,cost,requests,spent_pico_usd}.\n- Well-formed ledger figures byte-identical; probe = tests/sofa/test_report.py:84, test_dashboard.py:112.\n- recent_runs and the single mode=ro opener (report.py:120-127) untouched; probes read only.\n- dashboard unreadable marker still fires for non-sqlite/corrupt/permission; missing tables now show zero figures (accepted consequence of the operator answer, pinned by C7).\n- report.build key set unchanged (project.py:264 dict); 'sofa report --json' shape unchanged.\nFact correction: at /source 232a1bd there is no _has_runs_table probe and no OperationalError catch (grep empty); both reads are unguarded (report.py:135, :136-139). The reviewed diff ce7875c is not in this sandbox. So the fix must guard both reads, not only requests.\nLive evidence (/source, PYTHONPATH=src): runs-only -> OperationalError no such table: requests; requests-only -> no such table: runs; runs without state -> no such column: state; well-formed -> {'runs':{'done':1},'cost':[...],'requests':1,'spent_pico_usd':100}.\nSensor defect: runner's red is 'no such column: state', so the fixture's runs table lacks state and fails before reaching requests. C4 requires fixture repair; otherwise the sensor pins the wrong line.\nRisk: low (one private function, one file, both callers' well-formed tests green, git revert restores the raise). Caveat recorded: caller-visible output changes in the crash state for report and dashboard, which is the fix itself, not new surface. Cost s. Disposition: assessed; recurrence of sofa-wrtn4bvemhq7qhqx \u2014 one uniform fix closes both shapes.\nBuild rule (all tasks): python -m ruff check . (E4,E9,F; target py310), python -m mypy src/sofa src/ottoman src/diwan (untyped bodies unchecked, yaml stubs ignored), PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (full, unfiltered), no new diagnostic.\nCriteria with no check: none. Tasks with no criterion: plan not written yet, binding pending. Ask-a-Human questions: none (operator answered; worktree path and branch absence are sandbox facts, not questions).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_report_missing_requests_table.py (exists in item worktree; absent at /source 232a1bd)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_missing_requests_table",
+          "expected": "Passes: _ledger(runs-only ledger) returns runs figures, cost [], requests 0, spent_pico_usd 0, no raise. Currently FAILS for wrong reason (sqlite3.OperationalError: no such column: state). Live probe at /source confirms unwrapped call raises 'no such table: requests'.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "test to add, e.g. tests/sofa/test_report_ledger_shape.py (low risk: no pre-implementation test written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_ledger_shape",
+          "expected": "requests table only, no runs table: _ledger returns runs {}, cost rows from requests, no raise. Live probe today: raises OperationalError 'no such table: runs'.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "same module",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_ledger_shape",
+          "expected": "runs table without state column (and requests table without route/cost): _ledger returns empty for that half, no raise. Live probe today: 'no such column: state'. Operator answer sofa-uyzgtkfekxkgiczg covers any missing expected table/column.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_missing_requests_table.py (fixture repair owned by this item's reproduce/implement pairing, not the implementer silently)",
+          "check": "inspect fixture DDL in test module; run C1 command",
+          "expected": "Sensor builds runs(id,item,step,state,timestamp,error,error_class) with a committed row so the requests query, not the runs query, is the failing line; its red reason matches the reported symptom.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py:44 test_recent_runs_reads_ledger_read_only, :87 limit clamp, :112 build key set; tests/sofa/test_report.py:84 render",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report tests.sofa.test_dashboard",
+          "expected": "Green before and after: recent_runs unchanged, build() key set unchanged, render() cost table unchanged, one ?mode=ro opener kept.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new test calling report.build(_FakeStore, real runs-only ledger path, tmp log dir, 'sofa')",
+          "check": "PYTHONPATH=src python -m unittest (new test); call is the same one src/sofa/project.py:264-265 makes for 'sofa report'",
+          "expected": "No raise; data['ledger'] has cost [], requests 0, spent_pico_usd 0; render(data) prints 'runs: done N' with no cost table. CLI binary path not executed (needs a full project store); caller surface is.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new test via sofa.dashboard.build with real runs-only ledger",
+          "check": "PYTHONPATH=src python -m unittest (new test)",
+          "expected": "Renders zero figures; 'ledger unreadable' marker not printed for a missing-table shape. dashboard.py:92-106 currently turns the OperationalError into that marker; existing marker test (:392) mocks a raising reader so it still passes.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "runner last_check + rerun",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All pass, no new lint/type/test diagnostic. Runner: ruff E4,E9,F exit 0, mypy exit 0, unit 861/862 with only the item sensor failing. tests/sofa/test_dashboard.DashboardCliTests errors here only because sandbox forbids 'git init' (/tmp/tmp*/proj) \u2014 environmental, not code.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C4"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/report.py:130-141. Add private helper reading table columns (PRAGMA table_info or sqlite_master). Read runs only when table runs has column state; else runs={}. Read cost only when requests has route,input,output,cost; else cost=[]. No OperationalError catch. Repair sensor fixture tests/sofa/test_report_missing_requests_table.py to build runs(id,item,step,state,timestamp,error,error_class) with one committed row so the requests read is the failing line. Must hold: runs-only ledger returns runs figures, cost [], requests 0, spent_pico_usd 0, no raise; sensor red reason matches reported symptom; well-formed ledger output unchanged; recent_runs and _read_only untouched.",
+          "key": "T1",
+          "title": "Guard both _ledger reads and repair the sensor fixture",
+          "touchpoints": [
+            "src/sofa/report.py:130-141 _ledger",
+            "src/sofa/report.py:120-127 _read_only (unchanged)",
+            "tests/sofa/test_report_missing_requests_table.py (fixture DDL)"
+          ]
+        },
+        {
+          "criteria": [
+            "C2",
+            "C3"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Add tests/sofa/test_report_ledger_shape.py covering _ledger shape halves with real sqlite files. Case requests-only (no runs table): runs {}, cost rows from requests, no raise. Case runs without state column and requests without route/cost: empty half, no raise. Must hold: assertions pin returned keys and values, not just no-raise; module green on T1 head.",
+          "key": "T2",
+          "title": "Add _ledger shape tests for the opposite halves",
+          "touchpoints": [
+            "tests/sofa/test_report_ledger_shape.py (new)",
+            "src/sofa/report.py:130-141 _ledger"
+          ]
+        },
+        {
+          "criteria": [
+            "C6",
+            "C7"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Add caller-surface tests in a new module, e.g. tests/sofa/test_report_ledger_shape_surface.py, using a real runs-only ledger file. C6: report.build(_FakeStore, ledger, tmp log dir, 'sofa') does not raise, data['ledger'] has cost [], requests 0, spent_pico_usd 0, render prints done N with no cost table. C7: sofa.dashboard.build with same ledger renders zero figures and does not print the ledger-unreadable marker. Must hold: mirrors the call at src/sofa/project.py:261-266; existing dashboard marker test (tests/sofa/test_dashboard.py) still passes.",
+          "key": "T3",
+          "title": "Add report/dashboard caller-surface tests for runs-only ledger",
+          "touchpoints": [
+            "tests/sofa/test_report_ledger_shape_surface.py (new)",
+            "src/sofa/project.py:261-266 report caller",
+            "src/sofa/dashboard.py:92-106 _ledger_data, build"
+          ]
+        },
+        {
+          "criteria": [
+            "C5",
+            "C8"
+          ],
+          "depends_on": [
+            "T2",
+            "T3"
+          ],
+          "description": "No source edit unless a gate fails. Run ruff, mypy, and full unfiltered unittest discovery on the merged T1+T2+T3 head. Confirm tests/sofa/test_report and tests/sofa/test_dashboard green (recent_runs unchanged, build key set unchanged, render cost table unchanged, one mode=ro opener). Must hold: all gates exit 0, full suite passes with no new diagnostic; record DashboardCliTests git-init failures as environmental only if they persist.",
+          "key": "T4",
+          "title": "Run unchanged-behaviour and full build gates",
+          "touchpoints": [
+            "tests/sofa/test_report.py:84-107 render",
+            "tests/sofa/test_dashboard.py:44,87,112"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8c49ffacfb1d12f6deb84f2d74ecfc45",
+        "sofa-eabf7b465d1f11b808664a41b4a6e56e",
+        "sofa-176c666fc5887eefe2c034f08fc329ec",
+        "sofa-1c9342d48b449c730ce1c2d4b58df242"
+      ]
     }
   },
   "master_sha256": "48a7fa4de89cd5fb4491eda49b76ea67c07a4f9ef0a826916a4e7585eca81b94",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nOrphaned controller step; inspect partial effects before retrying\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nOrphaned controller step; inspect partial effects before retrying\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
 }
