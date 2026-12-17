@@ -482,6 +482,20 @@ def resource(root, name):
     return root / name
 
 
+def declared_profile_name(template):
+    '''The profile name a template declares: `profile`, else `planner`, else None.
+
+    One resolver for every site that reads a declared profile name, so the
+    copies cannot drift apart again. No default and no refusal here: a missing,
+    empty, non-string or non-mapping template resolves to None, and the caller
+    decides what absence means. `profile_name` adds the refusal its callers
+    need; a caller that keeps the silent 'mvp' fallback applies it itself.
+    '''
+    declared = template if isinstance(template, dict) else {}
+    name = declared.get("profile") or declared.get("planner")
+    return name if isinstance(name, str) and name else None
+
+
 def profile_name(template):
     """The profile a template declares: `profile`, else `planner`.
 
@@ -490,9 +504,12 @@ def profile_name(template):
     declared, and the mistake would surface far from the template that caused
     it. The rejection is this module's `ValueError` and names the key, so the
     caller learns which field to add.
+
+    The declared name itself comes from `declared_profile_name`, the one
+    resolver every declared-name site reads; this function adds only the
+    refusal the runner and planner callers depend on.
     """
-    declared = template if isinstance(template, dict) else {}
-    name = declared.get("profile") or declared.get("planner")
+    name = declared_profile_name(template)
     require(isinstance(name, str) and name, "template declares no profile or planner name")
     return name
 
