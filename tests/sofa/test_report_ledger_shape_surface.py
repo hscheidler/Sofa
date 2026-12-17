@@ -231,10 +231,12 @@ class ReportLedgerShapeSurfaceTests(unittest.TestCase):
                 _Store(), self.ledger, self.tmp / "logs", "sofa"
             )
         # The gate decides the verdict, not the reason text: str(exc) is kept
-        # verbatim for every failing type, so only the readability verdict is
-        # pinned here -- nonempty reason, marker rendered, no readable branch.
-        self.assertNotEqual(data["ledger_error"], "")
-        self.assertIn("ledger unreadable", dashboard.render(data))
+        # verbatim for every failing type, so the marker is pinned through the
+        # rendered output alone -- the readable branch's zero-figure Ledger
+        # block must stay absent and no reason text may switch the verdict.
+        rendered = dashboard.render(data)
+        self.assertIn("ledger unreadable", rendered)
+        self.assertNotIn("spend: 0.0", rendered)
 
 
 if __name__ == "__main__":
