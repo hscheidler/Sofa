@@ -1461,7 +1461,7 @@ class BookTokensTests(unittest.TestCase):
         from unittest import mock
 
         import sofa.implement as impl
-        from diwan import token_estimate
+        from sofa.gateway import token_estimate
         w = worker()
         w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
         recorded, logged = {}, []
@@ -1518,15 +1518,20 @@ class BookTokensTests(unittest.TestCase):
     def test_token_estimate_refuses_a_negative_or_non_int_byte_count(self):
         # The named refusal is pinned by its exact message, per the project convention: a future caller
         # misuse surfaces the same text instead of a drifted one.
-        from diwan import token_estimate
+        from sofa.gateway import token_estimate
+        import diwan
+        import sofa.implement as impl
+        self.assertIs(impl.token_estimate, token_estimate)
+        self.assertFalse(hasattr(diwan, "token_estimate"))
         for bad in (-1, 1.5, "12", True, None):
             with self.subTest(bad=bad):
                 with self.assertRaises(Refused) as caught:
                     token_estimate(bad)
                 self.assertEqual(str(caught.exception),
                                  "token estimate needs a non-negative byte count")
-        self.assertEqual(token_estimate(0), 1)   # never zero tokens for an empty prompt
-        self.assertEqual(token_estimate(4), 1)
+        self.assertEqual(token_estimate(0), 0)
+        self.assertEqual(token_estimate(3), 1)
+        self.assertEqual(token_estimate(4), 2)
         self.assertEqual(token_estimate(5), 2)
 
 

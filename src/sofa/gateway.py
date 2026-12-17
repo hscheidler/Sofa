@@ -305,6 +305,8 @@ def token_estimate(serialized_bytes):
     The window compare and the ledger booking both call this helper, so they can never disagree about how
     many tokens a serialized request costs.
     """
+    if type(serialized_bytes) is not int or serialized_bytes < 0:
+        raise Refused("token estimate needs a non-negative byte count")
     return -(-serialized_bytes // BYTES_PER_TOKEN_FLOOR)
 
 
