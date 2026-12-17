@@ -543,6 +543,56 @@ def reproduction_verdict(new_cases, report, edited_paths=()):
     return "green", "the new test passes on the current revision"
 
 
+_ACK_PATH = re.compile(
+    r"(?<![\w/.-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+(?::[^\s,;]+)?"
+    r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
+
+
+def implement_acknowledgement_problem(m, out, tree=None):
+    """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
+
+    Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
+    """
+    edits = out.get("edits")
+    if not isinstance(edits, list):
+        return "edits must be an array"
+    if edits:
+        return None
+    rows = out.get("criteria")
+    if not isinstance(rows, list) or not rows:
+        return ("implement returned no edits and no criteria evidence; either return edits or a nonempty "
+                "criteria array naming each done criterion id with file/line evidence")
+    ids, texts = set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            return "each no-op criterion row must be an object with id and evidence"
+        ident, evidence = row.get("id"), row.get("evidence")
+        if isinstance(evidence, list):
+            evidence = " ".join(str(part) for part in evidence if isinstance(part, str))
+        if not isinstance(ident, str) or not ident.strip() or not isinstance(evidence, str) or not evidence.strip():
+            return "each no-op criterion row needs an id and nonempty evidence"
+        ids.add(ident.strip())
+        texts.append(evidence)
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    missing = sorted(defined - ids)
+    if missing:
+        return "no-op acknowledgement is missing done criteria: " + ", ".join(missing)
+    cited = []
+    for match in _ACK_PATH.finditer("\n".join(texts)):
+        path = match.group(1).rstrip(".,;:)]}\"'`").split(":", 1)[0]
+        if path and ".." not in path.split("/") and path not in cited:
+            cited.append(path)
+    if not cited:
+        return "no-op acknowledgement evidence cites no concrete file path"
+    if tree is not None:
+        root = Path(tree)
+        if not any((root / path).exists() for path in cited):
+            return ("no-op acknowledgement evidence cites no existing file: "
+                    + ", ".join(sorted(cited)[:5]))
+    return None
+
+
 def validate_model_output(step, out, task, context):
     """Semantic answer contract checked inside the same-session repair loop.
 
@@ -573,9 +623,14 @@ def validate_model_output(step, out, task, context):
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
     elif step == "implement":
         edits = out.get("edits")
-        if not isinstance(edits, list) or not edits:
-            raise ValueError("implement returned no edits; return the edits the criteria require")
-        _validate_edit_preimages(edits, context.get("sources") or {})
+        if not isinstance(edits, list):
+            raise ValueError("edits must be an array")
+        if not edits:
+            problem = implement_acknowledgement_problem(m, out)
+            if problem:
+                raise ValueError(problem)
+        else:
+            _validate_edit_preimages(edits, context.get("sources") or {})
         raw_drive = out.get("drive_by")
         if raw_drive is not None:
             offered = {o.get("id") for o in context.get("drive_by_observations") or [] if isinstance(o, dict)}
@@ -807,6 +862,11 @@ class Worker:
                                  "the implementation reverted to the protection base and pass at head. Do not spend "
                                  "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
                                  "fast path, and a stale one falls back to differential proof automatically.")
+        if step == "implement":
+            bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
+                                 "return edits as [] with a nonempty criteria array where each row names the "
+                                 "criterion id and cites the existing file and lines as evidence; the runner validates "
+                                 "the citations and check-build, verify-done and review still run.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
                                  "evidence the exact change that would make it pass. Use unverifiable only "
@@ -2212,9 +2272,17 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             if not edits:
-                return self.correct(task, m, "implement returned no edits; make the change the criteria require "
-                                             "(a new test file counts) or say in the JSON why the criterion is "
-                                             "already satisfied and which file carries it")
+                problem = implement_acknowledgement_problem(m, out, tree)
+                if problem:
+                    return self.correct(task, m, problem)
+                impl["acknowledgement"] = {"criteria": out.get("criteria")}
+                if isinstance(out.get("resolved"), dict):
+                    impl["review_responses"] = out["resolved"]
+                impl["referee_directive"] = None
+                impl["last_correction"] = None
+                self.log("implement.acknowledged", issue=task.get("id"),
+                         criteria=[row.get("id") for row in out.get("criteria") or [] if isinstance(row, dict)])
+                return "check-build"
             from .improvements import (drive_by_candidates, drive_by_within_bounds,
                                        remove_file_observation_ids)
             drive_ids, drive_edits = [], []

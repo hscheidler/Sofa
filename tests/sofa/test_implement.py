@@ -10,7 +10,8 @@ from pathlib import Path
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
+                            validate_model_output, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
@@ -2035,6 +2036,62 @@ class GitCatchPinSensingTests(unittest.TestCase):
         self.assertNotIn(widened[0], PINNED,
                          "the alias-spelled widened catch must fall outside the pin's allowlist")
         self.assertIn("Refused", PINNED)
+
+
+class NoOpAcknowledgementTests(unittest.TestCase):
+    """Implement may advance without edits only with concrete file evidence for every done criterion."""
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        return tree
+
+    def test_valid_acknowledgement_advances_without_edits(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [], "criteria": [
+                {"id": "c1", "evidence": "src/x.py:1 already carries the change"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
+            self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_no_edit_without_evidence_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, self._tree(tmp)), "implement")
+            self.assertIn("no edits", m["impl"]["last_correction"])
+            self.assertNotIn("acknowledgement", m["impl"])
+
+    def test_acknowledgement_citing_missing_file_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/missing.py:1 satisfies it"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("no existing file", m["impl"]["last_correction"])
+
+    def test_acknowledgement_must_name_every_done_criterion(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}, {"id": "c2"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1 is enough"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("missing done criteria: c2", m["impl"]["last_correction"])
+
+    def test_model_output_validator_accepts_shaped_acknowledgement_and_rejects_bare_empty(self):
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        good = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1"}]}
+        self.assertIsNone(validate_model_output("implement", good, t, {}))
+        with self.assertRaises(ValueError):
+            validate_model_output("implement", {"edits": []}, t, {})
 
 
 if __name__ == "__main__":
