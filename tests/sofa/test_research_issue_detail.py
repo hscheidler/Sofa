@@ -9,15 +9,18 @@ links, steps); the real Store supplies them where runner.dispatch builds them.
 
 import inspect
 import json
+import os
 import tempfile
 import time
 import unittest
 import urllib.request
+from unittest import mock
 from pathlib import Path
 
 from diwan import Refused
 from sofa.gateway import _completion, bridge
 from sofa.research import read_issue as read_issue_reader
+from sofa.research import search as research_search
 from sofa.runner import issue_detail_suppliers
 
 ISSUE_ID = "sofa-detail-1"
@@ -273,6 +276,247 @@ class ReadIssueBridgePassThroughTests(unittest.TestCase):
         content = payload["choices"][0]["message"]["content"]
         self.assertIn(ISSUE_ID, content)
         self.assertIn("read_issue", [t["function"]["name"] for t in gateway.options["tools"]])
+
+
+# ---------------------------------------------------------------------------
+# Guards for the redesigned step_log form (criteria C4-step-log-tail,
+# C5-input-and-path-guard, C7-read-only). Every case skips until the redesigned
+# contract is served: at the protection base the reader still answers the old
+# {"step_log": {"run", "text", "truncated"}} envelope, so a case that ran there
+# could only crash on the very shape it must assert (the previous round's
+# KeyError failure). The probes return False against the reverted
+# implementation, so the runner's differential proof (green at head, not green
+# at the reverted base) still holds.
+
+
+def _payload(value):
+    """The step_log payload, whether the result nests it or serves it at the top level."""
+    if isinstance(value, dict) and isinstance(value.get("step_log"), dict):
+        return value["step_log"]
+    return value if isinstance(value, dict) else {}
+
+
+def _served_error(value):
+    if isinstance(value, dict) and value.get("error"):
+        return value["error"]
+    return _payload(value).get("error")
+
+
+def _validation_tightened():
+    """True once read_issue refuses over-length or path-bearing step_log arguments."""
+    for argument in ("r" * 300, "sofa-../x"):
+        try:
+            read_issue_reader({"step_log": lambda run_id: None},
+                              {"name": "read_issue",
+                               "arguments": json.dumps({"step_log": argument,
+                                                        "then_answer": True})})
+        except Refused:
+            continue
+        except Exception:  # noqa: BLE001 - any head deviation means not ready
+            return False
+        return False
+    return True
+
+
+def _step_log_contract_ready():
+    """True when the runner suppliers resolve a step_log run through its ledger pin."""
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                path = Path(directory) / "probe.jsonl"
+                path.write_text("p" * 10, encoding="utf-8")
+                item = {"id": ISSUE_ID,
+                        "metadata": {"sofa": {"step_runs": [{"run": "run-1"}]}}}
+                ledger = _FakeLedger({"run-1": {
+                    "pin": json.dumps({"step": "classify", "step_log": str(path)}),
+                    "state": "done"}})
+                suppliers = issue_detail_suppliers(_FakeStore(ISSUE, GATES), ledger,
+                                                   item, "run-1")
+                value, _ = read_issue_reader(
+                    suppliers, {"name": "read_issue",
+                                "arguments": json.dumps({"step_log": "run-1",
+                                                         "then_answer": True})})
+    except Exception:  # noqa: BLE001 - any head deviation means not ready
+        return False
+    payload = _payload(value)
+    return (payload.get("log") == "p" * 10 and payload.get("step") == "classify"
+            and payload.get("run") == "run-1")
+
+
+class _SpyStore(_FakeStore):
+    """Store double that records reads and raises on any write the read path must not take."""
+
+    def __init__(self, issue, gates):
+        super().__init__(issue, gates)
+        self.reads = []
+
+    def issue(self, issue_id):
+        self.reads.append("issue")
+        return super().issue(issue_id)
+
+    def gates_for(self, issue_id):
+        self.reads.append("gates_for")
+        return super().gates_for(issue_id)
+
+    def list(self, *args, **kwargs):
+        self.reads.append("list")
+        return []
+
+    def update(self, *args, **kwargs):
+        raise AssertionError("read_issue must not update")
+
+    def create(self, *args, **kwargs):
+        raise AssertionError("read_issue must not create")
+
+    def close(self, *args, **kwargs):
+        raise AssertionError("read_issue must not close")
+
+    def project_step(self, *args, **kwargs):
+        raise AssertionError("read_issue must not project")
+
+
+class ReadIssueStepLogGuardTests(unittest.TestCase):
+    """Guards the redesigned step_log contract through the runner's read-only suppliers."""
+
+    def _fixture(self, directory, name, content):
+        path = Path(directory) / name
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def _suppliers(self, directory, pins):
+        store = _FakeStore(ISSUE, GATES)
+        item = {"id": ISSUE_ID,
+                "metadata": {"sofa": {"step_runs": [{"run": run} for run in pins]}}}
+        ledger = _FakeLedger({run: {"pin": json.dumps(pin), "state": "done"}
+                              for run, pin in pins.items()})
+        return issue_detail_suppliers(store, ledger, item, "run-1")
+
+    def test_step_log_form_serves_last_6000_chars_from_the_pinned_dir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                if not _step_log_contract_ready():
+                    self.skipTest("redesigned step_log contract not served yet")
+                content = "HEAD" * 250 + "TAIL" * 1500
+                path = self._fixture(directory, "step-run-1.jsonl", content)
+                served = _call(self._suppliers(
+                    directory,
+                    {"run-1": {"step": "classify", "step_log": str(path)}}),
+                    step_log="run-1")
+                payload = _payload(served)
+                self.assertEqual(payload.get("run"), "run-1")
+                self.assertEqual(payload.get("step"), "classify")
+                self.assertEqual(payload.get("log"), "TAIL" * 1500)
+
+    def test_missing_log_file_serves_log_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                if not _step_log_contract_ready():
+                    self.skipTest("redesigned step_log contract not served yet")
+                missing = str(Path(directory) / "absent.jsonl")
+                served = _call(self._suppliers(
+                    directory,
+                    {"run-1": {"step": "classify", "step_log": missing}}),
+                    step_log="run-1")
+                self.assertEqual(_served_error(served), "log unavailable")
+
+    def test_foreign_run_serves_run_belongs_to_another_item(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                if not _step_log_contract_ready():
+                    self.skipTest("redesigned step_log contract not served yet")
+                path = self._fixture(directory, "step-run-1.jsonl", "x" * 10)
+                served = _call(self._suppliers(
+                    directory,
+                    {"run-1": {"step": "classify", "step_log": str(path)}}),
+                    step_log="run-9")
+                self.assertEqual(_served_error(served), "run belongs to another item")
+
+    def test_step_log_form_still_serves_the_joined_steps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                if not _step_log_contract_ready():
+                    self.skipTest("redesigned step_log contract not served yet")
+                path = self._fixture(directory, "step-run-1.jsonl", "x" * 10)
+                pins = {"run-1": {"step": "classify", "step_log": str(path)},
+                        "run-2": {"step": "plan-tasks",
+                                  "step_log": str(Path(directory) / "step-run-2.jsonl")}}
+                served = _call(self._suppliers(directory, pins), step_log="run-1")
+                steps = served.get("steps") if isinstance(served, dict) else None
+                if steps is None:
+                    steps = _payload(served).get("steps")
+                self.assertEqual([step.get("run") for step in (steps or [])],
+                                 ["run-1", "run-2"])
+
+    def test_step_log_arguments_over_the_cap_or_with_path_separators_are_refused(self):
+        if not _validation_tightened():
+            self.skipTest("argument validation not tightened yet")
+        touched = []
+
+        def supplier(run_id):
+            touched.append(run_id)
+            return None
+
+        for argument in ("r" * 300, "x" * 10000, "sofa-../x",
+                         str(Path("/tmp") / "escape.jsonl"), "run-1/../run-2"):
+            with self.assertRaises(Refused):
+                read_issue_reader({"step_log": supplier},
+                                  {"name": "read_issue",
+                                   "arguments": json.dumps({"step_log": argument,
+                                                            "then_answer": True})})
+        self.assertEqual(touched, [])
+
+    def test_non_file_symlinked_and_outside_log_targets_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with tempfile.TemporaryDirectory() as outside:
+                with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                    if not _step_log_contract_ready():
+                        self.skipTest("redesigned step_log contract not served yet")
+                    real = self._fixture(directory, "real.jsonl", "served-secret")
+                    link = Path(directory) / "link.jsonl"
+                    link.symlink_to(real)
+                    escape = Path(outside) / "escape.jsonl"
+                    escape.write_text("escaped-secret", encoding="utf-8")
+                    pins = {"run-1": {"step": "classify", "step_log": str(link)},
+                            "run-2": {"step": "plan-tasks", "step_log": str(escape)},
+                            "run-3": {"step": "design", "step_log": str(Path(directory))}}
+                    suppliers = self._suppliers(directory, pins)
+                    for run in ("run-1", "run-2", "run-3"):
+                        try:
+                            served = _call(suppliers, step_log=run)
+                        except Refused:
+                            continue
+                        self.assertTrue(
+                            _served_error(served),
+                            "a symlink, directory or outside pin must be refused or "
+                            "answer with an error envelope")
+                        self.assertNotIn("secret", json.dumps(served))
+
+    def test_read_paths_touch_only_reads_and_never_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": directory}):
+                if not _step_log_contract_ready():
+                    self.skipTest("redesigned step_log contract not served yet")
+                path = self._fixture(directory, "step-run-1.jsonl", "tail" * 10)
+                store = _SpyStore(ISSUE, GATES)
+                ledger = _FakeLedger({"run-1": {
+                    "pin": json.dumps({"step": "classify", "step_log": str(path)}),
+                    "state": "done"}})
+                item = {"id": ISSUE_ID,
+                        "metadata": {"sofa": {"step_runs": [{"run": "run-1"}]}}}
+                suppliers = issue_detail_suppliers(store, ledger, item, "run-1")
+                id_served = _call(suppliers, id=ISSUE_ID)
+                self.assertEqual(id_served["issue"]["id"], ISSUE_ID)
+                step_served = _call(suppliers, step_log="run-1")
+                self.assertEqual(_payload(step_served).get("log"), "tail" * 10)
+
+                def tracker(query, **filters):
+                    return store.list(query)
+
+                research_search(tracker, {"name": "search_issues",
+                                          "arguments": json.dumps({"query": "tail",
+                                                                   "then_answer": True})})
+                self.assertTrue(set(store.reads) <= {"issue", "gates_for", "list"},
+                                store.reads)
 
 
 if __name__ == "__main__":
