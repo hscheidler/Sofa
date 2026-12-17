@@ -1,7 +1,9 @@
 """Guards for the shared declared-name resolution at its four caller sites (dc-5).
 
-The change replaces the declared-name computation in file_issue, dashboard_context,
-the report command and file_followup with the shared helper plus a caller fallback.
+The four callers file_issue, dashboard_context, the report command and
+file_followup share project.declared_profile, which refuses a template
+declaring neither `profile` nor `planner` naming `profile`; the callers
+add no fallback of their own.
 These cases pin the caller-visible contract for templates that declare `profile` or
 `planner`: the name comes from the template's declared key (profile first, planner
 fallback), and the bindings read through it -- the recorded source paths and the
