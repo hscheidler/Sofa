@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-vgozuz7mkjk4lwow",
-  "rev": 2,
+  "rev": 20,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "899b43e008b2bf088188b711",
+    "expires": 1797471674.994417
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:7",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-16T23:42:12Z",
+  "updated": "2026-12-17T00:42:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,8 +34,19 @@
         "severity": "minor",
         "attribution": "pre-existing-unrelated",
         "location": "src/sofa/forge.py forge_token, stat/read of the configured forge_token_file (body moved verbatim from implement.py Worker.forge_token; head 1a840abf)"
-      }
+      },
+      "research_carry": "- `grep -rn \"forge_token\" src/sofa/*.py | head -30; echo ---; grep -n \"def forge_token\" -A 45 src/sofa/forge.py\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\narchitecture` -> src/sofa/implement.py:1888: remote, token = self.remote(), self.forge_token() src/sofa/implement.py:1890: info[\"note\"] = \"no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)\" src/sofa/implement.py:1974: remote, token = self.remote(), self.forge_token() src/sofa/implement.py:1990: def forge_token(self): src/sofa/implement.py:1993: name = self.op.get(\"forge_token_file\") src/sofa/prom\n- `ls src/sofa/; echo ---; sed -n '1985,2035p' src/sofa/implement.py; echo ---; git log --oneline -3; git rev-parse --verify --quiet origin/sofa-186d64fbb89e9be00342b7dfa681b761\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\nproject` -> __init__.py activity.py alarm.py backup.py baseline.py candidate_checks.py carry.py checks.py chufu.py citations.py controller.py dashboard.py decisions.py delivery.py experiment.py experiment_report.py failure.py failure_policy.py forge.py gateway.py gateway_admin.py implement.py instance.py intake.py model_pools.py opencode.py operator.py planning.py preflight.py preview.py profile.py project.py\n- `grep -n \"def \\|Refused\\|token\" src/sofa/forge.py | head -60; echo ---; grep -rn \"forge_token\\|Refused\" src/sofa/tests/*.py 2>/dev/null | head; ls src/sofa/tests 2>/dev/null | head; echo ---; grep -rn \"forge_token_file\" --include=*.py --include=*.md -l . | head\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\nprocess` -> 34:def _number(number: int) -> int: 41:def _reason(reason: str) -> str: 51:def _headers(token: str) -> dict: 52: return {\"Authorization\": \"token \" + token, \"Accept\": \"application/json\"} 55:def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None: 63: result = local_json(api + path, _headers(token), body, timeout) 69:def _state(api: str, token: str, number: int, state: str) -> N\n- `grep -rn \"forge_token\" tests/ | head -20; echo ---; grep -n \"class Refused\\|^Refused\\|Refused =\" -r src/sofa/*.py | head; echo ---; grep -rn \"ForgeToken\\|file_not_found\" src/sofa/failure.py | head\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\ninventory` -> tests/sofa/test_promote.py:96: p.forge_token = lambda: \"t\" tests/sofa/test_promote.py:168: def test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop(self): tests/sofa/test_promote.py:173: \"note\": \"no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)\"}} tests/sofa/test_promote.py:978: p.forge_token = lambda: \"t\" --- --- /bin/sh: 3: Syntax error: newline unexpected\n- `grep -rn \"Refused\" src/sofa/*.py | head -20; echo ---; grep -rn \"FileNotFoundError\\|OSError\" src/sofa/failure.py | head\n</parameter>\n</function >\n<function=then_answer>\nfalse` -> src/sofa/backup.py:22:from diwan import Ledger, Refused, encode src/sofa/backup.py:37: raise Refused(\"missing host acknowledgment; publication hold remains\") src/sofa/backup.py:52: raise Refused(\"host backup cap; retain previous points and hold admission\") src/sofa/backup.py:55: raise Refused(\"expected empty, private receiving directory\") src/sofa/backup.py:62: raise Refused(\"incomplete recovery p",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed in source. src/sofa/implement.py:1990 Worker.forge_token: line 1996 `info = path.stat()` runs unconditionally once forge_token_file set; is_file/symlink/st_uid/st_mode checks and `raise Refused(... mode 600 ...)` are at implement.py:1997-1999. A configured-but-missing path therefore raises raw FileNotFoundError, not the module's named Refused contract. Verified tests: only tests/sofa/test_promote.py:96,168,978 mention forge_token, all stub `p.forge_token = lambda: \"t\"` plus a park-note test; no case drives a configured missing file. src/sofa/forge.py at revision 76ff2d5 holds only close/reopen (grep \"def forge_token\" src/sofa/forge.py: no match), and `git rev-parse --verify --quiet origin/sofa-186d64fbb89e9be00342b7dfa681b761` exits 1, so the moved body's home is outside this checkout. Reporter says body moved verbatim from implement.py; consistent with the implement.py:1990-2000 text I read. Not verified: how failure.py classifies a raw OSError (grep found only `except (OSError, ValueError)` at src/sofa/failure.py:151,171, no Refused/FileNotFoundError entry). No test was executed.",
+      "step_runs": [
+        "fd2202ef0bc84558a262c38249ec7663"
+      ],
+      "last_step_run": "a0ff9c6c86454e3f9bc606f946f7de5d",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "956dc43732da827340b51d045ca7607e152928948a37ac4ae54f2996051fad37"
+  "master_sha256": "956dc43732da827340b51d045ca7607e152928948a37ac4ae54f2996051fad37",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 7; no retry charged"
 }

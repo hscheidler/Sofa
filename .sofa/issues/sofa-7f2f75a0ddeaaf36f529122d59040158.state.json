@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "sofa-7f2f75a0ddeaaf36f529122d59040158",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-7f2f75a0ddeaaf36f529122d59040158",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-17T00:26:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6c709ab874fb4b428f749aed60258d2d",
+      "parent": "sofa-kzrmf7xo33kdhryk",
+      "base": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b",
+      "work_class": "operations",
+      "assessment": {
+        "basis": ". src/sofa/implement.py:1997 stat then :2001 read_text: two path resolutions. . src/sofa/implement.py:1998-1999 guard checked only stat result. . src/sofa/activity.py:41-58 safe os.open+fstat pattern exists. . No forge_token test exists: tests/sofa/test_promote.py:168 stubs lambda. . reproduction observation: swapped 0o644 file returns 'evil-token'. . No Operations queue read (no store tool); dedupe metadata says unique.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ". revert commit restores stat+read_text body, no data or format change . no migration, no token file rewrite . consumers only see Refused vs token, unchanged external contract",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": ". makes next swap detectable at read point . tester can trigger with path swap"
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_forge_token_swap_race.py",
+          "check": "Construct mode-600 token file; swap path to 0o644 'evil-token' file between Worker.forge_token Path.stat and file open; call Worker.forge_token.",
+          "expected": "Refused raised; message names path and observed mode 0o644; 'evil-token' never returned.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_swap_race.py",
+          "check": "Replace token path with symlink to a mode-600 file, then call Worker.forge_token.",
+          "expected": "Refused raised; 'must be a private regular file you own (mode 600)' preserved.",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-kzrmf7xo33kdhryk",
+          "discovered-from"
+        ],
+        [
+          "sofa-60290f4ffc0d96acd13c605e8b230942",
+          "validates"
+        ],
+        [
+          "sofa-18ff48dd1278894bc083e1d817852361",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "human-gate",
+      "released_by": "6c709ab874fb4b428f749aed60258d2d",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-raxirvvb4vn2nt4d",
+        "run": "6c709ab874fb4b428f749aed60258d2d",
+        "owner": "vscode",
+        "question": "Approve high risk for Bind forge token check to the inode read; add swap-race guard test? Rollback: . revert commit restores stat+read_text body, no data or format change . no migration, no token file rewrite . consumers only see Refused vs token, unchanged external contract",
+        "deadline": "2026-12-24T00:26:25+00:00",
+        "state": "waiting",
+        "queue": "operations",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "Construct mode-600 token file; swap path to 0o644 'evil-token' file between Worker.forge_token Path.stat and file open; call Worker.forge_token. -> Refused raised; message names path and observed mode 0o644; 'evil-token' never returned.\nReplace token path with symlink to a mode-600 file, then call Worker.forge_token. -> Refused raised; 'must be a private regular file you own (mode 600)' preserved.",
+  "master_sha256": "5a51f68e6071440a6761d3da1a234c8f4060c80e58fe5368bb6b4265c8992719"
+}

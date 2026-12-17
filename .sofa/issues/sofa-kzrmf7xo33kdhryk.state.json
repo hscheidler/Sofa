@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-kzrmf7xo33kdhryk",
-  "rev": 10,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "72ac6c636781474231f1d3b8",
-    "expires": 1797465426.4524229
+    "token": "5adad3d73d5599adba8db71c",
+    "expires": 1797471661.8516147
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-bisect-blame"
+    "sofa:deferred:internal-defect.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-16T22:59:40Z",
+  "updated": "2026-12-17T00:43:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,11 +41,14 @@
       "evidence": "Verified in /source (revision 76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b). src/sofa/implement.py:1997 `info = path.stat()` then src/sofa/implement.py:2001 `return path.read_text(encoding=\"utf-8\").strip()` \u2014 two independent path resolutions, so the is_file/is_symlink/st_uid/mode&0o077 guard at implement.py:1998-1999 can describe a different inode than the bytes read. `git show 76ff2d50...:src/sofa/implement.py` returns the same body line for line: pre-existing, not introduced. Reporter's location `src/sofa/forge.py:forge_token` does not match this checkout \u2014 forge.py has no forge_token here (grep over src/sofa/*.py finds forge_token only in implement.py and callers promote.py:310,874,881 and implement.py:1888,1974); the real symbol is Worker.forge_token. Safe pattern already exists in repo: src/sofa/activity.py:46 opens with os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW and os.fdopen. Same stat-then-read shape also at src/sofa/gateway_admin.py:95-99 (read_env_file), noted not scoped. No test covers the forge token file mode/symlink path: tests/sofa/test_promote.py:96,978 only stub `p.forge_token = lambda: \"t\"`. Not run: no reproduction of a swap race, no test executed.",
       "step_runs": [
         "80cc8a1df6dd4d02a65577c63bd6ae54",
-        "47ff702fdb964b55a161b382e13008b3"
+        "47ff702fdb964b55a161b382e13008b3",
+        "5307531e94084c1f818f747cf50b126b",
+        "55beb0cf8d9b4ee5a04baf25436d96f1",
+        "1b47b04e505049f4b9e14dc1770c3f9e"
       ],
-      "last_step_run": "19128e1d28f64d01a7ae5cf0b9ba102c",
+      "last_step_run": "b8c1e8a046ab444ca6ea5da14597278d",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "bisect-blame",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": ".queried tracker by forge_token, symlink, TOCTOU, stat/read_text terms; 16 distinct candidates, none names forge token. .no candidate touches src/sofa/implement.py:1990-2001. .closest shape match src/sofa/gateway_admin.py:95-99 read_env_file opens a different file (gateway env), not forge token. .other candidates are ottoman/store.py parse aborts, citations skip, report ledger, none same component or fix. .review-finding candidates list shares wording 'read_text/stat' only; similar text rejected. .no query by exact message text returned the item's signature 50c43836.",
@@ -160,9 +164,57 @@
           "Reproducing needed no reporter log, dump or manual inspection; report body evidence sufficed, so no operations trigger on this item"
         ],
         "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": ". oracle: forged swap after stat returns evil-token at HEAD (real module sofa.implement.Worker.forge_token). . same scenario at pre-hardening body returns evil-token. . a3162cc3^ has no forge_token at all.",
+        "handover": {
+          "assumed": ". replicated forge_token bodies behave like their revision in a full build; no revision-level build executed. . item location src/sofa/forge.py is wrong; forge.py at source revision 76ff2d50 has no forge_token (grep: only implement.py + promote.py callers).",
+          "decided": ". blamed cb8cf871, not a3162cc3: rejected a3162cc3 as sole introducer because its check was is_file only, no private-regular-file contract; cb8cf871 added the owner/mode guard that the scenario asserts and left it unbound to the read. . rejected 'pre-existing for all history': no forge_token before a3162cc3. . rejected waiting for origin/sofa/task-sofa-kzrmf7xo33kdhryk: ref absent in sandbox, not a human question.",
+          "done": ". bounds: a3162cc3^ (798de3c) no forge_token; a3162cc3 first forge_token with is_file then read_text; b6f8d26 pre-hardening body; cb8cf871 hardening body; HEAD 76ff2d50 (= source revision, = PR #300 base) same body. . swap-oracle harness run at HEAD real module and against reconstructed a3162cc3/b6f8d26 and cb8cf871 bodies. . blame: src/sofa/implement.py:1997 stat(), :1998-1999 owner/mode guard, :2001 read_text.",
+          "invariants": ". keep SOFA_FORGE_TOKEN env branch first (implement.py:1991). . keep Refused message text 'must be a private regular file you own (mode 600)'. . PR #300 head f687198c61f944e1f5a042d09dfdbac004041e4a untouched. . no second artifact: reproduction already the artifact.",
+          "next": "Record defect on change cb8cf87165df8cd02fd37d6455c835d75e6510da in the store, then fix src/sofa/implement.py:1990 by opening once with os.open(O_NOFOLLOW) and fstat/read that fd.",
+          "remains": ". \u00a74 store write not done: no store tool in this step; needs a defect record on cb8cf871. . no committed reproduction: tests/sofa/test_forge_token_swap_race.py absent from /source. . same stat-then-read shape unchecked at src/sofa/gateway_admin.py:95-99 (out of scope, not filed).",
+          "verified": ". HEAD module returns 'evil-token' from a 0o644 swapped-in file after stat saw 0o600. . cb8cf871^ body returns 'evil-token'. . git grep forge_token a3162cc3^ -- '*.py' empty. . merge-base --is-ancestor a3162cc3 76ff2d50 true. . git blame 1990-2001: forge_token at a3162cc3, stat/guard/read at cb8cf871."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": ". reading implement.py history for the move/rename . re-deriving old-layout body (sofa/implement.py) . writing inline swap harness twice",
+          "fit": "right-sized: one oracle plus four history probes",
+          "friction": ". preferred tmp dir does not exist and filesystem is read-only, so harness had to be a heredoc . old-layout revisions (sofa/) cannot be built from the src/ tree, forcing body replication",
+          "missing": ". reproduction test file not in /source checkout (tests/sofa/test_forge_token_swap_race.py absent) . no store tool to record the defect . no writable scratch path",
+          "notes": "Item location src/sofa/forge.py:forge_token is wrong at the source revision; the symbol is src/sofa/implement.py:1990.",
+          "wanted": ". reproduction test committed at the source revision, or a runner field naming the scenario file . a writable scratch directory . a store write tool for the blamed-change record"
+        }
+      },
+      "diagnostics": [
+        "sofa-7f2f75a0ddeaaf36f529122d59040158",
+        "sofa-00c45112d486e039277ceff1a3c74c24"
+      ],
+      "duplicate_sources": {
+        "sofa-k4k65oeblwdzd44l": "Independently found by the review of sofa-186d64fbb89e9be00342b7dfa681b761 (pull request #300) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/forge.py forge_token (code moved verbatim from Worker.forge_token at base 76ff2d50)\nscenario: Between path.stat() and path.read_text(), the token-file path is replaced with a symlink or a different file; the ownership, symlink and mode checks validated the old object but the read follows the new one.\nexpected: The private-regular-file-you-own-mode-600 enforcement and the token read observe the same file object.\nobserved: stat() and read_text() are two separate path lookups, so the enforced check and the read can race onto different files; the move to forge.py is byte-identical to the removed lines at base, so the race predates this change and the relocation neither introduces nor newly exposes it.\nevidence: Code read at head 1a840abf and the identical sequence visible as removed lines in the implement.py diff hunk at base 76ff2d50; not executed.\nsuggested fix: Open the token file once with os.open(O_RDONLY|O_NOFOLLOW), apply the same private-regular-file-owned checks to os.fstat of that descriptor, and read the token from the descriptor so check and read cannot observe different files."
+      },
+      "assessment": {
+        "basis": "Confirmed src/sofa/implement.py:1997 `info = path.stat()`. Confirmed guard src/sofa/implement.py:1998-1999 (is_file/is_symlink/st_uid/mode&0o077). Confirmed read src/sofa/implement.py:2001 `path.read_text(...)`. Two independent path lookups. Inode checked can differ from inode read. Reporter location src/sofa/forge.py wrong at revision. `git grep forge_token src/sofa/*.py`: only implement.py, promote.py. Real symbol Worker.forge_token src/sofa/implement.py:1990. Safe pattern already in repo src/sofa/activity.py:45 O_NOFOLLOW + fdopen. Same stat-then-read shape src/sofa/gateway_admin.py:95-99, out of scope, unfiled. No test pins forge token path: promote tests only stub. Item reproduction record says `evil-token` returned, test_ref tests/sofa/test_forge_token_swap_race.py. That test file absent at revision 76ff2d50 (ls failed). `git rev-parse --verify origin/sofa/task-sofa-kzrmf7xo33kdhryk` rc=1, branch outside sandbox. Severity match: major boundary 'broken secondary path with rare occurrence -> minor'. Likelihood rare: needs adversarial swap inside one syscall gap. Impact wrong-result: guard passes a token it must refuse. Conflict recorded: minor boundary 'wrong results never minor' points major. Chose minor; blast radius one local operator file, workaround is operator-owned 600 path. Risk high: high criteria 'existing test coverage around the change is thin or missing'; medium boundary 'missing protection for a behavioral change is at least high'. No API change, one function, so cost stays s. Rollback: revert one commit; no data, no format, no consumer state. Priority low: impact minor, secondary path, cost s, risk high gates lower dispatch.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "tests/sofa/test_forge_token_swap_race.py::ForgeTokenSwapRaceTest.test_bytes_from_swapped_in_file_must_not_be_returned (from item reproduction.test_ref; this step's runner evidence block was empty and the file is absent at revision 76ff2d50)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should guard-bypass-on-race be scored major under 'wrong results never minor', or minor under 'secondary path, rare'?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single commit on src/sofa/implement.py:1990. No data written, no on-disk format, no consumer migration. Evidence: function is pure read, callers implement.py:1888,1974 and promote.py:310,874,881 take the returned string only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Guard contract holds: token bytes must come from inode the mode/owner check passed. Today a swap between stat and read returns bytes the guard would refuse. Fix closes bypass, keeps refusal text and env branch."
       }
     }
   },
   "master_sha256": "9c0b15c7ed5256f746e6995af0af9c036d8ff40215d06baae29aa5b174cc1f8b",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }
