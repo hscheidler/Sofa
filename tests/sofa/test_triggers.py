@@ -445,6 +445,31 @@ class PullIntakeEdgeTests(unittest.TestCase):
         self.assertEqual(store.issue(second).get("labels"),
                          ["sofa:q-internal-issues"])
 
+    def test_pull_item_carries_trusted_intake_metadata_when_source_is_supplied(self) -> None:
+        import hashlib
+
+        from sofa.triggers import PULL_INTAKE_BODY, pull_intake
+
+        class Recorder:
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+
+            def create(self, **fields: object) -> None:
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        store = Recorder()
+        iid = pull_intake(store, "sofa-test-project", "edge-1", 1000.0,
+                          source={"path": "internal", "revision": "a" * 40})
+        meta = store.issue(iid)["metadata"]["sofa"]
+        self.assertEqual(meta["schema_version"], 1)
+        self.assertEqual(meta["source"], {
+            "path": "internal", "revision": "a" * 40,
+            "entry_sha256": hashlib.sha256(PULL_INTAKE_BODY.encode()).hexdigest()})
+        self.assertEqual(meta["origin"], {"kind": "pull-intake", "edge": "edge-1"})
+
 
 class PullEdgeRestartTests(unittest.TestCase):
     """The pull edge sequence survives a controller restart.
