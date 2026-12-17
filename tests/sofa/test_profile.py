@@ -120,6 +120,7 @@ class ProfileTests(unittest.TestCase):
                 "implement.protect-tests",
                 "implement.related-tasks",
                 "implement.worktree",
+                "self-improvement.scan-retrospectives",
                 "imported-ktlo.plan-tasks",
                 "imported-ktlo.define-done",
                 "imported-ktlo.classify-indirect",
@@ -610,6 +611,25 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn("ktlo-producer", resolved["processes"])
         self.assertIn("internal-intake", resolved["processes"])
 
+    def test_sofa_profile_retry_defaults_unchanged(self):
+        """c14-guard-profile: the shipped sofa profile keeps its declared
+        infrastructure-retry contract. `step_defaults.retry` stays
+        {max: 1, delays: []} (infrastructure attempts, not corrective rounds)
+        and the per-step {max, delays} overrides keep their reviewed values:
+        separate-defects 3x[1m, 5m], reproduce 2x[10m], define-done
+        3x[5m, 15m]. Guards the wrong change of altering a max, dropping or
+        reordering a delay ladder, or losing the {max, delays} mapping shape
+        at load."""
+        p, _ = load_profile(name="sofa")
+        self.assertEqual(p["step_defaults"]["retry"], {"max": 1, "delays": []})
+        steps = p["steps"]
+        self.assertEqual(steps["separate-defects"]["retry"],
+                         {"max": 3, "delays": ["1m", "5m"]})
+        self.assertEqual(steps["reproduce"]["retry"],
+                         {"max": 2, "delays": ["10m"]})
+        self.assertEqual(steps["define-done"]["retry"],
+                         {"max": 3, "delays": ["5m", "15m"]})
+
     def test_sofa_profile_declares_memory_and_checks(self):
         p, _ = load_profile(name="sofa")
         self.assertEqual(p["project_memory"]["source"], "memory-notes")
@@ -631,7 +651,7 @@ class ProfileTests(unittest.TestCase):
                                if proc["name"] == "internal-intake"), None)
                 self.assertIsNotNone(intake, f"{project}: profile has no internal-intake process")
                 entry = {proc["in"] for proc in p["processes"]
-                         if proc["name"] in PLANNING_PROCESSES}
+                         if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
                 self.assertTrue(entry, f"{project}: no planning entry queues")
                 for work_class, queue in intake["out_by_class"].items():
                     if queue.startswith("closed-"):
@@ -639,6 +659,14 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(queue, entry, f"{project}: internal-intake routes "
                                                 f"{work_class!r} to {queue!r} with no "
                                                 "planning entry step")
+
+    def test_planning_entry_queues_ignore_list_valued_compute_producers(self):
+        from sofa.profile import entry_queues
+
+        processes = [{"name": "self-improvement", "in": []},
+                     {"name": "internal-defect", "in": "internal-defects"}]
+        self.assertEqual(entry_queues(processes, {"self-improvement", "internal-defect"}),
+                         {"internal-defects"})
 
     def test_project_check_commands_copies_every_command_mapping(self):
         """The read path returns copies: neither the list nor the command

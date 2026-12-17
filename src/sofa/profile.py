@@ -121,8 +121,12 @@ def classification_label(profile, field, key, display):
 
 
 def entry_queues(processes, planning):
-    """The queues a planning process enters: the key set of the runner's entry-step map."""
-    return {proc["in"] for proc in processes if proc["name"] in planning}
+    """The queues a planning process enters: the key set of the runner's entry-step map.
+
+    A compute producer (self-improvement) has a list-valued ``in`` and is not served by a queue, so it
+    contributes no entry queue."""
+    return {proc["in"] for proc in processes
+            if proc["name"] in planning and isinstance(proc.get("in"), str)}
 
 
 def require_check_block(checks, project):
@@ -501,6 +505,44 @@ def resource(root, name):
     return root / name
 
 
+def declared_profile_name(template):
+    """The profile name a template declares: `profile`, else `planner`, else None.
+
+    One resolver for every site that reads a declared profile name, so the
+    copies cannot drift apart again. No default and no refusal here: a missing,
+    empty, non-string or non-mapping template resolves to None, and the caller
+    decides what absence means. `profile_name` adds the refusal its callers
+    need; a caller that keeps the silent 'mvp' fallback applies it itself.
+
+    The non-string rule is the recorded contract, not an accident. For a falsy
+    declaration this resolver agrees with the `profile or planner` chain it
+    consolidates; for a truthy non-string (`profile: 5`) it differs on purpose.
+    That chain returned the non-string candidate to `profile_name`, whose
+    `require` refused it; this resolver treats the candidate as absent and falls
+    through, so `declared_profile_name({'profile': 5})` is None and
+    `declared_profile_name({'profile': 5, 'planner': 'y'})` is 'y'. A caller
+    that must refuse a malformed declaration inspects the raw template itself.
+    Nothing pins that branch yet: the guard case belongs in
+    tests/sofa/test_profile_declared.py, which the implement step may not edit.
+    """
+    declared = template if isinstance(template, dict) else {}
+    # `profile` wins over `planner`, which is the fallback. Each candidate must
+    # be a non-empty string: a falsy or non-string declaration falls through to
+    # the next candidate and finally to None. That matches the replaced
+    # `profile or planner` chain for every falsy declaration and differs for a
+    # truthy non-string, which the chain passed on to be refused; the helper
+    # docstring records that as the contract. Written out per key rather than
+    # looped: the precedence is the whole contract, and two explicit reads show
+    # it without a reader having to expand the key tuple in their head.
+    name = declared.get("profile")
+    if isinstance(name, str) and name:
+        return name
+    name = declared.get("planner")
+    if isinstance(name, str) and name:
+        return name
+    return None
+
+
 def profile_name(template):
     """The profile a template declares: `profile`, else `planner`.
 
@@ -509,9 +551,16 @@ def profile_name(template):
     declared, and the mistake would surface far from the template that caused
     it. The rejection is this module's `ValueError` and names the key, so the
     caller learns which field to add.
+
+    The declared name itself comes from `declared_profile_name`, the one
+    resolver every declared-name site reads; this function adds only the
+    refusal the runner and planner callers depend on. A truthy non-string
+    declaration is absent to that resolver, so a template declaring
+    `profile: 5` beside a string `planner` resolves to the planner name rather
+    than being refused as the earlier `profile or planner` chain did; the
+    helper's docstring is where that contract is recorded.
     """
-    declared = template if isinstance(template, dict) else {}
-    name = declared.get("profile") or declared.get("planner")
+    name = declared_profile_name(template)
     require(isinstance(name, str) and name, "template declares no profile or planner name")
     return name
 

@@ -1,6 +1,6 @@
 # Sofa - Software Factory
 
-Sofa is a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through spec-driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
+Sofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
 
 ## Goals
 
