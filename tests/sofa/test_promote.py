@@ -3204,15 +3204,18 @@ class ParkAbandonTests(unittest.TestCase):
         t = item("adversarial-review", ["sofa:q-pull-request"])
         m = t["metadata"]["sofa"]
         m["park_reason"] = reason
-        m["impl"] = {"pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}}
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"},
+                     "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}}
+        # The worker path's fixture is built before w, so each side reads in the order it is used.
+        task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                "metadata": {"sofa": {"next_step": "implement", "park_reason": reason,
+                                      "impl": {"pr_reconcile": {"head": "OLD1"},
+                                               "pull_request": {"number": 8, "opened": True}}}}}
         w = Worker.__new__(Worker)
         w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
         w.forge_token = lambda: "t"
         w.store = ParkStore("worker")
         w.log = lambda *a, **k: None
-        task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
-                "metadata": {"sofa": {"next_step": "implement", "park_reason": reason,
-                                      "impl": {"pull_request": {"number": 8, "opened": True}}}}}
         with patch.object(forge_module, "local_json", side_effect=record):
             self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
             self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
@@ -3228,7 +3231,10 @@ class ParkAbandonTests(unittest.TestCase):
                         "the park must record impl.pull_request.abandoned")
         self.assertTrue(task["metadata"]["sofa"]["impl"]["pull_request"].get("abandoned"),
                         "the worker park records the same abandoned marker")
-        self.assertNotIn("pr_reconcile", m["impl"], "a parked task keeps no pr_reconcile marker")
+        self.assertNotIn("pr_reconcile", m["impl"],
+                         "a parked task drops the seeded pr_reconcile marker")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park drops the seeded pr_reconcile marker too")
         for number, tag in ((9, "promoter"), (8, "worker")):
             pr_forges = [i for i, e in enumerate(events)
                          if e[0] == "forge" and ("/pulls/%d" % number in str(e[1])
@@ -3251,11 +3257,12 @@ class ParkAbandonTests(unittest.TestCase):
         t = item("adversarial-review", ["sofa:q-pull-request"])
         m = t["metadata"]["sofa"]
         m["park_reason"] = "planning parked"
-        m["impl"] = {}
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"}}
         with patch.object(forge_module, "local_json", side_effect=record):
             self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
             task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
-                    "metadata": {"sofa": {"next_step": "implement", "park_reason": "planning parked"}}}
+                    "metadata": {"sofa": {"next_step": "implement", "park_reason": "planning parked",
+                                          "impl": {"pr_reconcile": {"head": "OLD1"}}}}}
             w = Worker.__new__(Worker)
             w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
             w.forge_token = lambda: "t"
@@ -3265,7 +3272,9 @@ class ParkAbandonTests(unittest.TestCase):
         self.assertEqual(events, [], "a park without an opened pull request must make no forge call")
         self.assertEqual(m["next_step"], "parked")
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
-        self.assertNotIn("pr_reconcile", m["impl"])
+        self.assertNotIn("pr_reconcile", m["impl"], "the seeded reconcile marker is removed on the park")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park removes the seeded reconcile marker too")
 
 
 if __name__ == "__main__":
