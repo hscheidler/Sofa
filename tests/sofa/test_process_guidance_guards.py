@@ -40,6 +40,11 @@ class ProcessGuidanceTests(unittest.TestCase):
             "pins one.",
             text,
         )
+        self.assertIn(
+            "Quote a count only as a counter-example that avoids the unittest output "
+            "form the guard test forbids, never as the expected result.",
+            text,
+        )
         self.assertNotRegex(text, r"Ran [0-9]+ tests")
 
     def test_define_done_guidance_carries_no_pinned_suite_count(self):
