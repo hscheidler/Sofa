@@ -11,7 +11,8 @@ boundary: they stay unchanged, and the declared mutation edits them to prove it.
 """
 import unittest
 
-from sofa.delivery import DELIVERY_CONTRACTS, EDIT
+from diwan import Refused
+from sofa.delivery import DELIVERY_CONTRACTS, EDIT, acknowledgement
 
 CONTRACT_NEEDLES = (
     "differential proof",
@@ -41,6 +42,40 @@ class ProtectContractHeadContentGuard(unittest.TestCase):
             "Edits may be empty when the reply carries per-criterion acknowledgement with "
             "file:line evidence that head already satisfies the linked criterion. " + EDIT,
         )
+
+
+class EmptyEditsAcknowledgementGuard(unittest.TestCase):
+    """The no-op allowance is conditional: it needs a citation a reader can resolve in head.
+
+    src/sofa/delivery.py accepts an empty implement reply only when the reply acknowledges every
+    linked criterion with file:line evidence. These cases pin both halves: a citable acknowledgement
+    passes, and a missing, incomplete or unresolvable one is refused, so an unverified no-op never
+    reaches the checks as though work had landed.
+    """
+
+    HEAD = {"src/sofa/delivery.py": 520, "tests/sofa/test_guard_case_pins_head_content.py": 90}
+    DEFINED = {"C5": {"artifact": "tests/sofa/test_guard_case_pins_head_content.py"}}
+
+    def test_empty_edits_with_a_citable_acknowledgement_are_accepted(self):
+        reply = {"edits": [], "acknowledgement": [{"id": "C5", "evidence": "src/sofa/delivery.py:49"}]}
+        self.assertEqual(acknowledgement(reply, self.DEFINED, self.HEAD.get),
+                         {"C5": "src/sofa/delivery.py:49"})
+
+    def test_empty_edits_without_an_acknowledgement_are_refused(self):
+        with self.assertRaises(Refused):
+            acknowledgement({"edits": []}, self.DEFINED, self.HEAD.get)
+
+    def test_acknowledgement_missing_a_criterion_is_refused(self):
+        reply = {"edits": [], "acknowledgement": [{"id": "C5", "evidence": "src/sofa/delivery.py:49"}]}
+        with self.assertRaises(Refused):
+            acknowledgement(reply, {"C5": {}, "C6": {}}, self.HEAD.get)
+
+    def test_acknowledgement_citing_no_head_line_is_refused(self):
+        for where in ("src/sofa/delivery.py", "src/sofa/missing.py:3", "src/sofa/delivery.py:9000"):
+            with self.subTest(evidence=where):
+                reply = {"edits": [], "acknowledgement": [{"id": "C5", "evidence": where}]}
+                with self.assertRaises(Refused):
+                    acknowledgement(reply, self.DEFINED, self.HEAD.get)
 
 
 if __name__ == "__main__":
