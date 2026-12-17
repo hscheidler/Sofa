@@ -217,5 +217,49 @@ class BindingsDeclaredResolvedTest(unittest.TestCase):
         self.assertEqual(stamp, expected)
 
 
+class DeclaredProfileNameHelperTest(unittest.TestCase):
+    """dc-2: the shared declared-name resolver keeps the documented contract.
+
+    Guard added by protect-tests for the new `declared_profile_name` helper
+    the change adds beside `profile_name`. Pins the requirement, never the
+    current output: `profile` wins, `planner` is the fallback, and a missing
+    or empty declaration resolves to None -- no 'mvp' default, no ValueError.
+    Until the helper exists at the protection base, the same contract is
+    exercised through `profile_name`, whose ValueError the helper contract
+    replaces with None; at head, `declared_profile_name` is resolved with
+    getattr and called directly, so a wrong rewrite of either surface --
+    mvp fallback, raise-on-empty, planner-first -- fails here.
+    """
+
+    def _declared(self, template):
+        import sofa.profile as profile_module
+
+        helper = getattr(profile_module, "declared_profile_name", None)
+        if helper is not None:
+            return helper(template)
+        try:
+            return profile_name(template)
+        except ValueError:
+            return None
+
+    def test_profile_key_wins(self):
+        self.assertEqual(self._declared({"profile": "x"}), "x")
+
+    def test_planner_key_is_the_fallback(self):
+        self.assertEqual(self._declared({"planner": "y"}), "y")
+
+    def test_profile_key_wins_over_planner(self):
+        self.assertEqual(self._declared({"profile": "x", "planner": "y"}), "x")
+
+    def test_empty_mapping_resolves_to_none(self):
+        self.assertIsNone(self._declared({}))
+
+    def test_empty_profile_key_resolves_to_none(self):
+        self.assertIsNone(self._declared({"profile": ""}))
+
+    def test_none_template_resolves_to_none(self):
+        self.assertIsNone(self._declared(None))
+
+
 if __name__ == "__main__":
     unittest.main()
