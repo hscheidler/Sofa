@@ -186,8 +186,20 @@ class ProseSlashTokenCase(unittest.TestCase):
         self.assertEqual(
             resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
         self.assertEqual(
+            resolve(tree, "Do not create a new memories-ADRs.md or docs/adr/ directory."), "")
+        self.assertEqual(
             resolve(tree, "see memories-ADRs.md"),
             "cited path absent at base revision: memories-ADRs.md")
+
+    def test_existing_directories_and_unique_basenames_resolve(self):
+        tree = _make_tree({"src/sofa/sub/x.py": "a\nb\n", "tests/sofa/test_x.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "edit src/sofa"), "")
+        self.assertEqual(resolve(tree, "see test_x.py:1-2"), "")
+        self.assertTrue(resolve(tree, "see test_x.py:9999").startswith("cited range past EOF: "))
+        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n"})
+        self.addCleanup(shutil.rmtree, ambiguous, True)
+        self.assertEqual(resolve(ambiguous, "see dup.py"), "cited path absent at base revision: dup.py")
 
 
 class NullBytePathCase(unittest.TestCase):

@@ -133,7 +133,7 @@ def _token_pairs(text: str) -> list[tuple[str, bool]]:
         token = raw.lstrip(_TRIM_LEAD).rstrip(_TRIM)
         if not token:
             continue
-        words = [w.strip(_TRIM).lower() for w in window[-3:]]
+        words = [w.strip(_TRIM).lower() for w in window[-8:]]
         negated = any(word in _NEGATIONS for word in words)
         out.append((token, negated))
         window.append(raw)
@@ -182,12 +182,20 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         return ABSENT_PATH + token
     full = os.path.join(tree, path)
     try:
+        if os.path.isdir(full):
+            return ""
         found = os.path.isfile(full)
     except (OSError, ValueError):
         # A path the kernel layer cannot encode (NUL byte, lone surrogate from
         # surrogateescape decoding) makes stat raise; refuse it instead of
         # aborting the scan the module promises never to raise out of.
         return ABSENT_PATH + token
+    if not found and "/" not in path:
+        resolved = _unique_basename(tree, path)
+        if resolved is not None:
+            path = resolved
+            full = os.path.join(tree, path)
+            found = True
     if not found:
         return ABSENT_PATH + token
     if rest.startswith(":"):
@@ -204,6 +212,18 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
     if is_range:
         return _check_range(token, rest, source, strict)
     return _check_symbol(token, path, source, rest, tests_only, strict)
+
+
+def _unique_basename(tree: str, name: str) -> str | None:
+    """The single tree-relative path with this basename, or None when absent or ambiguous."""
+    matches: list[str] = []
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [d for d in dirs if d not in (".git", ".sofa")]
+        if name in files:
+            matches.append(os.path.relpath(os.path.join(root, name), tree).replace(os.sep, "/"))
+            if len(matches) > 1:
+                return None
+    return matches[0] if len(matches) == 1 else None
 
 
 def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
