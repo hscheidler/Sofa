@@ -198,6 +198,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
                                        if q["name"] in PLANNING_PROCESSES},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
@@ -409,6 +410,33 @@ def _tree_checked_output(checked, pin, item, value, context, tree):
     return checked(pin, item, value, context)
 
 
+def citation_refusal(value, tree):
+    """The first citation the base-revision snapshot refutes, or "" when every one resolves.
+
+    Both production call sites arm this one gate, so the snapshot binding has a single shape: only the
+    step's own keys are scanned, and the retrospective and hand-over blocks are skipped because they are
+    bookkeeping and may cite lines this very change adds.
+    """
+    from .citations import resolve
+    return resolve(tree, encode({key: field for key, field in value.items()
+                                 if key not in REPORT_CONTRACT}))
+
+
+# Steps whose declared answer surface is a list of edits: the implement step and the merge-conflict resolver.
+# An answer here describes the change, not the base revision, so its new files are named by the change itself
+# and the citation scan belongs to its own contract. Naming the step is what keeps a planning reply that
+# happens to carry an `edits` field on the scanned side: only a step in this set is ever exempt.
+EDIT_SURFACE = frozenset({"implement", "merge-conflict"})
+
+
+def _edit_surface(value):
+    """True when the answer carries the declared edits surface: path/old/new string mappings."""
+    edits = value.get("edits")
+    return isinstance(edits, list) and all(
+        isinstance(edit, dict) and all(isinstance(edit.get(key), str) for key in ("path", "old", "new"))
+        for edit in edits)
+
+
 def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
@@ -425,6 +453,17 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
+        # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
+        # contract does not scan citations would otherwise settle a claim the base revision refutes.
+        # Only a step whose declared surface is edits is exempt: its paths name the files the change adds,
+        # so scanning them would refuse every new file and re-ask until the allowance ran out. The
+        # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
+        # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
+        # base-revision fact and is scanned.
+        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+            refusal = citation_refusal(value, tree)
+            if refusal:
+                raise ValueError(refusal)
         try:
             return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
@@ -879,6 +918,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             route's or an exited one."""
             return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
+            # Cleared per attempt, then bound by the with-block's `as`: when `research` is false the
+            # nullcontext branch binds None, and a route that mounts no snapshot must not leave an
+            # earlier route's exited tree bound for the gate to resolve against.
+            answer_tree = None
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
                 timeout = int(deadline - time.monotonic())
