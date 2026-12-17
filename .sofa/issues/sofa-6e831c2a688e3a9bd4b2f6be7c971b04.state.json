@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6e831c2a688e3a9bd4b2f6be7c971b04",
-  "rev": 20,
-  "status": "open",
-  "assignee": null,
+  "rev": 60,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3b8374adaf589e873684aec3",
-    "expires": 1797523033.5661988
+    "token": "38f4a30aa1ac75421bc51a59",
+    "expires": 1797530743.7170448
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-6e831c2a688e3a9bd4b2f6be7c971b04",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:2",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T15:03:02Z",
+  "updated": "2026-12-17T17:05:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -130,7 +131,7 @@
         "base": "8115184a356d96a12a25afa726f3f75493ff3eb9",
         "branch": "sofa/task-sofa-6e831c2a688e3a9bd4b2f6be7c971b04",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6e831c2a688e3a9bd4b2f6be7c971b04",
-        "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+        "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -299,8 +300,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1861,
-                "passed": 1861
+                "total": 1866,
+                "passed": 1866
               },
               "failures": [],
               "passed": true
@@ -351,7 +352,7 @@
           "test_revise_cap_parks",
           "test_revise_reruns_design"
         ],
-        "protection_head": "e1a25c8ee2658c7b6c7881ae2f19572011d1b153",
+        "protection_head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2067,7 +2068,12 @@
           "tests.sofa.test_spec_workflow.ReviseActionTests.test_denied_still_parks",
           "tests.sofa.test_spec_workflow.ReviseActionTests.test_design_revision_limit_is_accepted_and_validated",
           "tests.sofa.test_spec_workflow.ReviseActionTests.test_operator_example_documents_design_revision_limit",
-          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_decision_record",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_waiter_metadata",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_counter_survives_runner_design_write",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_refuses_invalid_record_limit",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_refuses_invalid_revisit_name",
+          "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_refuses_legacy_gate_without_revisit",
           "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design",
           "tests.sofa.test_spec_workflow.SpecDesignGateTests.test_design_gate_holds",
           "tests.sofa.test_spec_workflow.SpecInitBindingTests.test_init_binds_spec",
@@ -2215,107 +2221,134 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+        "test_inventory_revision": "fbbb8126c6f72a88906bc612287864dbe345b87c",
         "guards": [
           {
             "criterion": "C6-revise-reruns-design",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design",
-            "wrong_change": "decide refuses 'revise' as a wrong action (base refusal src/sofa/decisions.py:63), or revise resumes the old next step instead of the revisit step, drops operator_answer or the design_revisions count, mislabels the queue, or closes the gate without the 'revise:' reason prefix",
-            "evidence": "fails at base on Refused 'wrong gate or action' before the first assertion; at head pins next_step=='design', operator_answer=='tighten X', design_revisions==1, sofa:next-design + sofa:q-ready-for-implementation labels, no sofa:waiting, and a closed gate whose serialized record contains 'revise: tighten X'"
+            "wrong_change": "decide refuses 'revise' as wrong action on a revisit gate (base refusal src/sofa/decisions.py:63), or revise resumes the old next step instead of the revisit step, drops operator_answer or the design_revisions count, mislabels the queue, or closes the gate without the 'revise:' reason prefix",
+            "evidence": "Case registered in inventory at head 876bfabb. Fast-path mutation re-declared against current head text; runner re-proves differentially against base 8115184a if stale (case errors at base: Refused 'wrong gate or action').",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "        need(action in (\"approved\", \"denied\", \"expired\") or revisit, \"wrong gate or action\")",
+              "new": "        need(action in (\"approved\", \"denied\", \"expired\"), \"wrong gate or action\")"
+            }
           },
           {
             "criterion": "C7-revise-cap-parks",
             "path": "tests/sofa/test_spec_workflow.py",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks",
-            "wrong_change": "the design_revision_limit cap ignored so design re-runs past the limit, or the cap parks without sofa:q-failed-work or a park reason, or leaves a further gate open",
-            "evidence": "fails at base on Refused; at head, with design_revisions seeded at the limit (1) and the cap seeded on both the decision policy and the waiter metadata, next_step=='parked', park_reason set, failed-work label present, sofa:next-design absent, no open gate left"
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_decision_record",
+            "wrong_change": "a design_revision_limit carried on the decision record is ignored, so revise re-runs design past the limit instead of parking to failed-work with a reason",
+            "evidence": "Split per finding cap-single-transport-read-unpinned: this case seeds the cap only on the record. Runner re-proves differentially at base (Refused 'wrong gate or action').",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "    for source in (d, m):\n        value = source.get(\"design_revision_limit\")\n        if value is None:\n            continue\n        need(type(value) is int and value > 0, \"invalid design revision limit\")\n        return value\n    return None",
+              "new": "    return None"
+            }
           },
           {
-            "criterion": "C8-old-gate-actions-replay (approved arm)",
+            "criterion": "C7-revise-cap-parks",
+            "path": "tests/sofa/test_spec_workflow.py",
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_waiter_metadata",
+            "wrong_change": "a design_revision_limit carried only on the waiter metadata is ignored, so the resolved cap reads as none and design re-runs past the limit",
+            "evidence": "Second transport of the split: this case seeds the cap only in waiter metadata. Same differential proof at base.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "        value = m.get(\"design_revision_limit\")\n        if value is None:\n            continue",
+              "new": "        value = None\n        if True:\n            continue"
+            }
+          },
+          {
+            "criterion": "C7-revise-cap-parks",
+            "path": "tests/sofa/test_spec_workflow.py",
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_counter_survives_runner_design_write",
+            "wrong_change": "the spent revision count does not survive the runner's design_revisions digest write between two revises, so the second revise at the limit re-runs design instead of parking; fixture repaired this round (dropped stray store.issue that re-read the stale terminal record before the new waiting record was persisted)",
+            "evidence": "Case was red at head with diwan.Refused 'conflicting decision replay' (fixture re-read discarded open_decision's new record, so gate2 resolved to the closed run-1 gate and decide hit the replay refusal). Fixture wiring repaired; assertions untouched. No mutation: differential proof suffices (at base the first decide refuses 'revise' and the case fails)."
+          },
+          {
+            "criterion": "C8-old-gate-actions-replay",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
-            "wrong_change": "a refactor of the decide ladder breaking the approved answer path (resume, queue label, gate close)",
-            "evidence": "existing registered case, green at base (runner baseline 1855/1855) and must stay green at head; expired replay arm covered by tests.sofa.test_decisions.ManualGateTests.test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate"
+            "wrong_change": "the revise refactor breaks the old gate actions: approved no longer resumes d['resume'] with the answer, denied parks without the answer as reason, or the recorded outcome stops replaying through decide",
+            "evidence": "Keep-green pin, green at base and head. Sensitivity fast path re-declared at current head text; denied arm additionally pinned by registered ReviseActionTests.test_denied_still_parks, replay arm by ManualGateTests.test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "                m[\"next_step\"] = d[\"resume\"]",
+              "new": "                m[\"next_step\"] = \"human-gate\""
+            }
           },
           {
-            "criterion": "C8-old-gate-actions-replay (denied arm)",
-            "path": "tests/sofa/test_spec_workflow.py",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_denied_still_parks",
-            "wrong_change": "a revise refactor that makes 'denied' resume instead of parking",
-            "evidence": "green at base and at head; pins next_step=='parked', park_reason==answer, sofa:q-failed-work, closed gate"
-          },
-          {
-            "criterion": "work-description: CLI choices add revise (src/sofa/decisions.py:316-324)",
-            "path": "tests/sofa/test_spec_workflow.py",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_cli_decide_accepts_revise",
-            "wrong_change": "the CLI decide subparser still rejecting 'revise'",
-            "evidence": "at base argparse exits 2 before Store is built so OSError never raises; at head the mocked sofa.decisions.Store raises OSError, proving 'revise' parsed"
-          },
-          {
-            "criterion": "work-description: operator.design_revision_limit binding + validation (src/sofa/operator.py:10-13,129-130)",
+            "criterion": "work-description: operator.design_revision_limit binding + positive-int validation (src/sofa/operator.py:10-13,129-130)",
             "path": "tests/sofa/test_spec_workflow.py",
             "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_design_revision_limit_is_accepted_and_validated",
-            "wrong_change": "design_revision_limit missing from the accepted operator bindings (unknown-operator-key refusal) or the positive-int validation branch missing",
-            "evidence": "base: blockers reports 'unknown operator.design_revision_limit' and no 'invalid' error, so both assertions fail; head: neither message for value 2, and value 0 reports 'invalid operator.design_revision_limit'"
-          },
-          {
-            "criterion": "work-description: config/operator.example.yaml:39 documents the cap",
-            "path": "tests/sofa/test_spec_workflow.py",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_operator_example_documents_design_revision_limit",
-            "wrong_change": "the example operator file omitting the design_revision_limit knob",
-            "evidence": "base: the file carries no such key so the needle fails; head: the needle finds it"
+            "wrong_change": "design_revision_limit dropped from the accepted operator bindings (unknown-operator-key refusal) or the positive-int validation branch missing so invalid values pass",
+            "evidence": "Case registered; removing the OPTIONAL_BINDINGS member reddens the assertNotIn leg, removing the check() branch reddens the assertIn leg.",
+            "mutation": {
+              "path": "src/sofa/operator.py",
+              "old": "OPTIONAL_BINDINGS = {\"layout\", \"project_retention\", \"design_revision_limit\"}",
+              "new": "OPTIONAL_BINDINGS = {\"layout\", \"project_retention\"}"
+            }
           }
         ],
-        "implement_head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+        "implement_head": "876bfabbe626b5c1a8f399160e6d589615e51160",
         "guard_proof_carry": {
-          "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
-          "digest": "1bb5e45f87ddf9ce156f8ab961b4e391a840daa5f77b664d2670029d926fd819",
+          "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
+          "digest": "d96f909318364e5e9d99cf293bfbec01672608cf6c97d0296be9f51f89107f1d",
           "proofs": [
             {
               "criterion": "C6-revise-reruns-design",
               "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design",
-              "path": null,
-              "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+              "path": "src/sofa/decisions.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
             },
             {
               "criterion": "C7-revise-cap-parks",
-              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks",
-              "path": null,
-              "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_decision_record",
+              "path": "src/sofa/decisions.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
             },
             {
-              "criterion": "work-description: CLI choices add revise (src/sofa/decisions.py:316-324)",
-              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_cli_decide_accepts_revise",
-              "path": null,
-              "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+              "criterion": "C7-revise-cap-parks",
+              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_waiter_metadata",
+              "path": "src/sofa/decisions.py",
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
               "proof": "pass",
               "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+              "detail": "the guard case failed with the implementation reverted to 8115184a356d"
             },
             {
-              "criterion": "work-description: operator.design_revision_limit binding + validation (src/sofa/operator.py:10-13,129-130)",
+              "criterion": "C7-revise-cap-parks",
+              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_counter_survives_runner_design_write",
+              "path": null,
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 8115184a356d"
+            },
+            {
+              "criterion": "C8-old-gate-actions-replay",
+              "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
+            },
+            {
+              "criterion": "work-description: operator.design_revision_limit binding + positive-int validation (src/sofa/operator.py:10-13,129-130)",
               "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_design_revision_limit_is_accepted_and_validated",
-              "path": null,
-              "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+              "path": "src/sofa/operator.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
-            },
-            {
-              "criterion": "work-description: config/operator.example.yaml:39 documents the cap",
-              "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_operator_example_documents_design_revision_limit",
-              "path": null,
-              "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
-              "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
             }
           ]
         },
@@ -2323,75 +2356,849 @@
           {
             "criterion": "C6-revise-reruns-design",
             "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+            "path": "src/sofa/decisions.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
           },
           {
             "criterion": "C7-revise-cap-parks",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_decision_record",
+            "path": "src/sofa/decisions.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
           },
           {
-            "criterion": "C8-old-gate-actions-replay (approved arm)",
+            "criterion": "C7-revise-cap-parks",
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_cap_parks_on_waiter_metadata",
+            "path": "src/sofa/decisions.py",
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 8115184a356d"
+          },
+          {
+            "criterion": "C7-revise-cap-parks",
+            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_counter_survives_runner_design_write",
+            "path": null,
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 8115184a356d"
+          },
+          {
+            "criterion": "C8-old-gate-actions-replay",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
-          },
-          {
-            "criterion": "C8-old-gate-actions-replay (denied arm)",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_denied_still_parks",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case"
-          },
-          {
-            "criterion": "work-description: CLI choices add revise (src/sofa/decisions.py:316-324)",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_cli_decide_accepts_revise",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+            "path": "src/sofa/decisions.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
           },
           {
-            "criterion": "work-description: operator.design_revision_limit binding + validation (src/sofa/operator.py:10-13,129-130)",
+            "criterion": "work-description: operator.design_revision_limit binding + positive-int validation (src/sofa/operator.py:10-13,129-130)",
             "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_design_revision_limit_is_accepted_and_validated",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+            "path": "src/sofa/operator.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
-          },
-          {
-            "criterion": "work-description: config/operator.example.yaml:39 documents the cap",
-            "case": "tests.sofa.test_spec_workflow.ReviseActionTests.test_operator_example_documents_design_revision_limit",
-            "path": null,
-            "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to e1a25c8ee265"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "fbbb8126c6f72a88906bc612287864dbe345b87c"
           }
         ],
         "guard_rejections": [],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C6-revise-reruns-design",
+              "verdict": "pass",
+              "evidence": "Guard tests/sofa/test_spec_workflow.py:415 test_revise_reruns_design pins next_step=='design', operator_answer=='tighten X', design_revisions==1, sofa:next-design, queue label, close reason 'revise: tighten X'. Implementation src/sofa/decisions.py:237-254. CLI 'revise' choice src/sofa/decisions.py:816."
+            },
+            {
+              "id": "C7-revise-cap-parks",
+              "verdict": "pass",
+              "evidence": "Guard tests/sofa/test_spec_workflow.py:446 cap only on decision record parks; :469 cap only on waiter metadata parks; :492 count survives a runner design_revisions write. Implementation _revision_limit src/sofa/decisions.py:170, _revisions :158, park branch :241. Binding src/sofa/operator.py:16 and :133; config/operator.example.yaml:39."
+            },
+            {
+              "id": "C8-old-gate-actions-replay",
+              "verdict": "pass",
+              "evidence": "Guard tests/sofa/test_spec_workflow.py:586 test_denied_still_parks. Old actions in tests/sofa/test_decisions.py:48 and :66 untouched. Refusal for legacy gates src/sofa/decisions.py:196."
+            },
+            {
+              "id": "C12-build-and-suite",
+              "verdict": "pass",
+              "evidence": "Commands unchanged at config/process/process.sofa.yaml:335-343. No edit to the profile, pyproject, ruff or mypy config this round; no new diagnostic surface."
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C6-revise-reruns-design",
+              "verdict": "pass",
+              "evidence": "Case tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design in inventory at head aa27bd3f. Full suite green 1861/1861. Mutation proof pass: base refusal need() restored at src/sofa/decisions.py:196-198 reddens case. Head pins next_step=='design', operator_answer=='tighten X', design_revisions==1, sofa:next-design, close reason 'revise: tighten X'."
+            },
+            {
+              "id": "C7-revise-cap-parks",
+              "verdict": "pass",
+              "evidence": "Case test_revise_cap_parks in inventory at head aa27bd3f. Suite green 1861/1861. Mutation proof pass: _revision_limit body at src/sofa/decisions.py:170-180 forced to return None reddens case. Cap read from decision record and waiter metadata; park to failed-work, park_reason set, no open gate."
+            },
+            {
+              "id": "C8-old-gate-actions-replay",
+              "verdict": "pass",
+              "evidence": "Artifact tests/sofa/test_decisions.py untouched by diff. Module green before (baseline 1855/1855) and after (head 1861/1861). Mutation proof pass: m['next_step']=d['resume'] replaced by 'human-gate' reddens ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter. Denied arm pinned by test_denied_still_parks, replay arm by test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate; both in inventory, green."
+            },
+            {
+              "id": "C12-build-and-suite",
+              "verdict": "pass",
+              "evidence": "Head: lint exit 0, types exit 0, unit-tests 1861/1861 unfiltered. Baseline: same commands, 1855/1855. Zero diagnostics both sides; no new ruff or mypy diagnostic. Build config compared: same three commands, config/process/process.sofa.yaml untouched by diff. Guard proof pass: removing unit-tests command line reddens ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite."
+            }
+          ],
+          "reproduction": "No reproduction scenario named in criteria. Enhancement, not defect. New guards: five cases red at base, green at head; test_denied_still_parks green before and after. Baseline suite 1855/1855 green without new cases.",
+          "diagnostics": "Before: lint exit 0, types exit 0, suite 1855/1855, diagnostics none. After: lint exit 0, types exit 0, suite 1861/1861, diagnostics none. Config identical: same commands, process.sofa.yaml untouched. Delta +6 equals new ReviseActionTests cases.",
+          "promises": "approved resumes d['resume']: unchanged in diff, pinned keep-green. denied parks with reason: unchanged. expired: unchanged. Old gates reject 'revise': kept, src/sofa/decisions.py:196-198. inbox answer choices stay approved/denied: src/sofa/decisions.py:331. Store surface: src/sofa/storage.py untouched, no new public method. CLI decide gains 'revise': promised, src/sofa/decisions.py:316-324. OPTIONAL_BINDINGS gains design_revision_limit: promised, src/sofa/operator.py:16-18.",
+          "unverifiable": "None. Four criteria verified from executed evidence.",
+          "coverage": "Read: diff, src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml, tests/sofa/test_spec_workflow.py, tests/sofa/test_decisions.py, tests/sofa/test_process_check_commands_guard.py, config/process/process.sofa.yaml. Runner executed: lint, types, full suite at head aa27bd3f and baseline 8115184a; seven mutation proofs. Not run standalone: -k bound commands; suite env lacked USER=test of bound commands. Not read: src/sofa/planning.py, src/sofa/storage.py, rest of tree. Note: touchpoint line ranges decisions.py:55-110 miss changed hunks 144-245, 797-803; file scope matches, line scope is review's call.",
+          "retrospective": {
+            "fit": "Right-sized. One change, four criteria, evidence recorded inline.",
+            "missing": "Standalone bound-check runs absent. Recorded suite ran without USER=test from bound commands.",
+            "wanted": "Record -k bound-check runs beside full suite. Keep bound-command env in recorded checks.",
+            "cost": "Reading diff and five supplied files. Mutation proofs decided all sensors; no re-derivation needed.",
+            "friction": "Touchpoint line ranges decisions.py:55-110 do not cover changed hunks 144-245, 797-803. File scope still clear.",
+            "cheaper": "unsure",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "Task sofa-6e831c2a688e3a9bd4b2f6be7c971b04 verified. Change 8115184a..aa27bd3f read. Criteria C6, C7, C8, C12 all pass. Integrity sensors-intact.",
+            "remains": "verify-quality prediction, referee, review-prepare, adversarial-review, human gate, merge. Order per implement graph.",
+            "next": "Reader starting now: open head aa27bd3f, read src/sofa/decisions.py decide() revise branch, then run referee on task criteria.",
+            "decided": "Bound -k checks accepted via inventory+full-suite rule; standalone runs rejected as not profile-required. Rejected failing C6 over missing USER=test env; suite evidence substitutes.",
+            "invariants": "process.sofa.yaml project_checks.sofa commands unchanged. tests/sofa/test_decisions.py untouched. OPTIONAL_BINDINGS keeps design_revision_limit. inbox answer choices stay approved/denied.",
+            "verified": "Head suite 1861/1861, lint and types exit 0. Baseline 1855/1855, same commands. Seven mutation proofs redden own guard cases. Diff read line by line.",
+            "assumed": "ReviseActionTests additions are the protection acceptance set; runner computes implement-diff verdict. Persist label behavior from planning unchanged."
+          }
+        },
+        "prediction": {
+          "probability": 0.87,
+          "checklist": {
+            "review-behavior": "Revise branch matches contract. Sets next_step=revisit, operator_answer, design_revisions+1 \u2014 src/sofa/decisions.py:228-247. Labels: sofa:next-<revisit> only when step not FIRST_STEPS, sofa:q-<queue> \u2014 decisions.py:245-247. Cap parks failed-work, reason set, no open gate \u2014 decisions.py:232-238. Legacy approved/denied/expired untouched; need split keeps identical refusal message \u2014 decisions.py:195-201. Old gate without revisit: revise refused wrong action \u2014 decisions.py:196-201. CLI gains revise choice only \u2014 decisions.py:802. Diff matches task description point-for-point",
+            "review-test-evidence": "C6 pins full revise contract incl. labels, close reason \u2014 ReviseActionTests.test_revise_reruns_design, tests/sofa/test_spec_workflow.py:376-528. C7 pins cap park, zero open gates \u2014 test_revise_cap_parks. C8 guard green base+head \u2014 test_denied_still_parks. Legacy replay pinned \u2014 tests/sofa/test_decisions.py untouched. CLI choice guarded \u2014 test_cli_decide_accepts_revise. Binding accept+validate guarded \u2014 test_design_revision_limit_is_accepted_and_validated. Docs pinned \u2014 test_operator_example_documents_design_revision_limit. Guards fail on base \u2014 base refusal src/sofa/decisions.py:63. No execution this step \u2014 static diff read only; C6/C7/C8/C12 runnable as written",
+            "review-readability": "Helpers carry why-docstrings \u2014 src/sofa/decisions.py:147-184. Comments state reason, not just what \u2014 decisions.py:196-198, 233-235, 241-242, 800-801. Knob documented \u2014 config/operator.example.yaml:40-42. One trivial nit: 'revisit or \"\"' plus need(step) dead \u2014 earlier need guarantees revisit truthy \u2014 decisions.py:229-230. Trivial, no rework forced",
+            "review-error-handling": "Revisit validated: lowercase, digit, hyphen, <=64, ascii \u2014 decisions.py:158-161. Blocks injected sofa:next- label from stored text. Damaged design_revisions reads 0, no crash \u2014 decisions.py:166-168. Non-positive cap refused by name, never silently lifted \u2014 decisions.py:182, src/sofa/operator.py:133-134. Wrong-action message unchanged \u2014 replay tests stay green"
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, four perspectives, one sitting",
+            "missing": "No execution tool this step. Criterion results not piped in",
+            "wanted": "Piped run results for executable criteria C6-C12",
+            "cost": "Diff read, hunk-to-head line mapping, caller-pattern check against approved branch. No reruns",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "Residual unknowns confined to code outside diff hunks \u2014 listed in handover.assumed, each covered by an executable criterion"
+          },
+          "handover": {
+            "done": "Static base 8115184 vs head aa27bd3 review complete. Perspectives: behavior, test-evidence, readability, error-handling \u2014 all checked, see checklist. Contract matches description point-for-point. Zero open findings; one trivial readability nit, dead need at src/sofa/decisions.py:229-230. Criteria C6, C7, C8, C12 not run by this step",
+            "remains": "Runner verification: execute C6, C7, C8, C12 commands exactly as written in criteria",
+            "next": "Run C12 first \u2014 ruff, mypy, full suite via config/process criteria C12-build-and-suite \u2014 catches helper/import breakage before targeted guards",
+            "decided": "d['answer'] treated as operator answer synced inside decide, mirroring approved branch \u2014 rejected alternative: flag as defect; replay tests test_decisions.py:48,66 pin approved behavior and C6 executable confirms. Cap park_reason embeds d['answer'] vs legacy answer param \u2014 accepted: both carry current answer, C7 checks truthy only",
+            "invariants": "Refusal message 'wrong gate or action' must not change \u2014 C8 replay depends on it. sofa:next- label only when revisit step not in FIRST_STEPS \u2014 decisions.py:246-247. design_revisions stays RUNNER_OWNED. OPTIONAL_BINDINGS stays optional \u2014 cap rides on item, not process graph",
+            "verified": "Static reading of supplied diff only. Head line numbers from hunk headers. Nothing executed \u2014 no tool, no authorization this step",
+            "assumed": "d['answer'] updated from answer param before branch dispatch. store.gates_for exists \u2014 C7 uses it. Shared persist after branch removes sofa:waiting. Gate close reason formats 'revise: <answer>' from shared close code. positive_int helper exists in operator.py. Each wrong assumption surfaces as C6/C7/C12 failure"
+          }
+        },
+        "review": {
+          "base": "8115184a356d96a12a25afa726f3f75493ff3eb9",
+          "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+          "stat": "config/operator.example.yaml     |   3 +\n src/sofa/decisions.py            |  71 +++++++++++++++++-\n src/sofa/operator.py             |   6 +-\n tests/sofa/test_spec_workflow.py | 153 +++++++++++++++++++++++++++++++++++++++\n 4 files changed, 230 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1861,
+                  "passed": 1861
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C6-revise-reruns-design",
+                "verdict": "pass",
+                "evidence": "Case tests.sofa.test_spec_workflow.ReviseActionTests.test_revise_reruns_design in inventory at head aa27bd3f. Full suite green 1861/1861. Mutation proof pass: base refusal need() restored at src/sofa/decisions.py:196-198 reddens case. Head pins next_step=='design', operator_answer=='tighten X', design_revisions==1, sofa:next-design, close reason 'revise: tighten X'."
+              },
+              {
+                "id": "C7-revise-cap-parks",
+                "verdict": "pass",
+                "evidence": "Case test_revise_cap_parks in inventory at head aa27bd3f. Suite green 1861/1861. Mutation proof pass: _revision_limit body at src/sofa/decisions.py:170-180 forced to return None reddens case. Cap read from decision record and waiter metadata; park to failed-work, park_reason set, no open gate."
+              },
+              {
+                "id": "C8-old-gate-actions-replay",
+                "verdict": "pass",
+                "evidence": "Artifact tests/sofa/test_decisions.py untouched by diff. Module green before (baseline 1855/1855) and after (head 1861/1861). Mutation proof pass: m['next_step']=d['resume'] replaced by 'human-gate' reddens ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter. Denied arm pinned by test_denied_still_parks, replay arm by test_tick_replays_a_terminal_decision_stuck_behind_an_open_gate; both in inventory, green."
+              },
+              {
+                "id": "C12-build-and-suite",
+                "verdict": "pass",
+                "evidence": "Head: lint exit 0, types exit 0, unit-tests 1861/1861 unfiltered. Baseline: same commands, 1855/1855. Zero diagnostics both sides; no new ruff or mypy diagnostic. Build config compared: same three commands, config/process/process.sofa.yaml untouched by diff. Guard proof pass: removing unit-tests command line reddens ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite."
+              }
+            ],
+            "reproduction": "No reproduction scenario named in criteria. Enhancement, not defect. New guards: five cases red at base, green at head; test_denied_still_parks green before and after. Baseline suite 1855/1855 green without new cases.",
+            "diagnostics": "Before: lint exit 0, types exit 0, suite 1855/1855, diagnostics none. After: lint exit 0, types exit 0, suite 1861/1861, diagnostics none. Config identical: same commands, process.sofa.yaml untouched. Delta +6 equals new ReviseActionTests cases.",
+            "promises": "approved resumes d['resume']: unchanged in diff, pinned keep-green. denied parks with reason: unchanged. expired: unchanged. Old gates reject 'revise': kept, src/sofa/decisions.py:196-198. inbox answer choices stay approved/denied: src/sofa/decisions.py:331. Store surface: src/sofa/storage.py untouched, no new public method. CLI decide gains 'revise': promised, src/sofa/decisions.py:316-324. OPTIONAL_BINDINGS gains design_revision_limit: promised, src/sofa/operator.py:16-18.",
+            "unverifiable": "None. Four criteria verified from executed evidence.",
+            "coverage": "Read: diff, src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml, tests/sofa/test_spec_workflow.py, tests/sofa/test_decisions.py, tests/sofa/test_process_check_commands_guard.py, config/process/process.sofa.yaml. Runner executed: lint, types, full suite at head aa27bd3f and baseline 8115184a; seven mutation proofs. Not run standalone: -k bound commands; suite env lacked USER=test of bound commands. Not read: src/sofa/planning.py, src/sofa/storage.py, rest of tree. Note: touchpoint line ranges decisions.py:55-110 miss changed hunks 144-245, 797-803; file scope matches, line scope is review's call.",
+            "retrospective": {
+              "fit": "Right-sized. One change, four criteria, evidence recorded inline.",
+              "missing": "Standalone bound-check runs absent. Recorded suite ran without USER=test from bound commands.",
+              "wanted": "Record -k bound-check runs beside full suite. Keep bound-command env in recorded checks.",
+              "cost": "Reading diff and five supplied files. Mutation proofs decided all sensors; no re-derivation needed.",
+              "friction": "Touchpoint line ranges decisions.py:55-110 do not cover changed hunks 144-245, 797-803. File scope still clear.",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "Task sofa-6e831c2a688e3a9bd4b2f6be7c971b04 verified. Change 8115184a..aa27bd3f read. Criteria C6, C7, C8, C12 all pass. Integrity sensors-intact.",
+              "remains": "verify-quality prediction, referee, review-prepare, adversarial-review, human gate, merge. Order per implement graph.",
+              "next": "Reader starting now: open head aa27bd3f, read src/sofa/decisions.py decide() revise branch, then run referee on task criteria.",
+              "decided": "Bound -k checks accepted via inventory+full-suite rule; standalone runs rejected as not profile-required. Rejected failing C6 over missing USER=test env; suite evidence substitutes.",
+              "invariants": "process.sofa.yaml project_checks.sofa commands unchanged. tests/sofa/test_decisions.py untouched. OPTIONAL_BINDINGS keeps design_revision_limit. inbox answer choices stay approved/denied.",
+              "verified": "Head suite 1861/1861, lint and types exit 0. Baseline 1855/1855, same commands. Seven mutation proofs redden own guard cases. Diff read line by line.",
+              "assumed": "ReviseActionTests additions are the protection acceptance set; runner computes implement-diff verdict. Persist label behavior from planning unchanged."
+            }
+          },
+          "prediction": {
+            "probability": 0.87,
+            "checklist": {
+              "review-behavior": "Revise branch matches contract. Sets next_step=revisit, operator_answer, design_revisions+1 \u2014 src/sofa/decisions.py:228-247. Labels: sofa:next-<revisit> only when step not FIRST_STEPS, sofa:q-<queue> \u2014 decisions.py:245-247. Cap parks failed-work, reason set, no open gate \u2014 decisions.py:232-238. Legacy approved/denied/expired untouched; need split keeps identical refusal message \u2014 decisions.py:195-201. Old gate without revisit: revise refused wrong action \u2014 decisions.py:196-201. CLI gains revise choice only \u2014 decisions.py:802. Diff matches task description point-for-point",
+              "review-test-evidence": "C6 pins full revise contract incl. labels, close reason \u2014 ReviseActionTests.test_revise_reruns_design, tests/sofa/test_spec_workflow.py:376-528. C7 pins cap park, zero open gates \u2014 test_revise_cap_parks. C8 guard green base+head \u2014 test_denied_still_parks. Legacy replay pinned \u2014 tests/sofa/test_decisions.py untouched. CLI choice guarded \u2014 test_cli_decide_accepts_revise. Binding accept+validate guarded \u2014 test_design_revision_limit_is_accepted_and_validated. Docs pinned \u2014 test_operator_example_documents_design_revision_limit. Guards fail on base \u2014 base refusal src/sofa/decisions.py:63. No execution this step \u2014 static diff read only; C6/C7/C8/C12 runnable as written",
+              "review-readability": "Helpers carry why-docstrings \u2014 src/sofa/decisions.py:147-184. Comments state reason, not just what \u2014 decisions.py:196-198, 233-235, 241-242, 800-801. Knob documented \u2014 config/operator.example.yaml:40-42. One trivial nit: 'revisit or \"\"' plus need(step) dead \u2014 earlier need guarantees revisit truthy \u2014 decisions.py:229-230. Trivial, no rework forced",
+              "review-error-handling": "Revisit validated: lowercase, digit, hyphen, <=64, ascii \u2014 decisions.py:158-161. Blocks injected sofa:next- label from stored text. Damaged design_revisions reads 0, no crash \u2014 decisions.py:166-168. Non-positive cap refused by name, never silently lifted \u2014 decisions.py:182, src/sofa/operator.py:133-134. Wrong-action message unchanged \u2014 replay tests stay green"
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, four perspectives, one sitting",
+              "missing": "No execution tool this step. Criterion results not piped in",
+              "wanted": "Piped run results for executable criteria C6-C12",
+              "cost": "Diff read, hunk-to-head line mapping, caller-pattern check against approved branch. No reruns",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "Residual unknowns confined to code outside diff hunks \u2014 listed in handover.assumed, each covered by an executable criterion"
+            },
+            "handover": {
+              "done": "Static base 8115184 vs head aa27bd3 review complete. Perspectives: behavior, test-evidence, readability, error-handling \u2014 all checked, see checklist. Contract matches description point-for-point. Zero open findings; one trivial readability nit, dead need at src/sofa/decisions.py:229-230. Criteria C6, C7, C8, C12 not run by this step",
+              "remains": "Runner verification: execute C6, C7, C8, C12 commands exactly as written in criteria",
+              "next": "Run C12 first \u2014 ruff, mypy, full suite via config/process criteria C12-build-and-suite \u2014 catches helper/import breakage before targeted guards",
+              "decided": "d['answer'] treated as operator answer synced inside decide, mirroring approved branch \u2014 rejected alternative: flag as defect; replay tests test_decisions.py:48,66 pin approved behavior and C6 executable confirms. Cap park_reason embeds d['answer'] vs legacy answer param \u2014 accepted: both carry current answer, C7 checks truthy only",
+              "invariants": "Refusal message 'wrong gate or action' must not change \u2014 C8 replay depends on it. sofa:next- label only when revisit step not in FIRST_STEPS \u2014 decisions.py:246-247. design_revisions stays RUNNER_OWNED. OPTIONAL_BINDINGS stays optional \u2014 cap rides on item, not process graph",
+              "verified": "Static reading of supplied diff only. Head line numbers from hunk headers. Nothing executed \u2014 no tool, no authorization this step",
+              "assumed": "d['answer'] updated from answer param before branch dispatch. store.gates_for exists \u2014 C7 uses it. Shared persist after branch removes sofa:waiting. Gate close reason formats 'revise: <answer>' from shared close code. positive_int helper exists in operator.py. Each wrong assumption surfaces as C6/C7/C12 failure"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k revise_reruns_design",
+              "expected": "decide(...,'revise',owner,'tighten X') gives next_step=='design', operator_answer=='tighten X', design_revisions==1, label sofa:next-design, gate closed reason prefix 'revise:'. Before: Refused 'wrong gate or action' (src/sofa/decisions.py:63)",
+              "id": "C6-revise-reruns-design",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_spec_workflow.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k revise_cap_parks",
+              "expected": "after operator.design_revision_limit revisits item parks to failed-work with reason; no further gate",
+              "id": "C7-revise-cap-parks",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_decisions.py",
+              "check": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_decisions",
+              "expected": "approved/denied/expired still answer and resume as before (tests/sofa/test_decisions.py:48,66). Guard must be green before and after",
+              "id": "C8-old-gate-actions-replay",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:335-343",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "exit 0, no new ruff/mypy diagnostic, full unfiltered suite passed on candidate revision (config/process/process.sofa.yaml:335-343)",
+              "id": "C12-build-and-suite",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-6e831c2a688e3a9bd4b2f6be7c971b04",
+          "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+          "base": "8115184a356d96a12a25afa726f3f75493ff3eb9",
+          "opened": true,
+          "number": 353,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/353"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 3,
+          "rationale": "high kept. classified floor, no downgrade.\nextreme absent. no boundary, no b-tree format change, no one-way effect.\nnew operator-facing action + operator binding. contract surface confirms high.\none component, four files. tests extended, not thin.\nrollback: revert commit. old gates without revisit refuse revise. no migration.\nminimum subset: behavior (rerun + cap park semantics), test-evidence (six guards, C8 green-before), error-handling (three new validators, revise refusals).\nstate/readability/component-design/data-durability/architecture excluded: no layer or format surface; state transitions read under behavior.",
+          "evidence": "diff head aa27bd3f read fully. base 8115184.\nsrc/sofa/decisions.py:147-186 helpers _revisit/_revisions/_revision_limit validate inputs.\nsrc/sofa/decisions.py:192-200 guard: revise accepted only on gates carrying revisit.\nsrc/sofa/decisions.py:228-246 revise branch: rerun step, cap parks to failed-work, no new gate.\nsrc/sofa/decisions.py:799-800 CLI choices add revise.\nsrc/sofa/operator.py:15-17 cap in OPTIONAL_BINDINGS. :133-134 positive-int check.\nconfig/operator.example.yaml:40-42 cap documented.\ntests/sofa/test_spec_workflow.py:377-531 ReviseActionTests, six guards pin new contract + old denied path.\ntests/sofa/test_decisions.py untouched. C8 requires green before and after.\nhuman gate answered: operator_answer approves high risk, rollback verified.\ntouchpoint line refs stale vs head hunks. changed files match touchpoint set.",
+          "head": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+        },
+        "adversarial_review": {
+          "head": "aa27bd3f41120761391e9db112bcfb29e55f5620",
+          "base": "8115184a356d96a12a25afa726f3f75493ff3eb9",
+          "decision": "polish",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "design-gate-revisit-wiring-unpinned": {
+              "attribution": "newly-exposed",
+              "location": "tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)",
+              "scenario": "An operator answers a real design-verdict gate with 'revise'. The guards build the gate with the real open_decision but then hand-write decision.revisit='design' and the cap onto the record/metadata, so no guard exercises the record the planner actually opens, and no supplied evidence establishes that production design-gate records carry revisit or the cap.",
+              "expected": "At least one guard pins that the design-verdict gate's record carries revisit='design' and the resolved design_revision_limit, so absent or regressed wiring reddens instead of leaving the CLI-advertised action refused on every real gate.",
+              "observed": "No diff hunk touches the gate-opening code, verification coverage explicitly lists src/sofa/planning.py as not read, and every revise guard injects the fields manually. If the wiring is absent, every real revise is refused 'wrong gate or action' - a loud refusal, with the existing approved-with-answer path still re-running design, so the workflow degrades rather than corrupting; if present, the feature works exactly as C6/C7 pin.",
+              "evidence": "Diff touches only src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml and tests/sofa/test_spec_workflow.py; _hold sets item['metadata']['sofa']['decision']['revisit']='design' after open_decision; verification coverage note: 'Not read: src/sofa/planning.py'.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Read planning.py's design-verdict policy and add one guard asserting the opened design gate's record carries revisit='design' and the resolved cap; if the wiring is genuinely absent, fix it here rather than merge an inert CLI action.",
+              "cause": "design-gate-revisit-wiring-unpinned",
+              "signature": "40b21bceabd4fed3d898e4b0243aa7d92d6f37105d60dd5cb27c035aaf123df3"
+            },
+            "cap-single-transport-read-unpinned": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)",
+              "scenario": "A future regression drops the read of exactly one transport (the decision record or the waiter metadata) while production populates only that transport; the resolved cap becomes None and design re-runs past operator.design_revision_limit with no park.",
+              "expected": "The cap guard proves each transport independently: one case seeding only the decision record's design_revision_limit and one only the waiter metadata, each asserting the park at the limit.",
+              "observed": "The guard seeds both transports with the same limit (policy and extra), so it reddens only when both reads fail; the declared mutation forces _revision_limit to return None, the both-reads-fail case. The guard's own docstring claims 'either transport satisfies it', which the assertions do not verify.",
+              "evidence": "Diff of test_revise_cap_parks: policy carries design_revision_limit 1 and extra seeds design_revision_limit 1 with design_revisions 1; guard_proofs declare only the return-None mutation for C7.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Split test_revise_cap_parks into two cases - cap only on the decision record, cap only on the waiter metadata - each asserting the failed-work park, and align the docstring with what is proven.",
+              "cause": "cap-single-transport-read-unpinned",
+              "signature": "6283840fb9737f649e761ecd773be60112fbd289d0e92e845892208ce8fab30a"
+            },
+            "legacy-gate-revise-refusal-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case",
+              "scenario": "A gate opened before this action - a decision record without revisit - receives 'revise'. The promised behavior refuses it as a wrong action so it cannot send the gate's waiter back to a step it never asked to re-run.",
+              "expected": "decide(..., 'revise', ...) on a revisit-free record raises the documented 'wrong gate or action' refusal with metadata, labels and the open gate unchanged.",
+              "observed": "No guard covers the revisit-less record. The C6 mutation proves removing the acceptance change reddens C6; nothing reddens if _revisit turns permissive (for example defaulting a missing revisit to a step name), which would resume a legacy gate somewhere arbitrary with next_step and a sofa:next-<value> label.",
+              "evidence": "Every ReviseActionTests case seeds revisit='design' or uses approved/denied; tests/sofa/test_decisions.py predates 'revise' and is untouched; the test inventory contains no case feeding action='revise' without revisit.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a case: _hold without the revisit injection, decide(..., 'revise', ...) asserting the 'wrong gate or action' refusal, unchanged metadata and labels, and the gate still open.",
+              "cause": "legacy-gate-revise-refusal-unpinned",
+              "signature": "917a32820cab5d849a94102e9bc048a5ad73b114572c52650afa8fa4129d1c25"
+            },
+            "revise-input-refusals-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')",
+              "scenario": "A damaged or mistyped record carries a revisit that is not a plain step name (over 64 chars, non-ascii, uppercase or containing other characters) or a design_revision_limit that is present and not a positive integer; the documented behavior refuses by name instead of steering the runner to an arbitrary step or silently lifting the cap.",
+              "expected": "The corresponding need() refusal with nothing mutated.",
+              "observed": "Only happy paths are fed (revisit='design', limits 5 and 1); both on-record refusal branches have no guard and no mutation proof, so a regression that swallows invalid values passes the full suite while a corrupt label could become next_step and a sofa:next-<value> label, or a mistyped cap lifts itself to no cap. Operator-profile validation is guarded; only the on-record transport validation is not.",
+              "evidence": "Diff shows both need() validations with named messages; ReviseActionTests feed only valid inputs; guard_proofs declare no mutation for either refusal.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Two one-case guards: an invalid revisit value refusing 'revisit step is not a step name', and design_revision_limit 0 on the record refusing 'invalid design revision limit', each asserting nothing mutated.",
+              "cause": "revise-input-refusals-unpinned",
+              "signature": "06ae4af512d9191bf91ebad47f4ecce9fc084009768017cfeb153338badb94c7"
+            },
+            "design-revisions-runner-write-interplay-unpinned": {
+              "attribution": "newly-exposed",
+              "location": "src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED",
+              "scenario": "Between two revises the design step runs and the runner writes the RUNNER_OWNED design_revisions key; if that write resets rather than accumulates the counter, the next gate reads a stale or zero count and the cap never binds, so the revise loop spends the same budget indefinitely.",
+              "expected": "The accumulated count survives the runner-owned write between revises, so the second revise at the limit parks to failed-work.",
+              "observed": "Every revise guard calls decide() in isolation and never runs the design step, so the guards cannot see the runner's write to the same key the cap accumulates; the base pin that design_revisions is RUNNER_OWNED confirms a second writer exists, and the packet carries no experiment pinning the interplay.",
+              "evidence": "Base context of the test_spec_workflow.py hunk: assertIn('design_revisions', RUNNER_OWNED); diff hunks show no guard executing the design step between decide('revise') calls.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "One guard: after a first revise, apply the runner's design-step metadata write (or run the step) and assert a second revise still parks once the limit is reached - pinning that the runner's write does not reset the counter.",
+              "cause": "design-revisions-runner-write-interplay-unpinned",
+              "signature": "b4f7f656f23a09886d599e68c44f323dd27e8464cdddbf2a05a7caf069024344"
+            },
+            "revise-refusal-branches-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch",
+              "scenario": "A decision record or waiter metadata carries a non-step-name revisit value or a non-positive-integer design_revision_limit (reachable only through store corruption or a stale seeded record); the operator answers revise and decide refuses by name.",
+              "expected": "The two named refusals are pinned by ReviseActionTests cases so a regression reddens: an inverted type check letting 0 through would make limit 0 and park every revise at count>=0, and a loosened _revisit check could let an unvalidated label steer the runner to a step the operator never chose.",
+              "observed": "No case in tests/sofa/test_spec_workflow.py or the supplied test inventory feeds an invalid revisit or an invalid limit to the decisions.py refusals; the six ReviseActionTests cases seed valid limits (5, 1) and revisit='design', and the C6/C7 mutations exercise happy-path code only.",
+              "evidence": "Line-by-line read of the supplied diff and ReviseActionTests, cross-checked against the supplied test_inventory_revision aa27bd3f listing: test_revise_reruns_design, test_revise_cap_parks, test_denied_still_parks, test_cli_decide_accepts_revise, test_design_revision_limit_is_accepted_and_validated (operator.py validation only) and test_operator_example_documents_design_revision_limit - none constructs an invalid value for the decisions.py branches.",
+              "impact": "Test protection for the new failure branches is degraded: a future regression of either refusal ships green and silently changes revise behavior on corrupt values (cap lifted, or every revise parked).",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add two ReviseActionTests cases: one constructing a hold whose decision revisit is 'Design' (or another non-step-name) asserting decide() refuses with 'revisit step is not a step name' and the waiter state is unchanged; one seeding design_revision_limit=0 on the decision record asserting the 'invalid design revision limit' refusal with the item left waiting and the gate still open.",
+              "cause": "revise-refusal-branches-unpinned",
+              "signature": "6340b26ad7815b81895d3decb1f7b72e08a36e0fc19dc4c6edfe56823fb3676a"
+            }
+          },
+          "open": {
+            "design-gate-revisit-wiring-unpinned": {
+              "attribution": "newly-exposed",
+              "location": "tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)",
+              "scenario": "An operator answers a real design-verdict gate with 'revise'. The guards build the gate with the real open_decision but then hand-write decision.revisit='design' and the cap onto the record/metadata, so no guard exercises the record the planner actually opens, and no supplied evidence establishes that production design-gate records carry revisit or the cap.",
+              "expected": "At least one guard pins that the design-verdict gate's record carries revisit='design' and the resolved design_revision_limit, so absent or regressed wiring reddens instead of leaving the CLI-advertised action refused on every real gate.",
+              "observed": "No diff hunk touches the gate-opening code, verification coverage explicitly lists src/sofa/planning.py as not read, and every revise guard injects the fields manually. If the wiring is absent, every real revise is refused 'wrong gate or action' - a loud refusal, with the existing approved-with-answer path still re-running design, so the workflow degrades rather than corrupting; if present, the feature works exactly as C6/C7 pin.",
+              "evidence": "Diff touches only src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml and tests/sofa/test_spec_workflow.py; _hold sets item['metadata']['sofa']['decision']['revisit']='design' after open_decision; verification coverage note: 'Not read: src/sofa/planning.py'.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Read planning.py's design-verdict policy and add one guard asserting the opened design gate's record carries revisit='design' and the resolved cap; if the wiring is genuinely absent, fix it here rather than merge an inert CLI action.",
+              "cause": "design-gate-revisit-wiring-unpinned",
+              "signature": "40b21bceabd4fed3d898e4b0243aa7d92d6f37105d60dd5cb27c035aaf123df3"
+            },
+            "cap-single-transport-read-unpinned": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)",
+              "scenario": "A future regression drops the read of exactly one transport (the decision record or the waiter metadata) while production populates only that transport; the resolved cap becomes None and design re-runs past operator.design_revision_limit with no park.",
+              "expected": "The cap guard proves each transport independently: one case seeding only the decision record's design_revision_limit and one only the waiter metadata, each asserting the park at the limit.",
+              "observed": "The guard seeds both transports with the same limit (policy and extra), so it reddens only when both reads fail; the declared mutation forces _revision_limit to return None, the both-reads-fail case. The guard's own docstring claims 'either transport satisfies it', which the assertions do not verify.",
+              "evidence": "Diff of test_revise_cap_parks: policy carries design_revision_limit 1 and extra seeds design_revision_limit 1 with design_revisions 1; guard_proofs declare only the return-None mutation for C7.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Split test_revise_cap_parks into two cases - cap only on the decision record, cap only on the waiter metadata - each asserting the failed-work park, and align the docstring with what is proven.",
+              "cause": "cap-single-transport-read-unpinned",
+              "signature": "6283840fb9737f649e761ecd773be60112fbd289d0e92e845892208ce8fab30a"
+            },
+            "legacy-gate-revise-refusal-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case",
+              "scenario": "A gate opened before this action - a decision record without revisit - receives 'revise'. The promised behavior refuses it as a wrong action so it cannot send the gate's waiter back to a step it never asked to re-run.",
+              "expected": "decide(..., 'revise', ...) on a revisit-free record raises the documented 'wrong gate or action' refusal with metadata, labels and the open gate unchanged.",
+              "observed": "No guard covers the revisit-less record. The C6 mutation proves removing the acceptance change reddens C6; nothing reddens if _revisit turns permissive (for example defaulting a missing revisit to a step name), which would resume a legacy gate somewhere arbitrary with next_step and a sofa:next-<value> label.",
+              "evidence": "Every ReviseActionTests case seeds revisit='design' or uses approved/denied; tests/sofa/test_decisions.py predates 'revise' and is untouched; the test inventory contains no case feeding action='revise' without revisit.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a case: _hold without the revisit injection, decide(..., 'revise', ...) asserting the 'wrong gate or action' refusal, unchanged metadata and labels, and the gate still open.",
+              "cause": "legacy-gate-revise-refusal-unpinned",
+              "signature": "917a32820cab5d849a94102e9bc048a5ad73b114572c52650afa8fa4129d1c25"
+            },
+            "revise-input-refusals-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')",
+              "scenario": "A damaged or mistyped record carries a revisit that is not a plain step name (over 64 chars, non-ascii, uppercase or containing other characters) or a design_revision_limit that is present and not a positive integer; the documented behavior refuses by name instead of steering the runner to an arbitrary step or silently lifting the cap.",
+              "expected": "The corresponding need() refusal with nothing mutated.",
+              "observed": "Only happy paths are fed (revisit='design', limits 5 and 1); both on-record refusal branches have no guard and no mutation proof, so a regression that swallows invalid values passes the full suite while a corrupt label could become next_step and a sofa:next-<value> label, or a mistyped cap lifts itself to no cap. Operator-profile validation is guarded; only the on-record transport validation is not.",
+              "evidence": "Diff shows both need() validations with named messages; ReviseActionTests feed only valid inputs; guard_proofs declare no mutation for either refusal.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Two one-case guards: an invalid revisit value refusing 'revisit step is not a step name', and design_revision_limit 0 on the record refusing 'invalid design revision limit', each asserting nothing mutated.",
+              "cause": "revise-input-refusals-unpinned",
+              "signature": "06ae4af512d9191bf91ebad47f4ecce9fc084009768017cfeb153338badb94c7"
+            },
+            "design-revisions-runner-write-interplay-unpinned": {
+              "attribution": "newly-exposed",
+              "location": "src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED",
+              "scenario": "Between two revises the design step runs and the runner writes the RUNNER_OWNED design_revisions key; if that write resets rather than accumulates the counter, the next gate reads a stale or zero count and the cap never binds, so the revise loop spends the same budget indefinitely.",
+              "expected": "The accumulated count survives the runner-owned write between revises, so the second revise at the limit parks to failed-work.",
+              "observed": "Every revise guard calls decide() in isolation and never runs the design step, so the guards cannot see the runner's write to the same key the cap accumulates; the base pin that design_revisions is RUNNER_OWNED confirms a second writer exists, and the packet carries no experiment pinning the interplay.",
+              "evidence": "Base context of the test_spec_workflow.py hunk: assertIn('design_revisions', RUNNER_OWNED); diff hunks show no guard executing the design step between decide('revise') calls.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "One guard: after a first revise, apply the runner's design-step metadata write (or run the step) and assert a second revise still parks once the limit is reached - pinning that the runner's write does not reset the counter.",
+              "cause": "design-revisions-runner-write-interplay-unpinned",
+              "signature": "b4f7f656f23a09886d599e68c44f323dd27e8464cdddbf2a05a7caf069024344"
+            },
+            "revise-refusal-branches-unpinned": {
+              "attribution": "introduced",
+              "location": "src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch",
+              "scenario": "A decision record or waiter metadata carries a non-step-name revisit value or a non-positive-integer design_revision_limit (reachable only through store corruption or a stale seeded record); the operator answers revise and decide refuses by name.",
+              "expected": "The two named refusals are pinned by ReviseActionTests cases so a regression reddens: an inverted type check letting 0 through would make limit 0 and park every revise at count>=0, and a loosened _revisit check could let an unvalidated label steer the runner to a step the operator never chose.",
+              "observed": "No case in tests/sofa/test_spec_workflow.py or the supplied test inventory feeds an invalid revisit or an invalid limit to the decisions.py refusals; the six ReviseActionTests cases seed valid limits (5, 1) and revisit='design', and the C6/C7 mutations exercise happy-path code only.",
+              "evidence": "Line-by-line read of the supplied diff and ReviseActionTests, cross-checked against the supplied test_inventory_revision aa27bd3f listing: test_revise_reruns_design, test_revise_cap_parks, test_denied_still_parks, test_cli_decide_accepts_revise, test_design_revision_limit_is_accepted_and_validated (operator.py validation only) and test_operator_example_documents_design_revision_limit - none constructs an invalid value for the decisions.py branches.",
+              "impact": "Test protection for the new failure branches is degraded: a future regression of either refusal ships green and silently changes revise behavior on corrupt values (cap lifted, or every revise parked).",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add two ReviseActionTests cases: one constructing a hold whose decision revisit is 'Design' (or another non-step-name) asserting decide() refuses with 'revisit step is not a step name' and the waiter state is unchanged; one seeding design_revision_limit=0 on the decision record asserting the 'invalid design revision limit' refusal with the item left waiting and the gate still open.",
+              "cause": "revise-refusal-branches-unpinned",
+              "signature": "6340b26ad7815b81895d3decb1f7b72e08a36e0fc19dc4c6edfe56823fb3676a"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "46c35e06c94f69aa9af0acb81e0c4e7227032317f6240fd440f127da38f27d9d",
+        "review_posted_key": "46c35e06c94f69aa9af0acb81e0c4e7227032317f6240fd440f127da38f27d9d",
+        "polish": {
+          "design-gate-revisit-wiring-unpinned": {
+            "attribution": "newly-exposed",
+            "location": "tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)",
+            "scenario": "An operator answers a real design-verdict gate with 'revise'. The guards build the gate with the real open_decision but then hand-write decision.revisit='design' and the cap onto the record/metadata, so no guard exercises the record the planner actually opens, and no supplied evidence establishes that production design-gate records carry revisit or the cap.",
+            "expected": "At least one guard pins that the design-verdict gate's record carries revisit='design' and the resolved design_revision_limit, so absent or regressed wiring reddens instead of leaving the CLI-advertised action refused on every real gate.",
+            "observed": "No diff hunk touches the gate-opening code, verification coverage explicitly lists src/sofa/planning.py as not read, and every revise guard injects the fields manually. If the wiring is absent, every real revise is refused 'wrong gate or action' - a loud refusal, with the existing approved-with-answer path still re-running design, so the workflow degrades rather than corrupting; if present, the feature works exactly as C6/C7 pin.",
+            "evidence": "Diff touches only src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml and tests/sofa/test_spec_workflow.py; _hold sets item['metadata']['sofa']['decision']['revisit']='design' after open_decision; verification coverage note: 'Not read: src/sofa/planning.py'.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Read planning.py's design-verdict policy and add one guard asserting the opened design gate's record carries revisit='design' and the resolved cap; if the wiring is genuinely absent, fix it here rather than merge an inert CLI action.",
+            "cause": "design-gate-revisit-wiring-unpinned",
+            "signature": "40b21bceabd4fed3d898e4b0243aa7d92d6f37105d60dd5cb27c035aaf123df3"
+          },
+          "cap-single-transport-read-unpinned": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)",
+            "scenario": "A future regression drops the read of exactly one transport (the decision record or the waiter metadata) while production populates only that transport; the resolved cap becomes None and design re-runs past operator.design_revision_limit with no park.",
+            "expected": "The cap guard proves each transport independently: one case seeding only the decision record's design_revision_limit and one only the waiter metadata, each asserting the park at the limit.",
+            "observed": "The guard seeds both transports with the same limit (policy and extra), so it reddens only when both reads fail; the declared mutation forces _revision_limit to return None, the both-reads-fail case. The guard's own docstring claims 'either transport satisfies it', which the assertions do not verify.",
+            "evidence": "Diff of test_revise_cap_parks: policy carries design_revision_limit 1 and extra seeds design_revision_limit 1 with design_revisions 1; guard_proofs declare only the return-None mutation for C7.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Split test_revise_cap_parks into two cases - cap only on the decision record, cap only on the waiter metadata - each asserting the failed-work park, and align the docstring with what is proven.",
+            "cause": "cap-single-transport-read-unpinned",
+            "signature": "6283840fb9737f649e761ecd773be60112fbd289d0e92e845892208ce8fab30a"
+          },
+          "legacy-gate-revise-refusal-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case",
+            "scenario": "A gate opened before this action - a decision record without revisit - receives 'revise'. The promised behavior refuses it as a wrong action so it cannot send the gate's waiter back to a step it never asked to re-run.",
+            "expected": "decide(..., 'revise', ...) on a revisit-free record raises the documented 'wrong gate or action' refusal with metadata, labels and the open gate unchanged.",
+            "observed": "No guard covers the revisit-less record. The C6 mutation proves removing the acceptance change reddens C6; nothing reddens if _revisit turns permissive (for example defaulting a missing revisit to a step name), which would resume a legacy gate somewhere arbitrary with next_step and a sofa:next-<value> label.",
+            "evidence": "Every ReviseActionTests case seeds revisit='design' or uses approved/denied; tests/sofa/test_decisions.py predates 'revise' and is untouched; the test inventory contains no case feeding action='revise' without revisit.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add a case: _hold without the revisit injection, decide(..., 'revise', ...) asserting the 'wrong gate or action' refusal, unchanged metadata and labels, and the gate still open.",
+            "cause": "legacy-gate-revise-refusal-unpinned",
+            "signature": "917a32820cab5d849a94102e9bc048a5ad73b114572c52650afa8fa4129d1c25"
+          },
+          "revise-input-refusals-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')",
+            "scenario": "A damaged or mistyped record carries a revisit that is not a plain step name (over 64 chars, non-ascii, uppercase or containing other characters) or a design_revision_limit that is present and not a positive integer; the documented behavior refuses by name instead of steering the runner to an arbitrary step or silently lifting the cap.",
+            "expected": "The corresponding need() refusal with nothing mutated.",
+            "observed": "Only happy paths are fed (revisit='design', limits 5 and 1); both on-record refusal branches have no guard and no mutation proof, so a regression that swallows invalid values passes the full suite while a corrupt label could become next_step and a sofa:next-<value> label, or a mistyped cap lifts itself to no cap. Operator-profile validation is guarded; only the on-record transport validation is not.",
+            "evidence": "Diff shows both need() validations with named messages; ReviseActionTests feed only valid inputs; guard_proofs declare no mutation for either refusal.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Two one-case guards: an invalid revisit value refusing 'revisit step is not a step name', and design_revision_limit 0 on the record refusing 'invalid design revision limit', each asserting nothing mutated.",
+            "cause": "revise-input-refusals-unpinned",
+            "signature": "06ae4af512d9191bf91ebad47f4ecce9fc084009768017cfeb153338badb94c7"
+          },
+          "design-revisions-runner-write-interplay-unpinned": {
+            "attribution": "newly-exposed",
+            "location": "src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED",
+            "scenario": "Between two revises the design step runs and the runner writes the RUNNER_OWNED design_revisions key; if that write resets rather than accumulates the counter, the next gate reads a stale or zero count and the cap never binds, so the revise loop spends the same budget indefinitely.",
+            "expected": "The accumulated count survives the runner-owned write between revises, so the second revise at the limit parks to failed-work.",
+            "observed": "Every revise guard calls decide() in isolation and never runs the design step, so the guards cannot see the runner's write to the same key the cap accumulates; the base pin that design_revisions is RUNNER_OWNED confirms a second writer exists, and the packet carries no experiment pinning the interplay.",
+            "evidence": "Base context of the test_spec_workflow.py hunk: assertIn('design_revisions', RUNNER_OWNED); diff hunks show no guard executing the design step between decide('revise') calls.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "One guard: after a first revise, apply the runner's design-step metadata write (or run the step) and assert a second revise still parks once the limit is reached - pinning that the runner's write does not reset the counter.",
+            "cause": "design-revisions-runner-write-interplay-unpinned",
+            "signature": "b4f7f656f23a09886d599e68c44f323dd27e8464cdddbf2a05a7caf069024344"
+          },
+          "revise-refusal-branches-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch",
+            "scenario": "A decision record or waiter metadata carries a non-step-name revisit value or a non-positive-integer design_revision_limit (reachable only through store corruption or a stale seeded record); the operator answers revise and decide refuses by name.",
+            "expected": "The two named refusals are pinned by ReviseActionTests cases so a regression reddens: an inverted type check letting 0 through would make limit 0 and park every revise at count>=0, and a loosened _revisit check could let an unvalidated label steer the runner to a step the operator never chose.",
+            "observed": "No case in tests/sofa/test_spec_workflow.py or the supplied test inventory feeds an invalid revisit or an invalid limit to the decisions.py refusals; the six ReviseActionTests cases seed valid limits (5, 1) and revisit='design', and the C6/C7 mutations exercise happy-path code only.",
+            "evidence": "Line-by-line read of the supplied diff and ReviseActionTests, cross-checked against the supplied test_inventory_revision aa27bd3f listing: test_revise_reruns_design, test_revise_cap_parks, test_denied_still_parks, test_cli_decide_accepts_revise, test_design_revision_limit_is_accepted_and_validated (operator.py validation only) and test_operator_example_documents_design_revision_limit - none constructs an invalid value for the decisions.py branches.",
+            "impact": "Test protection for the new failure branches is degraded: a future regression of either refusal ships green and silently changes revise behavior on corrupt values (cap lifted, or every revise parked).",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add two ReviseActionTests cases: one constructing a hold whose decision revisit is 'Design' (or another non-step-name) asserting decide() refuses with 'revisit step is not a step name' and the waiter state is unchanged; one seeding design_revision_limit=0 on the decision record asserting the 'invalid design revision limit' refusal with the item left waiting and the gate still open.",
+            "cause": "revise-refusal-branches-unpinned",
+            "signature": "6340b26ad7815b81895d3decb1f7b72e08a36e0fc19dc4c6edfe56823fb3676a"
+          }
+        },
+        "review_findings_to_address": {
+          "design-gate-revisit-wiring-unpinned": {
+            "attribution": "newly-exposed",
+            "location": "tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)",
+            "scenario": "An operator answers a real design-verdict gate with 'revise'. The guards build the gate with the real open_decision but then hand-write decision.revisit='design' and the cap onto the record/metadata, so no guard exercises the record the planner actually opens, and no supplied evidence establishes that production design-gate records carry revisit or the cap.",
+            "expected": "At least one guard pins that the design-verdict gate's record carries revisit='design' and the resolved design_revision_limit, so absent or regressed wiring reddens instead of leaving the CLI-advertised action refused on every real gate.",
+            "observed": "No diff hunk touches the gate-opening code, verification coverage explicitly lists src/sofa/planning.py as not read, and every revise guard injects the fields manually. If the wiring is absent, every real revise is refused 'wrong gate or action' - a loud refusal, with the existing approved-with-answer path still re-running design, so the workflow degrades rather than corrupting; if present, the feature works exactly as C6/C7 pin.",
+            "evidence": "Diff touches only src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml and tests/sofa/test_spec_workflow.py; _hold sets item['metadata']['sofa']['decision']['revisit']='design' after open_decision; verification coverage note: 'Not read: src/sofa/planning.py'.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Read planning.py's design-verdict policy and add one guard asserting the opened design gate's record carries revisit='design' and the resolved cap; if the wiring is genuinely absent, fix it here rather than merge an inert CLI action.",
+            "cause": "design-gate-revisit-wiring-unpinned",
+            "signature": "40b21bceabd4fed3d898e4b0243aa7d92d6f37105d60dd5cb27c035aaf123df3",
+            "head_location": "tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          },
+          "cap-single-transport-read-unpinned": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)",
+            "scenario": "A future regression drops the read of exactly one transport (the decision record or the waiter metadata) while production populates only that transport; the resolved cap becomes None and design re-runs past operator.design_revision_limit with no park.",
+            "expected": "The cap guard proves each transport independently: one case seeding only the decision record's design_revision_limit and one only the waiter metadata, each asserting the park at the limit.",
+            "observed": "The guard seeds both transports with the same limit (policy and extra), so it reddens only when both reads fail; the declared mutation forces _revision_limit to return None, the both-reads-fail case. The guard's own docstring claims 'either transport satisfies it', which the assertions do not verify.",
+            "evidence": "Diff of test_revise_cap_parks: policy carries design_revision_limit 1 and extra seeds design_revision_limit 1 with design_revisions 1; guard_proofs declare only the return-None mutation for C7.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Split test_revise_cap_parks into two cases - cap only on the decision record, cap only on the waiter metadata - each asserting the failed-work park, and align the docstring with what is proven.",
+            "cause": "cap-single-transport-read-unpinned",
+            "signature": "6283840fb9737f649e761ecd773be60112fbd289d0e92e845892208ce8fab30a",
+            "head_location": "tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          },
+          "legacy-gate-revise-refusal-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case",
+            "scenario": "A gate opened before this action - a decision record without revisit - receives 'revise'. The promised behavior refuses it as a wrong action so it cannot send the gate's waiter back to a step it never asked to re-run.",
+            "expected": "decide(..., 'revise', ...) on a revisit-free record raises the documented 'wrong gate or action' refusal with metadata, labels and the open gate unchanged.",
+            "observed": "No guard covers the revisit-less record. The C6 mutation proves removing the acceptance change reddens C6; nothing reddens if _revisit turns permissive (for example defaulting a missing revisit to a step name), which would resume a legacy gate somewhere arbitrary with next_step and a sofa:next-<value> label.",
+            "evidence": "Every ReviseActionTests case seeds revisit='design' or uses approved/denied; tests/sofa/test_decisions.py predates 'revise' and is untouched; the test inventory contains no case feeding action='revise' without revisit.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add a case: _hold without the revisit injection, decide(..., 'revise', ...) asserting the 'wrong gate or action' refusal, unchanged metadata and labels, and the gate still open.",
+            "cause": "legacy-gate-revise-refusal-unpinned",
+            "signature": "917a32820cab5d849a94102e9bc048a5ad73b114572c52650afa8fa4129d1c25",
+            "head_location": "src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          },
+          "revise-input-refusals-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')",
+            "scenario": "A damaged or mistyped record carries a revisit that is not a plain step name (over 64 chars, non-ascii, uppercase or containing other characters) or a design_revision_limit that is present and not a positive integer; the documented behavior refuses by name instead of steering the runner to an arbitrary step or silently lifting the cap.",
+            "expected": "The corresponding need() refusal with nothing mutated.",
+            "observed": "Only happy paths are fed (revisit='design', limits 5 and 1); both on-record refusal branches have no guard and no mutation proof, so a regression that swallows invalid values passes the full suite while a corrupt label could become next_step and a sofa:next-<value> label, or a mistyped cap lifts itself to no cap. Operator-profile validation is guarded; only the on-record transport validation is not.",
+            "evidence": "Diff shows both need() validations with named messages; ReviseActionTests feed only valid inputs; guard_proofs declare no mutation for either refusal.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Two one-case guards: an invalid revisit value refusing 'revisit step is not a step name', and design_revision_limit 0 on the record refusing 'invalid design revision limit', each asserting nothing mutated.",
+            "cause": "revise-input-refusals-unpinned",
+            "signature": "06ae4af512d9191bf91ebad47f4ecce9fc084009768017cfeb153338badb94c7",
+            "head_location": "src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          },
+          "design-revisions-runner-write-interplay-unpinned": {
+            "attribution": "newly-exposed",
+            "location": "src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED",
+            "scenario": "Between two revises the design step runs and the runner writes the RUNNER_OWNED design_revisions key; if that write resets rather than accumulates the counter, the next gate reads a stale or zero count and the cap never binds, so the revise loop spends the same budget indefinitely.",
+            "expected": "The accumulated count survives the runner-owned write between revises, so the second revise at the limit parks to failed-work.",
+            "observed": "Every revise guard calls decide() in isolation and never runs the design step, so the guards cannot see the runner's write to the same key the cap accumulates; the base pin that design_revisions is RUNNER_OWNED confirms a second writer exists, and the packet carries no experiment pinning the interplay.",
+            "evidence": "Base context of the test_spec_workflow.py hunk: assertIn('design_revisions', RUNNER_OWNED); diff hunks show no guard executing the design step between decide('revise') calls.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "One guard: after a first revise, apply the runner's design-step metadata write (or run the step) and assert a second revise still parks once the limit is reached - pinning that the runner's write does not reset the counter.",
+            "cause": "design-revisions-runner-write-interplay-unpinned",
+            "signature": "b4f7f656f23a09886d599e68c44f323dd27e8464cdddbf2a05a7caf069024344",
+            "head_location": "src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          },
+          "revise-refusal-branches-unpinned": {
+            "attribution": "introduced",
+            "location": "src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch",
+            "scenario": "A decision record or waiter metadata carries a non-step-name revisit value or a non-positive-integer design_revision_limit (reachable only through store corruption or a stale seeded record); the operator answers revise and decide refuses by name.",
+            "expected": "The two named refusals are pinned by ReviseActionTests cases so a regression reddens: an inverted type check letting 0 through would make limit 0 and park every revise at count>=0, and a loosened _revisit check could let an unvalidated label steer the runner to a step the operator never chose.",
+            "observed": "No case in tests/sofa/test_spec_workflow.py or the supplied test inventory feeds an invalid revisit or an invalid limit to the decisions.py refusals; the six ReviseActionTests cases seed valid limits (5, 1) and revisit='design', and the C6/C7 mutations exercise happy-path code only.",
+            "evidence": "Line-by-line read of the supplied diff and ReviseActionTests, cross-checked against the supplied test_inventory_revision aa27bd3f listing: test_revise_reruns_design, test_revise_cap_parks, test_denied_still_parks, test_cli_decide_accepts_revise, test_design_revision_limit_is_accepted_and_validated (operator.py validation only) and test_operator_example_documents_design_revision_limit - none constructs an invalid value for the decisions.py branches.",
+            "impact": "Test protection for the new failure branches is degraded: a future regression of either refusal ships green and silently changes revise behavior on corrupt values (cap lifted, or every revise parked).",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "evidence-needed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add two ReviseActionTests cases: one constructing a hold whose decision revisit is 'Design' (or another non-step-name) asserting decide() refuses with 'revisit step is not a step name' and the waiter state is unchanged; one seeding design_revision_limit=0 on the decision record asserting the 'invalid design revision limit' refusal with the item left waiting and the gate still open.",
+            "cause": "revise-refusal-branches-unpinned",
+            "signature": "6340b26ad7815b81895d3decb1f7b72e08a36e0fc19dc4c6edfe56823fb3676a",
+            "head_location": "src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch",
+            "head_revision": "aa27bd3f41120761391e9db112bcfb29e55f5620"
+          }
+        },
+        "review_responses": {
+          "6283840fb9737f649e761ecd773be60112fbd289d0e92e845892208ce8fab30a": "Split into test_revise_cap_parks_on_decision_record (tests/sofa/test_spec_workflow.py:446) and test_revise_cap_parks_on_waiter_metadata (:469); each transport reddens alone.",
+          "40b21bceabd4fed3d898e4b0243aa7d92d6f37105d60dd5cb27c035aaf123df3": "SpecDesignGateTests.test_design_gate_holds pins decision.revisit=='design' on the real design-verdict record at tests/sofa/test_spec_workflow.py:316 and :352. Cap copy on open src/sofa/decisions.py:118. The hold policy that resolves the cap lives in src/sofa/planning.py, outside this task's permitted files, so it is carried in handover.remains instead of fixed here.",
+          "b4f7f656f23a09886d599e68c44f323dd27e8464cdddbf2a05a7caf069024344": "test_revise_counter_survives_runner_design_write applies the runner's design_revisions digest write between two revises and asserts the second revises parks at the limit (tests/sofa/test_spec_workflow.py:492). Spent count mirrored in design_revision_count, src/sofa/decisions.py:158.",
+          "917a32820cab5d849a94102e9bc048a5ad73b114572c52650afa8fa4129d1c25": "test_revise_refuses_legacy_gate_without_revisit asserts Refused 'wrong gate or action', unchanged metadata and labels, gate still open (tests/sofa/test_spec_workflow.py:520).",
+          "06ae4af512d9191bf91ebad47f4ecce9fc084009768017cfeb153338badb94c7": "test_revise_refuses_invalid_revisit_name ('revisit step is not a step name') and test_revise_refuses_invalid_record_limit ('invalid design revision limit'), each asserting nothing mutated (tests/sofa/test_spec_workflow.py:542 and :564).",
+          "6340b26ad7815b81895d3decb1f7b72e08a36e0fc19dc4c6edfe56823fb3676a": "Same two cases cover both on-record refusals: invalid revisit name tests/sofa/test_spec_workflow.py:542, non-positive record limit :564; item stays at human-gate, gate stays open."
+        },
         "guard_repair_seen": [
-          "4a1dc4d9c963d300bbd510a4069759b28d21d78a3921992e9db661ebfe6d3112"
+          "2d73d6f81deaea919ac69fa97e5ab3891f75ddb6c266c8d44ce8ee5930002690",
+          "08a8e026f03e905f71d90065ed3f06324600b2674e8745a0241085a0d3d15bd6"
         ],
-        "last_correction": "guard proof failed: C8-old-gate-actions-replay (approved arm) (tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter, None): the suite failed with the implementation reverted, but not on the guard's own case | and 1 more line(s) | criterion C8-old-gate-actions-replay has no executed guard proof | criterion C12-build-and-suite has no executed guard proof"
+        "last_correction": "criterion C12-build-and-suite has no executed guard proof"
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "46c35e06c94f69aa9af0acb81e0c4e7227032317f6240fd440f127da38f27d9d",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"review-behavior, first round, previous_findings empty. Read the whole diff (config/operator.example.yaml, src/sofa/decisions.py, src/sofa/operator.py, tests/sofa/test_spec_workflow.py) base 8115184a -> head aa27bd3f and traced every revise path. Recorded checks at head: lint exit 0, types exit 0, full unfiltered suite 1861/1861 green (baseline 1855/1855; delta +6 is exactly the six new ReviseActionTests cases; zero new ruff/mypy diagnostics). Seven guard mutation proofs pass: restoring the base refusal reddens test_revise_reruns_design, forcing _revision_limit to None reddens test_revise_cap_parks, dropping the CLI choice reddens the argparse case, plus binding-acceptance, example-doc, and C8 keep-green proofs. Traced scenarios: revise on a waiting design hold sets next_step to the revisit step, carries the operator answer through, increments design_revisions, re-queues with sofa:q-<queue> plus sofa:next-<step> when the step is not a first step, and closes the native gate with the 'revise:' reason prefix; at the resolved cap the item parks to failed-work with a reason and opens no further gate; old gates without revisit refuse revise (revisit None fails the guarded need \\u2014 static trace on the same need line the C6 mutation proof shows governing revise acceptance); approved/denied/expired untouched (tests/sofa/test_decisions.py unchanged, green at both revisions) and denied still parks on a revisit-carrying gate (pinned by test_denied_still_parks, green on the protected tree and at head). Cap semantics checked for off-by-one: limit=1 admits exactly one revision (count 0 < 1 proceeds, count 1 >= 1 parks); a missing or damaged count reads as 0, documented in the helper docstring and written only by this serialized decide path; the decision record's cap wins over waiter metadata; type-is-int rejects bools. Revisit validation is fail-closed (plain lower-case step names only, 64-char cap, labels injection-safe), mirroring the pre-existing handling of decision-record resume values. design_revision_limit landed in OPTIONAL_BINDINGS per the established project_retention optional-knob pattern \\u2014 the only variant that does not make the cap required for every profile \\u2014 with acceptance plus positive-int validation pinned green; the example file's null knobs follow the pre-existing null-knob pattern (step_timeout, diagnostic_task_limit). The decide subcommand gains 'revise'; inbox answer choices stay approved/denied exactly as promised. Bound -k commands (USER=test) were not run standalone; accepted via the inventory-plus-full-suite rule (cases collected at head aa27bd3f, suite green), which subsumes them. Unreviewed/unavailable: src/sofa/planning.py persist, src/sofa/storage.py Store internals, the inbox channel module, and any runner writer of design_revisions outside decide \\u2014 the runner is unchanged by this diff, the key was already reserved in RUNNER_OWNED at base, and decide reads/writes it under the decision lock; recorded as scope limits, not findings. No material defect found in the checked scope.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one focused behavior review of a four-file diff with recorded checks and seven mutation proofs; nothing was too large to complete in one sitting.\", \"missing\": \"No recorded standalone runs of the bound -k commands (USER=test env); substituted by the inventory-plus-full-suite rule. No direct case pins an old gate refusing revise; established by static trace plus the C6 mutation proof instead.\", \"wanted\": \"Recorded runs of the bound -k commands beside the full suite, and one ReviseActionTests case deciding 'revise' on a gate without revisit to pin the wrong-action refusal directly.\", \"cost\": \"Effort went to reading the diff and tracing decide()'s branches line by line; the recorded checks and mutation proofs decided everything without re-running anything.\", \"friction\": \"Touchpoint line ranges in the task (decisions.py:55-110) do not cover the changed hunks (144-245, 797-803); file scope carried the review.\", \"cheaper\": \"unsure\", \"notes\": \"none\"}, \"handover\": {\"done\": \"Behavior review of task sofa-6e831c2a688e3a9bd4b2f6be7c971b04 complete: diff 8115184a..aa27bd3f traced (revise action in src/sofa/decisions.py decide(), _revisit/_revisions/_revision_limit helpers, src/sofa/operator.py OPTIONAL_BINDINGS and validation, config/operator.example.yaml, six ReviseActionTests cases); criteria C6, C7, C8, C12 verified pass from recorded evidence; seven mutation proofs judged pass; verdict LGTM, change_risk medium, no findings.\", \"remains\": \"The other assigned perspectives for this round, then referee/merge per the review graph; no behavior rework is owed for this perspective.\", \"next\": \"Runner: collect the remaining perspectives for head aa27bd3f and merge their reports. Reader: open src/sofa/decisions.py decide() revise branch \\u2014 that is the reviewed surface.\", \"decided\": \"LGTM over reject: every criterion and promise checked holds and no open finding reached minor or above. Medium over low: the CLI decide contract gains a caller-visible choice across several files in one component. Accepted design_revision_limit in OPTIONAL_BINDINGS rather than required BINDINGS (required would make the cap mandatory for every profile) and accepted the -k bound checks via inventory-plus-full-suite evidence.\", \"invariants\": \"tests/sofa/test_decisions.py stays untouched and green; old gates without revisit keep refusing revise; inbox answer choices stay approved/denied; design_revision_limit stays an optional positive-int operator binding; the full unfiltered suite command in config/process/process.sofa.yaml stays unchanged.\", \"verified\": \"From recorded evidence and head-code trace: ruff exit 0, mypy exit 0, suite 1861/1861 at head aa27bd3f vs 1855/1855 at base 8115184a (delta +6 new cases, zero new diagnostics); seven mutation proofs reddening their own guard cases; cap off-by-one, label, queueing, and refusal paths checked by static trace against that evidence.\", \"assumed\": \"No runner or inbox writer of design_revisions exists outside the decide path (the runner is unchanged by the diff and the key was already reserved in RUNNER_OWNED at base); persist() and Store internals behave as their untouched, green modules do; the decision record's answer field is populated before the revise branch (established only by the green operator_answer assertion).\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"review-test-evidence report for change 8115184a..aa27bd3f (revise gate action + operator.design_revision_limit cap), first round, no previous_findings. Base-vs-head comparison: no test removed or weakened; tests/sofa/test_decisions.py untouched and green on both sides; suite 1855/1855 at base to 1861/1861 at head with the +6 delta exactly the six new ReviseActionTests cases, run unfiltered with lint and types exit 0 on both sides (C12). Scenarios mapped to guards: revise acceptance on a revisit-carrying record (C6) is pinned at state, next_step, operator_answer, design_revisions, both labels, waiting removal and gate closed with a 'revise:' reason, and its mutation proof (restoring the base refusal need) reddens it; cap parking (C7) is pinned at parked, reason, failed-work label, no next-design label, no open gate, with the _revision_limit-to-None mutation reddening it; old actions (C8) keep green with a sensitivity mutation on the approved resume arm plus the denied and replay pins; CLI choices (argparse OSError probe), the operator binding plus positive-int validation and the example-config knob each carry mutation proofs that redden their own cases. Assertions verify observable results and side effects; setup uses the real open_decision and Store with no unrealistic doubles beyond the deliberate CLI Store mock. Gaps found are guards for refusal sides, transport-alones, the runner-owned counter interplay and the unproven upstream wiring - all minor with one-case fixes; no new-path hunk of the change is unexecuted, so the unverified-change reject rule does not apply. Scope: decisions.py revise path and its guards, operator binding, example config, CLI choices. Unavailable evidence: src/sofa/planning.py (gate-opening side and the runner's design_revisions write semantics were not supplied or read), and the bound -k commands were not run standalone (covered by the full suite and the present mutation proofs, which are judged as evidence rather than re-run).\", \"findings\": [{\"cause\": \"design-gate-revisit-wiring-unpinned\", \"attribution\": \"newly-exposed\", \"location\": \"tests/sofa/test_spec_workflow.py ReviseActionTests._hold (revisit and design_revision_limit hand-seeded after open_decision); upstream gate-opening side src/sofa/planning.py (not supplied to this review)\", \"scenario\": \"An operator answers a real design-verdict gate with 'revise'. The guards build the gate with the real open_decision but then hand-write decision.revisit='design' and the cap onto the record/metadata, so no guard exercises the record the planner actually opens, and no supplied evidence establishes that production design-gate records carry revisit or the cap.\", \"expected\": \"At least one guard pins that the design-verdict gate's record carries revisit='design' and the resolved design_revision_limit, so absent or regressed wiring reddens instead of leaving the CLI-advertised action refused on every real gate.\", \"observed\": \"No diff hunk touches the gate-opening code, verification coverage explicitly lists src/sofa/planning.py as not read, and every revise guard injects the fields manually. If the wiring is absent, every real revise is refused 'wrong gate or action' - a loud refusal, with the existing approved-with-answer path still re-running design, so the workflow degrades rather than corrupting; if present, the feature works exactly as C6/C7 pin.\", \"evidence\": \"Diff touches only src/sofa/decisions.py, src/sofa/operator.py, config/operator.example.yaml and tests/sofa/test_spec_workflow.py; _hold sets item['metadata']['sofa']['decision']['revisit']='design' after open_decision; verification coverage note: 'Not read: src/sofa/planning.py'.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Read planning.py's design-verdict policy and add one guard asserting the opened design gate's record carries revisit='design' and the resolved cap; if the wiring is genuinely absent, fix it here rather than merge an inert CLI action.\"}, {\"cause\": \"cap-single-transport-read-unpinned\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_spec_workflow.py ReviseActionTests.test_revise_cap_parks; src/sofa/decisions.py _revision_limit (reads decision record then waiter metadata)\", \"scenario\": \"A future regression drops the read of exactly one transport (the decision record or the waiter metadata) while production populates only that transport; the resolved cap becomes None and design re-runs past operator.design_revision_limit with no park.\", \"expected\": \"The cap guard proves each transport independently: one case seeding only the decision record's design_revision_limit and one only the waiter metadata, each asserting the park at the limit.\", \"observed\": \"The guard seeds both transports with the same limit (policy and extra), so it reddens only when both reads fail; the declared mutation forces _revision_limit to return None, the both-reads-fail case. The guard's own docstring claims 'either transport satisfies it', which the assertions do not verify.\", \"evidence\": \"Diff of test_revise_cap_parks: policy carries design_revision_limit 1 and extra seeds design_revision_limit 1 with design_revisions 1; guard_proofs declare only the return-None mutation for C7.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Split test_revise_cap_parks into two cases - cap only on the decision record, cap only on the waiter metadata - each asserting the failed-work park, and align the docstring with what is proven.\"}, {\"cause\": \"legacy-gate-revise-refusal-unpinned\", \"attribution\": \"introduced\", \"location\": \"src/sofa/decisions.py decide() acceptance need (revisit required for 'revise'); ReviseActionTests has no revisit-less case\", \"scenario\": \"A gate opened before this action - a decision record without revisit - receives 'revise'. The promised behavior refuses it as a wrong action so it cannot send the gate's waiter back to a step it never asked to re-run.\", \"expected\": \"decide(..., 'revise', ...) on a revisit-free record raises the documented 'wrong gate or action' refusal with metadata, labels and the open gate unchanged.\", \"observed\": \"No guard covers the revisit-less record. The C6 mutation proves removing the acceptance change reddens C6; nothing reddens if _revisit turns permissive (for example defaulting a missing revisit to a step name), which would resume a legacy gate somewhere arbitrary with next_step and a sofa:next-<value> label.\", \"evidence\": \"Every ReviseActionTests case seeds revisit='design' or uses approved/denied; tests/sofa/test_decisions.py predates 'revise' and is untouched; the test inventory contains no case feeding action='revise' without revisit.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add a case: _hold without the revisit injection, decide(..., 'revise', ...) asserting the 'wrong gate or action' refusal, unchanged metadata and labels, and the gate still open.\"}, {\"cause\": \"revise-input-refusals-unpinned\", \"attribution\": \"introduced\", \"location\": \"src/sofa/decisions.py _revisit name check ('revisit step is not a step name') and _revision_limit ('invalid design revision limit')\", \"scenario\": \"A damaged or mistyped record carries a revisit that is not a plain step name (over 64 chars, non-ascii, uppercase or containing other characters) or a design_revision_limit that is present and not a positive integer; the documented behavior refuses by name instead of steering the runner to an arbitrary step or silently lifting the cap.\", \"expected\": \"The corresponding need() refusal with nothing mutated.\", \"observed\": \"Only happy paths are fed (revisit='design', limits 5 and 1); both on-record refusal branches have no guard and no mutation proof, so a regression that swallows invalid values passes the full suite while a corrupt label could become next_step and a sofa:next-<value> label, or a mistyped cap lifts itself to no cap. Operator-profile validation is guarded; only the on-record transport validation is not.\", \"evidence\": \"Diff shows both need() validations with named messages; ReviseActionTests feed only valid inputs; guard_proofs declare no mutation for either refusal.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Two one-case guards: an invalid revisit value refusing 'revisit step is not a step name', and design_revision_limit 0 on the record refusing 'invalid design revision limit', each asserting nothing mutated.\"}, {\"cause\": \"design-revisions-runner-write-interplay-unpinned\", \"attribution\": \"newly-exposed\", \"location\": \"src/sofa/decisions.py decide() revise branch accumulating metadata design_revisions; base SpecDesignGateTests already pins design_revisions in RUNNER_OWNED\", \"scenario\": \"Between two revises the design step runs and the runner writes the RUNNER_OWNED design_revisions key; if that write resets rather than accumulates the counter, the next gate reads a stale or zero count and the cap never binds, so the revise loop spends the same budget indefinitely.\", \"expected\": \"The accumulated count survives the runner-owned write between revises, so the second revise at the limit parks to failed-work.\", \"observed\": \"Every revise guard calls decide() in isolation and never runs the design step, so the guards cannot see the runner's write to the same key the cap accumulates; the base pin that design_revisions is RUNNER_OWNED confirms a second writer exists, and the packet carries no experiment pinning the interplay.\", \"evidence\": \"Base context of the test_spec_workflow.py hunk: assertIn('design_revisions', RUNNER_OWNED); diff hunks show no guard executing the design step between decide('revise') calls.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"One guard: after a first revise, apply the runner's design-step metadata write (or run the step) and assert a second revise still parks once the limit is reached - pinning that the runner's write does not reset the counter.\"}], \"retrospective\": {\"fit\": \"Right-sized: one focused diff, four executable criteria, complete mutation proofs; the work was one pass of line-level reading plus severity calibration on five gaps.\", \"missing\": \"src/sofa/planning.py was not in the packet, so the question of whether the production design gate's record carries revisit and the cap cannot be settled here; standalone runs of the bound -k commands were also absent (covered by the full suite and present proofs).\", \"wanted\": \"The gate-opening side of the packet - planning.py's design-verdict policy or a wiring guard - so the end-to-end revisit/cap question could be closed instead of filed as a targeted check.\", \"cost\": \"Effort went to assertion-level reading of the six new tests, the guard mutation declarations and the diff's changed hunks; no command failed, nothing was re-derived or retried.\", \"friction\": \"Touchpoint line ranges decisions.py:55-110 do not cover the changed hunks 144-245 and 797-803, so hunks had to be located by content rather than by the declared ranges.\", \"cheaper\": \"unsure\", \"notes\": \"none\"}, \"handover\": {\"done\": \"review-test-evidence report for change 8115184a..aa27bd3f, task sofa-6e831c2a688e3a9bd4b2f6be7c971b04: all four criteria (C6-revise-reruns-design, C7-revise-cap-parks, C8-old-gate-actions-replay, C12-build-and-suite) judged pass against runner checks and seven mutation proofs; base-vs-head test comparison complete (1855 to 1861, delta = six ReviseActionTests cases); five minor evidence gaps filed as findings.\", \"remains\": \"Runner merge with the other perspectives' reports, then referee; if LGTM stands, one bounded polish pass adding the five one-case guards named in findings.fix.\", \"next\": \"Open tests/sofa/test_spec_workflow.py ReviseActionTests at head aa27bd3f and add the guards from findings.fix, starting with the design-gate revisit wiring pin - read src/sofa/planning.py's design-verdict policy first.\", \"decided\": \"LGTM over reject: every new-surface hunk executes in the green suite and five are mutation-proven, so the unexecuted-new-path reject rule does not apply; the unproven upstream revisit/cap wiring is bounded by a loud 'wrong gate or action' refusal and the approved-with-answer fallback, so it is minor rather than unknown - rejected rating it unknown, which would force a reject on a premise the packet cannot settle.\", \"invariants\": \"process.sofa.yaml check commands unchanged; tests/sofa/test_decisions.py untouched (C8 keep-green); OPTIONAL_BINDINGS keeps design_revision_limit; CLI decide choices stay approved/denied/revise; guard proofs recorded pass at head aa27bd3f.\", \"verified\": \"Recorded checks: lint exit 0, types exit 0, suite 1861/1861 at head vs 1855/1855 at base; seven mutation proofs each redden their own case (C6, C7, C8 replay, CLI choices, operator binding, example-config knob, C12); assertion-level read of all six new tests and every diff hunk.\", \"assumed\": \"The runner's recorded checks and guard proofs are accurate (judged, not re-run); that design_revision_limit flows policy-to-record is what the C7 helpers encode, not verified end to end.\"}}",
+            "review-error-handling": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Assigned perspective: review-error-handling (only this perspective reviewed). Scope: base 8115184a vs head aa27bd3f; read the supplied diff, src/sofa/decisions.py hunks 144-245 and 797-803, src/sofa/operator.py, config/operator.example.yaml, tests/sofa/test_spec_workflow.py, tests/sofa/test_decisions.py and the process.sofa.yaml check block. Checks supplied as executed proof and judged as given (not re-run): lint exit 0, mypy exit 0, full unfiltered suite 1861/1861 at head and 1855/1855 at base, zero new diagnostics; seven guard mutation proofs pass (C6, C7, C8 keep-green, CLI-revise, operator binding, example-doc, C12). Failure paths traced: every need() refusal in the revise branch (_revisit name check, _revision_limit positive-int check, wrong gate/action, the defensive step guard) fires before any metadata or label mutation, so a refusal leaves no partial state; the native gate closes on all decided outcomes (revise resume, cap park, deny pinned keep-green by test_denied_still_parks) and sofa:waiting is removed on revise paths (pinned); an identical revise replay short-circuits on the pre-existing recorded-outcome machinery, a differing replay is refused, matching approved semantics; the branch runs inside the pre-existing serialized decide lock so expiry ticks cannot interleave; a cap park lands in failed-work with a reason naming the limit and the answer and is recoverable through the standard park-resume path; invalid revisit or limit values fail closed by name and never silently lift the cap; a damaged design_revisions count reads as none and self-heals on the next revise (documented policy, bounded by one human-gated extra revision, not filed as a defect). Missing evidence: the invalid-value refusal branches of _revisit and _revision_limit have no pinning cases (filed as F1); standalone runs of the bound -k guard commands are absent and the recorded suite ran without their USER=test env - the green full suite plus mutation proofs substitute. Unreviewed areas: src/sofa/planning.py, src/sofa/storage.py and the rest of the tree beyond the supplied artifacts; inbox/web surfaces only insofar as they delegate to decide. Round 1: no previous_findings supplied, so there are no prior open signatures to re-check; the single new minor signature is a first-round report, not divergence (a first review never escalates). The checked scope found one finding; absence of further findings is not a guarantee of correctness beyond that scope.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"introduced + src/sofa/decisions.py _revisit/_revision_limit refusals + revise answers an invalid stored revisit or limit\", \"cause\": \"revise-refusal-branches-unpinned\", \"location\": \"src/sofa/decisions.py: _revisit need('revisit step is not a step name') and _revision_limit need('invalid design revision limit'), reached from decide() revise branch\", \"attribution\": \"introduced\", \"scenario\": \"A decision record or waiter metadata carries a non-step-name revisit value or a non-positive-integer design_revision_limit (reachable only through store corruption or a stale seeded record); the operator answers revise and decide refuses by name.\", \"expected\": \"The two named refusals are pinned by ReviseActionTests cases so a regression reddens: an inverted type check letting 0 through would make limit 0 and park every revise at count>=0, and a loosened _revisit check could let an unvalidated label steer the runner to a step the operator never chose.\", \"observed\": \"No case in tests/sofa/test_spec_workflow.py or the supplied test inventory feeds an invalid revisit or an invalid limit to the decisions.py refusals; the six ReviseActionTests cases seed valid limits (5, 1) and revisit='design', and the C6/C7 mutations exercise happy-path code only.\", \"evidence\": \"Line-by-line read of the supplied diff and ReviseActionTests, cross-checked against the supplied test_inventory_revision aa27bd3f listing: test_revise_reruns_design, test_revise_cap_parks, test_denied_still_parks, test_cli_decide_accepts_revise, test_design_revision_limit_is_accepted_and_validated (operator.py validation only) and test_operator_example_documents_design_revision_limit - none constructs an invalid value for the decisions.py branches.\", \"impact\": \"Test protection for the new failure branches is degraded: a future regression of either refusal ships green and silently changes revise behavior on corrupt values (cap lifted, or every revise parked).\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"evidence-needed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add two ReviseActionTests cases: one constructing a hold whose decision revisit is 'Design' (or another non-step-name) asserting decide() refuses with 'revisit step is not a step name' and the waiter state is unchanged; one seeding design_revision_limit=0 on the decision record asserting the 'invalid design revision limit' refusal with the item left waiting and the gate still open.\"}], \"retrospective\": {\"fit\": \"Right-sized: one bounded code path, its refusal branches and its cleanup traced in one sitting.\", \"missing\": \"No pinning fixtures exist for the invalid-value refusal branches of _revisit and _revision_limit, and the recorded checks omit standalone runs of the bound -k guard commands and their USER=test env, so the refusal paths could only be cleared by inspection.\", \"wanted\": \"Record the -k bound-check runs beside the full suite in config/process/process.sofa.yaml, and seed refusal-path fixtures for the new decisions.py validation helpers in the implement context.\", \"cost\": \"Reading the diff and the two test modules; re-deriving where d['answer'] is synced (outside the diff hunks) and where None-valued bindings are stripped before operator.blockers - both closed from green-test evidence rather than source reads.\", \"friction\": \"The touchpoint line range decisions.py:55-110 does not cover the changed hunks 144-245 and 797-803, so the hunks had to be re-located by file scope before tracing.\", \"cheaper\": \"unsure\", \"notes\": \"none\"}, \"handover\": {\"done\": \"review-error-handling verdict for task sofa-6e831c2a688e3a9bd4b2f6be7c971b04 on change 8115184a..aa27bd3f: LGTM with one open minor finding F1 (unpinned refusal branches in _revisit and _revision_limit).\", \"remains\": \"Runner-side merge of this verdict with the other perspectives; route F1 to the bounded polish pass (add the two refusal-path cases); then referee, human gate and merge per the implement graph order recorded in the verify handover.\", \"next\": \"Open head aa27bd3f, src/sofa/decisions.py decide() revise branch, and apply F1's fix: add ReviseActionTests cases feeding revisit='Design' and design_revision_limit=0, asserting the named refusals and unchanged waiter state.\", \"decided\": \"Verdict LGTM, not reject: the only finding is minor, and an open minor routes to a polish pass under the project rule (reject needs an open major, critical or unknown). Rejected filing the damaged design_revisions reset as a defect: it is documented policy, self-heals on the next revise, and is bounded by one human-gated extra revision. Rejected filing the decision-record-before-metadata limit precedence as a defect: deterministic and reachable only through corruption.\", \"invariants\": \"Every refusal in the revise branch stays before any metadata or label mutation; the native gate closes on every decided outcome; design_revisions stays runner-owned and written only inside the serialized decide; the inbox CLI answer choices stay approved/denied and the decide subcommand keeps revise.\", \"verified\": \"Judged the supplied executed evidence: suite 1861/1861 green and lint/mypy exit 0 at head aa27bd3f, 1855/1855 at base 8115184a, zero new diagnostics, seven mutation proofs pass; every hunk of the supplied diff was read against its done criterion.\", \"assumed\": \"decide() syncs the answered text into d['answer'] in pre-existing code outside the diff hunks (the green C6 case lands the passed answer in operator_answer and the close reason); None-valued operator bindings are stripped before operator.blockers, as the example YAML's nulls for pre-existing bindings require.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k revise_reruns_design -> decide(...,'revise',owner,'tighten X') gives next_step=='design', operator_answer=='tighten X', design_revisions==1, label sofa:next-design, gate closed reason prefix 'revise:'. Before: Refused 'wrong gate or action' (src/sofa/decisions.py:63)\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_spec_workflow -k revise_cap_parks -> after operator.design_revision_limit revisits item parks to failed-work with reason; no further gate\nPYTHONPATH=src USER=test python -m unittest tests.sofa.test_decisions -> approved/denied/expired still answer and resume as before (tests/sofa/test_decisions.py:48,66). Guard must be green before and after\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, no new ruff/mypy diagnostic, full unfiltered suite passed on candidate revision (config/process/process.sofa.yaml:335-343)",
-  "master_sha256": "0ce1c4895f1d9285f84ae812a9a93b96dbb8c99869022f4361955933a64a7e1e"
+  "master_sha256": "0ce1c4895f1d9285f84ae812a9a93b96dbb8c99869022f4361955933a64a7e1e",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 2; no retry charged"
 }
