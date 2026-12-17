@@ -89,6 +89,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     A token naming a real existing path without an extension stays a citation; dotfiles, relative
     traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
     still refuse)."""
+    if path.startswith("/api/"):
+        return True
     if "/" not in path or path.startswith("/") or os.path.isabs(path):
         return False
     parts = path.rstrip("/").split("/")
