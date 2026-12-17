@@ -54,7 +54,7 @@ Software is replaced when it is no longer useful or when it becomes a maintenanc
 | Term | Definition |
 | --- | --- |
 | Issue | Requirement or problem that is tracked through the entire factory. It is broken down into several tasks. |
-| Task | A part of an issue. An issue is broken down into tasks to keep changes small and to verify "done" criteria early. |
+| Task | A complete, self-contained work order for one bounded part of an issue. Its criteria are part of the work order; tasks are not broken into tracker sub-tasks or todo items. |
 | Queue | Storage where issues or tasks wait for an agent. |
 | Process | Has one or more input queues, one or more output queues and a workflow of steps to transform items from input to output. |
 | Step | One run on an issue or task within a process. An inferential step is one prompt given to an agent; it requires a skill and a model. A computational step is a command or script that runs existing software (git, lint, ...). |

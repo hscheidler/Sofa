@@ -444,14 +444,14 @@ def validate_task(store, task, *, resume=False):
     required = {tuple(e) for e in m["required_links"]}
     need((m["parent"], "discovered-from" if diagnostic else "parent-child") in required
          and required <= edges(store, task["id"]), "required task links missing")
-    sensors = [store.issue(i)["metadata"]["sofa"]["criterion"] for i, k in required if k == "validates"]
-    need(criteria(sensors) == criteria(m["done_criteria"]), "task criteria do not match linked sensors")
+    task_criteria = criteria(m["done_criteria"])
     if not diagnostic:
         t, = [t for t in parent["plan"] if derived(m["parent"], "task", t["key"]) == task["id"]]
         need(all((derived(m["parent"], "task", d), "blocks") in required for d in t["depends_on"])
              and m["assessment"] == parent["assessment"], "task diverged from classified plan")
         defined = criteria(parent["done_criteria"])
-        need({c["id"] for c in sensors} == set(t["criteria"]) and all(defined.get(c["id"]) == c for c in sensors),
+        need(set(task_criteria) == set(t["criteria"])
+             and all(defined.get(key) == c for key, c in task_criteria.items()),
              "criteria differ from issue definition")
 
 

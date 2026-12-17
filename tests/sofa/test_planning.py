@@ -349,6 +349,44 @@ class PlanningRules(unittest.TestCase):
         self.assertNotIn("priority", out)          # the flattened keys are lifted off the root
         self.assertNotIn("impact", out)
 
+    def test_child_task_keeps_criteria_on_the_work_order_without_acceptance_chores(self):
+        # A task is one complete work order. Acceptance criteria stay in its done_criteria metadata instead of
+        # being duplicated into tracker chores and validates links.
+        from sofa.storage import Store
+        from sofa.planning import child_task, edges
+        with tempfile.TemporaryDirectory() as workspace:
+            store = Store(workspace)
+            criterion = {"id": "c1", "kind": "executable", "check": "run the sensor",
+                         "expected": "exit 0", "artifact": "tests/x.py"}
+            assessment = dict(self.base, priority="normal")
+            parent = store.create(
+                title="Parent work item", issue_type="chore",
+                metadata={"sofa": {"source": {"revision": "base-rev"},
+                                   "work_class": "defect", "assessment": assessment}})
+            pin = {"version": "v1", "policy": {"ranks": {"priority": {"normal": 2}}}}
+            t = {"key": "work", "title": "Complete work order", "description": "Implement it end to end",
+                 "criteria": ["c1"], "touchpoints": ["src/sofa/planning.py"], "depends_on": []}
+            tid = child_task(store, parent, "run-1", pin, t, criteria([criterion]), assessment,
+                             diagnostic=False)
+            records = store.list()
+            self.assertEqual([r["id"] for r in records
+                              if (r.get("external_ref") or "").startswith("sofa:criterion:")
+                              or str(r.get("title") or "").startswith("Acceptance:")], [])
+            task = store.issue(tid)
+            self.assertEqual(task["metadata"]["sofa"]["done_criteria"], [criterion])
+            links = edges(store, tid)
+            self.assertIn((parent["id"], "parent-child"), links)
+            self.assertFalse([k for _, k in links if k == "validates"])
+
+            # The task is valid without linked sensor chores: its criteria come straight from the issue definition.
+            store.update(parent["id"], metadata={"sofa": {
+                "source": {"revision": "base-rev"}, "work_class": "defect", "assessment": assessment,
+                "planned_tasks": [tid], "plan": [t], "done_criteria": [criterion]}})
+            m = dict(task["metadata"]["sofa"], released_by="run-1", approval_required=False)
+            store.update(tid, metadata={"sofa": m})
+            task = {**store.issue(tid), "issue_type": "task"}
+            validate_task(store, task)
+
     def test_refuse_unsupported_reproduction_unbounded_diagnostics_and_incomplete_plan(self):
         item = {"metadata": {"sofa": {}}}
         with self.assertRaisesRegex(Refused, "contradicted"):

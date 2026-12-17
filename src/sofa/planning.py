@@ -751,11 +751,6 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
     tid = derived(parent, kind, key)
     links = [(parent, "discovered-from" if diagnostic else "parent-child")]
     selected = list(defined.values()) if diagnostic else [defined[k] for k in t["criteria"]]
-    for c in selected:
-        aid = derived(parent, "criterion", [kind, key if diagnostic else "", c["id"]])
-        ensure(store, id=aid, title="Acceptance: " + c["id"], description=encode(c), issue_type="chore",
-               external_ref="sofa:criterion:" + aid, metadata={"sofa": {"origin_run": run, "criterion": c}})
-        links.append((aid, "validates"))
     links += [(derived(parent, "task", d), "blocks") for d in t.get("depends_on", [])]
     meta = {"schema_version": 1, "origin_run": run, "parent": parent, "base": m["source"]["revision"],
             "work_class": "operations" if diagnostic else m["work_class"], "assessment": a, "pool": "chufu",
