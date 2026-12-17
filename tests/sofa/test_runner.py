@@ -1029,6 +1029,20 @@ class AccountingTests(unittest.TestCase):
         out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
         self.assertEqual(out["design"], "Define the trigger graph")
 
+    def test_separate_defects_answers_still_skip_the_planning_contract(self):
+        # Task invariant "separate-defects still unchecked": the delegated final block routes
+        # every step through validate_step, whose gate keeps category-only answers out of
+        # checked_output. Wrong change guarded: dropping or flipping the gate sends a
+        # classification answer through the planning contract, which refuses it and would
+        # fail every intake classification step.
+        pin_ = {"step": "separate-defects", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "separate-defects", "classes": ["enhancement"], "dispositions": ["assessed"]}
+        with patch("sofa.planning.checked_output",
+                   side_effect=AssertionError("planning contract applied to a separate-defects answer")):
+            out = validate_step(pin_, item, bundle, {}, json.dumps(answer()))
+        self.assertEqual(out["work_class"], "enhancement")
+
     def test_the_final_block_fails_after_the_corrective_budget_is_spent(self):
         # C1/C4 sensor for the delegated final block. Dispatch's closing planning check must surface the
         # checked_output refusal as ValueError (validate_step's conversion), the corrective loop must
