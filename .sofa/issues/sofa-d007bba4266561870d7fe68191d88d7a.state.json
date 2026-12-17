@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-d007bba4266561870d7fe68191d88d7a",
-  "rev": 64,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4e2a2833a12cf526b3074aca",
-    "expires": 1797506017.8461761
-  },
+  "rev": 66,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d007bba4266561870d7fe68191d88d7a",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T10:13:37Z",
+  "updated": "2026-12-17T11:14:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -125,7 +121,7 @@
         "tests/sofa/test_criterion_checks.py:54-75",
         "config/process/process.sofa.yaml:338-342"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "2cb8282cff7c4c949fa3b325d3a5b1e6",
       "approval_required": false,
       "impl": {
@@ -355,7 +351,7 @@
           "passed": true
         },
         "guard_failure": "lint: invalid-syntax: missing closing quote in string literal | --> tests/sofa/test_check_post_kill_drain.py:17:12 | |",
-        "protection_head": "114ef3a3928279e38379076bd1cf07f6de273d97",
+        "protection_head": "d74680aa35587731a63d1cc29440c24990439378",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1416,7 +1412,72 @@
         "implement_head": "d74680aa35587731a63d1cc29440c24990439378",
         "test_inventory_revision": "d74680aa35587731a63d1cc29440c24990439378",
         "guard_proofs": [],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124",
+            "wrong_change": "the post-kill drain after the group kill is unbounded again: a setsid escapee still holding the captured pipes stalls the reap, so checks.run() outlives its timeout (elapsed ~13s, breaking the elapsed < 5.0 bound) instead of returning bounded past timeout+DRAIN_GRACE with exit 124",
+            "evidence": "Differential: reverted to base 114ef3a the _subprocess cleanup calls p.communicate() with no bound, so the escapee holding the inherited pipe blocks it for its 12s lifetime and the case fails on assertLess(elapsed, 5.0); at head d74680a the select()-bounded _read_bounded(DRAIN_GRACE=2.0) returns in ~3s with exit 124 and the case passes. Mutation fast path supplied."
+          },
+          {
+            "criterion": "c2",
+            "path": "tests/sofa/test_checks.py",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+            "wrong_change": "a check timeout is no longer mapped to exit 124 with passed False (TimeoutExpired swallowed, recorded as exit 0, or re-raised out of run())",
+            "evidence": "Regression guard green at base and head (run() timeout mapping unchanged by the diff). Mutation fast path supplied: exit 124 -> 0 makes the case fail on the recorded exit."
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_checks.py",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+            "wrong_change": "run() keeps executing later commands after a failed check (stop-at-first-failure dropped), or a diagnostic-bearing zero-exit check is judged passed",
+            "evidence": "Regression guard green at base and head. Mutation fast path supplied: breaking the loop stops after the first failure so the case fails on len(calls)==1. Companion registered case tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass pins the filtered/empty-suite half of this criterion and stays green at both revisions."
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_criterion_checks.py",
+            "case": "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+            "wrong_change": "a timed-out executable criterion is recorded as executed/pass instead of not-run with a timeout reason, or an escaping error voids the other criteria records (containment dropped)",
+            "evidence": "Regression guard green at base and head (run_criteria untouched). Mutation fast path supplied: recording status executed on the timeout path makes the case fail on status=='not-run'. Companion registered case tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records pins per-criterion containment."
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the rewritten _subprocess/_drain/_read_bounded in src/sofa/checks.py introduces a new ruff diagnostic (unused import, syntax, F821)",
+            "evidence": "Baseline lint passes (exit 0, no diagnostics) at head and base. Mutation fast path supplied: an added unused import makes the pinned ruff run fail. Equivalent sensor: tests.sofa.test_controller_retry.StaticDiagnosticsTest.test_ruff_stays_clean_on_the_changed_module_and_test."
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "the new drain plumbing in src/sofa/checks.py introduces a new mypy diagnostic (annotation drift, untyped attribute access)",
+            "evidence": "Baseline types passes (exit 0, no diagnostics) at head and base. Mutation fast path supplied: a deliberately wrong list annotation makes the pinned mypy run fail."
+          },
+          {
+            "criterion": "c7",
+            "path": "config/process/process.sofa.yaml",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "the profile's unit-tests command is narrowed (discovery pattern filtered, subset run) or its expect changed away from full-unfiltered-suite-passed, so the merge metric no longer runs the whole suite",
+            "evidence": "Registered guard pins the sofa checks block including the full unfiltered unittest discovery command and its expect; green at base and head. The full-suite run itself was executed against the candidate via PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py': 1030/1030 passed (baseline checks)."
+          },
+          {
+            "criterion": "c8",
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit",
+            "wrong_change": "the bounded-drain documentation contract is dropped: DRAIN_GRACE renamed or removed, or the module docstring no longer states the residual limit (an abandoned Popen or session escapee may outlive run())",
+            "evidence": "Added in the prior protection round (present at head d74680a, absent at base 114ef3a): pins checks.DRAIN_GRACE == 2.0 and the docstring needles 'residual limit' and 'outlive'. Differential: fails at base (no DRAIN_GRACE, no contract paragraph); passes at head."
+          },
+          {
+            "criterion": "c9",
+            "path": "tests/sofa/test_check_timeout_grandchildren.py",
+            "case": "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+            "wrong_change": "run() signature drift (required positional or renamed keyword breaking (tree, commands, *, timeout, execute)) or the execute seam contract broken so existing fake execute(tree, command, timeout) injection no longer reaches _subprocess",
+            "evidence": "Regression guard green at base and head: run(tree, commands, *, timeout=1800, execute=_subprocess) unchanged by the diff. Companion registered cases tests.sofa.test_check_post_kill_drain (timeout=1.0 keyword call), tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass and test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason exercise the three-argument execute seam with fakes and stay green."
+          }
+        ]
       },
       "remediation": {
         "actions": [

@@ -165,7 +165,8 @@ def safe_path(path):
     text(path, "edit path")
     parts = PurePosixPath(path).parts
     need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
-         and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) for p in parts), "unsafe edit path: " + path)
+         and all(p not in (".", "..", ".git") and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_. -]*", p)
+                 for p in parts), "unsafe edit path: " + path)
     return path
 
 
@@ -305,11 +306,15 @@ def merge_patch_removed(old, new):
 
 
 def edit_in_scope(path, allowed, tree):
-    """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
-    existing file is not, so an implementer cannot revert a main fix to make a check pass."""
+    """A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope.
+    Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass."""
     normalized = touchpoint_path(path)
     if not allowed or normalized in allowed:
         return True
+    for declared in allowed:
+        base = touchpoint_path(declared).rstrip("/")
+        if base and base != "." and normalized.startswith(base + "/"):
+            return True
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
 
 
@@ -585,6 +590,56 @@ def reproduction_verdict(new_cases, report, edited_paths=()):
     return "green", "the new test passes on the current revision"
 
 
+_ACK_PATH = re.compile(
+    r"(?<![\w/.-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+(?::[^\s,;]+)?"
+    r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
+
+
+def implement_acknowledgement_problem(m, out, tree=None):
+    """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
+
+    Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
+    """
+    edits = out.get("edits")
+    if not isinstance(edits, list):
+        return "edits must be an array"
+    if edits:
+        return None
+    rows = out.get("criteria")
+    if not isinstance(rows, list) or not rows:
+        return ("implement returned no edits and no criteria evidence; either return edits or a nonempty "
+                "criteria array naming each done criterion id with file/line evidence")
+    ids, texts = set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            return "each no-op criterion row must be an object with id and evidence"
+        ident, evidence = row.get("id"), row.get("evidence")
+        if isinstance(evidence, list):
+            evidence = " ".join(str(part) for part in evidence if isinstance(part, str))
+        if not isinstance(ident, str) or not ident.strip() or not isinstance(evidence, str) or not evidence.strip():
+            return "each no-op criterion row needs an id and nonempty evidence"
+        ids.add(ident.strip())
+        texts.append(evidence)
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    missing = sorted(defined - ids)
+    if missing:
+        return "no-op acknowledgement is missing done criteria: " + ", ".join(missing)
+    cited = []
+    for match in _ACK_PATH.finditer("\n".join(texts)):
+        path = match.group(1).rstrip(".,;:)]}\"'`").split(":", 1)[0]
+        if path and ".." not in path.split("/") and path not in cited:
+            cited.append(path)
+    if not cited:
+        return "no-op acknowledgement evidence cites no concrete file path"
+    if tree is not None:
+        root = Path(tree)
+        if not any((root / path).exists() for path in cited):
+            return ("no-op acknowledgement evidence cites no existing file: "
+                    + ", ".join(sorted(cited)[:5]))
+    return None
+
+
 def validate_model_output(step, out, task, context):
     """Semantic answer contract checked inside the same-session repair loop.
 
@@ -615,9 +670,14 @@ def validate_model_output(step, out, task, context):
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
     elif step == "implement":
         edits = out.get("edits")
-        if not isinstance(edits, list) or not edits:
-            raise ValueError("implement returned no edits; return the edits the criteria require")
-        _validate_edit_preimages(edits, context.get("sources") or {})
+        if not isinstance(edits, list):
+            raise ValueError("edits must be an array")
+        if not edits:
+            problem = implement_acknowledgement_problem(m, out)
+            if problem:
+                raise ValueError(problem)
+        else:
+            _validate_edit_preimages(edits, context.get("sources") or {})
         raw_drive = out.get("drive_by")
         if raw_drive is not None:
             offered = {o.get("id") for o in context.get("drive_by_observations") or [] if isinstance(o, dict)}
@@ -849,6 +909,11 @@ class Worker:
                                  "the implementation reverted to the protection base and pass at head. Do not spend "
                                  "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
                                  "fast path, and a stale one falls back to differential proof automatically.")
+        if step == "implement":
+            bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
+                                 "return edits as [] with a nonempty criteria array where each row names the "
+                                 "criterion id and cites the existing file and lines as evidence; the runner validates "
+                                 "the citations and check-build, verify-done and review still run.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
                                  "evidence the exact change that would make it pass. Use unverifiable only "
@@ -2254,13 +2319,24 @@ class Worker:
                                          nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             impl["referee_directive"] = None
+            # The guard repair this protection turn answered is now addressed; the next implement
+            # turn must not be told the old guard failure is still unfixed.
+            impl["last_correction"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
             if not edits:
-                return self.correct(task, m, "implement returned no edits; make the change the criteria require "
-                                             "(a new test file counts) or say in the JSON why the criterion is "
-                                             "already satisfied and which file carries it")
+                problem = implement_acknowledgement_problem(m, out, tree)
+                if problem:
+                    return self.correct(task, m, problem)
+                impl["acknowledgement"] = {"criteria": out.get("criteria")}
+                if isinstance(out.get("resolved"), dict):
+                    impl["review_responses"] = out["resolved"]
+                impl["referee_directive"] = None
+                impl["last_correction"] = None
+                self.log("implement.acknowledged", issue=task.get("id"),
+                         criteria=[row.get("id") for row in out.get("criteria") or [] if isinstance(row, dict)])
+                return "check-build"
             from .improvements import (drive_by_candidates, drive_by_within_bounds,
                                        remove_file_observation_ids)
             drive_ids, drive_edits = [], []
@@ -2410,7 +2486,14 @@ class Worker:
         worktree and branch preserved instead of parking the task in failed-work.
         """
         impl = m.setdefault("impl", {})
-        signature = hashlib.sha256((str(nxt) + "\n" + str(reason)[:1500]).encode("utf-8")).hexdigest()
+        state = {
+            "head": impl.get("head"),
+            "protection_head": impl.get("protection_head"),
+            "guards": impl.get("guards") or [],
+            "guard_proofs": impl.get("guard_proofs") or [],
+        }
+        signature = hashlib.sha256(encode({
+            "next": str(nxt), "reason": str(reason)[:1500], "state": state}).encode("utf-8")).hexdigest()
         seen = list(impl.get("guard_repair_seen") or [])
         if signature in seen:
             question = ("Guard/test repair made no progress for %s; a human must decide. Resume cursor: %s. "

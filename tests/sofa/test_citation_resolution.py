@@ -37,6 +37,10 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
+        self.assertEqual(resolve(tree, "see ./f.py"), "")
+        self.assertEqual(resolve(tree, "/etc/passwd"),
+                         "cited path absent at base revision: /etc/passwd")
 
 
 class PastEofCase(unittest.TestCase):
@@ -50,6 +54,10 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3:"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3: and more"), "")
+        self.assertEqual(resolve(tree, "f.py:1,3"), "")
+        self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
 
 class SymbolCase(unittest.TestCase):
@@ -166,7 +174,8 @@ class ProseSlashTokenCase(unittest.TestCase):
         tree = _make_tree({"src/sofa/x.py": "a\n"})
         self.addCleanup(shutil.rmtree, tree, True)
         for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
-                     "see src/", "touch src/sofa/"):
+                     "see src/", "touch src/sofa/", "GET /api/control returns the panel",
+                     "POST /api/snapshot refresh"):
             with self.subTest(text=text):
                 self.assertEqual(resolve(tree, text), "")
 
@@ -183,8 +192,36 @@ class ProseSlashTokenCase(unittest.TestCase):
         self.assertEqual(
             resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
         self.assertEqual(
+            resolve(tree, "Do not create a new memories-ADRs.md or docs/adr/ directory."), "")
+        self.assertEqual(
             resolve(tree, "see memories-ADRs.md"),
             "cited path absent at base revision: memories-ADRs.md")
+
+    def test_existing_directories_and_unique_basenames_resolve(self):
+        tree = _make_tree({"src/sofa/sub/x.py": "a\nb\n", "tests/sofa/test_x.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "edit src/sofa"), "")
+        self.assertEqual(resolve(tree, "see test_x.py:1-2"), "")
+        self.assertTrue(resolve(tree, "see test_x.py:9999").startswith("cited range past EOF: "))
+        self.assertEqual(resolve(tree, "at 6e345a26a901f31f84bea996d140a076e7d4dd66:tests/sofa/test_x.py:1"), "")
+        self.assertEqual(resolve(tree, "add src/new_module.py:1-5"), "")
+        self.assertEqual(resolve(tree, "glob test_*.py and template .sofa/memory/<key>.md and w.decode('utf-8')"), "")
+        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n"})
+        self.addCleanup(shutil.rmtree, ambiguous, True)
+        self.assertEqual(resolve(ambiguous, "see dup.py"), "cited path absent at base revision: dup.py")
+        memory = _make_tree({".sofa/memory/design-decisions.md": "x\n",
+                             "config/skills/process/verify-done/SKILL.md": "\n".join(
+                                 f"line {i}" for i in range(1, 65))})
+        self.addCleanup(shutil.rmtree, memory, True)
+        self.assertEqual(resolve(memory, "see design-decisions.md"), "")
+        self.assertEqual(resolve(memory, "verify-done/SKILL.md:41-50"), "")
+        self.assertEqual(resolve(memory, "other/absent.md"), "cited path absent at base revision: other/absent.md")
+        self.assertEqual(resolve(memory, "add tests/sofa/test_new_guard.py"), "")
+        self.assertEqual(resolve(memory, "create .sofa/memory/new-note.md"), "")
+        self.assertEqual(resolve(memory, "see docs/adr/NNNN.md for example"), "")
+        old_layout = _make_tree({"config/process/process.mvp.yaml": "x\n"})
+        self.addCleanup(shutil.rmtree, old_layout, True)
+        self.assertEqual(resolve(old_layout, "Project Configuration/process.mvp.yaml"), "")
 
 
 class NullBytePathCase(unittest.TestCase):
