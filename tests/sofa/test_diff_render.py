@@ -8,12 +8,14 @@ degradation, and C7 control stripping with tab preserved and --no-color
 honoured.
 """
 
+import inspect
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from sofa import candidate_checks
+from sofa import delivery, implement, promote
 from sofa.diff import (DIFF_CHAR_LIMIT, DIFF_CONTEXT_LINES, _bounded, _diff_name,
                         number_diff, render_diff)
 
@@ -207,6 +209,31 @@ class BoundedDiagnosticsTests(unittest.TestCase):
             10,
         )
         self.assertLessEqual(len(out), 10)
+
+
+class C4Tests(unittest.TestCase):
+    """C4: the three diff builds call render_diff and no bare git diff remains.
+
+    Worker.context (src/sofa/implement.py:888), Delivery._advance
+    (src/sofa/delivery.py:521) and Promote.review (src/sofa/promote.py:116)
+    must route context["diff"] through render_diff. Red until implement; the
+    post-implement check-build makes them green.
+    """
+
+    def test_c4_worker_context_calls_render_diff_not_bare_git_diff(self):
+        source = inspect.getsource(implement.Worker.context)
+        self.assertIn("render_diff", source)
+        self.assertNotIn("self.git(tree, \"diff\",", source)
+
+    def test_c4_delivery_advance_calls_render_diff_not_bare_git_diff(self):
+        source = inspect.getsource(delivery.Delivery._advance)
+        self.assertIn("render_diff", source)
+        self.assertNotIn("git(tree, \"diff\", \"--no-ext-diff\",", source)
+
+    def test_c4_promote_review_calls_render_diff_not_bare_git_diff(self):
+        source = inspect.getsource(promote.Promoter.review)
+        self.assertIn("render_diff", source)
+        self.assertNotIn("self.git(tree, \"diff\",", source)
 
 
 class C7Tests(unittest.TestCase):
