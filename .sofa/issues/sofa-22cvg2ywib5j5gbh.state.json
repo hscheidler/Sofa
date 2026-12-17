@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-22cvg2ywib5j5gbh",
-  "rev": 10,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "990401c36d48aca4db668db0",
-    "expires": 1797471638.1777718
+    "token": "cd3894e1db6fadc2299f5b67",
+    "expires": 1797472568.0203657
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-define-done"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-17T00:42:35Z",
+  "updated": "2026-12-17T00:58:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,11 +39,13 @@
       "step_runs": [
         "1287fa30ce004a3bbc248dd74590db43",
         "3a18d732c2bc4c3ebff8e5def2bcc8e3",
-        "5fd07d2c24394e2bb523dd3249879927"
+        "5fd07d2c24394e2bb523dd3249879927",
+        "30b64ce8c8984f1ebb3afe51cca8ceba",
+        "6135529186994314bbc3c936a6b49c70"
       ],
-      "last_step_run": "982b48ea47f947f78444b091d253350d",
+      "last_step_run": "4ee1666e1ad04c49933b433276af036d",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work. Item: two final-answer policy copies in runner.py. Candidates all other duplication classes: profile_name resolver (controller vs runner), checked_output gate wiring (planning.py), bundle setup in tests. Different components, different fixes.",
@@ -187,7 +187,102 @@
         "severity": "minor",
         "source_trust": "not-applicable",
         "value": "local reasoning: two copies of one policy, src/sofa/runner.py:364-379 (validate_step, Refused->ValueError) and src/sofa/runner.py:736-738 (inline final block, Refused propagates). Reader must hold both to know final-answer behaviour. Collapse halves that surface. Later work cheaper: any planning-gate edit must find both sites; PR #307 had to extend both (item evidence, base 19f8318a shows both sites at runner.py:364-376 and 735-738). One site removes one touchpoint per future change. Development carried: runner.py is the dispatch core; validate_step reached only via runner.py:714-716 validate closure, checked_output imported at runner.py:374 and 737. Callers and included-by edges beyond runner.py not measured (unknown). Confusion cost: real and evidenced \u2014 the two copies differ in refusal handling, and the untested copy (tests/sofa/test_runner.py:1021-1030 pins validate_step only) is the one a future editor is likelier to miss. Probability not quantified: unknown. Spread: policy is copied once, not exported; no third copy found by grep. Low-moderate. Fix risk: not low \u2014 collapsing converts final-answer Refused to ValueError, changing dispatch failure semantics, and no test drives the inline block. Measured density evidence (defects per change, kill rate, duplication rate) unavailable at this step: unknown. No threshold statistic named this item; origin kind=review-finding on sofa-679a13a6f55b60f38ea987ba0748c82d / PR #307. Net: recurring extra work confined to one component with a known workaround -> minor indirect criterion."
-      }
+      },
+      "design": "Collapse to one policy: final block delegates.\n- Replace runner.py:734-738 inline block with output = validate_step(pin, item, bundle, context, text).\n- validate_step (src/sofa/runner.py:364-379) already does result() then gate `bundle[\"step\"] != \"separate-defects\"` then checked_output, Refused->ValueError.\n- Final block loses its own gate copy; gate at runner.py:574 stays (routing/selector), not policy.\n- checked_output signature planning.py:431 has no tree param at revision 19f8318a; item's tree=answer_tree belongs to PR #307, not here.\n- Rejected alternative: keep two copies, add equivalence test only. Leaves the untested copy (no test drives final block; grep 'dispatch' in tests/sofa/test_runner.py: none) and re-diverges on next gate edit.\n- Rejected alternative: factor a third helper both call. More indirection, still two call sites, no gain.\n- Boundaries unchanged: separate-defects classification path untouched; validate_step signature untouched; corrective-loop re-ask (gateway.py:627-632, ValueError only) untouched; result() shape check unchanged.\n- Refused->ValueError at final block: controller reads only the message text (failure.py=text classify; controller.py:425-428), so failure.defer/fail decision unchanged; only the recorded exception type name changes. Supports the item's 'once accepted' condition; no owner question needed.\n- Touchpoints: src/sofa/runner.py (one function + final block), one new test in tests/sofa/test_runner.py. Cost band m.\n- Risk high: dispatch failure semantics, thin coverage of final block, second component (planning gate) in scope.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py (new case, AccountingTests; drives sofa.runner.dispatch final block with a transport returning {\"design\": \"  \"})",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.<new_final_block_case>",
+          "expected": "final answer whose planning check fails raises with the checked_output refusal text (e.g. 'missing text: design') from the inline final block, same text validate_step produces; currently Refused propagates with same text but no test drives it",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1021-1030",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
+          "expected": "stays green: empty design re-raised as ValueError 'missing text: design', valid design returned",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py (grep count)",
+          "check": "grep -n 'checked_output' src/sofa/runner.py  # expect 2 lines: import+call inside validate_step only",
+          "expected": "one call site of checked_output in runner.py, inside validate_step",
+          "id": "c3",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/runner.py:714-716, src/sofa/gateway.py:627-632",
+          "check": "same new case asserts the corrective loop's validate closure still converts ValueError into a re-ask; gateway.py:631 catches ValueError only",
+          "expected": "loop re-asks on planning slip, final answer does not re-ask (corrective budget spent) and fails the step",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:85 (dispatch on separate-defects and planning steps)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.planning_conformance",
+          "expected": "separate-defects final block still skips checked_output (bundle['step'] != 'separate-defects' gate preserved); planning steps still checked",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/failure.py:133 (classify reads text only)",
+          "check": "read failure.py classify + controller.py:425-428; confirm only the message text reaches failure.classify",
+          "expected": "Refused->ValueError with str(exc) yields identical failure text classification; only the logged exception type name changes",
+          "id": "c6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "docs/design/project-structure.md:132-133",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, full suite green, no new ruff/mypy diagnostic on candidate revision",
+          "id": "c7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c6",
+            "c7"
+          ],
+          "depends_on": [],
+          "description": "Replace inline final block (src/sofa/runner.py:734-738: result() then `if planning: from .planning import checked_output; output = checked_output(...)`) with one call: `output = validate_step(pin, item, bundle, context, text)`. validate_step (src/sofa/runner.py:364-379) already does result() + `bundle[\"step\"] != \"separate-defects\"` gate + checked_output, Refused->ValueError(str). Keep planning flag at runner.py:574 (routing/selector only). Add AccountingTests case in tests/sofa/test_runner.py: drive dispatch with local Ledger, FakeStore (test_runner.py:391), Mock gateway, patched runner.worktree and runner.subprocess.check_output capacity probe; transport returns answer() with design '  '. Assert ValueError matching 'missing text: design', exactly one request (no re-ask), ledger run not complete. Invariant after change: one checked_output call site in runner.py, final refusal is ValueError, separate-defects still unchecked.",
+          "key": "t1",
+          "title": "Delegate final answer to validate_step and pin it with a final-block test",
+          "touchpoints": [
+            "src/sofa/runner.py:734-738",
+            "src/sofa/runner.py:364-379",
+            "src/sofa/runner.py:714-716",
+            "tests/sofa/test_runner.py:408 (AccountingTests new case)",
+            "tests/sofa/test_runner.py:1021-1030"
+          ]
+        },
+        {
+          "criteria": [
+            "c5"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Add AccountingTests case in tests/sofa/test_runner.py using same dispatch stub: bundle step 'separate-defects', transport answer with blank design. Assert dispatch completes and ledger completes with blank design untouched (no ValueError 'missing text: design'), i.e. final block skips checked_output via validate_step gate (runner.py:376). Same case with step 'design' asserts ValueError. Invariant: separate-defects semantics identical before and after t1; planning final answers still checked. File overlaps t1, so ordered after it.",
+          "key": "t2",
+          "title": "Pin separate-defects gate on the collapsed final path",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:408 (AccountingTests new case)",
+            "src/sofa/runner.py:376",
+            "src/sofa/runner.py:574"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d1137cac9c54271f138cd16b7fb90063",
+        "sofa-a94a89f3e4f69805b525b3c203dc5ebc"
+      ]
     }
   },
   "master_sha256": "fc956959439face2bac9f8e4eae9420186ce7c58314bfb4e90a5818615a113a0",

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-bbb346fe91e266c7b605394ec835f678",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "ebbddeadd75c3b59bb647f22",
@@ -13,9 +13,9 @@
   "labels": [
     "sofa:task-sofa-bbb346fe91e266c7b605394ec835f678",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T00:42:53Z",
+  "updated": "2026-12-17T00:45:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,7 +90,7 @@
         "src/sofa/deploy.py pending()/write_state()",
         "tests/sofa/test_deploy.py SafePointTests"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -1822,7 +1822,33 @@
         ],
         "test_inventory_revision": "cd47a86ca5096428a4c5998db3b5ef4aeae12c00",
         "corrections": 1,
-        "last_correction": "StatusSelfDeployTests.test_sofa_status_reports_self_deploy (src/sofa/controller.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Linux lifecycle for one project-owned, explicitly configured Store workflow.\"\"\"\n2: \n3: import ctypes\n4: import errno\n5: import hashlib\n6: import json\n7: import os\n8: import re\n9: import select\n10: import signal\n11: import shutil\n12: import socket\n13: import sqlite3\n14: import struct\n15: import\nSafePointTests.test_empty_workers_begin_the_drain_and_request_deploy (src/sofa/controller.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Linux lifecycle for one project-owned, explicitly configured Store workflow.\"\"\"\n2: \n3: import ctypes\n4: import errno\n5: import hashlib\n6: import json\n7: import os\n8: import re\n9: import select\n10: import signal\n11: import shutil\n12: import socket\n13: import sqlite3\n14: import struct\n15: import"
+        "last_correction": "StatusSelfDeployTests.test_sofa_status_reports_self_deploy (src/sofa/controller.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Linux lifecycle for one project-owned, explicitly configured Store workflow.\"\"\"\n2: \n3: import ctypes\n4: import errno\n5: import hashlib\n6: import json\n7: import os\n8: import re\n9: import select\n10: import signal\n11: import shutil\n12: import socket\n13: import sqlite3\n14: import struct\n15: import\nSafePointTests.test_empty_workers_begin_the_drain_and_request_deploy (src/sofa/controller.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Linux lifecycle for one project-owned, explicitly configured Store workflow.\"\"\"\n2: \n3: import ctypes\n4: import errno\n5: import hashlib\n6: import json\n7: import os\n8: import re\n9: import select\n10: import signal\n11: import shutil\n12: import socket\n13: import sqlite3\n14: import struct\n15: import",
+        "guards": [
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_deploy.py",
+            "case": "tests.sofa.test_deploy.StatusSelfDeployTests.test_sofa_status_reports_self_deploy",
+            "wrong_change": "advance consults deploy but the sofa status surface reports no self_deploy block: wiring lands without the status object",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "        if self.draining or time.monotonic() < self.poll_at:\n            return",
+              "new": "        if not self.draining and not self.workers:\n            from . import deploy as _deploy\n            self._deploy_status = _deploy.read_state(str(self.repo))\n        if self.draining or time.monotonic() < self.poll_at:\n            return"
+            },
+            "evidence": "anchor occurs once in Controller.advance at head cd47a86. Applied to a scratch copy, the arm switch _self_deploy_armed sees 'deploy' in advance source and arms the case; the CLI subprocess run of `python -m sofa project status` parses diagnostics JSON that carries no self_deploy block, so assertIsInstance(block, dict) fails. Revert leaves tree unchanged. Mutation is SafePoint-neutral: read_state is patched as a plain lambda, no write or request recorded."
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_deploy.py",
+            "case": "tests.sofa.test_deploy.SafePointTests.test_worker_present_makes_no_deploy_request",
+            "wrong_change": "safe-point ignores in-flight workers: records deploying state and requests the deploy while a worker is in flight, and never sets draining=True",
+            "mutation": {
+              "path": "src/sofa/controller.py",
+              "old": "        if self.workers and time.monotonic() >= self.awake_at:\n            self.keep_alive()\n        if self.draining or time.monotonic() < self.poll_at:\n            return",
+              "new": "        if not self.draining:\n            from . import deploy as _deploy\n            _deploy.write_state(str(self.repo), {\"state\": \"deploying\", \"target\": _deploy.head(str(self.repo))})\n            _deploy.request_deploy(str(self.repo))\n        if self.workers and time.monotonic() >= self.awake_at:\n            self.keep_alive()\n        if self.draining or time.monotonic() < self.poll_at:\n            return"
+            },
+            "evidence": "anchor occurs once in Controller.advance at head cd47a86. With the fake worker (process None, deadline far) the inserted block fires: _deployStub records one write_state and one request_deploy, so assertEqual(calls['write'], []) and assertEqual(calls['request'], []) both fail in test_worker_present; fake.draining stays False, so test_empty_workers reddens too. Test patches deploy_mod names (write_state, head, request_deploy) with creating=True, so the real-module calls land on the recorders. Revert leaves tree unchanged."
+          }
+        ]
       }
     }
   },

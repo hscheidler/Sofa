@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "sofa-d1137cac9c54271f138cd16b7fb90063",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-d1137cac9c54271f138cd16b7fb90063",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-17T00:59:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "4ee1666e1ad04c49933b433276af036d",
+      "parent": "sofa-22cvg2ywib5j5gbh",
+      "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- Duplication confirmed in source. Copy 1: src/sofa/runner.py:364-379 validate_step, Refused caught to ValueError. Copy 2: src/sofa/runner.py:736-738 inline final block, no catch, Refused propagates.\n- Same gate on both: bundle['step'] != 'separate-defects', planner alias at src/sofa/runner.py:574.\n- Pre-existing, not from PR #307: git show 19f8318a:src/sofa/runner.py has both sites.\n- Only caller of validate_step is the loop closure at src/sofa/runner.py:714-716.\n- Tests one-sided: tests/sofa/test_runner.py:1021-1030 exercises validate_step only; no test drives the final block.\n- Item's suggested fix names tree=answer_tree; checked_output here takes four positional args, no tree param (src/sofa/runner.py:376). PR branch not in sandbox, diff unverified.\n- Runner evidence block empty; no observation reference supplied -> measurement null.\n- No threshold statistic named this item; duplication-rate and defect-density thresholds not recorded anywhere for runner.py.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ",",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does converting the final answer's Refused to ValueError change behaviour the controller relies on? If yes the item is behaviour-changing and belongs to the enhancement path, not indirect refactoring.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit; no data, schema or external consumer touched. Recovery evidence: single-file git revert plus full unit suite. Residual effect: reverting restores the two-copy state and the untested final block, i.e. the divergence returns. Readily reversible does not lower the high risk from thin coverage.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: two copies of one policy, src/sofa/runner.py:364-379 (validate_step, Refused->ValueError) and src/sofa/runner.py:736-738 (inline final block, Refused propagates). Reader must hold both to know final-answer behaviour. Collapse halves that surface. Later work cheaper: any planning-gate edit must find both sites; PR #307 had to extend both (item evidence, base 19f8318a shows both sites at runner.py:364-376 and 735-738). One site removes one touchpoint per future change. Development carried: runner.py is the dispatch core; validate_step reached only via runner.py:714-716 validate closure, checked_output imported at runner.py:374 and 737. Callers and included-by edges beyond runner.py not measured (unknown). Confusion cost: real and evidenced \u2014 the two copies differ in refusal handling, and the untested copy (tests/sofa/test_runner.py:1021-1030 pins validate_step only) is the one a future editor is likelier to miss. Probability not quantified: unknown. Spread: policy is copied once, not exported; no third copy found by grep. Low-moderate. Fix risk: not low \u2014 collapsing converts final-answer Refused to ValueError, changing dispatch failure semantics, and no test drives the inline block. Measured density evidence (defects per change, kill rate, duplication rate) unavailable at this step: unknown. No threshold statistic named this item; origin kind=review-finding on sofa-679a13a6f55b60f38ea987ba0748c82d / PR #307. Net: recurring extra work confined to one component with a known workaround -> minor indirect criterion."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py (new case, AccountingTests; drives sofa.runner.dispatch final block with a transport returning {\"design\": \"  \"})",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.<new_final_block_case>",
+          "expected": "final answer whose planning check fails raises with the checked_output refusal text (e.g. 'missing text: design') from the inline final block, same text validate_step produces; currently Refused propagates with same text but no test drives it",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1021-1030",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
+          "expected": "stays green: empty design re-raised as ValueError 'missing text: design', valid design returned",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py (grep count)",
+          "check": "grep -n 'checked_output' src/sofa/runner.py  # expect 2 lines: import+call inside validate_step only",
+          "expected": "one call site of checked_output in runner.py, inside validate_step",
+          "id": "c3",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/runner.py:714-716, src/sofa/gateway.py:627-632",
+          "check": "same new case asserts the corrective loop's validate closure still converts ValueError into a re-ask; gateway.py:631 catches ValueError only",
+          "expected": "loop re-asks on planning slip, final answer does not re-ask (corrective budget spent) and fails the step",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/failure.py:133 (classify reads text only)",
+          "check": "read failure.py classify + controller.py:425-428; confirm only the message text reaches failure.classify",
+          "expected": "Refused->ValueError with str(exc) yields identical failure text classification; only the logged exception type name changes",
+          "id": "c6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "docs/design/project-structure.md:132-133",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, full suite green, no new ruff/mypy diagnostic on candidate revision",
+          "id": "c7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-22cvg2ywib5j5gbh",
+          "parent-child"
+        ],
+        [
+          "sofa-f17b49b9bb3c53fd6002a4f7cd9b763e",
+          "validates"
+        ],
+        [
+          "sofa-eafb7278c675b91bbf4d042f69baafe7",
+          "validates"
+        ],
+        [
+          "sofa-c9e9ff4cdc6737d1e6de2858debde83a",
+          "validates"
+        ],
+        [
+          "sofa-119660f6b62438e82bd66467c449b50b",
+          "validates"
+        ],
+        [
+          "sofa-4910798d8f1453ed0585e691e8f40038",
+          "validates"
+        ],
+        [
+          "sofa-489ab2441bfd245e935fd180995ec2bd",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py:734-738",
+        "src/sofa/runner.py:364-379",
+        "src/sofa/runner.py:714-716",
+        "tests/sofa/test_runner.py:408 (AccountingTests new case)",
+        "tests/sofa/test_runner.py:1021-1030"
+      ],
+      "next_step": "human-gate",
+      "released_by": "4ee1666e1ad04c49933b433276af036d",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-pttnnnj4x7gxb3ii",
+        "run": "4ee1666e1ad04c49933b433276af036d",
+        "owner": "vscode",
+        "question": "Approve high risk for Delegate final answer to validate_step and pin it with a final-block test? Rollback: Revert the commit; no data, schema or external consumer touched. Recovery evidence: single-file git revert plus full unit suite. Residual effect: reverting restores the two-copy state and the untested final block, i.e. the divergence returns. Readily reversible does not lower the high risk from thin coverage.",
+        "deadline": "2026-12-24T00:59:02+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.<new_final_block_case> -> final answer whose planning check fails raises with the checked_output refusal text (e.g. 'missing text: design') from the inline final block, same text validate_step produces; currently Refused propagates with same text but no test drives it\nPYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask -> stays green: empty design re-raised as ValueError 'missing text: design', valid design returned\ngrep -n 'checked_output' src/sofa/runner.py  # expect 2 lines: import+call inside validate_step only -> one call site of checked_output in runner.py, inside validate_step\nsame new case asserts the corrective loop's validate closure still converts ValueError into a re-ask; gateway.py:631 catches ValueError only -> loop re-asks on planning slip, final answer does not re-ask (corrective budget spent) and fails the step\nread failure.py classify + controller.py:425-428; confirm only the message text reaches failure.classify -> Refused->ValueError with str(exc) yields identical failure text classification; only the logged exception type name changes\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> exit 0, full suite green, no new ruff/mypy diagnostic on candidate revision",
+  "master_sha256": "78c078c9daa6b5248cce65570c0dcedad1b9cb8031f52df5d07f11bae2344e53"
+}

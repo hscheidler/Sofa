@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-kzrmf7xo33kdhryk",
-  "rev": 19,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5adad3d73d5599adba8db71c",
-    "expires": 1797471661.8516147
+    "token": "0d33dfc0f872ec2c6fdcf1a4",
+    "expires": 1797472891.7117286
   },
   "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:deferred:internal-defect.classify:1",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-17T00:43:09Z",
+  "updated": "2026-12-17T01:03:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +42,13 @@
         "47ff702fdb964b55a161b382e13008b3",
         "5307531e94084c1f818f747cf50b126b",
         "55beb0cf8d9b4ee5a04baf25436d96f1",
-        "1b47b04e505049f4b9e14dc1770c3f9e"
+        "1b47b04e505049f4b9e14dc1770c3f9e",
+        "81e13d3649e24dad94f2f56be9b48aee",
+        "9cbc8d989bf946ab8d9d3f733a5ed078"
       ],
-      "last_step_run": "b8c1e8a046ab444ca6ea5da14597278d",
+      "last_step_run": "c82c4682aebb448da6b06805d27b5489",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ".queried tracker by forge_token, symlink, TOCTOU, stat/read_text terms; 16 distinct candidates, none names forge token. .no candidate touches src/sofa/implement.py:1990-2001. .closest shape match src/sofa/gateway_admin.py:95-99 read_env_file opens a different file (gateway env), not forge token. .other candidates are ottoman/store.py parse aborts, citations skip, report ledger, none same component or fix. .review-finding candidates list shares wording 'read_text/stat' only; similar text rejected. .no query by exact message text returned the item's signature 50c43836.",
@@ -212,7 +212,119 @@
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "Guard contract holds: token bytes must come from inode the mode/owner check passed. Today a swap between stat and read returns bytes the guard would refuse. Fix closes bypass, keeps refusal text and env branch."
-      }
+      },
+      "design": "Work item: race between guard and read in forge token loader. Real symbol is `src/sofa/implement.py:1990` Worker.forge_token, not `src/sofa/forge.py` as the item states; forge.py at revision 76ff2d50 holds only close/reopen leaves (grep `forge_token` hits implement.py:1888,1974,1990 and promote.py:310,874,881). Body: `info = path.stat()` at implement.py:1997, is_file/is_symlink/st_uid/mode&0o077 guard at :1998-1999, `path.read_text()` at :2001 \u2014 two independent path lookups, so the checked inode can differ from the read inode. Fix, best solution: open the path once and derive both the check and the bytes from that descriptor. Concretely: `flags = os.O_RDONLY | (os.O_NOFOLLOW if hasattr(os, 'O_NOFOLLOW') else 0)`; `fd = os.open(path, flags)`; `info = os.fstat(fd)`; `with os.fdopen(fd, 'rb') as handle: data = handle.read()`; refuse when `not stat.S_ISREG(info.st_mode)` or (`uid` known and `info.st_uid != uid`) or `info.st_mode & 0o077`; return `data.decode('utf-8').strip()`. O_NOFOLLOW makes the symlink case fail at open; S_ISREG on fstat covers the is_file half; drop `path.is_symlink()` because no path is re-resolved. Rejected alternative A: stat, read, then stat again to compare (st_dev, st_ino) \u2014 still two lookups and a second race window; the requirement is one object, not a narrowed window. Rejected alternative B: read first, check the path after \u2014 same defect reversed. Rejected alternative C: extract a shared helper with src/sofa/gateway_admin.py:91-99 (same stat-then-read shape) \u2014 different subsystem, unfiled item, would widen scope beyond the one function and its callers. Boundaries that stay unchanged: SOFA_FORGE_TOKEN branch stays first and unstripped-name only (implement.py:1991-1992); no `forge_token_file` -> None; refusal text `forge token file must be a private regular file you own (mode 600): {path}` byte-identical; Refused type unchanged; return value stripped string; callers implement.py:1888,1974 (where falsy token sets info['note']) and promote.py:310,874,881 unchanged; no new st_nlink==1 rule (activity.py:52 has it, but adding it here would newly refuse hardlinked operator files \u2014 behaviour change not asked for); missing path keeps raising FileNotFoundError (today's path.stat() class), not Refused \u2014 decided, no human needed. Repo precedent for the same pattern: src/sofa/activity.py:46-54 (os.open with O_NOFOLLOW, os.fstat, S_ISREG/st_uid/mode) and src/sofa/recovery.py:35 (O_NOFOLLOW + os.fdopen). Risk: high as classified (high criterion 'existing test coverage around the change is thin or missing'; no test exercises the forge token file path \u2014 tests/sofa/test_promote.py:96,978 stub `p.forge_token = lambda: 't'`, tests/sofa/test_promote.py:168 tests only the missing-token park note; tests/sofa/test_gateway_admin.py:97 covers the gateway file, other function). High effect: acceptance_tests_pre_implementation=true, human_gate=required, verify_rounds_max=4, 3 reviewers. Blocker: /source is read-only (touch tests/sofa/.writetest -> 'Read-only file system') and the impl worktree path in runner evidence no longer exists, so this step could not write or run the pre-implementation tests; test authorship moves to plan-tasks/protect-tests and the checks above name them. Existing reproduction sensor: item reproduction.test_ref tests/sofa/test_forge_token_swap_race.py is absent at revision 76ff2d50 (`ls` fails; git ls-files tests/sofa has only test_forge_close_guard.py), and the impl check in runner evidence fetches red via `ImportError: cannot import name 'forge_token' from 'sofa.forge'` \u2014 red for the wrong reason, so C1 must be re-pointed to `from sofa.implement import Worker` before it can pin anything. Severity minor accepted as classified (rare adversarial swap, one operator-owned file, workaround: operator-controlled 0600 path); the major/minor wording conflict is the classify step's recorded question, not re-decided here.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_forge_token_swap_race.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_swap_race.ForgeTokenSwapRaceTest.test_bytes_from_swapped_in_file_must_not_be_returned",
+          "expected": "green: bytes swapped in after the check never returned; swap yields Refused or original token only",
+          "id": "C1-swap-race",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_open_once.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_open_once.ForgeTokenOpenOnceTests.test_symlink_target_bytes_are_never_returned",
+          "expected": "forge_token raises Refused on a symlinked token path; no target bytes returned",
+          "id": "C2-symlink",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_open_once.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_open_once.ForgeTokenOpenOnceTests.test_world_readable_file_is_refused_with_the_existing_message",
+          "expected": "mode 0o644 file -> Refused, message 'must be a private regular file you own (mode 600)' unchanged",
+          "id": "C3-mode-refusal",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_open_once.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_open_once.ForgeTokenOpenOnceTests.test_env_token_wins_and_private_file_is_stripped",
+          "expected": "SOFA_FORGE_TOKEN wins over file; valid 0600 file returns stripped token; no file configured -> None",
+          "id": "C4-happy-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_forge_token_open_once.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_forge_token_open_once.ForgeTokenOpenOnceTests.test_missing_file_raises_the_same_exception_as_before",
+          "expected": "missing configured path raises FileNotFoundError, same class as path.stat() today",
+          "id": "C5-missing-file",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:1990-2001 diff",
+          "check": "git grep -n 'fstat' src/sofa/implement.py; git grep -n 'read_text' src/sofa/implement.py; git diff -- src/sofa/implement.py | grep -n 'path.stat()'",
+          "expected": "forge_token body: one os.open, one os.fstat, bytes read from that fd; no path.stat(), no read_text, no second path resolution in forge_token",
+          "id": "C6-one-resolution",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:346",
+          "check": "python -m ruff check .",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C7-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:347",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C8-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:348",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes; no failed/placeholder module",
+          "id": "C9-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C2-symlink",
+            "C3-mode-refusal",
+            "C4-happy-path",
+            "C5-missing-file"
+          ],
+          "depends_on": [],
+          "description": "Create tests/sofa/test_forge_token_open_once.py, class ForgeTokenOpenOnceTests, four cases, green on current head. Build subject via Worker.__new__(Worker) plus op dict {'forge_token_file': path}; tmp dirs mode 0700; patch os.environ SOFA_FORGE_TOKEN. Cases: (a) token path is symlink to 0600 file -> Refused, no target bytes; (b) 0644 file -> Refused, whole message includes 'must be a private regular file you own (mode 600)'; (c) SOFA_FORGE_TOKEN set wins over file and is stripped; 0600 file returns stripped contents; no op key -> None; (d) configured missing path raises FileNotFoundError. Must hold after: current stat-then-read body passes all four; no src change.",
+          "key": "T1-open-once-tests",
+          "title": "Pin existing forge token file contract in tests",
+          "touchpoints": [
+            "tests/sofa/test_forge_token_open_once.py (new)",
+            "src/sofa/implement.py:1990-1993 Worker.forge_token seam (read only)",
+            "src/sofa/implement.py:388? no",
+            "tests/sofa/test_promote.py:93 Promoter.__new__ construction precedent"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-swap-race",
+            "C6-one-resolution",
+            "C7-lint",
+            "C8-types",
+            "C9-full-suite"
+          ],
+          "depends_on": [
+            "T1-open-once-tests"
+          ],
+          "description": "Rewrite Worker.forge_token src/sofa/implement.py:1990-2001 to one descriptor: flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0); fd = os.open(path, flags); info = os.fstat(fd); with os.fdopen(fd, 'rb') as handle: data = handle.read(); refuse when not stat.S_ISREG(info.st_mode) or uid mismatch or info.st_mode & 0o077; return data.decode('utf-8').strip(). Import stat. Drop path.stat(), path.is_file(), path.is_symlink(), path.read_text() inside forge_token. Keep env branch first, refusal text byte-identical, Refused type, FileNotFoundError on missing path. Add tests/sofa/test_forge_token_swap_race.py importing from sofa.implement (never sofa.forge), test_bytes_from_swapped_in_file_must_not_be_returned: patch os.open in sofa.implement to swap the 0600 file for 0644 'evil-token' before real open; assert Refused raised, 'evil-token' never returned. Keep T1 module green untouched. Must hold after: no second path resolution in forge_token; full suite green.",
+          "key": "T2-single-fd-read",
+          "title": "Read forge token from the fstat-checked descriptor",
+          "touchpoints": [
+            "src/sofa/implement.py:1990-2001 forge_token",
+            "src/sofa/implement.py module imports (add stat)",
+            "tests/sofa/test_forge_token_swap_race.py (new, protected)",
+            "src/sofa/activity.py:45-53 pattern precedent",
+            "tests/sofa/test_forge_token_open_once.py must stay green"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
+        "sofa-527f470ab611e22da804aa0b1a333591"
+      ]
     }
   },
   "master_sha256": "9c0b15c7ed5256f746e6995af0af9c036d8ff40215d06baae29aa5b174cc1f8b",

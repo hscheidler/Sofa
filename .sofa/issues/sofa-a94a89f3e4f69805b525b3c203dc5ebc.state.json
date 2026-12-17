@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "sofa-a94a89f3e4f69805b525b3c203dc5ebc",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-a94a89f3e4f69805b525b3c203dc5ebc",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-17T00:59:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "4ee1666e1ad04c49933b433276af036d",
+      "parent": "sofa-22cvg2ywib5j5gbh",
+      "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- Duplication confirmed in source. Copy 1: src/sofa/runner.py:364-379 validate_step, Refused caught to ValueError. Copy 2: src/sofa/runner.py:736-738 inline final block, no catch, Refused propagates.\n- Same gate on both: bundle['step'] != 'separate-defects', planner alias at src/sofa/runner.py:574.\n- Pre-existing, not from PR #307: git show 19f8318a:src/sofa/runner.py has both sites.\n- Only caller of validate_step is the loop closure at src/sofa/runner.py:714-716.\n- Tests one-sided: tests/sofa/test_runner.py:1021-1030 exercises validate_step only; no test drives the final block.\n- Item's suggested fix names tree=answer_tree; checked_output here takes four positional args, no tree param (src/sofa/runner.py:376). PR branch not in sandbox, diff unverified.\n- Runner evidence block empty; no observation reference supplied -> measurement null.\n- No threshold statistic named this item; duplication-rate and defect-density thresholds not recorded anywhere for runner.py.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ",",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does converting the final answer's Refused to ValueError change behaviour the controller relies on? If yes the item is behaviour-changing and belongs to the enhancement path, not indirect refactoring.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit; no data, schema or external consumer touched. Recovery evidence: single-file git revert plus full unit suite. Residual effect: reverting restores the two-copy state and the untested final block, i.e. the divergence returns. Readily reversible does not lower the high risk from thin coverage.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: two copies of one policy, src/sofa/runner.py:364-379 (validate_step, Refused->ValueError) and src/sofa/runner.py:736-738 (inline final block, Refused propagates). Reader must hold both to know final-answer behaviour. Collapse halves that surface. Later work cheaper: any planning-gate edit must find both sites; PR #307 had to extend both (item evidence, base 19f8318a shows both sites at runner.py:364-376 and 735-738). One site removes one touchpoint per future change. Development carried: runner.py is the dispatch core; validate_step reached only via runner.py:714-716 validate closure, checked_output imported at runner.py:374 and 737. Callers and included-by edges beyond runner.py not measured (unknown). Confusion cost: real and evidenced \u2014 the two copies differ in refusal handling, and the untested copy (tests/sofa/test_runner.py:1021-1030 pins validate_step only) is the one a future editor is likelier to miss. Probability not quantified: unknown. Spread: policy is copied once, not exported; no third copy found by grep. Low-moderate. Fix risk: not low \u2014 collapsing converts final-answer Refused to ValueError, changing dispatch failure semantics, and no test drives the inline block. Measured density evidence (defects per change, kill rate, duplication rate) unavailable at this step: unknown. No threshold statistic named this item; origin kind=review-finding on sofa-679a13a6f55b60f38ea987ba0748c82d / PR #307. Net: recurring extra work confined to one component with a known workaround -> minor indirect criterion."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/planning_conformance.py:85 (dispatch on separate-defects and planning steps)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.planning_conformance",
+          "expected": "separate-defects final block still skips checked_output (bundle['step'] != 'separate-defects' gate preserved); planning steps still checked",
+          "id": "c5",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-22cvg2ywib5j5gbh",
+          "parent-child"
+        ],
+        [
+          "sofa-28445f995f8e9d4720c48f6dcdf40f81",
+          "validates"
+        ],
+        [
+          "sofa-d1137cac9c54271f138cd16b7fb90063",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_runner.py:408 (AccountingTests new case)",
+        "src/sofa/runner.py:376",
+        "src/sofa/runner.py:574"
+      ],
+      "next_step": "human-gate",
+      "released_by": "4ee1666e1ad04c49933b433276af036d",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-feiaiu2valtjukul",
+        "run": "4ee1666e1ad04c49933b433276af036d",
+        "owner": "vscode",
+        "question": "Approve high risk for Pin separate-defects gate on the collapsed final path? Rollback: Revert the commit; no data, schema or external consumer touched. Recovery evidence: single-file git revert plus full unit suite. Residual effect: reverting restores the two-copy state and the untested final block, i.e. the divergence returns. Readily reversible does not lower the high risk from thin coverage.",
+        "deadline": "2026-12-24T00:59:13+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.planning_conformance -> separate-defects final block still skips checked_output (bundle['step'] != 'separate-defects' gate preserved); planning steps still checked",
+  "master_sha256": "92af7e9edb2d73af75fec10f5b916e032af09f51095e06000d1cd833534df635"
+}

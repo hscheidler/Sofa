@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-bg6lzt77tfongyvc",
-  "rev": 10,
-  "status": "open",
-  "assignee": null,
+  "rev": 15,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1847fd535991be3db8632e47",
-    "expires": 1797471785.4026423
+    "token": "364c970a7595773406afbc6c",
+    "expires": 1797473124.608692
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-design"
+    "sofa:next-classify",
+    "sofa:deferred:enhancement.classify:1"
   ],
-  "updated": "2026-12-17T00:44:04Z",
+  "updated": "2026-12-17T01:05:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,11 +42,12 @@
         "80ea92d211f944a192291482ca5125a9",
         "19abe740f5b04cffa5f7e42b74209501",
         "5f8c5c60b2e3464eb597c254cf60c26b",
-        "f679d7f0c94e4e22b54be338f0caaa30"
+        "f679d7f0c94e4e22b54be338f0caaa30",
+        "4bbd23fa9c8b442da799b81016114071"
       ],
-      "last_step_run": "0fa183773629489da8a004311d01856b",
+      "last_step_run": "8011160e15c54a798c997e567415ef16",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "design",
+      "next_step": "classify",
       "dedupe": {
         "decision": "unique",
         "evidence": ": No candidate same work. sofa-dcyzyc37shzmlnr4 touches same function, different root problem (missing rate rebase, not missing refusal pin); one fix does not resolve both. Guard exists at src/sofa/project_planner.py:212; no test pins it (only pass-through mock, tests/sofa/test_planner.py:58). grep of src+tests for message -> one hit, source only.",
@@ -167,8 +169,10 @@
       "scope_check": {
         "in_scope": true,
         "reason": "Guard lives in this project's code. Request adds a regression pin to this project's test suite. Guard protects unapproved slot names from gateway rebase. Removing defect surface belongs here. No other product owns it."
-      }
+      },
+      "design": "Pin select_model's unapproved-slot refusal with one behavior test. No production change.\n\nMechanism: new unittest class in tests/sofa/test_planner.py (next to ClassifierOpTests) calling project_planner.select_model directly. Case: slot='z-ai/unapproved' absent from op['classifier_deployments'] -> assertRaises(Refused), message 'classifier not in approved pool'. Second case: slot absent and op has no classifier_deployments key at all (:211 `op.get(...)`) -> same refusal, pins the .get default. Third case pins happy path: approved slot rebases base to classifier_gateway (:213-214) and carries the deployment, so the test fails if someone deletes only the return.\n\nGuard under pin: src/sofa/project_planner.py:208-214. Refused imported from diwan, src/sofa/project_planner.py:14; diwan/__init__.py:14 Refused(RuntimeError).\n\nCallers protected: health() project_planner.py:235, plan() project_planner.py:491; plan() also refuses a slot/workflow mismatch at :487-489 before select_model. Guard unchanged at base d4c271e (git show, identical body).\n\nTest file: tests/sofa/test_planner.py; existing mock at :58 patches select_model away, so nothing today reaches the real function \u2014 that is the gap."
     }
   },
-  "master_sha256": "7235e72a2e6981cd754e119c3ad6341d5fe36e404389f41f44225e8be5a8c7c6"
+  "master_sha256": "7235e72a2e6981cd754e119c3ad6341d5fe36e404389f41f44225e8be5a8c7c6",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }
