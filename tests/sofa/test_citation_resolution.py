@@ -37,6 +37,10 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
+        self.assertEqual(resolve(tree, "see ./f.py"), "")
+        self.assertEqual(resolve(tree, "/etc/passwd"),
+                         "cited path absent at base revision: /etc/passwd")
 
 
 class PastEofCase(unittest.TestCase):

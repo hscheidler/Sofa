@@ -99,6 +99,10 @@ def _normalize_token(token: str) -> str | None:
     path, sep, rest = token.partition(":")
     if "%" in path:
         path = urllib.parse.unquote(path)
+    if path.startswith("/source/"):
+        path = path[len("/source/"):]
+    while path.startswith("./"):
+        path = path[2:]
     if re.search(r"N{3,}|X{3,}|<[^>]+>|\{[^}]+\}", path):
         return None
     return path + (":" + rest if sep else "")
