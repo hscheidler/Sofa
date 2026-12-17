@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-dcyzyc37shzmlnr4",
-  "rev": 23,
+  "rev": 29,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ebb36a9d7c021226c9b1bdf7",
-    "expires": 1797485752.8852127
+    "token": "a4a0eeb8cccdf750d50d549e",
+    "expires": 1797490291.4535222
   },
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.define-done:1"
   ],
-  "updated": "2026-12-17T04:58:22Z",
+  "updated": "2026-12-17T05:53:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -42,11 +41,13 @@
         "fe814fa2ecc6466dbf101903fc9c0380",
         "67fb2e03703b4d1ea6ca6ef578a37673",
         "ad9e3662e8604244b2f08da7597626d0",
-        "ecc6e51fab314cceb41b9d4594487c54"
+        "ecc6e51fab314cceb41b9d4594487c54",
+        "5c5b276af99f487cb24b33f4ed6b72da",
+        "ec1af3a1995e45ca8e6cf34836131d31"
       ],
-      "last_step_run": "464472257d2d49589df04b5543018cfc",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "define-done",
+      "last_step_run": "e8c35c2cd60c4269904b7f6adb6ab10c",
+      "process_version": "1f2e24164467c619c585d92c1fab2e39dcf7ff633e3ffcd2986c7dc176802504",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate reports select_model deployments rate rebase.\nItem claims: deployments branch lacks rate keys. Read src/sofa/project_planner.py:208-215 \u2014 branch returns {**op, base, model, deployment, gateway_headers}, no input_usd_per_token/output_usd_per_token.\nclassifier_op at src/sofa/project_planner.py:217-228 zeroes rates only when op.get('classifier_model'), so deployments slot keeps planner rates. Claim stands.\nGateway metered check src/sofa/gateway.py:542 requires both rates > 0; deployment route keeps planner rates \u2192 reserved metered. Claim stands.\nCandidates rejected:\n- sofa-bg6lzt77tfongyvc: same PR #309, same select_model, same deployments refusal branch, but defect is missing test pinning Refused('classifier not in approved pool'); different fix (add test case), not same root problem.\n- sofa-lhmaqs54yto533sa: model pools redesign; overlaps pools.classification vocabulary but is a role/provider binding redesign, not the rate rebase; different fix.\n- sofa-jntlntozpo5bjbyq, sofa-tqgwlhchavyzwnkp, sofa-p23spagvnjomfbqh, sofa-ve5ec4ibu23xegn4, sofa-k7v54widcevjkl7e: config/gateway/strata.yaml rate-vs-cap vs list price; fixed by editing catalog numbers, not select_model; different component.\n- sofa-4qlrvoyacfytirqh: ledger books max_input bytes as tokens; different root defect in diwan pricing, fix differs.\n- sofa-zv5v5jjcaoxzdwhp, sofa-tezg377ihoffdkrf, sofa-4hfm7td35koicl3l, sofa-pjlrml4lp6qtngvc: unrelated code paths (project_config caps, controller defer text, runner pause text, report counters).",
@@ -195,9 +196,86 @@
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "Free deployments route keeps planner metered rates. Gateway reserves classification at planner prices until settle. Budget accounting wrong for deployments route."
-      }
+      },
+      "design": "Fix: select_model deployments branch adds input_usd_per_token=op.get('classifier_input_usd_per_token', 0) and output_usd_per_token=op.get('classifier_output_usd_per_token', 0). Cite src/sofa/project_planner.py:212-215. Mirrors classifier_op zeroing at src/sofa/project_planner.py:224-227.\n\nRejected: detect flat-rate deployment in gateway metered check src/sofa/gateway.py:542. Global accounting change; no per-route contract; affects settle/refusal paths.\nRejected: zero rates inside classifier_op when classifier_deployments set. classifier_op is step-level; slot chooses route; would mask planner path and duplicate select_model responsibility.\n\nComponents: src/sofa/project_planner.py select_model only; sensor tests/sofa/test_reproduce_select_model_deployments_free_route.py.\n\nBoundaries: keep classifier_headers, base, model, deployment binding unchanged. Keep Refused('classifier not in approved pool') for unapproved slot. Keep classifier_model path at project_planner.py:217-228 unchanged. Keep non-classification callers unchanged. Keep public signature select_model(private, op, slot). Existing tests/sofa/test_planner.py:9-24 must stay green.\n\nRisk high: select_model rate rebasing has thin coverage; only stub at tests/sofa/test_planner.py:58; gateway:542 requires both rates positive. Behavioral change unpinned before sensor. Cost s: one branch plus sensor. Severity minor from item.\n\nAcceptance sensor exists in work tree tests/sofa/test_reproduce_select_model_deployments_free_route.py; absent from /source. Recorded last check failed KeyError 'model', not rate assertion; sensor fixture unreadable here. No new test written; no write tool given. Reproduced defect already has sensor, so no second test for same symptom. Guards: existing test_planner classifier tests green; test_profile.py:239 checks zero classifier config green.\n\nBuild rule every task: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. No new ruff, mypy or unit diagnostic on candidate revision.\n\nTask binding pending plan-and-tasks: C3 checks fix branch; C4 checks reported symptom; C5 end-state guard. No criterion without check. No task with criterion yet because plan not made. No Ask a Human question; missing sensor source is sandbox absence, not owner decision.",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "python -m ruff check .",
+          "expected": "exit 0; no new ruff diagnostic",
+          "id": "C1-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "C2-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:208-215",
+          "check": "PYTHONPATH=src python -c \"from sofa import project_planner as p; p.classifier_headers=lambda private: {}; op={'model':'planner','input_usd_per_token':1.5e-6,'output_usd_per_token':6e-6,'classifier_input_usd_per_token':0,'classifier_output_usd_per_token':0,'classifier_gateway':'http://gw','classifier_deployments':{'deploy-a':'d1'}}; r=p.select_model(None, op, 'deploy-a'); assert (r['input_usd_per_token'], r['output_usd_per_token']) == (0, 0), r; assert r['deployment']=='d1' and r['base']=='http://gw'\"",
+          "expected": "exit 0; deployments route rates (0,0); deployment and base binding preserved",
+          "id": "C3-deployments-free-rates",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_reproduce_select_model_deployments_free_route.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_reproduce_select_model_deployments_free_route.SelectModelDeploymentsFreeRouteTest.test_deployments_route_carries_free_classifier_rates",
+          "expected": "exit 0; vague inside sensor: deployment route carries zero classifier rates",
+          "id": "C4-reproduction-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite passes; no failures",
+          "id": "C5-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-lint",
+            "C2-types",
+            "C3-deployments-free-rates",
+            "C5-full-suite"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/project_planner.py:213-214 deployments branch of select_model. Add \"input_usd_per_token\": op.get('classifier_input_usd_per_token', 0) and \"output_usd_per_token\": op.get('classifier_output_usd_per_token', 0), mirroring classifier_op at project_planner.py:224-227. Then extend tests/sofa/test_planner.py with a SelectModelDeploymentsTests class (same task, so head stays green): op metered 1.5e-6/6e-6 plus classifier rates 0, classifier_gateway, classifier_deployments {'deploy-a':'d1'}; assert select_model returns rates (0,0), deployment 'd1', base equals classifier_gateway, model equals slot. Add case: unapproved slot still raises Refused('classifier not in approved pool'). Add case: slot None returns op unchanged (rates still metered). Invariants: classifier_headers, base, model, deployment binding untouched; signature select_model(private, op, slot) untouched; classifier_model path at 217-228 untouched; non-classification callers (project_planner.py:235, :491) unchanged. Falsifiers: metered rate survives rebase; deployment/base dropped; refusal lost.",
+          "key": "T1-rebase-rates",
+          "title": "Zero classifier rates on deployments route in select_model",
+          "touchpoints": [
+            "src/sofa/project_planner.py:208-214",
+            "tests/sofa/test_planner.py:9-24",
+            "tests/sofa/test_planner.py ClassifierOpTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C4-reproduction-sensor",
+            "C5-full-suite"
+          ],
+          "depends_on": [
+            "T1-rebase-rates"
+          ],
+          "description": "Land tests/sofa/test_reproduce_select_model_deployments_free_route.py with class SelectModelDeploymentsFreeRouteTest and method test_deployments_route_carries_free_classifier_rates. File absent in /source and in work tree; recorded suite error was KeyError 'model' (impl last_check, traceback truncated), so build the fixture with an explicit 'model' key: metered planner rates, classifier_input/output_usd_per_token 0, classifier_gateway, classifier_deployments ['deploy-a'] or mapping per select_model contract, slot 'deploy-a'. One select_model call; assert zero rates and deployment binding. Protected: implementing task may not weaken or delete the rate assertion; fix fixture shape only. Run the full unfiltered suite after (C5). Falsifier: assertion passes while rates metered (must fail pre-fix); file missing at finish.",
+          "key": "T2-sensor-green",
+          "title": "Land and green the reproduction sensor for the deployments route",
+          "touchpoints": [
+            "tests/sofa/test_reproduce_select_model_deployments_free_route.py",
+            "tests/sofa/test_planner.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0703046cbfb1906a9dc03101f70ae182",
+        "sofa-fb24c73c90fcba9e7b0a898642dcf410"
+      ]
     }
   },
   "master_sha256": "b111b638a374f8cad02f740c35528347493b3c082c73479295180644a62b8cef",
-  "notes": "Sofa step internal-defect.define-done exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.define-done exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.define-done exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved."
+  "notes": "Sofa step internal-defect.define-done exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.define-done exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.define-done exited 1; attempt 3/3, held for inspection\nOperator remediation 2026-12-17: cleared old needs-inspection hold and stale retry/deferral labels; retry under 75cc5d2e reliability handling with worktree/branch preserved.\nPlanning paused: unexpected identity or usage; output quarantined; deferred 1; no retry charged"
 }

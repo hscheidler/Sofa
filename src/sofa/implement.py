@@ -24,8 +24,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification
-from .gateway import NotDispatched, answer_problem, local_json
-import diwan
+from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
@@ -33,22 +32,6 @@ from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
-
-
-def token_estimate(byte_count):
-    """Tokens for an assembled prompt of ``byte_count`` UTF-8 bytes: about four bytes per token.
-
-    The ledger meters a request in tokens while this module assembles its prompt in bytes, so the estimate
-    must sit beside the prompt it measures. Booking the raw byte sum over-reserved the pool about four-fold
-    and made the metered ceiling meaningless, so the booking and its reader resolve this one function.
-    """
-    need(type(byte_count) is int and byte_count >= 0, "token estimate needs a non-negative byte count")
-    return max(1, (byte_count + 3) // 4)
-
-
-# diwan owns the ledger, this module owns the prompt it measures: publish the estimate on the package the
-# booking call site and the reader (`from diwan import token_estimate`) both resolve, so no second ratio.
-setattr(diwan, "token_estimate", token_estimate)
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -2547,14 +2530,19 @@ class Worker:
     PR_PAGE_LIMIT = 20
 
     def find_pull_request(self, branch):
-        """The open or merged pull request whose head is this branch, or None."""
+        """The open pull request whose head is this branch, or None.
+
+        Query open pull requests: a branch with an existing open PR is the only case push_and_open needs to
+        adopt, and state=all becomes prohibitively slow on a forge with a long closed-PR history. Use the larger
+        read timeout because the forge's PR listing is slow even when the page is small.
+        """
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = forge.api_base(remote) + "/pulls?state=all&limit=50"
+        api = forge.api_base(remote) + "/pulls?state=open&limit=50"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         for page in range(1, self.PR_PAGE_LIMIT + 1):
-            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            data, _ = local_json(f"{api}&page={page}", headers, None, 60)
             rows = data if isinstance(data, list) else []
             for pr in rows:
                 if (pr.get("head") or {}).get("ref") == branch:

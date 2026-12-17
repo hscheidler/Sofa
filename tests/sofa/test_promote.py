@@ -2825,7 +2825,7 @@ class ScopeByBaseTests(unittest.TestCase):
         self.assertEqual(moved["attribution"], "introduced")
         self.assertEqual(moved["reclassified_from"], "pre-existing-unrelated")
         self.assertEqual(moved["status"], "open")
-        self.assertEqual(w.route(in_scope, ["LGTM"]), "rework")
+        self.assertEqual(w.route_review(in_scope, ["LGTM"]), "rework")
         self.assertEqual(store.calls, [])
         event, payload = events[-1]
         self.assertEqual(event, "implement.review_base_probe")
@@ -3024,8 +3024,8 @@ class RerouteGuardTests(unittest.TestCase):
         p.model_turn = lambda task, step, context, **kw: (
             {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
         calls = []
-        original = p.route
-        p.route = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
+        original = p.route_review
+        p.route_review = lambda in_scope, verdicts: calls.append(in_scope) or original(in_scope, verdicts)
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         t["title"], t["description"] = "T", "d"
         m = {"impl": {"base": "a" * 40}}
@@ -3149,11 +3149,19 @@ class RouteMappingTests(unittest.TestCase):
     def test_route_reads_a_verdict_mappings_values(self):
         w = promoter()
         minor = {**finding("minor"), "status": "open"}
-        self.assertEqual(w.route({"k": minor}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({"k": minor}, {"p": "reject"}), "rework")
-        self.assertEqual(w.route({"k": minor}, {"p": "LGTM"}), "polish")
-        self.assertEqual(w.route({}, {"p": "blocked"}), "gate")
-        self.assertEqual(w.route({}, {"p": "LGTM"}), "accept")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "reject"}), "rework")
+        self.assertEqual(w.route_review({"k": minor}, {"p": "LGTM"}), "polish")
+        self.assertEqual(w.route_review({}, {"p": "blocked"}), "gate")
+        self.assertEqual(w.route_review({}, {"p": "LGTM"}), "accept")
+
+    def test_promoter_model_route_is_not_shadowed_by_review_routing(self):
+        # Worker.model_turn calls self.route(step, meta) before inference; Promoter's review router must stay
+        # named route_review so risk-audit and every other promoted model step can resolve their route.
+        from sofa.implement import Worker
+        w = promoter()
+        self.assertIs(Promoter.route, Worker.route)
+        self.assertEqual(w.route("risk-audit")["model"], OP["verifier_model"])
 
 
 class StricterOutcomeTests(unittest.TestCase):
