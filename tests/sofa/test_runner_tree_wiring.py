@@ -146,7 +146,7 @@ class DispatchTreeGuard(unittest.TestCase):
 
             def infer(request, route_arg, messages, cap, **kwargs):
                 reason, msg = replies.pop(0) if len(replies) > 1 else final
-                return "receipt", route_arg, 10, 5, [dict(finish_reason=reason,
+                return request, route_arg, 10, 5, [dict(finish_reason=reason,
                                                           message=dict(role="assistant", **msg))]
 
             gateway.infer.side_effect = infer
