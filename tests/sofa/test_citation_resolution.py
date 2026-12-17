@@ -177,6 +177,15 @@ class ProseSlashTokenCase(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertEqual(resolve(tree, token), "cited path absent at base revision: " + token)
 
+    def test_negated_absent_paths_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
+        self.assertEqual(
+            resolve(tree, "see memories-ADRs.md"),
+            "cited path absent at base revision: memories-ADRs.md")
+
 
 class NullBytePathCase(unittest.TestCase):
     def test_unencodable_path_is_refused_not_raised(self):

@@ -71,8 +71,8 @@ def resolve(
     """
     if not tree or not text:
         return ""
-    for token in _tokens(text):
-        if not _is_citation(token):
+    for token, negated in _token_pairs(text):
+        if negated or not _is_citation(token):
             continue
         path = token.partition(":")[0]
         if _is_prose_slash(path, tree):
@@ -106,9 +106,38 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     return True
 
 
+_NEGATIONS = frozenset({
+    "no", "not", "never", "without", "avoid", "avoids", "forbid", "forbids", "forbidden",
+    "reject", "rejects", "rejected", "instead", "rather", "drop", "drops", "dropped",
+    "remove", "removes", "removed", "unlike",
+})
+_SENTENCE_END = (".", "!", "?", ";")
+
+
 def _tokens(text: str) -> list[str]:
     trimmed = (raw.lstrip(_TRIM_LEAD).rstrip(_TRIM) for raw in text.split())
     return [token for token in trimmed if token]
+
+
+def _token_pairs(text: str) -> list[tuple[str, bool]]:
+    """Citation tokens with whether the immediately preceding prose negates them.
+
+    A design that says "no new memories-ADRs.md" names an absent path to reject it, not a citation
+    claim about the base revision; skipping negated tokens keeps the gate strict for positive claims.
+    """
+    out: list[tuple[str, bool]] = []
+    window: list[str] = []
+    for raw in text.split():
+        token = raw.lstrip(_TRIM_LEAD).rstrip(_TRIM)
+        if not token:
+            continue
+        words = [w.strip(_TRIM).lower() for w in window[-3:]]
+        negated = any(word in _NEGATIONS for word in words)
+        out.append((token, negated))
+        window.append(raw)
+        if raw.endswith(_SENTENCE_END):
+            window = []
+    return out
 
 
 def _is_citation(token: str) -> bool:
