@@ -304,6 +304,10 @@ class Promoter(Worker):
                 if not prior_entry.get("cause"):
                     prior_entry["cause"] = signature
                 previous_open[signature] = prior_entry
+        # Collect at the tree under review instead of forwarding the snapshot recorded at protection time:
+        # a case added after that snapshot was judged against a stale list. Only a collection that yields
+        # nothing (a stub or missing tree) falls back to the recorded snapshot.
+        inventory = self.test_inventory(tree) or impl.get("test_inventory", [])
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
@@ -311,7 +315,7 @@ class Promoter(Worker):
                        # Refused guard records travel beside the proofs: without them a reviewer judges
                        # protection from a packet that hides a stale mutation the rework must re-declare.
                        guard_rejections=impl.get("guard_rejections", []),
-                       guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       guard_proofs=impl.get("guard_proofs", []), test_inventory=inventory,
                        # The revision the inventory was collected from travels beside the list: a bare list
                        # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
                        # str(... or "") hands text for an explicit null, never None posing as a revision.
