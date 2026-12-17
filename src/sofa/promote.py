@@ -314,6 +314,56 @@ class Promoter(Worker):
             annotated.append(guard)
         return annotated
 
+    @staticmethod
+    def finding_text(finding):
+        return " ".join(str(finding.get(key) or "") for key in
+                        ("expected", "observed", "fix", "scenario", "location", "symbol")).lower()
+
+    def demanded_guard_at_head(self, finding, guards, tree, head):
+        """Whether the guard or behaviour a finding demands is already live at head.
+
+        A finding that carries its own guard/mutation is probed with the same stale-guard
+        evidence as the protected guards, so a missing or unreadable target is never read
+        as addressed. A finding naming a live guard's file, case or criterion is addressed
+        too: the demanded guard is present there.
+        """
+        if not isinstance(finding, dict):
+            return False
+        demanded = finding.get("guard")
+        if not isinstance(demanded, dict):
+            demanded = finding.get("mutation")
+        if (isinstance(demanded, dict) and demanded.get("path")
+                and isinstance(demanded.get("old"), str) and demanded["old"]):
+            probe = dict(finding, mutation=demanded)
+            marked = self.stale_guards_at_head([probe], tree, head)
+            if marked and isinstance(marked[0], dict) and not marked[0].get("stale"):
+                return True
+        path = self.finding_path(finding)
+        wanted = self.finding_text(finding)
+        for guard in guards or []:
+            if not isinstance(guard, dict) or guard.get("stale"):
+                continue
+            mutation = guard.get("mutation") if isinstance(guard.get("mutation"), dict) else {}
+            locations = {str(guard.get("path") or ""), str(mutation.get("path") or "")}
+            names = {str(guard.get("case") or ""), str(guard.get("criterion") or "")}
+            if any(name and name.lower() in wanted for name in names):
+                return True
+            if any(location and location.lower() in wanted for location in locations):
+                return True
+            if path and path in locations:
+                return True
+        return False
+
+    def mark_addressed_at_head(self, finding, guards, tree, head):
+        """Return the finding marked addressed when its demanded guard is live at head."""
+        if not isinstance(finding, dict):
+            return finding
+        finding = dict(finding)
+        if self.demanded_guard_at_head(finding, guards, tree, head):
+            finding["status"] = "addressed"
+            finding["deduped"] = True
+        return finding
+
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
@@ -401,6 +451,10 @@ class Promoter(Worker):
                 except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
                     self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
                              error=str(exc)[:200])
+        for report in reports.values():
+            if isinstance(report, dict) and isinstance(report.get("findings"), list):
+                report["findings"] = [self.mark_addressed_at_head(f, impl.get("guards") or [], tree, head)
+                                      for f in report["findings"]]
         decision, in_scope, out_of_scope = self.decide(reports, names)
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
