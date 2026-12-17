@@ -68,10 +68,14 @@ model_list:
     model_info:
       id: openrouter-z-ai-glm-5.3-flash
 
-# The external list price each route is derived from now lives in that route's own block comment above.
-# build_config reads model_list/router_settings/litellm_settings only (gateway_admin.py:52-67), and the
-# earlier `price_floors` map pinned a deepseek entry below the confirmed list price, which under-covers
-# silently instead of guarding anything.
+# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger
+# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation
+# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).
+# The deepseek entry is dropped: the confirmed $0.036/$0.50 list now lives in that route's own block
+# comment above. The earlier unsourced floor was wrong on its completion half alone: that half sat
+# below the confirmed 0.50 and under-covered silently, while its prompt half sat above 0.036.
+price_floors:
+  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}
 
 router_settings:
   num_retries: 0
