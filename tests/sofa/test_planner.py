@@ -1,4 +1,5 @@
 """The classification model override: a local flat-rate classifier for the classification steps only."""
+import inspect
 import json
 import tempfile
 import unittest
@@ -56,6 +57,11 @@ class SelectModelRefusalTests(unittest.TestCase):
         op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
         self.assertIs(project_planner.select_model(None, op, None), op)
         self.assertIs(project_planner.select_model(None, op, op["model"]), op)
+
+    def test_the_refusal_guard_body_stays_in_select_model(self):
+        body = inspect.getsource(project_planner.select_model)
+        self.assertIn('raise Refused("classifier not in approved pool")', body)
+        self.assertIn('op.get("classifier_deployments", {})', body)
 
 
 class DeliveryModelDescriptorTests(unittest.TestCase):
