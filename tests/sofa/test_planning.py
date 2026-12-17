@@ -437,6 +437,8 @@ class CitationGateTests(unittest.TestCase):
     ASSESSMENT = {"disposition": "assessed", "cost_band": "s", "change_risk": "low",
                   "priority": "normal", "severity": "minor"}
     FAIL_CLOSED = "citation gate needs the base-revision snapshot"
+    # A pin names the base revision the step runs against; only such a step owes the gate a snapshot.
+    BASE = "19f8318a72c7c050a07fba2169229ad1efb4577b"
 
     def _seeded_tree(self):
         tmp = tempfile.TemporaryDirectory()
@@ -479,7 +481,7 @@ class CitationGateTests(unittest.TestCase):
         ):
             with self.subTest(step=step):
                 with self.assertRaises(Refused) as refused:
-                    checked_output({"step": step, "policy": {}}, item, output, {})
+                    checked_output({"step": step, "policy": {}, "base": self.BASE}, item, output, {})
                 self.assertEqual(str(refused.exception), self.FAIL_CLOSED)
 
     def test_a_design_citation_resolving_against_the_seeded_tree_is_accepted_with_text_unchanged(self):

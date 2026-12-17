@@ -24,6 +24,8 @@ ASSESSMENT = {"disposition": "assessed", "cost_band": "s", "change_risk": "low",
               "priority": "normal", "severity": "minor"}
 
 FAIL_CLOSED = "citation gate needs the base-revision snapshot"
+# A pin names the base revision the step runs against; only such a step owes the gate a snapshot.
+BASE = "19f8318a72c7c050a07fba2169229ad1efb4577b"
 
 
 def _seeded_tree():
@@ -70,10 +72,19 @@ class CitationGateTests(unittest.TestCase):
         ):
             with self.subTest(step=step):
                 with self.assertRaises(Refused) as refused:
-                    planning.checked_output({"step": step, "policy": {}},
+                    planning.checked_output({"step": step, "policy": {}, "base": BASE},
                                             _define_done_item() if step == "define-done" else _plan_item(),
                                             output, {})
                 self.assertEqual(str(refused.exception), FAIL_CLOSED)
+
+    # The refusal draws its line at a named base revision: a pin that names none is a lite caller with
+    # nothing for a citation to be true about, so it keeps the pre-gate behaviour instead of refusing.
+    def test_a_pin_that_names_no_base_revision_is_not_refused_for_a_missing_snapshot(self):
+        design = "Add the gate to checked_output."
+        output = planning.checked_output(
+            {"step": "define-done", "policy": {}}, _define_done_item(),
+            {"design": design, "criteria": [_criterion("C1", "src/sofa/planning.py")]}, {})
+        self.assertEqual(output["design"], design)
 
     def test_a_design_citation_resolving_against_the_seeded_tree_is_accepted_with_text_unchanged(self):
         tree, root = _seeded_tree()
@@ -84,6 +95,34 @@ class CitationGateTests(unittest.TestCase):
                 {"design": design, "criteria": [_criterion("C1", "planning module")]},
                 {}, tree=str(root))
             self.assertEqual(output["design"], design)
+        finally:
+            tree.cleanup()
+
+    # The snapshot may already live on the pin or the step context, which is how the production caller
+    # arms the gate without a new argument; neither lookup path had a case here, so a broken bound_tree
+    # arm went unseen.
+    def test_a_tree_bound_on_the_pin_arms_the_gate(self):
+        tree, root = _seeded_tree()
+        try:
+            with self.assertRaises(Refused) as refused:
+                planning.checked_output(
+                    {"step": "define-done", "policy": {}, "tree": str(root)}, _define_done_item(),
+                    {"design": "see src/absent.py:3",
+                     "criteria": [_criterion("C1", "src/sofa/planning.py")]}, {})
+            self.assertEqual(str(refused.exception),
+                             "cited path absent at base revision: src/absent.py:3")
+        finally:
+            tree.cleanup()
+
+    def test_a_tree_bound_on_the_context_arms_the_gate(self):
+        tree, root = _seeded_tree()
+        try:
+            with self.assertRaises(Refused) as refused:
+                planning.checked_output(
+                    {"step": "plan-tasks", "policy": {}}, _plan_item(),
+                    {"tasks": [_task(["docs/absent.md"])]}, {"tree": str(root)})
+            self.assertEqual(str(refused.exception),
+                             "cited path absent at base revision: docs/absent.md")
         finally:
             tree.cleanup()
 

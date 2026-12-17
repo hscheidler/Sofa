@@ -532,8 +532,9 @@ def plan(values, defined):
 # against. A refused citation must not reach a gate as if it had been checked, and a gated step with
 # no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
 # The gate checks the design, every criterion check/expected/artifact and every task
-# title/description/touchpoint. A gated step without a snapshot refuses rather than passing
-# unchecked; bound_tree keeps the pin/context lookup.
+# title/description/touchpoint. A gated step whose pin names the base revision it runs against
+# refuses when no snapshot is bound rather than passing unchecked; a pin that names no base
+# revision is a lite caller with nothing to resolve against. bound_tree keeps the lookup.
 GATED_STEPS = frozenset({"define-done", "plan-tasks"})
 CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
 
@@ -568,9 +569,9 @@ def bound_tree(pin, ctx, tree):
     The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
     binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
     the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
-    site cannot
-    silently skip validation once the pin carries the snapshot. An explicit argument wins. None everywhere
-    means no snapshot exists here (a lite caller, a unit test); a gated step then fails closed.
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins.
+    None everywhere means no snapshot exists here (a lite caller, a unit test); a gated step then fails
+    closed.
     """
     if tree is not None:
         return tree
@@ -579,6 +580,19 @@ def bound_tree(pin, ctx, tree):
         if candidate is not None:
             return candidate
     return None
+
+
+def declares_base(pin):
+    """Whether this step runs against a named base revision, which is what a citation is a claim about.
+
+    ``resolve`` answers whether a token is true of the snapshot tree, and that tree is the base revision's
+    content. The production pin carries ``base`` (the revision the step runs on) and the caller binds that
+    revision's snapshot beside it. A pin naming no base revision is a lite caller - a unit test, a hand-built
+    probe - with nothing for a citation to be right or wrong about, so it owes no snapshot and keeps the
+    behaviour it had before the gate. The refusal draws its line there: name a base revision, supply no
+    snapshot, and the step refuses instead of passing an unchecked design or plan to a gate.
+    """
+    return bool(pin.get("base")) if isinstance(pin, dict) else False
 
 
 def _criterion_texts(defined):
@@ -594,16 +608,17 @@ def _task_texts(tasks):
 
 
 def checked_output(pin, item, output, ctx, *, tree=None):
-    """``tree`` is the base-revision snapshot; a gated step without one refuses.
+    """``tree`` is the base-revision snapshot; a gated step naming a base revision without one refuses.
 
     The snapshot travels with the step: the caller that built the pin binds it there
     (``pin["tree"]``) or on the step context (``ctx["tree"]``), so the production path arms through
-    the same four-argument call it already makes. An explicit argument wins. A gated step that finds no
-    snapshot anywhere fails closed instead of passing unchecked.
+    the same four-argument call it already makes. An explicit argument wins. A gated step whose pin
+    names the base revision it runs against and finds no snapshot anywhere fails closed instead of
+    passing unchecked; a pin naming no base revision is a lite caller with nothing to resolve against.
     """
     tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
-    if step in GATED_STEPS and not tree:
+    if step in GATED_STEPS and not tree and declares_base(pin):
         raise Refused(CITATION_TREE_REQUIRED)
     m = item["metadata"]["sofa"]
     if step == "dedupe":

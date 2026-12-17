@@ -110,7 +110,10 @@ class DefineDoneSurfaceTests(unittest.TestCase):
         # base-revision snapshot bound anywhere, define-done must refuse instead of handing an unchecked
         # design to the gate (C0-unwired; also pinned in tests/sofa/test_planning.py).
         item = {"id": "sofa-surface-guard", "metadata": {"sofa": {"assessment": dict(ASSESSMENT)}}}
-        pin = {"step": "define-done", "policy": {}}
+        # The pin names the base revision the step runs against, so the gate owes it that revision's
+        # snapshot and refuses when none is bound (the pre-gate skip would hand over an unchecked design).
+        pin = {"step": "define-done", "policy": {},
+               "base": "19f8318a72c7c050a07fba2169229ad1efb4577b"}
         with self.assertRaises(Refused) as refused:
             planning.checked_output(pin, item, {
                 "design": DESIGN,
