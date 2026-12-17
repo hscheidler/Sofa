@@ -12,6 +12,7 @@ import importlib
 import json
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -54,17 +55,28 @@ MERGE = "merge"
 CONFLICT = "merge-conflict"
 CONFLICT_CONTRACT = (
     "You resolve a merge conflict with main. For each conflicted path you are given the three-way diff "
-    "(base..ours, base..theirs, ours..theirs). Answer with outcome 'resolved' and an edits list of "
-    "{path, old, new} substring replacements that leave the file free of conflict markers, or with outcome "
-    "'rework' and a note naming why the conflict cannot be resolved here in this turn: the change is kept "
-    "and retried after corrections - choose this when a retry could still succeed; or with outcome "
-    "'unresolvable' when the hunks cannot be reconciled here at all and the change should be abandoned: it "
-    "is then rejected, reset and rescheduled from origin/main.")
+    "(base..ours, base..theirs, ours..theirs), exact line-numbered excerpts of both this branch's file "
+    "('ours') and main's file ('theirs') around each conflict hunk (or the complete file when small), and "
+    "any previous resolution attempts. Answer with outcome 'resolved' and an edits list of {path, old, new} "
+    "substring replacements that leave the file free of conflict markers. An edit's 'old' may be a small "
+    "hunk, a whole conflicting method, or the complete current file from 'ours'; prefer a whole-method or "
+    "whole-file replacement when overlapping hunks cannot be reconciled line-by-line. Or answer with outcome "
+    "'rework' and a reason naming why the conflict needs implementation changes first: the change is kept and "
+    "retried after corrections. Or answer with outcome 'unresolvable' with a reason when this turn cannot "
+    "reconcile the hunks: the branch is kept (never reset or discarded), no implementation correction is "
+    "charged, and the resolver retries once with this context and history before escalating the conflict to "
+    "an operator.")
 # A conflict the resolver cannot clear after this many rounds is not text to reconcile: park it for a person
 # with the reason, so a conflict that survived every resolution round stops mechanically instead of cycling paid
-# merge/review rounds. Parking is for rounds exhausted only: a resolver that itself answers outcome
-# 'unresolvable' (CONFLICT_CONTRACT) instead rejects and reschedules the task from the main tip.
+# merge/review rounds. Unresolvable turns stay inside these same rounds and never charge implementation
+# corrections or reset the branch; only the conflict record's round cap bounds the retry.
 CONFLICT_ROUNDS = 2
+# Bound each conflicted side's source context so a large file cannot crowd out the resolver's answer. Small
+# files arrive complete (allowing whole-file replacement); larger files arrive as exact line windows around
+# the diff hunks, which are sufficient for whole-hunk exact edits.
+CONFLICT_CONTEXT_LINES = 20
+CONFLICT_SOURCE_CHAR_LIMIT = 24000
+CONFLICT_HISTORY_LIMIT = 6
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
@@ -1228,12 +1240,142 @@ class Promoter(Worker):
                  round=prior_round + 1)
         return self.project_validate(task, m, CONFLICT)
 
+    @staticmethod
+    def _conflict_ranges(diff):
+        """The new-side line ranges of one unified diff, used to window real file contents around hunks."""
+        ranges = []
+        for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff or "", re.M):
+            start = int(match.group(1))
+            count = int(match.group(2) or 1)
+            ranges.append((max(1, start), max(1, start) if count <= 0 else start + count - 1))
+        return ranges
+
+    @staticmethod
+    def _content_excerpts(text, ranges, *, radius=CONFLICT_CONTEXT_LINES,
+                          limit=CONFLICT_SOURCE_CHAR_LIMIT):
+        """Exact line slices of `text` for the conflict resolver.
+
+        A file within the budget arrives complete so a whole-file replacement is possible. A larger file
+        arrives as merged line windows around each diff hunk, keeping each slice an exact substring of the
+        real file so a model-provided `old` still matches once.
+        """
+        if not text:
+            return []
+        lines = text.splitlines(keepends=True)
+        if not lines:
+            return []
+        if len(text) <= limit:
+            return [{"start": 1, "end": len(lines), "complete": True, "text": text}]
+        if not ranges:
+            ranges = [(1, min(len(lines), 60))]
+        windows = []
+        for start, end in ranges:
+            low, high = max(1, start - radius), min(len(lines), end + radius)
+            if low <= high:
+                windows.append((low, high))
+        merged = []
+        for low, high in sorted(windows):
+            if merged and low <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], high))
+            else:
+                merged.append((low, high))
+        excerpts, left = [], limit
+        for low, high in merged:
+            chunk = "".join(lines[low - 1:high])
+            if len(chunk) > left:
+                if excerpts:
+                    break
+                chunk = chunk[:left]
+            excerpts.append({"start": low, "end": high, "complete": low == 1 and high == len(lines),
+                             "text": chunk})
+            left -= len(chunk)
+            if left <= 0:
+                break
+        return excerpts
+
+    def _raw_conflict_git(self, tree, *args):
+        """Exact git stdout for reading file blobs; None when the tree/git cannot answer so callers fall back."""
+        if not Path(tree).is_dir():
+            return None
+        try:
+            proc = subprocess.run(
+                ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                 "-C", str(tree), *[str(arg) for arg in args]],
+                capture_output=True, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return proc.stdout if proc.returncode == 0 else None
+
+    def _conflict_text(self, tree, revision, path):
+        if not revision:
+            return ""
+        raw = self._raw_conflict_git(tree, "show", "%s:%s" % (revision, path))
+        if raw is not None:
+            return raw
+        try:
+            return str(self.git(tree, "show", "%s:%s" % (revision, path)))
+        except Refused:
+            return ""
+
+    def _conflict_contents(self, tree, ours, theirs, paths, diffs):
+        contents = {}
+        for path in paths:
+            fp = Path(tree) / path
+            try:
+                ours_text = (fp.read_bytes().decode("utf-8", "replace")
+                             if fp.is_file() and not fp.is_symlink() else None)
+            except OSError:
+                ours_text = None
+            if ours_text is None:
+                ours_text = self._conflict_text(tree, ours, path)
+            theirs_text = self._conflict_text(tree, theirs, path)
+            pair = diffs.get(path) or {}
+            contents[path] = {
+                "ours": self._content_excerpts(ours_text, self._conflict_ranges(pair.get("base_ours"))),
+                "theirs": self._content_excerpts(theirs_text,
+                                                 self._conflict_ranges(pair.get("base_theirs"))),
+            }
+        return contents
+
+    @staticmethod
+    def _conflict_attempt(out, conflict, paths, ours, theirs):
+        edits = []
+        raw_edits = out.get("edits") if isinstance(out.get("edits"), list) else []
+        for edit in raw_edits[:8]:
+            if isinstance(edit, dict) and edit.get("path"):
+                edits.append({"path": str(edit["path"]),
+                              "old": str(edit.get("old") or "")[:240],
+                              "new": str(edit.get("new") or "")[:240]})
+        reason = str(out.get("reason") or out.get("note") or "")
+        return {"round": conflict.get("round"), "head": str(ours or ""),
+                "theirs": str(theirs or ""), "paths": list(paths),
+                "outcome": str(out.get("outcome") or ""), "reason": reason[:600],
+                "edits": edits}
+
+    @staticmethod
+    def _normalized_reason(value):
+        return " ".join(str(value or "").lower().split())
+
+    def _repeated_unresolvable(self, history, attempt):
+        if attempt.get("outcome") != "unresolvable":
+            return False
+        reason = self._normalized_reason(attempt.get("reason"))
+        return any(prev.get("outcome") == "unresolvable"
+                   and prev.get("paths") == attempt.get("paths")
+                   and prev.get("head") == attempt.get("head")
+                   and prev.get("theirs") == attempt.get("theirs")
+                   and self._normalized_reason(prev.get("reason")) == reason
+                   for prev in history if isinstance(prev, dict))
+
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
 
-        The turn sees a three-way diff per recorded conflicted path only, so a resolver cannot "fix" a file main
-        never touched. A resolution is written, committed, re-checked and pushed before the review re-runs:
-        merging it directly would ship a change no reviewer has seen."""
+        The turn sees the three-way diffs and exact source windows from both conflicted sides, plus any
+        previous attempts, so it can replace a conflicting method or whole file instead of guessing from
+        diffs. The turn is confined to the recorded conflicted paths, so it cannot "fix" a file main never
+        touched. A resolution is written, committed, re-checked and pushed before review re-runs: merging it
+        directly would ship a change no reviewer has seen. An unresolvable turn preserves the branch and
+        retries within the conflict round cap without charging implementation corrections or resetting it."""
         impl = m.setdefault("impl", {})
         conflict = impl.get("merge_conflict") or {}
         paths = [str(p) for p in conflict.get("paths") or [] if p]
@@ -1243,10 +1385,14 @@ class Promoter(Worker):
         diffs = {p: {"base_ours": self.git(tree, "diff", base, ours, "--", p),
                      "base_theirs": self.git(tree, "diff", base, theirs, "--", p),
                      "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
+        history = [entry for entry in (impl.get("merge_conflict_history") or [])
+                   if isinstance(entry, dict)]
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
-                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework", "unresolvable"],
-                       contract=CONFLICT_CONTRACT)
+                       conflicts=paths, diffs=diffs,
+                       contents=self._conflict_contents(tree, ours, theirs, paths, diffs),
+                       previous_attempts=history, previous_rejected_head=conflict.get("rejected_head"),
+                       outcomes=["resolved", "rework", "unresolvable"], contract=CONFLICT_CONTRACT)
         head = self.git(tree, "rev-parse", "HEAD")
         if ours and head != ours:
             # A prior run already committed the resolution and only the cursor write was lost: replaying the turn
@@ -1258,34 +1404,39 @@ class Promoter(Worker):
             out, run = self.model_turn(task, CONFLICT, context, process="validate-and-merge")
             self.finalize(run, out)
             self.log("implement.merge_conflict_turn", issue=task["id"], outcome=out.get("outcome"), paths=paths)
+            attempt = self._conflict_attempt(out, conflict, paths, ours, theirs)
+            repeated = self._repeated_unresolvable(history, attempt)
+            impl["merge_conflict_history"] = [*history, attempt][-CONFLICT_HISTORY_LIMIT:]
             if out.get("outcome") == "unresolvable":
-                # The resolver cannot reconcile this conflict here: reject the change and reschedule the SAME
-                # task, with the record keeping the hunks and naming the rejected head. Nothing is pushed, so no
-                # other task's branch and no main ref moves. Write-ahead order matters: the reject record and the
-                # rework transition are persisted BEFORE the destructive reset, so a crash in the window leaves a
-                # rescheduled task that still names the rejected head instead of a discarded branch with no
-                # durable record. The reset then moves the worktree and its branch to the main tip we tried to
-                # merge (theirs; the origin/main ref when it is unavailable) so the next rework starts from a
-                # mergeable base; it is best-effort for that same reason - a failed reset is logged, and re-entry
-                # still finds the rejected record with next_step 'implement', which is what resumes the rework.
-                rejected = ours or head
-                impl["merge_conflict"] = {
-                    **conflict, "paths": list(paths), "outcome": "rejected",
-                    "rejected_head": rejected, "round": conflict.get("round")}
-                self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
-                         paths=paths)
-                step = self.send_to_rework(task, m, "unresolvable merge conflict: "
-                                           + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
-                if step == "implement":
-                    # A parked task has had its worktree removed by cleanup; resetting it would refuse.
-                    try:
-                        self.git(tree, "reset", "--hard", theirs or "origin/main")
-                    except Refused as exc:
-                        self.log("implement.merge_conflict_reset_failed", issue=task["id"], error=str(exc))
-                return step
+                reason = str(out.get("reason") or out.get("note")
+                             or "resolver could not reconcile the hunks")
+                number = (impl.get("pull_request") or {}).get("number")
+                if repeated:
+                    # The same resolver answer failed twice on the same heads and paths: another paid turn
+                    # would only repeat it. Park the conflict for a person with the branch and history kept.
+                    round_number = int(conflict.get("round") or 1)
+                    impl["merge_conflict"] = {**conflict, "paths": list(paths), "round": round_number}
+                    m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                        % (round_number, ", ".join(paths)))
+                    self.comment(number, "Sofa could not reconcile the conflict with main in "
+                                 + ", ".join(paths) + " after %d resolution round(s). A person must decide."
+                                 % round_number)
+                    self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(paths),
+                             round=round_number, repeated=True)
+                    return self.project_validate(task, m, None, parked=True)
+                # A conflict is integration mechanics, not a bad implementation: preserve the branch and let
+                # the normal conflict round cap retry once with this attempt's full source context/history.
+                # No implementation correction is charged and nothing is pushed or reset.
+                self.log("implement.merge_conflict_retry", issue=task["id"], paths=list(paths),
+                         round=conflict.get("round"), reason=reason[:300])
+                self.comment(number, "Sofa's merge resolver could not reconcile the conflict with main in "
+                             + ", ".join(paths) + "; the branch is preserved and the conflict is retried "
+                             "with full source context and prior attempt history.")
+                return self.project_validate(task, m, MERGE)
             if out.get("outcome") != "resolved":
                 return self.send_to_rework(task, m, "merge conflict not resolved: "
-                                           + str(out.get("note") or "resolver asked for rework")[:400])
+                                           + str(out.get("reason") or out.get("note")
+                                                 or "resolver asked for rework")[:400])
             edited = self.apply_resolution(tree, paths, out.get("edits") or [])
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
@@ -1306,11 +1457,17 @@ class Promoter(Worker):
         report = self.run_checks(tree)
         impl["merge_check"] = report
         if not report["passed"]:
+            reason = "checks failed after resolving the conflict: " + self.diagnostics(report)
+            # Conflict resolution is integration mechanics, not an implementation correction. Keep the
+            # resolved worktree and route the failing check to implementation without charging the item
+            # correction budget (and never clean the branch up as a capped rework would).
+            impl["head"] = self.git(tree, "rev-parse", "HEAD")
+            impl["last_correction"] = reason[:500]
+            self.log("implement.merge_conflict_checks_failed", issue=task["id"], reason=reason[:300])
             self.comment((impl.get("pull_request") or {}).get("number"),
                          "Sofa resolved the conflict with main but the checks failed: "
                          + self.diagnostics(report) + ". It is returned to implementation.")
-            return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
-                                       + self.diagnostics(report))
+            return self.project_validate(task, m, "implement")
         # A conflict resolution merges main into the branch and can add cases from main, so refresh the
         # collected inventory at the resolved head. Otherwise the next reviewer compares an old count
         # against the head's discovery and keeps rejecting the same stale measurement.
@@ -1334,26 +1491,38 @@ class Promoter(Worker):
         """Complete the real merge with origin/main after the resolver committed its resolution.
 
         The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
-        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
-        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
-        a merge commit whose second parent is origin/main.
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree.
+        A normal merge first proves no unexpected conflict appeared; if the same recorded paths still conflict,
+        abort and merge with ``-X ours`` so main's non-conflicting changes survive while the resolver's
+        already-committed hunk resolution wins only where the two sides actually conflict. Never replace the
+        whole conflicted file with ours: that silently drops every main change in the same file.
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
         except Refused:
-            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
-            if not unmerged or not unmerged <= set(paths):
+            unmerged = {line.strip() for line in self.git(
+                tree, "diff", "--name-only", "--diff-filter=U").splitlines() if line.strip()}
+            if not unmerged or not unmerged <= {str(p) for p in paths}:
                 try:
                     self.git(tree, "merge", "--abort")
                 except Refused:
                     pass
                 raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
-            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
-            self.git(tree, "add", "--", *sorted(unmerged))
-            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
-                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+            try:
+                self.git(tree, "merge", "--abort")
+            except Refused:
+                pass
+            try:
+                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "merge", "--no-edit", "-X", "ours", "origin/main")
+            except Refused as exc:
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("merge with main failed after resolution: " + str(exc)) from exc
         return self.git(tree, "rev-parse", "HEAD")
 
     def apply_resolution(self, tree, paths, edits):

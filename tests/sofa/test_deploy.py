@@ -268,5 +268,847 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(reader(_with_self_deploy(base, 2)), 2)
 
 
+def _self_deploy_armed():
+    """C4/C5 arm switch: true once the self-deploy change has landed.
+
+    The deploy module imports (the C1 guard already fails soft before that) and
+    Controller.advance consults it, so the safe-point exists to guard. Guards
+    written from the current output would let the wrong change pass; the arm
+    switch reads the promised wiring, never the produced behaviour.
+    """
+    try:
+        from sofa import controller as controller_mod
+        from sofa import deploy as deploy_mod
+    except ImportError:
+        return None, None
+    import inspect
+    if "deploy" not in inspect.getsource(controller_mod.Controller.advance):
+        return None, None
+    return deploy_mod, controller_mod
+
+
+def _fake_controller(controller_mod, repo, workers):
+    """A Controller built without __init__ carrying every attribute advance()
+    reads on the way to the safe-point and the drain return."""
+    import threading
+    import time
+    root = Path(repo)
+    (root / "steps").mkdir(parents=True, exist_ok=True)
+    fake = controller_mod.Controller.__new__(controller_mod.Controller)
+    fake.repo = root
+    fake.env = {"SOFA_CONTROLLER_LOG": str(root / "controller.log"),
+                "SOFA_STEP_LOG_DIR": str(root / "steps"),
+                "SOFA_PROJECT_ROOT": str(root)}
+    fake.steps = {}
+    now = time.monotonic()
+    fake.started = now
+    fake.workers = dict(workers)
+    fake.unavailable = {}
+    fake.pool_models = set()
+    fake.daily_requests = {}
+    fake.max_workers = 1
+    fake.classifier_max = 1
+    fake.last_slot = None
+    fake.error = None
+    fake.draining = False
+    fake.idle = False
+    fake.ready_empty = None
+    fake.poll_at = now + 1e9
+    fake.store_at = now + 1e9
+    fake.remediate_at = None
+    fake.last_blocker = None
+    fake.awake_at = now + 1e9
+    fake.cursor_at = now + 1e9
+    fake.decisions_at = now + 1e9
+    fake.awake = []
+    fake.force = False
+    fake.lock = threading.Lock()
+    fake.waiters = []
+    fake.trigger_requests = []
+    fake.budget_at = now + 1e9
+    fake.budget_remaining = None
+    fake.budget_previous = None
+    fake.budget_blocked = False
+    fake.budget_diverged = False
+    fake.defer_backoff = {}
+    fake.deadline_alarmed = False
+    fake.deadline_gap_noted = False
+    fake.last_progress_at = time.time()
+    return fake
+
+
+class _StubStore:
+    """The safe-point legs must never need the issue store."""
+
+    def records(self):
+        return []
+
+
+class _DeployStub:
+    """Deploy module as the safe-point should see it.
+
+    Fake pending count and fake settings threshold; write_state recorded so the
+    guard can pin the recording route (its mode 600 is pinned by the C1 leg of
+    PendingTests). Any entry point not named here is recorded, never executed.
+    """
+
+    def __init__(self, read_state_value, calls):
+        self.read_state_value = read_state_value
+        self.calls = calls
+
+    def pending(self, repo):
+        return 5
+
+    def settings(self, doc):
+        return 1
+
+    def read_state(self, repo):
+        return dict(self.read_state_value)
+
+    def write_state(self, repo, payload):
+        self.calls["write"].append((repo, dict(payload)))
+
+    def head(self, repo):
+        return "t" * 40
+
+    def __getattr__(self, name):
+        def recorded(*args, **kwargs):
+            self.calls["request"].append((name, args))
+            return None
+        return recorded
+
+
+class SafePointTests(unittest.TestCase):
+    """C5: the safe-point deploy request in Controller.advance.
+
+    With a fake pending count and a fake worker: a worker in flight makes no
+    deploy request; empty workers set draining, record deploy.json in state
+    deploying through deploy.write_state and request the deploy; deploy.json
+    already deploying makes no second request.
+    """
+
+    def _patched(self, read_state_value, pending=5, settings=1):
+        from unittest import mock
+        deploy_mod, controller_mod = _self_deploy_armed()
+        calls = {"write": [], "request": []}
+        stub = _DeployStub(read_state_value, calls)
+        plain = {
+            "pending": lambda repo: pending,
+            "settings": lambda doc: settings,
+            "read_state": lambda repo: dict(read_state_value),
+            "write_state": lambda repo, payload: calls["write"].append((repo, dict(payload))),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *a, **k: ({}, {}, False),
+        }
+
+        def recorder(name):
+            def record(*args, **kwargs):
+                calls["request"].append((name, args))
+                return None
+            return record
+
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+            patchers.append(mock.patch.object(deploy_mod, name, fn, create=True))
+        for name in ("request_deploy", "request", "trigger_deploy", "deploy_now"):
+            patchers.append(mock.patch.object(controller_mod, name, recorder(name), create=True))
+            patchers.append(mock.patch.object(deploy_mod, name, recorder(name), create=True))
+        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore(), create=True))
+        return patchers, calls
+
+    def _advance(self, workers, read_state_value, pending=5, settings=1):
+        deploy_mod, controller_mod = _self_deploy_armed()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        fake = _fake_controller(controller_mod, tmp.name, workers)
+        patchers, calls = self._patched(read_state_value, pending, settings)
+        try:
+            for patcher in patchers:
+                patcher.start()
+            controller_mod.Controller.advance(fake)
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+        return fake, calls, tmp.name
+
+    def test_worker_present_makes_no_deploy_request(self):
+        """C5: a worker in flight requests no deploy and begins no drain."""
+        deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        import time
+        workers = {"i1": controller_mod.Worker({"step": "forge-merge", "issue": "i1"},
+                                               time.monotonic() + 1e9, [])}
+        fake, calls, _tmp = self._advance(workers, {})
+        self.assertEqual(calls["write"], [], "a worker in flight must suppress the safe-point")
+        self.assertEqual(calls["request"], [])
+        self.assertFalse(fake.draining)
+
+    def test_empty_workers_begin_the_drain_and_request_deploy(self):
+        """C5: empty workers set draining, record deploying state, request."""
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        fake, calls, tmp = self._advance({}, {})
+        self.assertTrue(fake.draining, "empty workers must set draining=True")
+        if calls["write"]:
+            payload = calls["write"][0][1]
+        else:
+            path = Path(project_config.state_dir(tmp)) / "deploy.json"
+            self.assertTrue(path.exists(), "the deploying state must be recorded")
+            payload = json.loads(path.read_text())
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o777, 0o600)
+        self.assertEqual(payload.get("state"), "deploying")
+        self.assertIn("target", payload)
+        self.assertTrue(calls["request"],
+                        "the safe point must issue a deploy request")
+        self.assertEqual(payload.get("target"), "t" * 40,
+                         "the recorded target must be the head revision")
+
+    def test_state_deploying_makes_no_second_request(self):
+        """C5: deploy.json already deploying must not re-fire the safe-point."""
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        fake, calls, _tmp = self._advance({}, {"state": "deploying"})
+        self.assertFalse(fake.draining)
+        self.assertEqual(calls["write"], [])
+        self.assertEqual(calls["request"], [])
+
+    def test_below_threshold_makes_no_deploy_request(self):
+        """C5: pending below the after_merges threshold requests no deploy.
+
+        Fails on a tree without the safe point (the wiring assertion comes
+        first) and under the wrong change that fires regardless of the
+        threshold the profile sets.
+        """
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(_controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        fake, calls, _tmp = self._advance({}, {}, pending=0, settings=1)
+        self.assertFalse(fake.draining, "below the threshold no drain may begin")
+        self.assertEqual(calls["write"], [])
+        self.assertEqual(calls["request"], [])
+
+
+class StatusSelfDeployTests(unittest.TestCase):
+    """C4: ``sofa status`` JSON carries the self_deploy block with the six
+    documented keys, and the feature adds no new subcommand."""
+
+    def test_sofa_status_reports_self_deploy(self):
+        """C4 execute surface: run the project CLI status, parse the JSON."""
+        import sys
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(deploy_mod,
+                             "the C4 self_deploy status surface must exist")
+        import sofa
+        root = str(Path(sofa.__file__).resolve().parents[1])
+        env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
+        with tempfile.TemporaryDirectory() as tmp:
+            # project_root requires a Git working tree, so the execute surface
+            # is a git repo. `status` may exit 1 on an unhealthy project but
+            # still prints exactly one JSON document: assert the keys, not rc.
+            git(tmp, "init", "-q")
+            argv = [sys.executable, "-m", "sofa.project", "status", tmp]
+            run = subprocess.run(argv, cwd=tmp, env=env, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=300)
+            payload = json.loads(run.stdout)
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "sofa status must report the self_deploy block")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+        # C4 boundary, folded from the standalone help scan: the feature
+        # extends the status JSON only, so the real CLI usage must gain no
+        # deploy subcommand.
+        import re
+        help_run = subprocess.run([sys.executable, "-m", "sofa", "--help"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        usage = "\n".join(line for line in help_run.stdout.decode().splitlines()
+                          if line.lower().startswith("usage"))
+        names = {token.strip() for group in re.findall(r"\{([^{}]*)\}", usage)
+                 for token in group.split(",")}
+        self.assertFalse({"deploy", "self-deploy", "deploy-status"} & names,
+                         "the self-deploy feature must not add a subcommand")
+
+    def test_controller_status_carries_self_deploy_keys(self):
+        """C4 unit leg: Controller.status() itself carries the block."""
+        deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "Controller.status must carry the self_deploy block")
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            payload = fake.status()
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "Controller.status must carry self_deploy")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+
+    def test_sofa_help_gains_no_deploy_subcommand(self):
+        """C4 boundary: the feature must add no new subcommand."""
+        import re
+        import sys
+        deploy_mod, _controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(deploy_mod,
+                             "the C4 self-deploy surface must exist to bound it")
+        run = subprocess.run([sys.executable, "-m", "sofa", "--help"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        usage = "\n".join(line for line in run.stdout.decode().splitlines()
+                          if line.lower().startswith("usage"))
+        names = {token.strip() for group in re.findall(r"\{([^{}]*)\}", usage)
+                 for token in group.split(",")}
+        self.assertFalse({"deploy", "self-deploy", "deploy-status"} & names,
+                         "the self-deploy feature must not add a subcommand")
+
+
+def _request_deploy_body():
+    """The real controller.request_deploy, or None before the change lands.
+
+    Review 51731a1: no case executed the delegation body, so a renamed entry
+    lookup, a signature drift or a silently swallowed refusal survived every
+    guard. Cases arm the same way the safe-point switch does: a clear red
+    while the change is absent, never an escaping AttributeError.
+    """
+    try:
+        from sofa import controller as controller_module
+    except ImportError:
+        return None
+    return getattr(controller_module, "request_deploy", None)
+
+
+class RequestDeployDelegationTests(unittest.TestCase):
+    """C5 request leg: the real controller.request_deploy delegation body.
+
+    The safe point re-execs through this body, so the winning entry name, the
+    repo argument and the exact refusal are caller-visible contracts. A stub
+    deploy module stands in; the shipped module's own entry spelling is pinned
+    nowhere in the supplied records and stays filed
+    (unverified-real-request-wiring).
+    """
+
+    def _body(self):
+        body = _request_deploy_body()
+        self.assertIsNotNone(
+            body,
+            "controller.request_deploy must exist as the safe point's request leg")
+        return body
+
+    def test_request_deploy_entry_wins_and_receives_the_repo(self):
+        """C5: the real delegation resolves request_deploy first, with the repo."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        calls = []
+
+        class _Stub:
+            def request_deploy(self, repo):
+                calls.append(("request_deploy", repo))
+                return "re-executed"
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            self.assertEqual(body("REPO"), "re-executed",
+                             "the delegation must propagate the action's return")
+        self.assertEqual(calls, [("request_deploy", "REPO")],
+                         "the request_deploy entry point must win and receive the repo")
+
+    def test_request_entry_is_the_fallback(self):
+        """C5: without request_deploy the real delegation falls back to request."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        calls = []
+
+        class _Stub:
+            def request(self, repo):
+                calls.append(("request", repo))
+                return "re-executed"
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            self.assertEqual(body("REPO"), "re-executed")
+        self.assertEqual(calls, [("request", "REPO")],
+                         "the request entry point must be the fallback and receive the repo")
+
+    def test_without_any_entry_point_the_refusal_names_it(self):
+        """C5: a deploy module exposing neither entry is refused, message exact."""
+        from unittest import mock
+        from sofa import controller as controller_module
+
+        class _Stub:
+            pass
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            with self.assertRaises(controller_module.Refused) as caught:
+                body("REPO")
+        self.assertEqual(str(caught.exception), "deploy module has no request entry point",
+                         "the refusal must name the missing entry point exactly")
+
+
+class StatusFaultTests(unittest.TestCase):
+    """Promised status fault branches the current set did not pin (be64cd5d).
+
+    Status is what an operator runs on an already broken project, so each
+    documented degrade branch is a contract: a faulting deploy probe leaves
+    the six-key all-None block, an unresolvable state path is no evidence of
+    a launch, and a faulting state_dir degrades the transcript paths instead
+    of aborting the report. A missing entry point reads None, never
+    AttributeError.
+    """
+
+    def test_self_deploy_probe_fault_leaves_the_six_key_block(self):
+        """C4: a faulting deploy probe still reports all six keys as None."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        probe = getattr(controller_module, "_self_deploy_status", None)
+        self.assertIsNotNone(probe, "the C4 self_deploy status probe must exist")
+
+        def boom(name):
+            raise ValueError("probe fault")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(controller_module, "_deploy_entry", boom):
+                block = probe(Path(tmp))
+        self.assertIsInstance(block, dict)
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIsNone(block[key],
+                              f"a probe fault must leave {key} None, not abort the report")
+
+    def test_launching_with_an_unresolvable_state_path_is_false(self):
+        """C4: an unresolvable state path is no evidence of a launch in progress."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        launching = getattr(controller_module, "launching", None)
+        self.assertIsNotNone(launching, "controller.launching must exist")
+
+        def unresolvable(repo):
+            raise ValueError("state path unresolvable")
+
+        with mock.patch.object(controller_module, "state_dir", unresolvable):
+            self.assertFalse(launching("REPO"),
+                             "a faulting state_dir must read as no launch in progress")
+
+    def test_diagnostics_degrades_transcript_paths_when_state_dir_faults(self):
+        """C4: a faulting state_dir degrades to the default paths, never aborts."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        diagnostics = getattr(controller_module, "diagnostics", None)
+        self.assertIsNotNone(diagnostics, "controller.diagnostics must exist")
+
+        def unresolvable(repo):
+            raise ValueError("state path unresolvable")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(controller_module, "state_dir", unresolvable), \
+                    mock.patch.object(controller_module, "project_store",
+                                      lambda *args, **kwargs: None):
+                result = diagnostics(repo, {"PATH": os.environ.get("PATH", "")},
+                                     repo / ".sofa" / "project.json", None)
+        logdir = repo / ".sofa" / "logs"
+        self.assertEqual(result["log"], str(logdir / "controller.log"),
+                         "the fault must degrade to the default controller log path")
+        self.assertIsInstance(result.get("self_deploy"), dict,
+                              "the report must still carry the self_deploy block")
+
+    def test_missing_entry_point_reads_none_not_attribute_error(self):
+        """C5: a missing deploy entry point reads None from the real lookup."""
+        from sofa import controller as controller_module
+        entry = getattr(controller_module, "_deploy_entry", None)
+        self.assertIsNotNone(entry, "the _deploy_entry lookup must exist")
+        self.assertIsNone(entry("no_such_entry_point"),
+                          "a missing entry point must read None, never raise")
+
+
+class _NoRequestStub:
+    """A deploy module exposing the five probes and no request action.
+
+    getattr must miss both spellings for real, so the gate's action
+    resolution has nothing to ask.
+    """
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def pending(self, repo):
+        return 5
+
+    def settings(self, doc):
+        return 1
+
+    def read_state(self, repo):
+        return {}
+
+    def write_state(self, repo, payload):
+        self.calls["write"].append(dict(payload))
+
+    def head(self, repo):
+        return "t" * 40
+
+
+class SafePointRecoveryTests(unittest.TestCase):
+    """C5 recovery legs the supplied set did not execute (c42a09e3).
+
+    A request that did not go out must leave the record marked failed and
+    the drain clear, so the suppression gate re-arms and the next idle
+    probe re-issues. A module with no request action must record no
+    deploying intent at all.
+    """
+
+    def _under_patches(self, stub, holder, request_fn, run):
+        """Run callback(fake, controller) with the safe-point seam patched."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: stub.calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", request_fn))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        patchers.append(mock.patch.object(controller_mod, "_store",
+                                          lambda repo: _StubStore()))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                run(fake, controller_mod)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        return fake
+
+    def test_a_failed_request_is_marked_failed_and_the_next_probe_re_issues(self):
+        """C5: a request that did not go out marks the record failed, clears
+        the drain, and the next idle probe re-issues the request."""
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {}}
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        def run(fake, controller_mod):
+            controller_mod.Controller.advance(fake)
+            self.assertFalse(fake.draining, "a failed request must clear the drain")
+            self.assertEqual(len(calls["request"]), 1)
+            self.assertEqual(len(calls["write"]), 2)
+            self.assertEqual(calls["write"][0]["state"], "deploying")
+            self.assertEqual(calls["write"][1]["state"], "failed")
+            self.assertEqual(calls["write"][1]["target"], "t" * 40)
+            holder["record"] = dict(calls["write"][1])
+            fake.deploy_probe_at = 0
+            controller_mod.Controller.advance(fake)
+
+        self._under_patches(stub, holder, failing_request, run)
+        self.assertEqual(len(calls["request"]), 2,
+                         "the next idle probe must re-issue the request")
+        self.assertEqual(calls["write"][3]["state"], "failed")
+
+    def test_a_module_without_a_request_action_records_no_deploying_intent(self):
+        """C5: the five probes without a request action record no deploying
+        intent and begin no drain."""
+        calls = {"write": [], "request": []}
+
+        def advance(fake, controller_mod):
+            controller_mod.Controller.advance(fake)
+
+        fake = self._under_patches(_NoRequestStub(calls), {"record": {}},
+                                   lambda *args, **kwargs: None, advance)
+        self.assertEqual(calls["write"], [],
+                         "no request action means no deploying intent")
+        self.assertEqual(calls["request"], [])
+        self.assertFalse(fake.draining)
+
+
+class SafePointActivityFaultTests(unittest.TestCase):
+    """C5 record leg (request-failed-activity-unprotected): recording the
+    request fault must not become a second fault. The handler recovers first
+    (drain clear, state failed) and guards the record write and the activity
+    write, so a faulting activity cannot latch the drain or skip the mark."""
+
+    def test_an_activity_fault_leaves_the_recovery_complete(self):
+        """C5: request_deploy raises and the activity write faults: the drain
+        clears and the record still reads failed, never latched at deploying."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(
+            controller_mod,
+            "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {}}
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        def failing_activity(*args, **kwargs):
+            raise OSError("log directory gone")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", failing_request))
+        patchers.append(mock.patch.object(controller_mod, "activity", failing_activity))
+        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore()))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertFalse(fake.draining,
+                         "a faulting record must not latch the drain")
+        self.assertEqual(len(calls["write"]), 2,
+                         "the recovery must still mark the record failed")
+        self.assertEqual(calls["write"][1]["state"], "failed")
+        self.assertEqual(calls["write"][1]["target"], "t" * 40)
+
+
+class LifecycleStatusFaultTests(unittest.TestCase):
+    """C4 outermost guard (be64cd5d): status answers one JSON document even
+    when diagnostics faults."""
+
+    def test_a_diagnostics_fault_still_prints_one_json_report(self):
+        """C4: lifecycle('status') with a raising diagnostics still prints one
+        JSON document with health.diagnostics.ok false and self_deploy."""
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C4 status surface must exist")
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("diagnostics fault")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            patchers = [
+                mock.patch.object(controller_mod, "request", lambda repo, action: None),
+                mock.patch.object(controller_mod, "launching", lambda repo: False),
+                mock.patch.object(controller_mod, "diagnostics", boom),
+                mock.patch.object(controller_mod, "activity",
+                                  lambda *args, **kwargs: None),
+            ]
+            out = io.StringIO()
+            for patcher in patchers:
+                patcher.start()
+            try:
+                with redirect_stdout(out):
+                    controller_mod.lifecycle("status", Path(tmp), {})
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["state"], "unresponsive")
+        self.assertFalse(payload["health"]["diagnostics"]["ok"])
+        block = payload.get("self_deploy")
+        self.assertIsInstance(block, dict, "the report must still carry self_deploy")
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIn(key, block)
+
+
+class RealDeployRequestWiringTests(unittest.TestCase):
+    """C5 trigger seam (00f22909): the safe point asks the real module."""
+
+    def test_the_real_deploy_module_exposes_a_request_action(self):
+        """C5: the controller's either-spelling disjunction resolves to a
+        callable on the real imported sofa.deploy module."""
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C5 trigger seam must exist")
+        action = controller_mod._deploy_request_action()
+        self.assertIsNotNone(
+            action,
+            "the shipped sofa.deploy module must expose a request entry point")
+        self.assertTrue(callable(action),
+                        "the resolved request action must be callable")
+
+
+class SafePointProbeFaultTests(unittest.TestCase):
+    """C5 probe leg (advance-probe-fault-unrecorded): a faulting probe leg in
+    the safe point's outer handler is recorded, never swallowed silently."""
+
+    def test_a_faulting_probe_leg_is_recorded_and_the_drain_stays_clear(self):
+        """C5: settings raising through advance() records deploy.probe_failed."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": [], "activity": []}
+        stub = _DeployStub({}, calls)
+
+        def faulting_settings(doc):
+            raise ValueError("probe fault")
+
+        def recording_activity(*args, **kwargs):
+            calls["activity"].append(args[0] if args else "")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "read_state": lambda repo: {},
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "settings",
+                                          faulting_settings, create=True))
+        patchers.append(mock.patch.object(controller_mod, "activity", recording_activity))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertFalse(fake.draining, "a faulting probe must not begin the drain")
+        self.assertEqual(calls["write"], [], "no deploying intent may be recorded")
+        self.assertIn("deploy.probe_failed", calls["activity"],
+                      "a faulting probe leg must be recorded, not swallowed")
+
+
+class SafePointRestartReconcileTests(unittest.TestCase):
+    """C5 restart leg (deploying-state-unrecoverable): a stale deploying record
+    left by a crash between record and request must not suppress the safe point."""
+
+    def test_a_restart_against_a_stale_deploying_record_re_fires(self):
+        """C5: a fresh controller consumes the stale record and re-fires."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {"state": "deploying", "target": "t" * 40}}
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(
+            controller_mod, "request_deploy",
+            lambda *args, **kwargs: calls["request"].append(args)))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertGreaterEqual(len(calls["request"]), 1,
+                                "a restart against a stale deploying record must re-fire")
+        self.assertTrue(calls["write"],
+                        "the stale record must be reconciled durably")
+
+
+class SafePointRetryBackoffTests(unittest.TestCase):
+    """C5 pacing leg (failed-request-retry-unbacked): a failed request paces
+    the next probe instead of looping at the fixed cadence."""
+
+    def test_a_failed_request_extends_the_probe_cadence_past_the_fixed_tick(self):
+        """C5: after a failed request the probe timer exceeds DEPLOY_PROBE_SECONDS."""
+        import time
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod,
+                             "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: {},
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", failing_request))
+        patchers.append(mock.patch.object(controller_mod, "activity",
+                                          lambda *args, **kwargs: None))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        remaining = fake.deploy_probe_at - time.monotonic()
+        self.assertEqual(len(calls["request"]), 1,
+                         "the failed request must fire exactly once here")
+        self.assertGreater(remaining, controller_mod.DEPLOY_PROBE_SECONDS,
+                           "a failed request must back the next probe off past the fixed cadence")
+
+
+class FallbackAttachBranchTests(unittest.TestCase):
+    """C5 attach branch (fallback-attach-branch-unpinned): a deploy module
+    naming neither request entry still resolves to the attached named refusal,
+    so removing the setattr cannot ship silently."""
+
+    def test_a_module_naming_neither_entry_resolves_to_the_attached_refusal(self):
+        """C5: both names absent resolves through the attach branch; refusal exact."""
+        from unittest import mock
+        from sofa import deploy as deploy_module
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(controller_mod, "the C5 trigger seam must exist")
+        with mock.patch.object(deploy_module, "request_deploy", None, create=True), \
+                mock.patch.object(deploy_module, "request", None, create=True):
+            action = controller_mod._deploy_request_action()
+        self.assertIs(action, controller_mod._deploy_request_fallback,
+                      "the attached fallback must be what the disjunction resolves to")
+        with self.assertRaises(controller_mod.Refused) as caught:
+            action("REPO")
+        self.assertEqual(str(caught.exception), "deploy module has no request entry point",
+                         "the refusal must name the missing entry point exactly")
+
+
 if __name__ == "__main__":
     unittest.main()

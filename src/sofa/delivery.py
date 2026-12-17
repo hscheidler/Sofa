@@ -54,10 +54,14 @@ DELIVERY_CONTRACTS = {
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
                "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
                "grant paths unrelated to the criteria and never weaken a regression guard.",
-    "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
-                      "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
-                      "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "
-                      "here, so the runner rejects it, rebases and reschedules the easier task. " + EDIT,
+    "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
+                      "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
+                      "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
+                      "resolved means the resolution is correct and complete, so the merge goes to review; edits "
+                      "may replace a hunk, a whole conflicting method, or the complete ours file when a file is "
+                      "shown complete. rework asks for implementation changes first. unresolvable preserves the "
+                      "branch and retries within the conflict round cap without charging implementation "
+                      "corrections. " + EDIT,
     "verify-done": "Return integrity sensors-intact or sensors-touched and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion. The runner computes the "
                    "integrity verdict from the implement diff, so report sensors-intact unless an existing "
