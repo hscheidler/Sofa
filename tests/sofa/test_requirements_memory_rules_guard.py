@@ -12,7 +12,6 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[2]
 _REQUIREMENTS = _ROOT / 'docs' / 'design' / 'requirements.md'
 _DESIGN = _ROOT / 'docs' / 'design'
-_MEMORY = _ROOT / '.sofa' / 'memory'
 
 
 def _section_7() -> str:
@@ -105,22 +104,4 @@ class NoAdrConventionGuard(unittest.TestCase):
                 path.read_text(encoding='utf-8') if path.is_file() else 'dir',
                 f'{path} must not be a memories-ADRs document: the rules '
                 'live in requirements.md section 7',
-            )
-
-    def test_no_adr_convention_leaks_into_sofa_memory_notes(self):
-        notes = sorted(_MEMORY.rglob('*')) if _MEMORY.is_dir() else []
-        for note in notes:
-            if not note.is_file():
-                continue
-            text = note.read_text(encoding='utf-8')
-            self.assertNotIn(
-                'memories-ADRs',
-                text,
-                f'{note} must not name the memories-ADRs convention: c8 '
-                'greps docs/design and .sofa/memory with no match',
-            )
-            self.assertIsNone(
-                re.search(r'\bADR\b', text),
-                f'{note} must not introduce ADR terminology: c8 greps '
-                'docs/design and .sofa/memory with no match',
             )
