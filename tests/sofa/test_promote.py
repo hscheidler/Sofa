@@ -833,6 +833,11 @@ class MergeConflictTests(unittest.TestCase):
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
         self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        # c2: the park spread copies the prior record, so the seeded three-way values survive the cap.
+        # A mutant spread carrying "base": None fails on the base line below (None vs 'BASE0').
+        self.assertEqual(mc["base"], "BASE0")
+        self.assertEqual(mc["ours"], "OURS0")
+        self.assertEqual(mc["theirs"], "THEIRS0")
         self.assertEqual(mc["paths"], ["src/sofa/x.py"])
         self.assertIn("merge conflict", m["park_reason"])
 
