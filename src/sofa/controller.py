@@ -102,8 +102,12 @@ def _self_deploy_status(repo):
         # Status is what an operator runs on a project that is already broken. A deploy entry point that
         # raises - a config shape it does not expect (KeyError), a revision reader that faults - must leave
         # the documented all-None block, never abort the report before stdout. The probe is optional, so its
-        # fault is not the project's to report as a traceback.
-        activity("deploy.status_unavailable", reason=str(exc))
+        # fault is not the project's to report as a traceback. The same holds for the activity write itself:
+        # a project whose log directory is gone must still get its report.
+        try:
+            activity("deploy.status_unavailable", reason=str(exc))
+        except Exception:  # noqa: BLE001 - recording the probe fault must not become a second fault
+            pass
     return block
 
 
@@ -1913,6 +1917,9 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
             result.setdefault("uptime_seconds", 0)
             result["project"], result["config"], result["error"] = str(repo), str(profile), str(exc)
             result["health"] = {"diagnostics": {"ok": False, "error": str(exc)}}
+            # C4 is the documented shape of the status report, so the self_deploy block is present even when
+            # diagnostics faulted: a reader must not have to tell a broken project from a missing key.
+            result["self_deploy"] = _self_deploy_status(repo)
     # default=str keeps exactly one JSON document on stdout when a probe leaves a non-JSON value (a Path, a
     # tuple of revisions) in the report: an operator reading a broken project needs the report, not a
     # traceback on stderr and an empty stdout.
