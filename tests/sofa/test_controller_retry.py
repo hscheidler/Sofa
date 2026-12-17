@@ -175,6 +175,35 @@ class DispositionVisibilityTest(unittest.TestCase):
                        "awaiting inspection"):
             self.assertIn(clause, note)
 
+    def test_event_keeps_its_old_shape_when_no_facts_are_given(self):
+        # The exclusion side: a caller with none of the new facts must emit exactly the pre-change
+        # event, or every downstream reader re-interprets an absent fact as a null one.
+        row = {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+               "labels": ["sofa:retry:step-a:2"]}
+        _calls, events = self.release_with(row)
+        event, = [e for e in events if e["event"] == "issue.disposition"]
+        absent = ("cause", "progress", "limiting_resource", "delay", "model", "budget_boost",
+                  "pause_reason")
+        for key in absent:
+            self.assertNotIn(key, event)
+
+    def test_held_note_names_the_facts_on_the_park_branch(self):
+        # Requirement 467 on the park path: the held-for-inspection note is what an operator opens to
+        # learn why the item stopped, so the clauses must survive the forced/held branch too.
+        row = {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+               "labels": ["sofa:retry:step-a:2"]}
+        calls, events = self.release_with(
+            row, forced=True, cause="provider timeout", progress="2026-07-14T10:04:05Z",
+            limiting_resource="classifier slot", pause_reason="awaiting inspection")
+        self.assertIn(controller.HOLD, calls[0]["add"])
+        note = calls[0]["set"]["notes"]
+        self.assertIn("held for inspection", note)
+        for clause in ("cause: provider timeout", "last progress: 2026-07-14T10:04:05Z",
+                       "limited by: classifier slot", "pause: awaiting inspection"):
+            self.assertIn(clause, note)
+        event, = [e for e in events if e["event"] == "issue.disposition"]
+        self.assertEqual(event["outcome"], "held for inspection")
+
 
 if __name__ == "__main__":
     unittest.main()
