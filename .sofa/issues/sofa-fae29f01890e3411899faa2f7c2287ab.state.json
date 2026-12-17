@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-fae29f01890e3411899faa2f7c2287ab",
-  "rev": 44,
+  "rev": 47,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,9 @@
     "sofa:task-sofa-fae29f01890e3411899faa2f7c2287ab",
     "sofa:deferred:implement.review-prepare:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:21:47Z",
+  "updated": "2026-12-17T11:08:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +80,7 @@
         "config/process/process.sofa.yaml:338-341 (build rule, C5)",
         "src/ottoman/store.py:136,:242,:424 (must stay untouched, C6)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "e0a0f283fa41402c89467142d9f3ad91",
       "approval_required": false,
       "impl": {
@@ -277,7 +277,7 @@
           "passed": true
         },
         "guard_failure": "lint: F821 Undefined name `store` | --> tests/ottoman/test_store.py:513:23 | |",
-        "protection_head": "d0b0ff083ef424d8e57aa428bbdd1fd86a4b5f10",
+        "protection_head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1397,37 +1397,37 @@
             "criterion": "C4 tests/ottoman/test_store.py:161-170 reconcile report contract stays unchanged and passing",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_reports_a_missing_state",
-            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named",
+            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named; second registered case test_reconcile_returns_a_list_of_strings additionally pins list-of-strings so a reshaped report also fails",
+            "evidence": "existing registered case, no duplicate added; mutation applied to scratch copy and run: unit-tests 1110 total, 1 failed, tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state failed; reverted, tree byte-identical, full suite green again; runner re-proves differentially",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    problems.append(f\"missing state for {iid}\")",
               "new": "                    pass  # wrong change: missing state no longer reported"
-            },
-            "evidence": "existing registered case, no duplicate added; mutation applied to scratch copy and run: unit-tests 1107 passed 1 failed, tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state failed (AssertionError: False is not true); reverted, tree byte-identical, full suite green again"
+            }
           },
           {
             "criterion": "C5 config/process/process.sofa.yaml:338-341 build rule stays lint+types+full unfiltered suite",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the unit-tests command is filtered to a subset pattern so a broken candidate hides behind a partial suite",
+            "wrong_change": "the unit-tests command is filtered to a subset pattern (or a check dropped) so a broken candidate hides behind a partial suite",
+            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to scratch copy and run: case failed on assertIn(UNIT); reverted, tree byte-identical, suite green again; runner re-proves differentially",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
               "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_sofa*.py'\", expect: full-unfiltered-suite-passed }"
-            },
-            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to scratch copy and run: case failed on assertIn(UNIT) (filtered pattern not the pinned string); reverted, tree byte-identical, suite green again"
+            }
           },
           {
             "criterion": "C6 src/ottoman/store.py:136,:242,:424 other state readers (_read, _records, reconcile state parse) show no change; loop-head edit stays confined",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_scope_leaves_the_other_state_readers_untouched",
             "wrong_change": "the loop-head guard leaks: the unreadable-master try/except or its guard call is duplicated onto the _read reader (:136), the _records reader (:242) or the reconcile state json.loads (:424), so unguarded readers silently swallow parse damage owned by other items",
+            "evidence": "case already at head a687400e, pins each reader as a full line (indent through trailing newline), so an appended guard kwarg breaks the exact-line assertion - bare assertIn superset matching is why the earlier proof stayed green; mutation applied to scratch copy and run: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body",
               "new": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"), guard=True)\n        return front, state, body"
-            },
-            "evidence": "case added in edits; reads the installed store.py at test time and pins each reader line as a full line (indent through trailing newline), so an appended guard kwarg on the _read line breaks the exact-line assertion - unlike a bare assertIn, which the superset text keeps green and which is why the previous attempt's proof failed. Proof run on scratch copy: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again"
+            }
           }
         ],
         "implement_head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
