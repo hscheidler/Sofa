@@ -716,7 +716,11 @@ class Tracker:
                     problems.append(f"memory/{path.name} has non-string links target {target!r}")
                 elif target not in keys:
                     problems.append(f"memory/{path.name} links missing target {target}")
-        return problems
+        # One entry per finding: a duplicate master over a damaged state half reaches the same "unreadable
+        # state" string twice, once from _state_or_problem and once from _park_state through _park, and a
+        # report that repeats an entry reads as two damaged files when there is one. Scan order is kept
+        # (dict.fromkeys preserves insertion order), so a reader still sees the sweep's own sequence.
+        return list(dict.fromkeys(problems))
 
     def _state_or_problem(self, iid, problems):
         """Return the parsed state half, or name it in ``problems`` and return None.
