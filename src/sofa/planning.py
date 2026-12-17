@@ -88,7 +88,9 @@ CONTRACTS = {
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
                    "run_criteria, which still runs the check in the candidate tree. An executable criterion's "
                    "expected states the pass condition - exit 0, the full unfiltered suite, zero failures, no "
-                   "new diagnostic - and never an absolute suite count, which drifts with every added test.",
+                   "new diagnostic - and never an absolute suite count, which drifts with every added test; quote a "
+                   "count only as a counter-example, never as the expected result. The runner records the counts, so the "
+                   "prose never pins one.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
