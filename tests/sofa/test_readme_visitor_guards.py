@@ -23,10 +23,14 @@ REPO = Path(__file__).resolve().parents[2]
 README = REPO / 'README.md'
 
 VISITOR = re.compile(
-    r'^#{1,3} (?:What this project does|Why|Getting started|Contributing|Support)'
+    r'^#{1,3} (What this project does|Why|Getting started|Contributing|Support)'
 )
 ROOT_DESIGN_DOC = re.compile(
-    r'\]\((?:Requirements|Process%20Definition|Appendix%20B|appendix-b-runbook)[^)]*\.md'
+    r'\]\((?:\./)?(?:Requirements|Process%20Definition|Appendix%20B|appendix-b-runbook)[^)]*\.md'
+)
+ROOT_DOC_PLAIN = re.compile(
+    r'\b(?:Requirements\.md|Process Definition\.md'
+    r'|Appendix B Implementation Plan\.md|appendix-b-runbook\.md)'
 )
 LINK = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
 
@@ -50,6 +54,12 @@ class ReadmeVisitorGuards(unittest.TestCase):
             headings = headings[1:]
         visitor = [i for i, h in enumerate(headings) if VISITOR.match(h)]
         other = [i for i, h in enumerate(headings) if not VISITOR.match(h)]
+        topics = {VISITOR.match(h).group(1) for h in headings if VISITOR.match(h)}
+        self.assertEqual(
+            topics,
+            {'What this project does', 'Why', 'Getting started', 'Contributing', 'Support'},
+            'all five visitor topics must appear as headings',
+        )
         self.assertGreaterEqual(len(visitor), 5)
         if other:
             self.assertLess(
@@ -69,8 +79,11 @@ class ReadmeVisitorGuards(unittest.TestCase):
 
     def test_c8_no_root_level_design_doc_references(self):
         # C8: README links use docs/design paths only, per project-structure.md.
-        stale = ROOT_DESIGN_DOC.findall(README.read_text(encoding='utf-8'))
+        text = README.read_text(encoding='utf-8')
+        stale = ROOT_DESIGN_DOC.findall(text)
         self.assertEqual(stale, [])
+        plain = ROOT_DOC_PLAIN.findall(text)
+        self.assertEqual(plain, [])
 
     def test_c4_readme_names_the_docs_design_home_of_the_moved_runbook(self):
         # C4: the visitor README points at the moved operations runbook under docs/design.
