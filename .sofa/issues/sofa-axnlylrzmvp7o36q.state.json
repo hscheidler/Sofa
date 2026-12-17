@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-axnlylrzmvp7o36q",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3e2e364c1f46ad72e70415e9",
-    "expires": 1797512662.9681697
+    "token": "f1564a5afcff0993cba3b58c",
+    "expires": 1797514933.891118
   },
   "priority": 2,
   "labels": [
-    "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:deferred:internal-intake.dedupe:1",
-    "sofa:q-internal-enhancements",
-    "sofa:next-understand-problem"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-17T12:04:22Z",
+  "updated": "2026-12-17T12:45:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -28,15 +24,21 @@
         "entry_sha256": "7f4d60eee3f30fa03b4a6bdb60e08c8e75cd19e33d31b28fcaec3c35edc413f0"
       },
       "work_class": "enhancement",
-      "disposition": "assessed",
+      "disposition": "clarification-needed",
       "evidence": "Reporter observations: implement/rework turns forced cosmetic edits when head already satisfied criteria (item text, last-24h retrospective). Verified in source: implement step contract hard-requires edits \u2014 delivery.py:49 \"Return nonempty edits\"; src/sofa/implement.py:571-572 raises ValueError(\"implement returned no edits\") for empty edits; implement.py:2181-2185 correct-loop repeats on empty edits, only hinting \"say in the JSON why the criterion is already satisfied\" with no accepted field. drive_by likewise requires nonempty edits (implement.py:582, 2197). No no-op/acknowledgement outcome or runner-side evidence validation exists in implement step. Reporter's quoted turn logs not independently checked (not in repo). Request is a new capability: verified no-op outcome + evidence validation + tests, gates unchanged. Not a contract-violation defect: current behavior matches its stated contract. Scope question (which editable steps besides implement) does not change class or whether work exists.",
       "step_runs": [
         "005b6cfadfe34bdcb40c2cadd490392e",
-        "a101af2e452c4b45a23245316399f2b2"
+        "a101af2e452c4b45a23245316399f2b2",
+        "1b96319afeb046ecb50433a29c37247d",
+        "605341b96671430585b4af675d7527dd",
+        "255960a1da24407b92a0159d87a4f30f",
+        "55fb08e66a334afaab61bc46655de8e2",
+        "244f4399d2fc4e548d94f92df812aac8",
+        "6ad09551e8804b79bcefbeeb44c2c59d"
       ],
-      "last_step_run": "15a805c1e39b42a2b63d1e9173e79494",
+      "last_step_run": "20d018027a7748fbaadf8dfabce7ed4f",
       "process_version": "fb2a527a5a27669940c6720149a88eb9470d4e032d1e18d0596d4a3426b5c9ca",
-      "next_step": "understand-problem",
+      "next_step": "planned",
       "research_carry": "- `cd /source && sed -n '1,80p' src/sofa/delivery.py; echo ---; sed -n '540,610p' src/sofa/implement.py; echo ---; sed -n '2160,2210p' src/sofa/implement.py` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from .decisions import offers, open_deci\n- `cd /source && grep -rn \"no edits\\|no-op\\|noop\\|acknowledg\\|already satisfied\\|already present\" src/sofa | head -60` -> src/sofa/report.py:77: (\"superseded\", (\"superseded\", \"already present\", \"already implemented\", \"already exists\", \"already at\", src/sofa/planning.py:1159: # Finish interrupted projections before acknowledging the ledger's publishing state. The close reason src/sofa/backup.py:31: \"\"\"Keep the source stopped until the off-instance receiver acknowledges its re-read digest.\"\"\" src/sofa/backup.py:37: rai",
       "dedupe": {
         "decision": "unique",
@@ -66,9 +68,181 @@
           "sofa-zt3wz7z5aidgsumc",
           "sofa-zx72oqbvfux2oeii"
         ]
-      }
+      },
+      "problem": "Implement step cannot say 'nothing to change'. Contract forces edits: src/sofa/delivery.py:49 'Return nonempty edits'. Shape check rejects empty list: src/sofa/implement.py:571-572 ValueError. Correct loop re-asks: src/sofa/implement.py:2183-2185, prose hint only, no accepted field. Head already carrying fix => only cosmetic reflow satisfies both gates. Observed: rework turns edit cosmetically. Expected: step advances with zero edits + runner-checked evidence that head satisfies linked criterion/finding.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Internal item. Project owns implement step contract and runner. Behaviour now forces cosmetic edits: src/sofa/delivery.py:49 demands nonempty edits, src/sofa/implement.py:571-572 rejects empty, src/sofa/implement.py:2181-2185 re-asks with prose hint only. Adding verified no-op outcome plus runner evidence check removes that defect. Gates stay unchanged. Scope question (which editable steps besides implement) is a design choice inside adopted scope, not new scope."
+      },
+      "design": "Verified no-op acknowledgement for implement only (decision sofa-gkeeeronkvmcm3tv). Design: allow edits=[] when the reply carries a per-criterion acknowledgement citing file:line evidence that the current head already satisfies the linked criterion or review finding; runner validates that evidence and advances without a commit. Rejected alternative: keep prose-only re-ask hint (src/sofa/implement.py:2183-2185) \u2014 no accepted field, no validation, forces cosmetic edit; also rejected: extend to protect-tests/refactoring/review-response (operator decision: implement only, keeps cost m). Components: src/sofa/delivery.py:49 implement contract gains the acknowledgement sentence (else contract stays untruthful); src/sofa/implement.py:541 validate_model_output accepts edits=[] plus noop block, still rejects empty edits without it; src/sofa/implement.py:2181-2185 apply_model_step validates the noop evidence via existing line_excerpt (src/sofa/implement.py:209) and citation_gaps (src/sofa/implement.py:1572), records impl[\"noop\"], returns check-build with no commit. Boundaries: no-op allowed only when impl[\"implement_head\"] already exists (a prior implement commit) \u2014 a first implement turn with empty edits still corrects, because accept needs base != head (src/sofa/delivery.py:557) and a no-op first turn would leave head == base; check-build, verify-done, review gates, protected-sensor rule and edit-scope rule unchanged (src/sofa/delivery.py:684-698, src/sofa/delivery.py:552-565). Evidence rule: each linked criterion/finding needs a citation whose path exists at head and whose cited line excerpt resolves; missing, unreadable or non-resolving evidence is a correction, never a pass. Protected-set conflict: tests/sofa/test_guard_case_pins_head_content.py:40 pins the old implement contract string byte-for-byte, so the contract change requires protect-tests to update that pin \u2014 implement must not edit it; the plan routes that guard edit to protect-tests. Unresolved: project build command is not in the checkout (only config/operator.example.yaml present); pyproject.toml is the only build evidence, so the configured build/test commands must come from the runner's profile.",
+      "assessment": {
+        "basis": "Confirmed in code: `src/sofa/delivery.py:49` implement contract says \"Return nonempty edits\"; `src/sofa/implement.py:571-572` raises ValueError(\"implement returned no edits\"); `src/sofa/implement.py:2181-2185` correct-loop re-asks on empty edits with prose hint only, no accepted field; `src/sofa/implement.py:582,2197` drive_by likewise requires nonempty edits. Grep for `no-op|noop|acknowledg|already satisfied|already present` over `src/sofa` finds only `src/sofa/report.py:77` close-reason words and `src/sofa/planning.py:1159` ledger text \u2014 no acknowledgement outcome for implement. Contract string pinned by `tests/sofa/test_guard_case_pins_head_content.py:40`. Reporter's quoted turn logs (cosmetic reflow edits) are not in repo \u2014 reported-only. Related open item `sofa-h22rbqp3fwbtsakk` already-addressed detection is review-finding pipeline, different component; not duplicate.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Which editable steps besides implement get the no-op outcome \u2014 implement only, or also protect-tests/refactoring/review-response steps? Implement-only keeps cost m; multi-step extends the contract to several components and raises the band to l.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit. No persistent format change. Only code paths. Records with an unused no-op field stay readable. No data restore. Residual: none found.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Stops forced cosmetic-edit turns. Wasted rounds across implement/rework. Budget and signal both wasted. Benefit exceeds measured floor ($0.046 median item, 694 items, 30-day window)."
+      },
+      "decision": {
+        "id": "sofa-gkeeeronkvmcm3tv",
+        "run": "4c46f43251ee457cb187260745afc148",
+        "owner": "vscode",
+        "question": "Which editable steps besides implement get the no-op outcome \u2014 implement only, or also protect-tests/refactoring/review-response steps? Implement-only keeps cost m; multi-step extends the contract to several components and raises the band to l.",
+        "deadline": "2026-12-24T12:19:03+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Implement only: implement already has the verified no-op/acknowledgement outcome; do not extend it to protect-tests, refactoring, or review-response steps. Keep cost band m.",
+        "at": "2026-12-17T12:23:55.147046+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-gkeeeronkvmcm3tv",
+          "run": "4c46f43251ee457cb187260745afc148",
+          "owner": "vscode",
+          "question": "Which editable steps besides implement get the no-op outcome \u2014 implement only, or also protect-tests/refactoring/review-response steps? Implement-only keeps cost m; multi-step extends the contract to several components and raises the band to l.",
+          "deadline": "2026-12-24T12:19:03+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Implement only: implement already has the verified no-op/acknowledgement outcome; do not extend it to protect-tests, refactoring, or review-response steps. Keep cost band m.",
+          "at": "2026-12-17T12:23:55.147046+00:00"
+        }
+      ],
+      "operator_answer": "Implement only: implement already has the verified no-op/acknowledgement outcome; do not extend it to protect-tests, refactoring, or review-response steps. Keep cost band m.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "python -m unittest tests.sofa.test_implement -k noop",
+          "expected": "empty edits + valid per-criterion evidence with a recorded implement_head advances to check-build, commits nothing, head unchanged, impl.noop recorded",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "python -m unittest tests.sofa.test_implement -k noop",
+          "expected": "empty edits with no noop block still returns implement with correction 'implement returned no edits'",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "python -m unittest tests.sofa.test_implement -k noop",
+          "expected": "noop evidence naming an absent path or a line excerpt not present at head is rejected with a correction naming the bad citation; no advance",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "python -m unittest tests.sofa.test_implement -k validate",
+          "expected": "validate_model_output accepts edits=[] only with a noop block covering each linked criterion; rejects noop without evidence and edits=[] without noop",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_guard_case_pins_head_content.py",
+          "check": "python -m unittest tests.sofa.test_guard_case_pins_head_content",
+          "expected": "implement contract states the verified no-op outcome and the pinned contract string matches the new sentence; test green after protect-tests updates the pin",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "python -m unittest tests.sofa.test_delivery",
+          "expected": "delivery gates unchanged: accept still requires base != head, proofs, verification and LGTM; a no-op first implement turn cannot reach accept",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m unittest discover -s tests",
+          "expected": "exit zero, full unfiltered suite, zero failures, no new compiler/analyzer/sanitizer diagnostic",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "Change implement contract at src/sofa/delivery.py:49. Add verified no-op sentence: edits may be empty when reply carries per-criterion acknowledgement with file:line evidence that head already satisfies linked criterion. Update pin at tests/sofa/test_guard_case_pins_head_content.py:40 to exact new sentence. One revision: either half alone is red. Pin edit authorized by C5; protect-tests ownership applies. Keep EDIT text byte-identical. No other contract change. After: pin test green; contract truthful; no cosmetic edit required.",
+          "key": "T1",
+          "title": "Contract sentence plus pinned guard",
+          "touchpoints": [
+            "src/sofa/delivery.py",
+            "tests/sofa/test_guard_case_pins_head_content.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C4"
+          ],
+          "depends_on": [],
+          "description": "src/sofa/implement.py:541 validate_model_output implement branch. Accept edits=[] only when out.noop is array covering each linked criterion with id, path, line, excerpt. Reject edits=[] without noop with existing message. Reject noop without evidence or unknown criterion id. Nonempty edits path unchanged. Add NoopValidationTests in tests/sofa/test_implement.py. After: C4 green; old empty-edit rejection still green.",
+          "key": "T2",
+          "title": "Accept noop block in validate_model_output",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "tests/sofa/test_implement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "src/sofa/implement.py:2181 implement branch. Empty edits require out.noop. Require impl.implement_head exists; first turn still corrects. Validate each path exists at head; excerpt resolves via line_excerpt at src/sofa/implement.py:209; absent citations via citation_gaps at src/sofa/implement.py:1572. Record impl.noop. Return check-build with no commit; head unchanged. Missing or bad evidence returns correct naming bad citation. Add C1-C3 tests in tests/sofa/test_implement.py. After: no-op advance works; empty without noop corrects; bad citation corrects; first-turn noop corrects.",
+          "key": "T3",
+          "title": "Runner validates noop evidence and advances",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "tests/sofa/test_implement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C6",
+            "C7"
+          ],
+          "depends_on": [
+            "T1",
+            "T3"
+          ],
+          "description": "Add regression in tests/sofa/test_delivery.py: no-op first implement turn cannot reach accept because base equals head. Accept still requires base != head, proofs, verification and LGTM at src/sofa/delivery.py:557. Do not weaken gates. Run C7 full unfiltered suite. After: C6 and C7 green.",
+          "key": "T4",
+          "title": "Gate regression and full suite",
+          "touchpoints": [
+            "tests/sofa/test_delivery.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ee7e52136c06b41f8783c0571303875a",
+        "sofa-39569da8d02d944b81441d6bbd56ef18",
+        "sofa-4b6ca5d9c6a288fc1840efc1ea8ec020",
+        "sofa-b4c185eebe62745b3920e399559d6d07"
+      ]
     }
   },
-  "master_sha256": "6de7e0050b17cb71c6a5736ed191080871d1bf2401863e1f5d83b74a33ac9bd7",
+  "master_sha256": "922e3186f299f8034cc775b518035de8d07f20c416fdb14bfee45a5d1bb80ead",
   "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }
