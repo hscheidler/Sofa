@@ -723,6 +723,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
     planning = bundle["step"] != "separate-defects"
     selector = {"step": bundle["step"]} if planning else {}
