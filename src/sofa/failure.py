@@ -159,6 +159,7 @@ _OUTPUT_CONTRACT_SIGNALS = (
     "non json response",
     "non-json response",
     "your last reply",
+    "expected list:",
     "cited path absent at base revision",
     "citation gate needs the base revision snapshot",
     "edit would overwrite",
