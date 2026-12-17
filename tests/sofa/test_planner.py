@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from diwan import Refused
+
 from sofa import project_planner
 from sofa.project_planner import classifier_op
 
@@ -26,6 +28,28 @@ class ClassifierOpTests(unittest.TestCase):
     def test_no_classifier_configured_leaves_the_op_unchanged(self):
         op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
+
+
+class SelectModelRefusalTests(unittest.TestCase):
+    """select_model driven directly: other suite callers patch it away, so the approved-slot contract had no sensor."""
+
+    def test_an_unapproved_slot_outside_the_pool_is_refused_by_name(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_deployments": {"a/x": {"deployment": "dep-a"}}}
+        with self.assertRaisesRegex(Refused, "classifier not in approved pool"):
+            project_planner.select_model(None, op, "z-ai/unapproved")
+
+    def test_a_missing_classifier_deployments_key_is_refused_the_same(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
+        with self.assertRaisesRegex(Refused, "classifier not in approved pool"):
+            project_planner.select_model(None, op, "z-ai/unapproved")
+
+    def test_an_approved_slot_rebases_the_gateway_and_carries_the_deployment(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017",
+              "classifier_deployments": {"z-ai/approved": "dep-1"}, "classifier_gateway": "https://gw"}
+        with patch.object(project_planner, "classifier_headers", lambda private: {"Authorization": "Bearer t"}):
+            got = project_planner.select_model(None, op, "z-ai/approved")
+        self.assertEqual((got["base"], got["model"], got["deployment"]), ("https://gw", "z-ai/approved", "dep-1"))
+        self.assertEqual(got["gateway_headers"], {"Authorization": "Bearer t"})
 
 
 class DeliveryModelDescriptorTests(unittest.TestCase):
