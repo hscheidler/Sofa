@@ -169,6 +169,12 @@ class TrackerTests(unittest.TestCase):
         self.tracker.memory_put("ledger-theory", "The ledger is append-only.", source=["sofa-1"])
         self.assertEqual(self.tracker.memory_get("ledger-theory")["text"], "The ledger is append-only.")
         self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["ledger-theory"])
+        # C4: the documented expiry contract still excludes string-dated notes
+        # by default and reaches them with include_expired=True.
+        self.tracker.memory_put("old-note", "Expired.", expires="2000-01-01T00:00:00Z")
+        self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["ledger-theory"])
+        self.assertEqual([m["key"] for m in self.tracker.memory_search(include_expired=True)],
+                         ["ledger-theory", "old-note"])
 
     def test_attachments_are_content_addressed(self):
         handle = self.tracker.attach(b"crash", "crash.log")
@@ -518,6 +524,40 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
+
+
+class MemoryExpiresTests(unittest.TestCase):
+    """Damaged or string-dated expires: a scan must continue and the contract must hold."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+        self.addCleanup(self.tmp.cleanup)
+
+    def _snapshot(self):
+        return {str(p): p.read_bytes() for p in sorted(self.tracker.root.rglob("*")) if p.is_file()}
+
+    def test_non_string_expires_does_not_abort_scan(self):
+        # C1: the bad note is skipped and every note sorted behind it stays reachable.
+        self.tracker.memory_put("aaa-bad-expiry", "Damaged front matter.", expires=1700000000)
+        self.tracker.memory_put("note-a", "First healthy note.")
+        self.tracker.memory_put("note-z", "Last healthy note.")
+        self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["note-a", "note-z"])
+
+    def test_memory_get_refuses_a_non_string_expires(self):
+        # memory_get was asked for that one note, so it keeps raising: the helper is wired there too.
+        self.tracker.memory_put("bad-by-key", "Damaged front matter.", expires=1700000000)
+        with self.assertRaises(IssueError):
+            self.tracker.memory_get("bad-by-key")
+
+    def test_memory_search_writes_nothing(self):
+        # C7: search reads front matter only; no memory/ or issues/ byte may move.
+        self.tracker.memory_put("ledger-theory", "The ledger is append-only.")
+        self.tracker.memory_put("old-note", "Expired.", expires="2000-01-01T00:00:00Z")
+        before = self._snapshot()
+        self.tracker.memory_search()
+        self.tracker.memory_search(include_expired=True)
+        self.assertEqual(self._snapshot(), before)
 
 
 if __name__ == "__main__":
