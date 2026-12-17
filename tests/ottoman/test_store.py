@@ -307,6 +307,82 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
 
 
+    def test_reconcile_is_clean_after_a_write(self):
+        # c6: the hash checks reconcile() is gaining must not manufacture a problem
+        # for a record the store itself wrote; create + update stays clean.
+        issue = self.tracker.create(title="t", body="b")
+        self.tracker.update(issue["id"], set={"priority": 1})
+        self.assertEqual(self.tracker.reconcile(), [])
+
+    def test_reconcile_reports_a_tampered_master_once_naming_the_iid(self):
+        # c8: hand-rewritten master bytes are reported exactly once, naming the
+        # iid, and a healthy neighbour record stays out of the report.
+        healthy = self.tracker.create(title="healthy")
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        master.write_text(master.read_text(encoding="utf-8") + "foreign edit\n",
+                          encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(issue["id"], problems[0])
+        self.assertIn("master hash mismatch", problems[0])
+        self.assertFalse(any(healthy["id"] in problem for problem in problems), problems)
+
+    def test_reconcile_reports_a_state_edit_via_the_recorded_state_hash(self):
+        # c9: an in-place state edit keeps the recorded keys, so only the newest
+        # history line's state_sha256 can expose it; the problem names the iid.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["labels"] = ["sneaky-edit"]
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any(issue["id"] in problem and "state hash mismatch" in problem
+                for problem in problems), problems)
+
+    def test_reconcile_exempts_a_legacy_record_without_recorded_hashes(self):
+        # c10: a record written before the hashes existed is exempt: reported as
+        # clean, never rewritten and never migrated by a reconcile() sweep.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state.pop("master_sha256", None)
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        rows = [json.loads(line) for line in history_path.read_text(encoding="utf-8").splitlines() if line]
+        for row in rows:
+            row.pop("master_sha256", None)
+            row.pop("state_sha256", None)
+        history_path.write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        before = (state_path.read_bytes(), history_path.read_bytes())
+        self.assertEqual(self.tracker.reconcile(), [])
+        self.assertEqual((state_path.read_bytes(), history_path.read_bytes()), before)
+
+    def test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail(self):
+        # c11: a missing or damaged history must come back as a clean report, not
+        # an OSError or ValueError escaping reconcile().
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.unlink()
+        self.assertEqual(self.tracker.reconcile(), [])
+        history_path.write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\n"
+            "not json at all\n", encoding="utf-8")
+        self.assertEqual(self.tracker.reconcile(), [])
+
+    def test_reconcile_reports_a_deleted_state_before_any_hash_check(self):
+        # c12: the missing-state branch keeps its precedence over the hash branch:
+        # a deleted state is named as missing, never as a hash mismatch.
+        issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertIn(f"missing state for {issue['id']}", problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
     def test_reconcile_imports_a_master_and_state_on_disk_only(self):
         issue = self.tracker.create(title="t", type="chore")
         (self.tracker.history_dir / f"{issue['id']}.jsonl").unlink()
