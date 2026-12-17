@@ -311,6 +311,18 @@ class Tracker:
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
+    def _recorded_events(self, iid):
+        """History rows a health sweep can read, or none when the log is absent or damaged.
+
+        reconcile() reports problems and keeps going, so a log it cannot read is not itself one of the drift
+        problems: the caller sees no rows, the sweep still names every other problem, and no OSError or
+        ValueError escapes to abort the report.
+        """
+        try:
+            return self.history(iid)
+        except (OSError, ValueError, UnicodeDecodeError):
+            return []
+
     def _records(self):
         for path in sorted(self.issues.glob("*.md")):
             front, body = _split_master(path.read_text(encoding="utf-8"))
@@ -554,7 +566,7 @@ class Tracker:
                 if self._master_path(iid).is_file():
                     problems.append(f"duplicate id {iid}: {path.name} claims it; "
                                     f"kept {self._master_path(iid).name}")
-                    if self._state_path(iid).is_file() and not self.history(iid):
+                    if self._state_path(iid).is_file() and not self._recorded_events(iid):
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
@@ -568,7 +580,7 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                if self.history(iid):
+                if self._recorded_events(iid):
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
@@ -583,7 +595,7 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif not self.history(iid):
+                elif not self._recorded_events(iid):
                     problem = self._adopt(iid)
                     if problem:
                         problems.append(problem)
@@ -636,12 +648,21 @@ class Tracker:
         return problems
 
     def _drift(self, iid, state, master_path):
-        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+        """Name a foreign master edit, a hand-edited state or a state rev with no history line behind it.
+
+        Every comparison reads the bytes on disk and reports the disagreement; none repairs it, because a
+        mismatch means a writer other than this store touched the record and overwriting either file would
+        destroy the evidence a person needs. The state file carries only the master hash it was written
+        against, so an in-place edit that keeps the recorded keys is exposed by the state_sha256 the newest
+        history line names. A record whose lines carry no hashes predates them: it is exempt, never reported,
+        rewritten or migrated.
+        """
         recorded = state.get("master_sha256")
         actual = _sha256(master_path.read_bytes())
         hash_changed = bool(recorded) and recorded != actual
-        history = self.history(iid)
-        last_rev = history[-1].get("rev") if history else None
+        history = self._recorded_events(iid)
+        newest = history[-1] if history and isinstance(history[-1], dict) else None
+        last_rev = newest.get("rev") if newest else None
         try:
             state_rev = int(state.get("rev"))
         except (TypeError, ValueError):
@@ -656,6 +677,11 @@ class Tracker:
                             f"recorded master_sha256")
         if rev_ahead:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
+        recorded_state = newest.get("state_sha256") if newest else None
+        state_path = self._state_path(iid)
+        if recorded_state and recorded_state != _sha256(state_path.read_bytes()):
+            problems.append(f"state hash mismatch for {iid}: {state_path.name} sha256 differs from the "
+                            f"state_sha256 recorded in the newest history line")
         return problems
 
     def _missing_pair(self, iid, path):
