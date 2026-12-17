@@ -27,7 +27,6 @@ from sofa.implement import CURSORS, MODEL, ORDER, OUT_QUEUE, VALIDATE_MODEL, VAL
 from sofa.profile import ROOT, load_profile
 
 DEFINITION_NAMES = ("ORDER", "VALIDATE_MODEL", "VALIDATE_STEPS")
-COLLECTION_CALLS = {"frozenset", "tuple", "set", "list"}
 
 
 def _profile():
@@ -44,43 +43,19 @@ def _module_source():
     return Path(implement_module.__file__).read_text(encoding="utf-8")
 
 
-def _top_level_assignments(tree):
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    yield target.id, node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            yield node.target.id, node.value
+def _step_names(p):
+    """Every step name the two contracted profile graphs declare."""
+    names = set()
+    for process in ("implement", "validate-and-merge"):
+        names.update(_graph_steps(p, process))
+    return names
 
 
-def _is_literal_step_collection(value, literal_names):
-    """True when the expression is a literal collection of step-name constants
-    (possibly via tuple/set/frozenset/list calls or a composition of literals)."""
-    strings = 0
-    for sub in ast.walk(value):
-        if isinstance(sub, ast.Constant):
-            if isinstance(sub.value, str):
-                strings += 1
-        elif isinstance(sub, (ast.Tuple, ast.List, ast.Set, ast.BinOp, ast.UnaryOp, ast.keyword)):
-            pass
-        elif isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) \
-                and sub.func.id in COLLECTION_CALLS:
-            pass
-        elif isinstance(sub, ast.Name) and sub.id in literal_names:
-            pass
-        else:
-            return False
-    return strings >= 2
-
-
-def _literal_definition_names(source):
-    """Module-level names whose definition is a literal step collection."""
-    literal = set()
-    for name, value in _top_level_assignments(ast.parse(source)):
-        if _is_literal_step_collection(value, literal):
-            literal.add(name)
-    return literal
+def _assignment_values(source):
+    """{top-level name: assigned expression} for every plain module assignment."""
+    return {target.id: node.value for node in ast.parse(source).body
+            if isinstance(node, ast.Assign)
+            for target in node.targets if isinstance(target, ast.Name)}
 
 
 def _guard_assertions():
@@ -104,47 +79,35 @@ def _guard_assertions():
 
 
 def _literal_free_expressions():
-    """No module-level assignment whose expression mentions a contracted
-    definition may also carry string constants.
+    """The contracted names whose assigned expression carries step-name string
+    literals.
 
-    A derived expression (a call over process_steps / graph parsing) has no
-    step-name string constants of its own; a literal step tuple or frozenset
-    reintroduced at module level is exactly such constants. Walked per
-    assignment so the verdict for one definition does not depend on the state
-    of the module's other values."""
-    source = _module_source()
-    assignments = {}
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    assignments[target.id] = node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            assignments[node.target.id] = node.value
-    bad, literal = [], set()
+    C6: ORDER, VALIDATE_MODEL and VALIDATE_STEPS must be derived expressions
+    over the profile graph. A derived definition reads a process name only
+    (frozenset(_graph_steps("validate-and-merge"))), never a step name; a
+    literal step tuple, set or composition reintroduced at module level is
+    exactly step-name constants in the assigned expression. Each name is
+    judged against the step names the profile itself declares, so the
+    detection cannot drift from the profile it protects."""
+    steps = _step_names(_profile())
+    values = _assignment_values(_module_source())
+    bad = []
     for name in DEFINITION_NAMES:
-        value = assignments.get(name)
-        # The step-name test, not "any string constant": a derived definition legitimately
-        # carries the process name it reads (frozenset(_graph_steps("validate-and-merge"))),
-        # while a literal step collection is two or more step-name constants. Judged per
-        # contracted name so a name defined over an earlier literal one is caught too.
-        if value is not None and _is_literal_step_collection(value, literal):
-            bad.append(name)
-            literal.add(name)
+        value = values.get(name)
+        assert value is not None, "contracted definition is missing: " + name
+        leaked = {sub.value for sub in ast.walk(value)
+                  if isinstance(sub, ast.Constant)
+                  and isinstance(sub.value, str)} & steps
+        if leaked:
+            bad.append(name + ": literal step names " + repr(sorted(leaked)))
     return bad
 
 
 def _literal_definition_guard():
-    """The C6 contract, kept on facts that hold when the implementation is
-    reverted: the module still imports, every contracted definition still
-    exists, the profile graph still loads, and no contracted definition is a
-    literal step collection. Never reads OUT_QUEUE, next_step or the derived
-    tuples, so the guard fails only when the literal-definition contract
-    itself is broken."""
+    """The C6 contract: every contracted definition is a derived expression
+    carrying no step-name literal of its own."""
     bad = _literal_free_expressions()
-    assert not bad, "literal step collection in contracted definition(s): " + ", ".join(bad)
-    _graph_steps(_profile(), "implement")
-    _graph_steps(_profile(), "validate-and-merge")
+    assert not bad, "literal step collection in contracted definition(s): " + "; ".join(bad)
 
 
 class DerivedStepOrderGuard(unittest.TestCase):
