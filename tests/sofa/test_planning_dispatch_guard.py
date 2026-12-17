@@ -29,7 +29,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 def _planning_source():
@@ -137,6 +137,30 @@ class DispatchShapeGuard(unittest.TestCase):
                 any(needle in line and helper.lineno <= number + 1 <= helper.end_lineno
                     for number, line in enumerate(lines)),
                 f"park/gate comment needle not inside _project_dispatch: {needle}")
+
+    def test_the_storage_caller_still_passes_all_seven_arguments_to_project(self):
+        # C6: storage.project_step keeps calling planning.project with all seven
+        # arguments positionally: (store, item, run, actor, trace, pin, output). The
+        # C4 case only assertIn's the source needle, which still passes when an
+        # argument is appended; this case pins the recorded call shape itself.
+        from sofa import storage
+        caller = Mock()
+        pin = {"step": "dedupe", "process": "internal-defect", "policy": {}}
+        out = {"decision": "unique"}
+        with patch("sofa.planning.project") as project:
+            storage.Store.project_step(caller, "item-1", "run-1", "actor", "trace-1", pin, out)
+        project.assert_called_once_with(caller, "item-1", "run-1", "actor", "trace-1", pin, out)
+
+    def test_the_conformance_patch_targets_resolve_at_their_promised_modules(self):
+        # C10: the sandboxes patch sofa.planning.park_failed (planning_conformance.py:189),
+        # sofa.planning.child_task and sofa.decisions.release_task (test_planning.py), and
+        # import sofa.planning.project (test_duplicate_chain.py). A symbol relocated out of
+        # its promised module stops resolving as a patch target and fails here.
+        from sofa import decisions, planning
+        for module, name in ((planning, "park_failed"), (planning, "child_task"),
+                             (planning, "project"), (decisions, "release_task")):
+            with patch.object(module, name):
+                pass
 
 
 if __name__ == "__main__":
