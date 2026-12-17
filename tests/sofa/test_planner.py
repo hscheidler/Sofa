@@ -34,7 +34,8 @@ class SelectModelRefusalTests(unittest.TestCase):
     """select_model driven directly: other suite callers patch it away, so the approved-slot contract had no sensor."""
 
     def test_an_unapproved_slot_outside_the_pool_is_refused_by_name(self):
-        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_deployments": {"a/x": {"deployment": "dep-a"}}}
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017",
+              "classifier_deployments": {"a/x": {"deployment": "dep-a"}}}
         with self.assertRaisesRegex(Refused, "classifier not in approved pool"):
             project_planner.select_model(None, op, "z-ai/unapproved")
 
@@ -50,6 +51,11 @@ class SelectModelRefusalTests(unittest.TestCase):
             got = project_planner.select_model(None, op, "z-ai/approved")
         self.assertEqual((got["base"], got["model"], got["deployment"]), ("https://gw", "z-ai/approved", "dep-1"))
         self.assertEqual(got["gateway_headers"], {"Authorization": "Bearer t"})
+
+    def test_no_slot_or_the_planner_slot_returns_the_op_unchanged(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
+        self.assertIs(project_planner.select_model(None, op, None), op)
+        self.assertIs(project_planner.select_model(None, op, op["model"]), op)
 
 
 class DeliveryModelDescriptorTests(unittest.TestCase):
