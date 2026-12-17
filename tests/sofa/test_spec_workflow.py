@@ -237,5 +237,126 @@ class SpecInitBindingTests(unittest.TestCase):
                     initialize_config(repo, "bogus")
 
 
+class SpecDesignGateTests(unittest.TestCase):
+    """C5-design-gate-holds guard: a settled gated step holds at human-gate.
+
+    project() runs against an in-memory item whose pin policy carries the
+    spec profile's approval_gates. At the protection base the settled design
+    advances straight to the next graph step (src/sofa/planning.py:783), so
+    this case fails there and passes once planning opens the hold decision.
+    """
+
+    def test_design_gate_holds(self):
+        """C5-design-gate-holds: a settled design under the spec pin gives
+        next_step human-gate, one hold decision with the design text as
+        question, resume classify (enhancement) / define-done
+        (incremental-design), revisit design, sofa:waiting and no
+        ready-for-implementation label; and design_revisions stays
+        runner-owned, so the hold gate's writeback never changes the next
+        step's planning-input digest."""
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from sofa.planning import RUNNER_OWNED, planning_input, project
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "ws"
+            (workspace / ".sofa").mkdir(parents=True)
+
+            class GateStore:
+                def __init__(self, item):
+                    self.item, self.workspace = item, workspace
+
+                def issue(self, iid):
+                    return self.item
+
+                def update(self, iid, **kwargs):
+                    if kwargs.get("metadata") is not None:
+                        self.item["metadata"] = kwargs["metadata"]
+                    add, remove = kwargs.get("add") or [], kwargs.get("remove") or []
+                    labels = [l for l in self.item.get("labels", []) if l not in remove]
+                    self.item["labels"] = labels + [l for l in add if l not in labels]
+
+            def make_item(step, queue, work_class):
+                return {
+                    "id": "sofa-test-design-gate", "title": "design hold gate",
+                    "description": "guard", "status": "in_progress",
+                    "assignee": "actor-1",
+                    "labels": ["sofa:step-pending", "sofa:q-" + queue,
+                               "sofa:next-" + step],
+                    "metadata": {"sofa": {
+                        "schema_version": 1, "work_class": work_class,
+                        "source": {"path": "TODO.md", "revision": "0" * 40,
+                                   "entry_sha256": "0" * 64},
+                        "next_step": step}},
+                }
+
+            gates = load_profile(name="spec")[0]["approval_gates"]
+
+            def settle(step, next_step, process, queue, work_class):
+                item = make_item(step, queue, work_class)
+                pin = {"step": step, "next": next_step, "queue": queue,
+                       "process": process, "version": "v1-guard",
+                       "policy": {"approval_gates": gates}}
+                design = "Hold until the operator approves this design."
+                with mock.patch("sofa.decisions.open_decision") as opener:
+                    project(GateStore(item), item["id"], "run-1", "actor-1",
+                            "trace-1", pin, {"design": design})
+                return item, design, opener
+
+            def find_revisit(node):
+                if isinstance(node, dict):
+                    if node.get("revisit") is not None:
+                        return node["revisit"]
+                    for value in node.values():
+                        hit = find_revisit(value)
+                        if hit is not None:
+                            return hit
+                elif isinstance(node, list):
+                    for value in node:
+                        hit = find_revisit(value)
+                        if hit is not None:
+                            return hit
+                return None
+
+            def revisit_recorded(m, call, step):
+                value = call.kwargs.get("revisit")
+                if value is None and len(call.args) > 7:
+                    value = call.args[7]
+                if isinstance(value, dict):
+                    value = value.get("revisit")
+                if not (isinstance(value, str) and value):
+                    value = next((v for v in list(call.kwargs.values())
+                                  + list(call.args[7:]) if v == step), None)
+                return value if isinstance(value, str) and value else find_revisit(m)
+
+            def assert_held(item, design, opener, resume, step):
+                m = item["metadata"]["sofa"]
+                self.assertEqual(m["next_step"], "human-gate")
+                self.assertIn("sofa:waiting", item["labels"])
+                self.assertFalse(any("ready-for-implementation" in label
+                                     for label in item["labels"]))
+                opener.assert_called_once()
+                call = opener.call_args
+                self.assertIn(design, call.args[3])
+                self.assertEqual(call.args[6], resume)
+                return revisit_recorded(m, call, step)
+
+            item, design, opener = settle("design", "classify", "enhancement",
+                                          "enhancements", "enhancement")
+            self.assertEqual(assert_held(item, design, opener, "classify",
+                                         "design"), "design")
+
+            item, design, opener = settle("incremental-design", "define-done",
+                                          "internal-defect", "defects", "defect")
+            assert_held(item, design, opener, "define-done", "incremental-design")
+
+        meta = {"source": {"path": "TODO.md", "revision": "0" * 40},
+                "design_revisions": {"design": "a" * 40}, "step_runs": ["t"]}
+        self.assertNotIn("design_revisions", planning_input(meta))
+        self.assertIn("design_revisions", RUNNER_OWNED)
+
+
 if __name__ == "__main__":
     unittest.main()
