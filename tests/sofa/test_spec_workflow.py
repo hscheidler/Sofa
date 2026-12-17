@@ -506,9 +506,9 @@ class ReviseActionTests(unittest.TestCase):
         after["metadata"]["sofa"]["next_step"] = "human-gate"
         open_decision(store, after, "run-2", "Tighten the design?", policy,
                       "ready-for-implementation", "classify")
-        after = store.issue(waiter)
         after["metadata"]["sofa"]["decision"]["revisit"] = "design"
         persist(store, after, add=["sofa:waiting"])
+        after = store.issue(waiter)
         gate2 = store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
 
         decide(store, waiter, gate2, "revise", "operator", "second")
