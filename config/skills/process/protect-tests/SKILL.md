@@ -45,13 +45,15 @@ configuration error.
    scratch copy, run the project's test command, and record whether a test
    failed. Revert it and confirm the tree is unchanged. Repeat for each
    touchpoint. This is the only temporary edit you make, and it is evidence,
-   not part of the change.
+   not part of the change. You do not need to copy exact implementation
+   preimages into the result: the runner proves each guard deterministically
+   by running its case against the implementation reverted to base and at
+   head (and may use an optional exact mutation only as a fast path).
 
 6. Add a guard for every unprotected touchpoint, and for every promised
    boundary the current set does not pin. Each guard must fail for the wrong
-   change you named, so run the proof in step 5 against it before you finish:
-   a guard that stays green through the wrong change guards nothing and is
-   not a guard.
+   change you named when the runner reverts the implementation, so the guard
+   should assert the required contract or behavior, not the current output.
    - assert the documented contract, the requirement, or a decision item
      never the behaviour the code produces now: a guard written from the
      current output is what lets a wrong change pass
@@ -85,9 +87,12 @@ configuration error.
 Return a structured result: verdict (protected, protected-after-additions,
 unprotected-with-reasons), per touchpoint the wrong change you named and
 whether an existing test failed for it, every test you added with the wrong
-change it catches and the criterion or promise it carries, the baseline state
-of the existing set, the touchpoints with no possible guard and what is
-missing at each, and the new items you filed with queue and link type. Report
+change it catches, and the criterion or promise it carries (guard:
+{criterion, path, case, wrong_change, evidence}; mutation is optional and
+only a fast path), the baseline state of the existing set, the touchpoints
+with no possible guard and what is missing at each, and the new items you
+filed with queue and link type. An optional {path,old,new} mutation is a fast
+path only; omit it when you cannot copy an exact preimage. Report
 coverage: which tests you ran and how many, which commands you ran, and what
 you could not reach. State the proof method you used, so a later round's
 verdict is comparable. Append the retrospective and hand-over block: the

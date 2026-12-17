@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "id": "sofa-aqbi2vqwqaqvsdn5",
+  "rev": 31,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:3"
+  ],
+  "updated": "2026-12-15T14:12:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "ce8be29614679d0aeb12e2a64077da763347634e",
+        "entry_sha256": "7efbcbc308bee84f074632cc1e31c8982ec2f16ae10dfc119d56042efad42a88"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-d4433eb7a7dbc72e1dd1fee9d242cce5",
+        "pull_request": 190,
+        "signature": "927cba643b7191b28e3710cc98a94e9d8a30915071ca99dec1b6470317d4cd6a",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/ottoman/store.py _split_master parser and its bulk readers (memory search/scan paths; reconcile() joins them in head at the new scan, ~store.py:510-520)"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Checked src/ottoman/store.py at revision ce8be29. _split_master store.py:45-52 raises IssueError on missing (lines 47-48) or unterminated (lines 50-51) front matter; yaml.safe_load error at :49 passes through uncaught. Bulk callers unguarded: _records store.py:264-266, memory_search store.py:428-431, reconcile store.py:456-466; _records at :415 and memory_get at :421-425 are single-note paths. reconcile store.py:456-507 already builds a problems list of strings and returns it, so the catch-and-report channel exists there. Non-list links: this revision uses `front.get(\"links\") or []` at store.py:391 and :395, no isinstance check, so reporter's silent-skip claim not reproduced here; PR head a044a633 absent (git cat-file failed earlier), unverifiable. tests/ottoman/test_store.py has no corrupt/malformed/front-matter test (grep for malformed|corrupt|IssueError hits only :10,:70,:107,:151); reconcile tests :171-371 cover id/state cases only. Operator answer settles policy: bulk readers catch-and-report corrupt note, continue scanning, non-list links named, memory_get may raise, test pins it.",
+      "step_runs": [
+        "44a90d8ccc1a43fe97c22139abe57de5",
+        "5e4089b590614fab94be97f0164dd92f",
+        "e540680996544207978536d6bd843ddb",
+        "436bc95f844644df92d08b8749ce3130",
+        "43a901340f6d4b409f0963c9bb2f81d0",
+        "6e4680f039ff464ea87d2932b9d28d88",
+        "721e4542d9dd467e942011cefc3478db",
+        "e2da8c401e914b00a346a310815ec78b",
+        "c3fe1f0165e14990a79e9fafeb949edb"
+      ],
+      "last_step_run": "c359f81263b24d8c816fe8a84f8a5dbd",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "decision": {
+        "id": "sofa-ighmdu5qu7wo3kta",
+        "run": "59ea144649df4b3fb7a396adb06b8431",
+        "owner": "vscode",
+        "question": "Ask owner which policy applies; meanwhile open src/ottoman/store.py:425-433 and :466 to list callers needing the chosen handling.",
+        "deadline": "2026-12-22T12:07:14+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Use one policy for bulk readers: catch-and-report the corrupt note as a named problem and keep scanning the remaining notes, matching reconcile's current behavior; a non-list links value is named, never silently skipped. Single-note memory_get may still raise. Pin the policy with a test.",
+        "at": "2026-12-15T12:16:22.128294+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-ighmdu5qu7wo3kta",
+          "run": "59ea144649df4b3fb7a396adb06b8431",
+          "owner": "vscode",
+          "question": "Ask owner which policy applies; meanwhile open src/ottoman/store.py:425-433 and :466 to list callers needing the chosen handling.",
+          "deadline": "2026-12-22T12:07:14+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Use one policy for bulk readers: catch-and-report the corrupt note as a named problem and keep scanning the remaining notes, matching reconcile's current behavior; a non-list links value is named, never silently skipped. Single-note memory_get may still raise. Pin the policy with a test.",
+          "at": "2026-12-15T12:16:22.128294+00:00"
+        }
+      ],
+      "operator_answer": "Use one policy for bulk readers: catch-and-report the corrupt note as a named problem and keep scanning the remaining notes, matching reconcile's current behavior; a non-list links value is named, never silently skipped. Single-note memory_get may still raise. Pin the policy with a test.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "> Candidates differ by corrupt-data path.\n> Item: memory note front matter + non-list links in memory bulk readers (memory_search, reconcile memory scan).\n> sofa-3myw6zsxzpgq56zp: reconcile issue-master read_text unguarded, `file:src/ottoman/store.py` first loop. Issue masters, not memory notes. Different fix site.\n> sofa-bd2tlm5okf3al2sp: canonical `.state.json` json.loads unguarded. State bytes, not notes.\n> sofa-ey6b3b3oqd6i3ywh: corrupt `history(iid)` log in issues loop. History, not notes.\n> sofa-66s4zyrdyuavd7x7: torn history tail append. Different file class.\n> sofa-oszn66nm3qj6ofzi / sofa-whop2bvmzs6loc4e: duplicate-park and state-keyed sweep. Different behavior.\n> sofa-dlr2g4hy4gusqyqs: launch reconcile of disk vs store; dangling memory links only. Broader, different root.\n> sofa-6hb6y7mfqkhnm4wq: Unicode round-trip. Unrelated.\n> Shared principle: report-and-continue. Separate components: issues/history/state vs memory notes. One fix does not resolve both.\n> Parser fact: `file:src/ottoman/store.py:45-52` raises IssueError. Bulk callers unguarded `file:src/ottoman/store.py:264-266`, `:428-431`, `:456-466`.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-5whtd6a2zavnihaa",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6764k5xc62aquuti",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-ckot64cxdsmzsvmi",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-dn3yub4frj4bex6m",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-ec5m3i2d55yszfhv",
+          "sofa-edf7zkyz3e3l2dsz",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-fgzpifs3edclmxbc",
+          "sofa-g6jxynblz6inobsk",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-im7ymlhzfrqb2pzs",
+          "sofa-iv3hglajp7mxylfj",
+          "sofa-jahcrdimdgs4rw5k",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-mlzbts3ak35nyz2v",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-mzbhyjvbvjvakaky",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-nqnxb2doox5y5uwq",
+          "sofa-omaer24plpef7iga",
+          "sofa-opzbazxh3uwrhlks",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-ot22qwcs5cnlbj2y",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-p5tvhau25kfnl2fg",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-q3escmd33ya4cgna",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qjdpdqyepkaw52f3",
+          "sofa-r2te5afinngtobey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rvblvfblqleheoyr",
+          "sofa-ryb333yz22or23mn",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tezg377ihoffdkrf",
+          "sofa-tl27nwrnv7kphjix",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-u6h34icpvbtxwxpx",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-uzki6545icvlhump",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-v6synokymga3jxen",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-whop2bvmzs6loc4e",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-xbbsuk4zkbkhew3h"
+        ]
+      },
+      "problem": "Observed: one hand-edited or externally corrupted memory note (bad front matter, or non-list links) makes a bulk memory scan raise mid-scan (memory_search) or abort the whole integrity report (reconcile). Expected: every bulk memory reader names the corrupt note as a problem and keeps scanning; a non-list links value is named, never silently skipped (operator answer, sofa-ighmdu5qu7wo3kta).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope. Bulk memory readers are this project's code. _split_master and the memory_search/reconcile scans live in src/ottoman/store.py. Item asks one corrupt-note policy for those readers. Operator already chose that policy. No other product owns this behaviour."
+      },
+      "design": "One corrupt-note policy in src/ottoman/store.py. New helper `_read_memory_note(path)` next to `_split_master` (store.py:45) returns `(note_or_None, problem_or_None)`. It wraps `path.read_text` + `_split_master` (store.py:45-52) and catches IssueError, OSError, UnicodeDecodeError, yaml.YAMLError; then rejects non-dict front matter and a `links` value that is present but not a list. Problem string stable prefix: `corrupt memory note <path.name>: <reason>`. `memory_search` (store.py:428-431) gains keyword `problems=None`; iterates every glob match, appends problem to `problems` when given else emits module `logging` warning, continues past bad notes, and only iterates links when the helper accepted a list. Return shape unchanged: list of dicts. `memory_get` (store.py:421-425) unchanged, still raises. This revision has no memory scan inside `reconcile` (store.py:456-507 loops only issues/*.md and *.state.json), so reconcile is not touched here; when the PR-head memory scan lands it passes reconcile's `problems` list into `memory_search(problems=problems)`. Non-list `links` in `_edge` (store.py:389-393) and `links()` stay as-is: single-record writer paths, out of scope. Rejected alternative: a guard inside reconcile()/PR-head scan only - divergent policy, leaves memory_search raising mid-scan, and duplicates the shared parser's job. Rejected alternative: make every reader fail fast - needs an operator decision that the approved answer (sofa-ighmdu5qu7wo3kta) already settled the other way. Boundaries: memory_search signature compatible (new keyword, default None); memory_get and all issue-master paths unchanged; no persistent format change; no new dependency; `_edge`/`links` link-write behaviour unchanged; existing test_store.py memory and reconcile tests must stay green.",
+      "assessment": {
+        "basis": "Checked at revision ce8be29. src/ottoman/store.py:45-52 _split_master raises IssueError on missing/unterminated front matter; yaml error at :49 passes through. memory_search store.py:428-431 calls _split_master unguarded, so one corrupt note aborts whole scan. reconcile store.py:456-507 builds problems list of strings, report channel exists. No corrupt/malformed test in tests/ottoman/test_store.py (grep hits only IssueError imports/raises at :10,:70,:107,:151). Reporter's silent non-list links skip is on PR head a044a633, not this revision; :391/:395 use `front.get(\"links\") or []` with no isinstance check, so skip claim not reproduced here. Source trust reported-only for that claim; my own checks confirmed the raise path and test gap. Severity minor per boundary rule: real defect, workaround (repair the note) exists, rare occurrence (needs hand-edit or external corruption), localized blast radius. Priority low: minor impact, secondary path, workaround exists; cheap low-risk change nudges up but minor/rare impact keeps it at low.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "low",
+        "question": ":null",
+        "reversibility": "readily-reversible",
+        "rollback": "Code-only change in store.py plus one test. Revert commit restores parse-or-raise behavior. No data written by the change; no consumers pinned beyond memory_search callers. Verified: change touches no persistent format.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "One corrupt-note policy for bulk memory readers. Bad note becomes named problem. Scan keeps going. Non-list links named, never silently skipped. Integrity report stops being partial. memory_get may still raise per operator answer sofa-ighmdu5qu7wo3kta."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store_new_case.py (to be added, protected; red now)",
+          "check": "python -m unittest tests.ottoman.test_store_new_case",
+          "expected": "memory_search with no problems kwarg: returns the good note and emits one logged warning naming the corrupt file; does not raise.",
+          "id": "c1-bulk-scan-continues",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store_new_case.py",
+          "check": "python -m unittest tests.ottoman.test_store_new_case",
+          "expected": "memory_search(problems=[]) appends exactly one string beginning 'corrupt memory note <name>:' per corrupt note; no exception.",
+          "id": "c2-problem-named",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store_new_case.py",
+          "check": "python -m unittest tests.ottoman.test_store_new_case",
+          "expected": "note whose front matter has links: 'a' (a string) is reported as a problem, not silently skipped; no iteration error.",
+          "id": "c3-non-list-links-named",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store_new_case.py",
+          "check": "python -m unittest tests.ottoman.test_store_new_case",
+          "expected": "memory_get on a corrupt note still raises IssueError (single-note fail-fast retained, operator answer sofa-ighmdu5qu7wo3kta).",
+          "id": "c4-memory-get-still-raises",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:155-158 test_memory",
+          "check": "python -m unittest tests.ottoman.test_store",
+          "expected": "Existing memory round-trip tests pass unchanged; memory_search return shape stays list of dicts with key/text/front fields.",
+          "id": "g1-existing-memory-tests",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/storage.py:341,346 -> memory_keys/memory_linked",
+          "check": "python -m unittest discover -s tests -p 'test_*.py'",
+          "expected": "Callers using memory_search() without kwargs keep working; keys/linked results unchanged on a clean store.",
+          "id": "g2-storage-consumers",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:176-181 test_reconcile_returns_a_list_of_strings",
+          "check": "python -m unittest tests.ottoman.test_store",
+          "expected": "reconcile() still returns list[str] on a clean store; no new exception path.",
+          "id": "g3-reconcile-contract",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml build/test commands",
+          "check": "ruff check . ; mypy src/sofa src/ottoman src/diwan ; full unittest suite",
+          "expected": "No new ruff E4/E9/F, mypy, or unittest failure on candidate revision vs ce8be29 baseline.",
+          "id": "g4-build-no-new-diagnostic",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-bulk-scan-continues",
+            "c2-problem-named",
+            "c3-non-list-links-named",
+            "g1-existing-memory-tests",
+            "g2-storage-consumers"
+          ],
+          "depends_on": [],
+          "description": "Add module helper `_read_memory_note(path)` next to `_split_master` (src/ottoman/store.py:45). Returns `(note_or_None, problem_or_None)`. Wraps `path.read_text(encoding='utf-8')` and `_split_master`; catches `IssueError`, `OSError`, `UnicodeDecodeError`, `yaml.YAMLError`; rejects non-dict front matter and a `links` present but not a list. Problem string fixed prefix `corrupt memory note <path.name>: <reason>`. Add module `logging` logger (store.py has none today). Rewrite `memory_search` (src/ottoman/store.py:428-433) with new keyword `problems=None`: iterate every glob match, on bad note append problem to `problems` when given else `logger.warning`, `continue`. Only iterate links when helper returned a list. Return shape unchanged: list of dicts with key/text/front. Do not touch `memory_get` (:421-425), `_edge` (:389-395), `links` (:385). Do not touch `reconcile` (:456-507): no memory scan at this revision. Add protected test file tests/ottoman/test_store_new_case.py covering: bad note skipped and one warning logged naming file (c1); `problems=[]` gets one `corrupt memory note ...:` string per bad note (c2); `links: 'a'` string reported, not skipped (c3). Invariants after: clean-store `memory_search()` output identical; src/sofa/storage.py:341,346 callers unchanged.",
+          "key": "t1",
+          "title": "Corrupt-note helper and catch-and-report memory_search",
+          "touchpoints": [
+            "src/ottoman/store.py:45-52 _split_master",
+            "src/ottoman/store.py:428-433 memory_search",
+            "src/ottoman/store.py:1-20 imports/logging",
+            "tests/ottoman/test_store_new_case.py (new, protected)",
+            "src/sofa/storage.py:341,346 callers"
+          ]
+        },
+        {
+          "criteria": [
+            "c4-memory-get-still-raises",
+            "g3-reconcile-contract",
+            "g4-build-no-new-diagnostic"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Append to tests/ottoman/test_store_new_case.py (same file as t1, hence ordered): `memory_get` on a corrupt note still raises `IssueError`. Run full suite with `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; confirm tests/ottoman/test_store.py:171-181 reconcile list[str] test green (g3) and clean-store memory test at :155-158 green. Run `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan` (config/process/process.sofa.yaml:339-341); no new diagnostics versus ce8be29 (g4). No production code change expected; if memory_get changed in t1, revert it here.",
+          "key": "t2",
+          "title": "Pin memory_get fail-fast and run full verification",
+          "touchpoints": [
+            "tests/ottoman/test_store_new_case.py (same file, protected)",
+            "tests/ottoman/test_store.py:155-158 memory tests",
+            "tests/ottoman/test_store.py:171-181 reconcile tests",
+            "config/process/process.sofa.yaml:339-341 build cmds"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-3a7fa06d80a234b5c1c9f800182359dc",
+        "sofa-a968579be5bc507f8da6fc199485d15b"
+      ]
+    }
+  },
+  "master_sha256": "faae27db871789e217c44413305a80ef82f3fb587f6182368ad796409c7b5039",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged"
+}
