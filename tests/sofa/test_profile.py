@@ -1006,6 +1006,54 @@ class ProfileTests(unittest.TestCase):
         source = (ROOT / "src" / "sofa" / "promote.py").read_text(encoding="utf-8")
         self.assertIn(needle, source)
 
+    def test_sofa_profile_declares_self_improvement_truthfully(self):
+        """c4-profile-graph: the self-improvement producer is truthful at
+        load. scan-retrospectives keeps mechanism compute with a runnable
+        command and its sensor contract (role sensor, requires
+        step_run_traces, writes_to internal-issues); the process graph
+        names both sensor steps, scan-retrospectives ->
+        compare-actual-to-estimate; generate-retrospectives stays declared
+        as a model step. Guards the wrong change of shipping a commandless
+        or model-flipped compute step, keeping the stale
+        generate-retrospectives graph, dropping compare-actual-to-estimate,
+        or deleting the declared generate-retrospectives step."""
+        p, _ = load_profile(name="sofa")
+        step = p["steps"]["scan-retrospectives"]
+        self.assertEqual(step["mechanism"], "compute")
+        self.assertEqual(step["role"], "sensor")
+        self.assertIn("step_run_traces", step["requires"])
+        self.assertEqual(step["writes_to"], "internal-issues")
+        command = step.get("command")
+        self.assertIn(type(command), (str, list))
+        self.assertTrue(command)
+        proc = next(item for item in p["processes"]
+                    if item["name"] == "self-improvement")
+        self.assertEqual([s.strip() for s in proc["graph"].split("->")],
+                         ["scan-retrospectives", "compare-actual-to-estimate"])
+        self.assertEqual(p["steps"]["generate-retrospectives"]["mechanism"],
+                         "model")
+
+    def test_sofa_profile_self_improvement_config_is_truthful(self):
+        """c7-config-truthful: the profile text matches the realised system.
+        The grants block carries network deny and no credentials for
+        scan-retrospectives and compare-actual-to-estimate; the absent
+        block no longer names scan-retrospectives among the unimplemented
+        compute steps, while the still-unimplemented scan-toolchain and
+        gather-statistics keep their truthful claim. Guards the wrong
+        change of dispatching a self-improvement compute step without a
+        grants entry, keeping the stale unimplemented claim, or erasing the
+        other producers' absence."""
+        p, _ = load_profile(name="sofa")
+        grants = p["grants"]
+        self.assertEqual(grants["scan-retrospectives"],
+                         {"network": "deny", "credentials": "none"})
+        self.assertEqual(grants["compare-actual-to-estimate"],
+                         {"network": "deny", "credentials": "none"})
+        absent = "\n".join(p["absent"])
+        self.assertNotIn("scan-retrospectives", absent)
+        self.assertIn("scan-toolchain", absent)
+        self.assertIn("gather-statistics", absent)
+
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
     """c7 guards: the local /models URL guard inside `model_inventory`.
