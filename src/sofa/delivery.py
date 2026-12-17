@@ -11,7 +11,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
-from . import finding_signature
+from .review import finding_signature
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
@@ -94,7 +94,10 @@ DELIVERY_CONTRACTS = {
                           "previous round did not report, and call that out as divergence. When that previous "
                           "finding carries no `cause` (a round stored before this field existed), re-state it "
                           "without a cause so the signature falls back to attribution, location and scenario "
-                          "and reproduces the stored signature.",
+                          "and reproduces the stored signature. When the change you demand is a guard, "
+                  "state it machine-readably: `demands_guard` names the guard case or criterion, and "
+                  "`guard` (or `mutation`) carries the exact {path, old, new} edit, so a demanded guard "
+                  "already live at head marks the finding addressed instead of costing another round.",
 }
 
 

@@ -76,13 +76,33 @@ class TestAlreadyAddressed(unittest.TestCase):
         guards = [{"criterion": "c5", "case": "test_provided_signature_beats_a_64_hex_cause",
                    "path": "tests/sofa/test_delivery.py",
                    "mutation": {"path": "src/sofa/delivery.py", "old": "x", "new": "y"}}]
-        demanded = finding(location="src/sofa/delivery.py:329-337",
+        # No explicit reviewer `open` here: mark_addressed_at_head never overwrites a reviewer's own
+        # open status (pinned by test_promote.py DemandTiedAlreadyAddressedTests), so the demanded
+        # finding carries the pre-mark un-statused shape instead of the helper's default `open`.
+        demanded = finding(location="src/sofa/delivery.py:329-337", demands_guard="c5",
+                           status="none",
                            scenario="the demanded precedence guard is already live at head",
                            expected="the finding lands in addressed, not open")
         marked = worker.mark_addressed_at_head(demanded, guards, "/unused", "HEAD0")
         self.assertEqual(finding_status(marked), "addressed")
         self.assertTrue(marked.get("deduped"))
         self.assertEqual(worker.route_review({"k": marked}, {"p": "LGTM"}), "accept")
+
+
+class TestRestatementDriftShapes(unittest.TestCase):
+    """c1 hardening: echo case drift and a line:column suffix still land on the stored identity."""
+
+    def test_an_upper_case_echo_lands_on_the_stored_lowercase_key(self):
+        stored = finding(cause="b" * 64)
+        echoed = finding(cause="B" * 64, location="src/sofa/delivery.py reworded at head")
+        self.assertEqual(review.finding_signature(echoed), "b" * 64)
+        self.assertEqual(review.finding_signature(echoed), review.finding_signature(stored))
+
+    def test_a_line_column_suffix_collapses_with_the_bare_line_form(self):
+        bare = finding(cause="copy the cause from previous findings", location="src/sofa/delivery.py:329")
+        column = finding(cause="copy the cause from previous findings",
+                         location="src/sofa/delivery.py:329:12")
+        self.assertEqual(review.finding_signature(column), review.finding_signature(bare))
 
 
 class TestDistinctDefects(unittest.TestCase):
