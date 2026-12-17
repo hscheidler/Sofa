@@ -538,5 +538,8 @@ class ReviewResumeAfterKill(unittest.TestCase):
                         for name, n in replayed.items():
                             totals[name] += n
                         self.assertEqual(sum(totals.values()), len(perspectives))
+                        Path("review-evidence.json").write_text(json.dumps(dict(
+                            kind="review-resume-replay", perspectives=perspectives,
+                            replayed=replayed, totals=totals)))
                 finally:
                     pass
