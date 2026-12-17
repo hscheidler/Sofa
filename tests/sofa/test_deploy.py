@@ -563,5 +563,164 @@ class StatusSelfDeployTests(unittest.TestCase):
                          "the self-deploy feature must not add a subcommand")
 
 
+def _request_deploy_body():
+    """The real controller.request_deploy, or None before the change lands.
+
+    Review 51731a1: no case executed the delegation body, so a renamed entry
+    lookup, a signature drift or a silently swallowed refusal survived every
+    guard. Cases arm the same way the safe-point switch does: a clear red
+    while the change is absent, never an escaping AttributeError.
+    """
+    try:
+        from sofa import controller as controller_module
+    except ImportError:
+        return None
+    return getattr(controller_module, "request_deploy", None)
+
+
+class RequestDeployDelegationTests(unittest.TestCase):
+    """C5 request leg: the real controller.request_deploy delegation body.
+
+    The safe point re-execs through this body, so the winning entry name, the
+    repo argument and the exact refusal are caller-visible contracts. A stub
+    deploy module stands in; the shipped module's own entry spelling is pinned
+    nowhere in the supplied records and stays filed
+    (unverified-real-request-wiring).
+    """
+
+    def _body(self):
+        body = _request_deploy_body()
+        self.assertIsNotNone(
+            body,
+            "controller.request_deploy must exist as the safe point's request leg")
+        return body
+
+    def test_request_deploy_entry_wins_and_receives_the_repo(self):
+        """C5: the real delegation resolves request_deploy first, with the repo."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        calls = []
+
+        class _Stub:
+            def request_deploy(self, repo):
+                calls.append(("request_deploy", repo))
+                return "re-executed"
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            self.assertEqual(body("REPO"), "re-executed",
+                             "the delegation must propagate the action's return")
+        self.assertEqual(calls, [("request_deploy", "REPO")],
+                         "the request_deploy entry point must win and receive the repo")
+
+    def test_request_entry_is_the_fallback(self):
+        """C5: without request_deploy the real delegation falls back to request."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        calls = []
+
+        class _Stub:
+            def request(self, repo):
+                calls.append(("request", repo))
+                return "re-executed"
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            self.assertEqual(body("REPO"), "re-executed")
+        self.assertEqual(calls, [("request", "REPO")],
+                         "the request entry point must be the fallback and receive the repo")
+
+    def test_without_any_entry_point_the_refusal_names_it(self):
+        """C5: a deploy module exposing neither entry is refused, message exact."""
+        from unittest import mock
+        from sofa import controller as controller_module
+
+        class _Stub:
+            pass
+
+        body = self._body()
+        with mock.patch.object(controller_module, "_deploy_module", lambda: _Stub()):
+            with self.assertRaises(controller_module.Refused) as caught:
+                body("REPO")
+        self.assertEqual(str(caught.exception), "deploy module has no request entry point",
+                         "the refusal must name the missing entry point exactly")
+
+
+class StatusFaultTests(unittest.TestCase):
+    """Promised status fault branches the current set did not pin (be64cd5d).
+
+    Status is what an operator runs on an already broken project, so each
+    documented degrade branch is a contract: a faulting deploy probe leaves
+    the six-key all-None block, an unresolvable state path is no evidence of
+    a launch, and a faulting state_dir degrades the transcript paths instead
+    of aborting the report. A missing entry point reads None, never
+    AttributeError.
+    """
+
+    def test_self_deploy_probe_fault_leaves_the_six_key_block(self):
+        """C4: a faulting deploy probe still reports all six keys as None."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        probe = getattr(controller_module, "_self_deploy_status", None)
+        self.assertIsNotNone(probe, "the C4 self_deploy status probe must exist")
+
+        def boom(name):
+            raise ValueError("probe fault")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(controller_module, "_deploy_entry", boom):
+                block = probe(Path(tmp))
+        self.assertIsInstance(block, dict)
+        for key in ("after_merges", "pending_merges", "installed_revision",
+                    "deployed_revision", "target_revision", "state"):
+            self.assertIsNone(block[key],
+                              f"a probe fault must leave {key} None, not abort the report")
+
+    def test_launching_with_an_unresolvable_state_path_is_false(self):
+        """C4: an unresolvable state path is no evidence of a launch in progress."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        launching = getattr(controller_module, "launching", None)
+        self.assertIsNotNone(launching, "controller.launching must exist")
+
+        def unresolvable(repo):
+            raise ValueError("state path unresolvable")
+
+        with mock.patch.object(controller_module, "state_dir", unresolvable):
+            self.assertFalse(launching("REPO"),
+                             "a faulting state_dir must read as no launch in progress")
+
+    def test_diagnostics_degrades_transcript_paths_when_state_dir_faults(self):
+        """C4: a faulting state_dir degrades to the default paths, never aborts."""
+        from unittest import mock
+        from sofa import controller as controller_module
+        diagnostics = getattr(controller_module, "diagnostics", None)
+        self.assertIsNotNone(diagnostics, "controller.diagnostics must exist")
+
+        def unresolvable(repo):
+            raise ValueError("state path unresolvable")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(controller_module, "state_dir", unresolvable), \
+                    mock.patch.object(controller_module, "project_store",
+                                      lambda *args, **kwargs: None):
+                result = diagnostics(repo, {"PATH": os.environ.get("PATH", "")},
+                                     repo / ".sofa" / "project.json", None)
+        logdir = repo / ".sofa" / "logs"
+        self.assertEqual(result["log"], str(logdir / "controller.log"),
+                         "the fault must degrade to the default controller log path")
+        self.assertIsInstance(result.get("self_deploy"), dict,
+                              "the report must still carry the self_deploy block")
+
+    def test_missing_entry_point_reads_none_not_attribute_error(self):
+        """C5: a missing deploy entry point reads None from the real lookup."""
+        from sofa import controller as controller_module
+        entry = getattr(controller_module, "_deploy_entry", None)
+        self.assertIsNotNone(entry, "the _deploy_entry lookup must exist")
+        self.assertIsNone(entry("no_such_entry_point"),
+                          "a missing entry point must read None, never raise")
+
+
 if __name__ == "__main__":
     unittest.main()
