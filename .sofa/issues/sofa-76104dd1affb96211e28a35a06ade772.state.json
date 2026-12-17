@@ -1,19 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-76104dd1affb96211e28a35a06ade772",
-  "rev": 116,
+  "rev": 118,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-76104dd1affb96211e28a35a06ade772",
-    "sofa:deferred:implement.protect-tests:4",
-    "sofa:deferred:implement.verify-done:1",
-    "sofa:deferred:implement.verify-quality:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T02:21:07Z",
+  "updated": "2026-12-17T04:58:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +77,7 @@
         "src/sofa/promote.py:554-562",
         "tests/sofa/test_promote.py (new RefreshMainTests)"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "a8cf7184083e48dc894b5e731750ed36",
       "approval_required": true,
       "decision": {
@@ -110,7 +108,7 @@
           "at": "2026-12-13T09:43:57.413350+00:00"
         }
       ],
-      "operator_answer": "Approved: reversible with a verified rollback (revert the commit; git checkout restores the files; no migration or snapshot restore needed). Proceed with implementation.",
+      "operator_answer": "Approved: reversible with a verified rollback (revert the commit; git checkout restores the files; no migration or snapshot restore needed). Proceed with implementation.\n\nOperator update 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved.",
       "impl": {
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-76104dd1affb96211e28a35a06ade772",
@@ -1880,8 +1878,8 @@
           }
         ],
         "implement_head": "fd02cf03a18609ee2ef6c47f967e211e1e6c02ce",
-        "corrections": 5,
-        "referee_rounds": 2,
+        "corrections": 0,
+        "referee_rounds": 0,
         "referee_history": [
           {
             "round": 1,
@@ -1948,19 +1946,6 @@
             "head_excerpt": "1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import hashlib\n11: import importlib\n12: import json\n13: import re\n14: import shutil\n15: import tempfile\n16: import time\n17: from pathlib import Path\n18: from urllib.error import HTTPError\n19: \n20: from .delivery import review_result"
           }
         ],
-        "guard_proof_carry": {
-          "head": "fd02cf03a18609ee2ef6c47f967e211e1e6c02ce",
-          "digest": "6999d9f1c005532c046b9355f7fd30c4e75ad5144142236f49f9c6c5a4893ebc",
-          "proofs": [
-            {
-              "criterion": "C10",
-              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-              "path": "src/sofa/promote.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            }
-          ]
-        },
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -3061,7 +3046,6 @@
           "rejected_head": "616b5cf31880413ae4104a95c0acbacdf1fbdbe8"
         }
       },
-      "park_reason": "Correction limit 4 reached: criterion C7 has no executed guard proof | criterion C9 has no executed guard proof | stale guard proof: C7 (tests.sofa.test_promote.RefreshMainTests.test_a_store_only_local_commit_is_synced_once_then_fast_forwarded, src/sofa/promote.py) at head fd02cf03a18609ee2ef6c47f967e211e1e6c02ce: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn),  | C7 (tests.sofa.test_promote.RefreshMainTests.test_a_non_store_local_commit_keeps_the_failure_and_skips_sync, src/sofa/promote.py) at head fd02cf03a18609ee2ef6c47f967e211e1e6c02ce: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn),  | and 2 more stale guard(s)",
       "remediation": {
         "actions": [
           "referee"
@@ -3072,5 +3056,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v -> green before; after: ff-only refusal with store-only local commits triggers one sync/rebase retry and push; non-store local commits keep merge.main_refresh_failed log and return\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes before and after, no new failure, no skipped acceptance test\ncd /source && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> exit zero before and after, no new ruff/mypy diagnostic in changed files",
   "master_sha256": "f6fbe509c2a11115fc81ae286fc1b55c9b80ce612c41e34738e7dff899c0ab4c",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 1; no retry charged\nOperator remediation 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved."
 }

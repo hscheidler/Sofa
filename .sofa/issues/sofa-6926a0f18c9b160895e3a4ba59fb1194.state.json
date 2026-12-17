@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-6926a0f18c9b160895e3a4ba59fb1194",
-  "rev": 69,
+  "rev": 71,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6926a0f18c9b160895e3a4ba59fb1194",
-    "sofa:deferred:implement.protect-tests:7",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T02:21:05Z",
+  "updated": "2026-12-17T04:58:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,9 +67,11 @@
         "config/process/process.sofa.yaml",
         "src/sofa/project_planner.py",
         "tests/sofa/test_derived_step_order.py",
-        "tests/sofa/test_profile.py"
+        "tests/sofa/test_profile.py",
+        "src/sofa/profile.py",
+        "config/process/process.mvp.yaml"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "bccd01678fd64f28ba83be0cf44d92d2",
       "approval_required": false,
       "impl": {
@@ -1218,7 +1220,7 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "verify-done failed: C2 fail: Bound check grep -rn planning_order src config tests not executed by runner \u2014 no result supplied. Outcome decided from supplied workspace content: token persists at head, so grep exits 0 with hits, not exit 1/zero. Proven hits: tests/sofa/test_profile.py \u2014 docstring 'scheduling.planning_order' in ProfileTests.test_planning_order_absent_stays_legal; code in test_planning_order_rejects_invalid_values (p['scheduling'].get('planning_order'), ['planning_order']=order, pop('planning_order',None)). Hea",
         "guard_pending": "unit-tests: ERROR: test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order (tests.sofa.test_derived_step_order.DerivedStepOrderTest.test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order) | AttributeError: module 'sofa.project_planner' has no attribute 'process_steps' | FAIL: test_no_planning_order_key_anywhere_in_src_config_tests (tests.sofa.test_derived_step_order.",
         "pending_guard_cases": [
@@ -1252,7 +1254,7 @@
           }
         ],
         "implement_head": "4b791deefc952acf244c3cedb5722e537ad080b6",
-        "referee_rounds": 2,
+        "referee_rounds": 0,
         "referee_history": [
           {
             "round": 1,
@@ -1295,26 +1297,6 @@
           }
         ],
         "guard_rejections": [],
-        "guard_proof_carry": {
-          "head": "4b791deefc952acf244c3cedb5722e537ad080b6",
-          "digest": "c755ef686f148a1ac08ff4abd06cd88da2740c5ec369fa58dc6ed88db11c17a6",
-          "proofs": [
-            {
-              "criterion": "C1",
-              "case": "tests.sofa.test_derived_step_order.SyntheticGraphStepOrderTests.test_synthetic_profile_steps_emits_appended_validate_and_merge_step_with_graph_default_next",
-              "path": "src/sofa/project_planner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            },
-            {
-              "criterion": "C2",
-              "case": "tests.sofa.test_derived_step_order.SchedulingSourceTextTests.test_scheduling_block_carries_no_planning_order_key",
-              "path": "config/process/process.sofa.yaml",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            }
-          ]
-        },
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -1375,10 +1357,10 @@
         ],
         "last": "referee"
       },
-      "park_reason": "referee: C2 grep is repo-wide; task scope is sofa-only. Evidence: config/process/process.mvp.yaml still declares scheduling.planning_order (untouched, not a touchpoint). src/sofa/profile.py still holds the planning_order validation rule (untouched, not a touchpoint). Kept tests tests/sofa/test_profile.py test_planning_order_absent_stays_legal and test_planning_order_rejects_invalid_values pin that rule and contain the token in names, docstrings and code. Supplied design promise: mvp keeps key \u2014 deliberate divergence per routing. Satisfying the grep therefore requires deleting mvp's declared key, the profile.py validation rule and the two pinning tests. That path weakens a validation guard for a still-declared feature and contradicts the supplied design promise, so the referee must not grant it. Only safe remedy: rewrite C2 scoped to config/process/process.sofa.yaml:415-421, matching the shipped SchedulingSourceTextTests guard in tests/sofa/test_derived_step_order.py (mutation proof pass). Criterion rewrite is an operator/criteria-owner decision; referee cannot invent or alter criteria. Round-1 exception (tests/sofa/test_profile.py) was acted on correctly; residual hits lie outside that grant. | Operator: rewrite criterion C2 of task sofa-6926a0f18c9b160895e3a4ba59fb1194 to grep only config/process/process.sofa.yaml \u2014 matching the shipped SchedulingSourceTextTests guard \u2014 then resume implement; do not delete the planning_order validation rule in src/sofa/profile.py, the key in config/process/process.mvp.yaml, or their pinning tests."
+      "operator_answer": "Operator update 2026-12-17: operator allows the profile/test changes: src/sofa/profile.py and config/process/process.mvp.yaml are added to permitted touchpoints. C2 repo-wide grep stands: protect-tests should update the pinning tests in tests/sofa/test_profile.py, then implement removes planning_order from the mvp schedule and the profile validation rule."
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_derived_step_order -> synthetic profile with an extra validate-and-merge step: project_planner.steps() emits it and its default next follows the graph; no Python constant edited\ngrep exit status and hit count -> exit 1, zero hits; scheduling block config/process/process.sofa.yaml:415-421 has no planning_order",
   "master_sha256": "ad9c6a7ab8e4a2c21bbd20b6ecaba90053f36448c12fb70d6efe5a727848ca0c",
-  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 5; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 7; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 5; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 7; no retry charged\nOperator remediation 2026-12-17: operator allows the profile/test changes: src/sofa/profile.py and config/process/process.mvp.yaml are added to permitted touchpoints. C2 repo-wide grep stands: protect-tests should update the pinning tests in tests/sofa/test_profile.py, then implement removes planning_order from the mvp schedule and the profile validation rule."
 }
