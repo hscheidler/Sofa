@@ -152,23 +152,20 @@ class ReviewResumeEvidenceGuard(unittest.TestCase):
         method = method_node(TESTS / DELIVERY, "ReviewResumeAfterKill",
                              "test_killed_review_child_replays_only_unsettled_perspectives")
         self.assertIsNotNone(method, "the review-resume case must stay registered in the fixture")
+        # The record is write_text's argument, never the receiver: the receiver is Path("review-evidence.json")
+        # and its own argument is only the file name. The record lives in the argument's subtree.
+        shapes = []
         for w in (node for node in ast.walk(method)
                   if isinstance(node, ast.Call) and call_name(node) == "write_text"):
             if not (isinstance(w.func, ast.Attribute) and isinstance(w.func.value, ast.Call)
                     and w.args):
                 continue
-            dump = w.args[0]
-            if call_name(dump) != "dumps" or not dump.args:
-                continue
-            record = dump.args[0]
-            if not (isinstance(record, ast.Call) and call_name(record) == "dict"):
-                continue
-            self.assertEqual({k.arg for k in record.keywords if k.arg},
-                             {"kind", "perspectives", "replayed", "totals"},
-                             "review-evidence.json must carry exactly kind, perspectives, replayed, totals")
-            break
-        else:
-            self.fail("the review-resume drill must write review-evidence.json as a dict record")
+            for inner in ast.walk(w.args[0]):
+                if isinstance(inner, ast.Call) and call_name(inner) == "dict":
+                    shapes.append({k.arg for k in inner.keywords if k.arg})
+        self.assertTrue(shapes, "the review-resume drill must write review-evidence.json as a dict record")
+        self.assertIn({"kind", "perspectives", "replayed", "totals"}, shapes,
+                      "review-evidence.json must carry exactly kind, perspectives, replayed, totals")
 
     def test_the_drill_evidence_prefix_contract_covers_the_review_interrupt_pattern(self):
         text = (TESTS / "m12_sandbox.py").read_text(encoding="utf-8")
