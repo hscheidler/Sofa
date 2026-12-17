@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-a1bf6eb23563749229dacfb2f5c54670",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-a1bf6eb23563749229dacfb2f5c54670",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-17T02:21:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6415afa73fb8461295565d05e0a32468",
+      "parent": "sofa-gmn5kfsdmc4tf6be",
+      "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "./source src/sofa/project_config.py:149-179 write_json/write_jsonl no flush, no os.fsync; gap 1 states detection relied on reading source. No activity/metric at these sites. ./source src/sofa/activity.py:18-25 activity() is the existing event sink; cost one stderr line per config write.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Remove the activity call from write_json/write_jsonl; no data or format change to revert.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "next config-write crash leaves a recorded fsync/rename order, so the cause is read from system output, not the source."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_config.py:149-179 and tests/sofa/test_project_config_write_order.py",
+          "check": "Run a unit test that spies os.fsync and os.replace, calls sofa.project_config.write_json on a target in a temporary directory, and captures the sofa activity stderr stream.",
+          "expected": "Exactly one JSON event line with event 'config.write' is emitted, carrying the target path and the field durable=true, and its position follows the fsync of the temp file and the replace of the target.",
+          "id": "c1-order-recorded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_write_order.py",
+          "check": "Run the same test with the os.fsync spy raising OSError.",
+          "expected": "write_json raises OSError (no success record emitted), and the target still holds the previous content or is absent, with the temp file removed.",
+          "id": "c2-failure-visible",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-gmn5kfsdmc4tf6be",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "6415afa73fb8461295565d05e0a32468",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Run a unit test that spies os.fsync and os.replace, calls sofa.project_config.write_json on a target in a temporary directory, and captures the sofa activity stderr stream. -> Exactly one JSON event line with event 'config.write' is emitted, carrying the target path and the field durable=true, and its position follows the fsync of the temp file and the replace of the target.\nRun the same test with the os.fsync spy raising OSError. -> write_json raises OSError (no success record emitted), and the target still holds the previous content or is absent, with the temp file removed.",
+  "master_sha256": "a8176a5d26b846afa4f251056f55d4202160c25056ba83ac5d880c88a7220ab5"
+}

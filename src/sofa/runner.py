@@ -1,6 +1,7 @@
 """M1.2 one-step coordinator. No live provider, store or credential defaults."""
 
 import hashlib
+import inspect
 import json
 import re
 import subprocess
@@ -55,29 +56,14 @@ def _enum_sentinel(allowed):
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+    """Normalize the non-load-bearing retrospective and hand-over blocks.
 
-    A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
-    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
-    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
+    These blocks are bookkeeping, not the step's load-bearing answer: a missing, malformed, nested or
+    blank field must never fail a step and discard otherwise-good work. Free text is flattened to one
+    string or replaced with 'none'; an off-contract enum is coerced to its unknown-safe member.
+    """
     for name, fields in REPORT_CONTRACT.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            raise ValueError(f"incomplete {name}: expected an object")
-        for key, allowed in fields.items():
-            field = block.get(key)
-            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
-                try:
-                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
-                    # a missing or non-container value stay strict.
-                    block[key] = field = structured_text(field, f"{name}.{key}")
-                except Refused:
-                    field = None
-            if not isinstance(field, str):
-                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and field not in allowed:
-                block[key] = _enum_sentinel(allowed)
+        value[name] = _report_block(value.get(name), fields)
 
 
 def _report_note():
@@ -105,6 +91,17 @@ def reserve_classes(settings, rates):
     return {name: {"tokens": count << 20,
                    "usd": float((Decimal(count << 20) * dearest * 10**6).to_integral_value(ROUND_CEILING)) / 10**6}
             for name, count in (("minimal", 1), ("standard", 2), ("generous", 3))}
+
+
+def stall_seconds(settings):
+    """The stall window in seconds, or None when the operator left `stall_timeout` unset.
+
+    Null or absent disables both the stall and the deadline alarm. It must ship None, never 0: a zero window
+    would read as an immediate stall and fire the alarm on every poll.
+    """
+    from .operator import duration
+    value = settings.get("stall_timeout")
+    return None if value is None else duration(value)
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
@@ -187,7 +184,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",
             "source_file": src.get("file"),
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
-                "stall_seconds": duration(settings["stall_timeout"]),
+                "stall_seconds": stall_seconds(settings),
                 "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
                                      for k, v in p["steps"].items()},
                 "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
@@ -199,8 +196,10 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "severity": {v["name"]: v["effect"] for v in load_yaml(vocab["severity"])["levels"]},
                        "class_queues": next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake"),
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
-                                       if q["name"] in PLANNING_PROCESSES},
+                                       if q["name"] in PLANNING_PROCESSES
+                                       and isinstance(q.get("in"), str)},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
@@ -271,8 +270,11 @@ def answer_schema(bundle):
     # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
     indirect = {**assessment, "properties": {**assessment["properties"],
                                              "impact": {"type": "string", "enum": ["indirect"]}}}
+    # A criterion may carry the revision its check was pinned to. The premise is optional: a criterion about
+    # candidate-tree state pins nothing, so omitting the field must stay a valid answer.
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
-                     "check": string, "expected": string, "artifact": string})
+                     "check": string, "expected": string, "artifact": string, "revision": string},
+                    optional=("revision",))
     task = obj({"key": string, "title": string, "description": string,
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
@@ -300,17 +302,46 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
+                           "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
         "classify-indirect": {"assessment": indirect},
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
         "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "review-file-memory": {
+            "promotions": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "observations": {"type": "array", "items": string}})},
+            "stale": {"type": "array", "items": string},
+            "evidence": string},
+        "review-low-value-candidates": {
+            "groups": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "candidates": {"type": "array", "items": string}})},
+            "evidence": string},
+        "risk-audit": {
+            "change_risk": {"type": "string", "enum": ["low", "medium", "high", "extreme"]},
+            "perspectives": {"type": "array", "items": string},
+            "reviewers": {"type": "integer"},
+            "rationale": string, "evidence": string},
         "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
-    return obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    # The common report blocks are wanted but non-load-bearing, so they are properties rather than
+    # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
+    reports = tuple(fields)
+    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
+                 optional=reports)
+    if bundle.get("step") == "implement":
+        # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
+        # the runner before they count. Omit it when none are fixed.
+        edit = obj({"path": string, "old": string, "new": string})
+        schema["properties"]["drive_by"] = {"type": "array", "items": obj(
+            {"observation": string, "edits": {"type": "array", "items": edit}})}
+    return schema
 
 
 def classification_schema(bundle):  # backwards-compatible name
@@ -359,28 +390,109 @@ def result(text, bundle):
     return value
 
 
-def validate_step(pin, item, bundle, context, text):
+def _tree_checked_output(checked, pin, item, value, context, tree):
+    """The one call shape `validate_step` uses: hand the snapshot tree to `checked_output`.
+
+    Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
+    does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
+    not established here: an undeclared keyword raises TypeError, which is not the ValueError the corrective
+    loop re-asks, so every research planning step would fail the moment a snapshot is mounted. Caller
+    compatibility is validate_step's `tree=None` default and is documented there, never on this branch.
+    """
+    try:
+        parameters = dict(inspect.signature(checked).parameters)
+    except (TypeError, ValueError):
+        parameters = {}
+    forwards = "tree" in parameters or any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
+    if forwards:
+        return checked(pin, item, value, context, tree=tree)
+    return checked(pin, item, value, context)
+
+
+def citation_refusal(value, tree):
+    """The first citation the base-revision snapshot refutes, or "" when every one resolves.
+
+    Both production call sites arm this one gate, so the snapshot binding has a single shape: only the
+    step's own keys are scanned, and the retrospective and hand-over blocks are skipped because they are
+    bookkeeping and may cite lines this very change adds.
+    """
+    from .citations import resolve
+    return resolve(tree, encode({key: field for key, field in value.items()
+                                 if key not in REPORT_CONTRACT}))
+
+
+# Steps whose declared answer surface is a list of edits: the implement step and the merge-conflict resolver.
+# An answer here describes the change, not the base revision, so its new files are named by the change itself
+# and the citation scan belongs to its own contract. Naming the step is what keeps a planning reply that
+# happens to carry an `edits` field on the scanned side: only a step in this set is ever exempt.
+EDIT_SURFACE = frozenset({"implement", "merge-conflict"})
+
+
+def _edit_surface(value):
+    """True when the answer carries the declared edits surface: path/old/new string mappings."""
+    edits = value.get("edits")
+    return isinstance(edits, list) and all(
+        isinstance(edit, dict) and all(isinstance(edit.get(key), str) for key in ("path", "old", "new"))
+        for edit in edits)
+
+
+def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
     (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
     ValueError so the research loop re-asks it in-context instead of failing the step.
+
+    `tree` keeps a None default: a caller passing the five original arguments stays green
+    (tests/sofa/test_runner.py:1028-1029, tests/sofa/test_planning.py:57,
+    tests/sofa/test_output_contract.py:46-52), and `_tree_checked_output` decides whether the callee accepts
+    the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
+        # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
+        # contract does not scan citations would otherwise settle a claim the base revision refutes.
+        # Only a step whose declared surface is edits is exempt: its paths name the files the change adds,
+        # so scanning them would refuse every new file and re-ask until the allowance ran out. The
+        # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
+        # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
+        # base-revision fact and is scanned.
+        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+            refusal = citation_refusal(value, tree)
+            if refusal:
+                raise ValueError(refusal)
         try:
-            return checked_output(pin, item, value, context)
+            return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
             raise ValueError(str(exc)) from exc
     return value
 
 
 def _report_block(block, fields):
-    """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
+    """The single per-field shape rule for the common blocks: soft and never refusing.
+
+    Blank or non-string free text becomes 'none' (a nested list/object is flattened when it can be);
+    an off-contract enum becomes its unknown-safe member instead of failing the step.
+    """
     block = block if isinstance(block, dict) else {}
-    return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+    out = {}
+    for key, allowed in fields.items():
+        value = block.get(key)
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                value = "unsure" if "unsure" in allowed else _enum_sentinel(allowed)
+            out[key] = value
+            continue
+        if isinstance(value, (list, dict)):
+            try:
+                value = structured_text(value, key)
+            except Refused:
+                value = None
+        out[key] = value if isinstance(value, str) and value.strip() else "none"
+    return out
 
 
 def _delivery_result(value, step=""):
@@ -397,6 +509,16 @@ def _delivery_result(value, step=""):
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
                                          for e in edits)):
         raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    drive_by = value.get("drive_by")
+    if drive_by is not None:
+        ok = (isinstance(drive_by, list) and all(
+            isinstance(d, dict) and isinstance(d.get("observation"), str) and d.get("observation")
+            and isinstance(d.get("edits"), list) and d["edits"]
+            and all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                    for e in d["edits"])
+            for d in drive_by))
+        if not ok:
+            raise ValueError(f"{step}: drive_by must be an array of {{observation, edits}} objects")
     guards = value.get("guards")
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
@@ -410,13 +532,25 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
-    for name, fields in REPORT_CONTRACT.items():
-        value[name] = _report_block(value.get(name), fields)
-    allowed = REPORT_ENUM["retrospective.cheaper"]
-    if value["retrospective"]["cheaper"] not in allowed:
-        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
-        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
-        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
+    if step == "adversarial-review":
+        findings = value.get("findings")
+        if findings is not None and (not isinstance(findings, list)
+                                     or not all(isinstance(f, dict) for f in findings)):
+            raise ValueError(f"{step}: findings must be an array of objects")
+        from .promote import finding_status
+        blocking = [f for f in (findings or [])
+                    if finding_status(f) == "open"
+                    and str(f.get("severity") or "").strip().lower() in ("major", "critical", "unknown")
+                    and str(f.get("attribution") or "").strip().lower() != "pre-existing-unrelated"]
+        verdict = value.get("verdict")
+        if verdict == "reject" and not blocking:
+            raise ValueError(f"{step}: reject requires at least one open in-scope finding of severity major, "
+                             "critical or unknown; return LGTM for minor/trivial-only or no open findings, "
+                             "blocked only when required evidence is unavailable")
+        if verdict == "LGTM" and blocking:
+            raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
+                             "naming them")
+    validate_report(value)
     return value
 
 
@@ -443,6 +577,25 @@ class SearchResults(list[dict[str, object]]):
         self.window_seconds = window_seconds
 
 
+# Every projected field is bounded: one row carrying hundreds of labels or links would otherwise inflate a single
+# tool result. The 100-match and 8-hit caps bound how many rows a search returns, never the size of one row.
+SEARCH_LIST_CAP = 20
+SEARCH_TEXT_CAP = 800
+
+
+def search_row(row):
+    """One search_issues match: the row's identity, its description cut at SEARCH_TEXT_CAP characters, and the
+    metadata a caller filters on, with labels and links cut at SEARCH_LIST_CAP. Both branches project through this
+    function, so a caller never has to guess which fields the branch it used happens to carry."""
+    labels, links = row.get("labels"), row.get("links")
+    return {"id": row.get("id"), "title": row.get("title"),
+            "description": str(row.get("description") or "")[:SEARCH_TEXT_CAP], "path": row.get("path"),
+            "labels": list(labels)[:SEARCH_LIST_CAP] if isinstance(labels, list) else [],
+            "status": row.get("status"), "closed_at": row.get("closed_at"),
+            "type": row.get("type"),
+            "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
+
+
 def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
@@ -455,7 +608,7 @@ def tracker_for(context):
     """
     if "_pool" not in context:
         return None
-    from .planning import shortlist
+    from .planning import POOL_KEYS, pool_row, shortlist
     window = int(context.get("window_seconds") or 0)
 
     def closed_recent(row, seconds):
@@ -492,20 +645,40 @@ def tracker_for(context):
             effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
         if path is None and not labels and closed is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            # The shortlist carries identity and capped text only; join each hit back to its pool row so a ranked
+            # hit answers with the same fields as a filtered one.
+            by_id = {r["id"]: r for r in context["_pool"]}
+            found = [search_row({**by_id[r["id"]], **r}) for r in found]
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
-        matching = [r for r in context["_pool"]
-                    if (path is None or r.get("path") == path)
-                    and wanted <= set(r.get("labels") or [])
-                    and (closed != "only" or (r.get("status") == "closed"
+
+        def fields(row):
+            # Read every pool field through POOL_KEYS, the definition
+            # planning.pool_row also uses: a renamed or dropped key must fail
+            # here instead of silently selecting nothing.
+            if "path" not in row:
+                row = pool_row(row)
+            projected = {key: row.get(key) for key in POOL_KEYS}
+            # POOL_KEYS defines selection, not the whole search row: carry the
+            # issue type and links beside the selected fields, or the filtered
+            # branch drops what the ranked branch joins back from its pool row.
+            projected["type"] = row.get("type")
+            projected["links"] = row.get("links") or []
+            return projected
+
+        matching = []
+        for row in context["_pool"]:
+            r = fields(row)
+            if ((path is None or r["path"] == path)
+                    and wanted <= set(r["labels"] or [])
+                    and (closed != "only" or (r["status"] == "closed"
                                               and closed_recent(r, effective)))
-                    and (closed != "exclude" or r.get("status") != "closed")]
+                    and (closed != "exclude" or r["status"] != "closed")):
+                matching.append(r)
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
-        rows: list[dict[str, object]] = [
-            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
-            for r in matching[:100]]
+        rows: list[dict[str, object]] = [search_row(r) for r in matching[:100]]
         context["_shown"].update(r["id"] for r in rows)
         return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search
@@ -543,6 +716,39 @@ def _remember_research(store, item_id, step_log):
         return
 
 
+def _prior_model_session(ledger, state, pin, run, index):
+    """Reuse the logged OpenCode session of an earlier interrupted attempt of this item/step.
+
+    OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
+    reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
+    prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+    """
+    from .failure import NON_WORK_CLASSES
+    try:
+        with ledger.transaction() as db:
+            rows = db.execute(
+                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
+                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
+                (pin.get("item"), pin.get("step"), run)).fetchall()
+    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
+        return None
+    resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
+    for row in rows:
+        if row["error_class"] not in resumable:
+            continue
+        try:
+            old = json.loads(row["pin"])
+        except (TypeError, ValueError):
+            continue
+        session = old.get("session") if isinstance(old, dict) else None
+        if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
+            continue
+        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        if home.is_dir():
+            return session, home, str(row["id"])
+    return None
+
+
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
@@ -556,6 +762,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
     planning = bundle["step"] != "separate-defects"
     selector = {"step": bundle["step"]} if planning else {}
@@ -697,10 +906,22 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 
+        # Named apart from the `source` metadata dict read in the ready loop above: re-annotating that
+        # inferred dict as str|None is a mypy no-redef error, and shadowing it here hides the snapshot
+        # handle from a reader.
+        answer_tree: str | None = None
+
         def validate(text):
-            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
-            return validate_step(pin, item, bundle, context, text)
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing
+            evidence; the tree is the snapshot the answer's citations resolve against. `answer_tree` is read
+            at call time, so validate sees the snapshot opened for the current route, never an earlier
+            route's or an exited one."""
+            return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
+            # Cleared per attempt, then bound by the with-block's `as`: when `research` is false the
+            # nullcontext branch binds None, and a route that mounts no snapshot must not leave an
+            # earlier route's exited tree bound for the gate to resolve against.
+            answer_tree = None
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
                 timeout = int(deadline - time.monotonic())
@@ -708,20 +929,52 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
-                        bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
-                    text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
-                                     session=pin["session"], model=alias, base_url=url, prompt=prompt,
-                                     max_output_tokens=cap, timeout=timeout)
-                if not turn["charged"]:
-                    raise Refused("assistant output without a settled request")
-                output = result(text, bundle)
-                if planning:
-                    from .planning import checked_output
-                    output = checked_output(pin, item, output, context)
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree:
+                    resumed = _prior_model_session(ledger, state, pin, run, index)
+                    attempts = [resumed, None] if resumed else [None]
+                    context_error = None
+                    for candidate in attempts:
+                        try:
+                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                        memory=memory, schema=schema, validate=validate,
+                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                if candidate:
+                                    session, home_dir, prior = candidate
+                                    if record:
+                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                else:
+                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                text = transport(cwd=tree, home=home_dir,
+                                                 session=session, model=alias, base_url=url, prompt=prompt,
+                                                 max_output_tokens=cap, timeout=timeout)
+                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                # reply must be classified by its own refusal, never by a shape or contract slip it
+                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                # keeps base's error precedence.
+                                if not turn["charged"]:
+                                    raise Refused("assistant output without a settled request")
+                                # One policy copy: validate_step is result() + the separate-defects gate + the
+                                # planning contract, and it raises ValueError so a spent-budget final answer
+                                # fails by name (Refused is not re-asked there) with the same text the
+                                # corrective loop already surfaces. Resolved while the snapshot is still
+                                # mounted, so the citation gate reads the live tree, never an exited one.
+                                output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
+                            context_error = None
+                            break
+                        except Refused as exc:
+                            # A resumed OpenCode session whose persisted conversation is already over the
+                            # route window cannot be compacted; discard that resume and start a fresh
+                            # session rather than deferring the item forever on the same oversized context.
+                            if candidate is not None and str(exc) == "context threshold reached":
+                                if record:
+                                    record("opencode.resume_dropped", run=run, session=candidate[0],
+                                           prior_run=candidate[2], reason=str(exc))
+                                context_error = exc
+                                continue
+                            raise
+                    else:
+                        raise context_error or Refused("context threshold reached")
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:

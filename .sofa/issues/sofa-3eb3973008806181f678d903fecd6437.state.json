@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-3eb3973008806181f678d903fecd6437",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-3eb3973008806181f678d903fecd6437",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-17T02:20:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5556c724b5fd4c3ea205f303075a1377",
+      "parent": "sofa-czjwej6zrpkemxvz",
+      "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/diwan/__init__.py:520-533: mismatch is one boolean for route, input, and output. src/sofa/gateway.py:323: _window_size uses BYTES_PER_TOKEN=4. tests/sofa/planning_conformance.py:40: fake provider hard-codes 91 input tokens.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "src/diwan/__init__.py:520-533: mismatch is one boolean for route, input, and output. src/sofa/gateway.py:323: _window_size uses BYTES_PER_TOKEN=4. tests/sofa/planning_conformance.py:40: fake provider hard-codes 91 input tokens.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch; estimation reverts to the 4-byte constant. No stored data change.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "Turns the bytes-per-token floor into a measured value per route, and makes the estimate conservative where measurement says it is not."
+      },
+      "pool": "chufu",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_context.py",
+          "check": "In a gateway fixture, call _window_size with serialized bytes for a known punctuation-heavy sample and assert measure_size_tokens(route, sample) returns at least size_bytes / that route's measured bytes-per-token, not the hard-coded 4.",
+          "expected": "Estimate uses the per-route measured ratio; the test fails if the constant is still used.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "Build a request whose provider-reported prompt_tokens (fixed by fixture) exceeds size_bytes // 4 but is within size_bytes // measured; assert ledger.settle succeeds. Then use a payload over the measured bound and assert settle still refuses.",
+          "expected": "Settle admits the case that only breaches the static 4-byte floor and still refuses real over-runs.",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-czjwej6zrpkemxvz",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "5556c724b5fd4c3ea205f303075a1377",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "In a gateway fixture, call _window_size with serialized bytes for a known punctuation-heavy sample and assert measure_size_tokens(route, sample) returns at least size_bytes / that route's measured bytes-per-token, not the hard-coded 4. -> Estimate uses the per-route measured ratio; the test fails if the constant is still used.\nBuild a request whose provider-reported prompt_tokens (fixed by fixture) exceeds size_bytes // 4 but is within size_bytes // measured; assert ledger.settle succeeds. Then use a payload over the measured bound and assert settle still refuses. -> Settle admits the case that only breaches the static 4-byte floor and still refuses real over-runs.",
+  "master_sha256": "a30521f03921f7f64421ab3e4ad3b322d9fc1ea139e2eb3ca618218c7bea0760"
+}

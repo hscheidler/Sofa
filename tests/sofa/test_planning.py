@@ -1,3 +1,4 @@
+import shutil
 import sys
 import tempfile
 import unittest
@@ -6,7 +7,8 @@ from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from diwan import Refused
-from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable
+import sofa.planning as planning_module
+from sofa.planning import assessment, checked_output, criteria, plan, plannable
 from sofa.profile import load_profile
 
 
@@ -81,17 +83,30 @@ class PlanningRules(unittest.TestCase):
         # The criterion artifact and the reproduction sensor name the same file, but a model appends a line
         # suffix or a trailing note to the artifact; the sensor check compares them as paths, so an annotated
         # artifact is not refused "missing regression sensor" for the wrong reason.
-        def review(artifact):
-            m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
-            return checked_output({"step": "define-done", "policy": self.policy},
-                                  {"metadata": {"sofa": m}},
-                                  {"design": "d", "criteria": [
-                                      {"id": "C1", "kind": "executable", "check": "run it",
-                                       "expected": "green", "artifact": artifact}]}, {})
-        review("tests/sofa/test_x.py (present after the change; absent before)")
-        review("tests/sofa/test_x.py:12")
-        with self.assertRaisesRegex(Refused, "missing regression sensor"):
-            review("tests/sofa/test_other.py")
+        # The citation gate reads each cited path against the snapshot the step is given, so the fixture
+        # seeds the artifact file (and the second artifact the refusal case names) with enough lines for
+        # the :12 range the accepted case cites. Contents beyond the line count do not matter here.
+        with tempfile.TemporaryDirectory() as tree:
+            for rel in ("tests/sofa/test_x.py", "tests/sofa/test_other.py"):
+                seeded = Path(tree) / rel
+                seeded.parent.mkdir(parents=True, exist_ok=True)
+                seeded.write_text("\n" * 20, encoding="utf-8")
+
+            def review(artifact):
+                m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
+                return checked_output({"step": "define-done", "policy": self.policy},
+                                      {"metadata": {"sofa": m}},
+                                      {"design": "d", "criteria": [
+                                          {"id": "C1", "kind": "executable", "check": "run it",
+                                           "expected": "green", "artifact": artifact}]}, {},
+                                      tree=tree)
+            review("tests/sofa/test_x.py (present after the change; absent before)")
+            review("tests/sofa/test_x.py:12")
+            # Inside the seeded snapshot: the refusal case cites tests/sofa/test_other.py, and the citation
+            # gate runs before the sensor check. Outside the tree that path is absent and the gate would
+            # refuse "cited path absent" instead of the missing-sensor refusal this case pins.
+            with self.assertRaisesRegex(Refused, "missing regression sensor"):
+                review("tests/sofa/test_other.py")
 
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"
@@ -131,25 +146,30 @@ class PlanningRules(unittest.TestCase):
         ordinary = answer_schema({"step": "classify", "policy": ranks})["properties"]["assessment"]
         self.assertGreater(len(ordinary["properties"]["impact"]["enum"]), 1)
 
-    def test_an_unreproducible_defect_always_gets_a_follow_up_diagnostic(self):
-        pin = {"policy": self.policy}
-        m = {"reproduction": {"diagnostic_gaps": ["no log field names the routed provider"], "diagnostics": []},
-             "diagnostics": []}
-        tasks = diagnostic_fallback(m, pin, [])
-        self.assertEqual(len(tasks), 1)
-        self.assertEqual(tasks[0]["gap"], "no log field names the routed provider")
-        self.assertEqual(criteria(tasks[0]["criteria"]).keys(), {"c1-observable"})
-        a = assessment(pin["policy"], "operations", tasks[0]["assessment"])
-        self.assertEqual((a["disposition"], a["impact"], a["priority"]), ("assessed", "indirect", "normal"))
-        # A gap the model already proposed is not duplicated.
-        self.assertEqual(diagnostic_fallback(m, pin, [{"gap": "no log field names the routed provider"}]), [])
-        # No recorded gap still leaves one task: an unreproducible item may not close empty-handed.
-        bare = {"reproduction": {"reason": "the new test passes"}, "diagnostics": []}
-        self.assertEqual(len(diagnostic_fallback(bare, pin, [])), 1)
-        self.assertTrue(bare["reproduction"]["diagnostic_gaps"])
-        # The limit is respected across runs and model proposals.
-        self.assertEqual(diagnostic_fallback(m, {"policy": dict(self.policy, diagnostic_limit=1)},
-                                             [{"gap": "uncovered"}]), [])
+    def test_an_unreproducible_defect_records_diagnostic_gaps_without_forcing_tasks(self):
+        # A diagnostic gap is a file-memory observation unless an obvious cheap fix was explicitly proposed;
+        # an unreproducible item may close with zero operations tasks.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "diagnostic-coverage",
+                                          "reproduction": {"diagnostic_gaps": ["no provider field in logs"],
+                                                           "reason": "the new test passes"}}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
+                   "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch.object(planning, "child_task") as create, patch("sofa.decisions.release_task"):
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"tasks": []})
+            self.assertEqual(create.call_count, 0)
+            self.assertEqual(item["metadata"]["sofa"]["diagnostics"], [])
+            store.memory_put.assert_called_once()
+            key, note = store.memory_put.call_args.args
+            self.assertTrue(key.startswith("source-file--"))
+            self.assertIn("no provider field in logs", note)
+            store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
     def test_the_answer_schema_declares_the_new_planning_step_keys(self):
         from sofa.runner import answer_schema
@@ -164,7 +184,7 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual({"decision", "evidence"}, set(blame) & {"decision", "evidence"})
 
     @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
-    def test_an_unreproducible_item_closes_with_a_fallback_diagnostic(self):
+    def test_an_unreproducible_item_closes_without_forcing_a_diagnostic_task(self):
         from sofa import planning
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / ".sofa").mkdir()
@@ -173,17 +193,15 @@ class PlanningRules(unittest.TestCase):
                                           "reproduction": {"diagnostic_gaps": ["no provider field"],
                                                            "reason": "the new test passes"}}}}
             store = Mock(workspace=Path(tmp))
-            store.issue.side_effect = lambda iid: (item if iid == "sofa-x"
-                                                   else {"metadata": {"sofa": {"origin_run": "run-1"}}})
+            store.issue.return_value = item
             pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
                    "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
                    "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
-            with patch.object(planning, "child_task", return_value="diag-1") as create, \
-                    patch("sofa.decisions.release_task"):
+            with patch.object(planning, "child_task") as create, patch("sofa.decisions.release_task"):
                 planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"tasks": []})
-            self.assertEqual(create.call_count, 1)
-            m = item["metadata"]["sofa"]
-            self.assertEqual(m["diagnostics"], ["diag-1"])
+            self.assertEqual(create.call_count, 0)
+            self.assertEqual(item["metadata"]["sofa"]["diagnostics"], [])
+            store.memory_put.assert_called_once()
             # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
             store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
@@ -207,6 +225,228 @@ class PlanningRules(unittest.TestCase):
             self.assertTrue(reason.startswith("Other work class: "), reason)
             self.assertIn("metadata edit of a closed task", reason)
             self.assertNotIn("Candidates checked", reason)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_design_verdict_on_enhancement_opens_one_gate_and_routes_to_the_human_gate(self):
+        # A2: an enhancement whose design answer carries the not-intended-design verdict asks the operator
+        # through one open decision and waits at the human gate; the design text itself is still recorded.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "Gate\nthe design verdict", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths", "design_verdict": "not-intended-design"})
+            open_gate.assert_called_once()
+            args = open_gate.call_args.args
+            question, resume = args[3], args[6]
+            self.assertIn("sofa-x", question)
+            self.assertIn("Gate the design verdict", question)
+            self.assertIn("not-intended-design", question)
+            self.assertEqual(resume, "design")
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "human-gate")
+            self.assertEqual(m["design"], "Serve the read paths")
+            self.assertEqual(m["step_runs"], ["trace-1"])
+            self.assertNotIn("park_reason", m)
+            store.close.assert_not_called()
+            update = store.update.call_args
+            self.assertIn("sofa:waiting", update.kwargs["add"])
+            self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_question_is_one_line_with_no_stray_space(self):
+        # An untitled item contributes no title prefix, so the question must read "Design for <id>: ..." with
+        # no stray space; and the verdict is collapsed like the title, so an answer carrying whitespace
+        # cannot break the one-line gate question. Both are properties of the question the projection asks.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "",
+                    "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths",
+                                  "design_verdict": "not-intended-\n  design"})
+            question = open_gate.call_args.args[3]
+            self.assertTrue(question.startswith("Design for sofa-x: the design answer returned "), question)
+            self.assertNotIn("\n", question)
+            self.assertIn("returned not-intended- design.", question)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_gate_opens_once_with_a_design_resume(self):
+        # A3 (gate half): the gate carries resume="design", so an approval resumes the design step, and the
+        # gate is opened once. The answering half runs in the sandbox conformance case, against a real store.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            # The double carries the fields a real tracker record has (type, priority, labels), so the
+            # projection reads the same shape it reads in production.
+            item = {"id": "sofa-x", "type": "issue", "status": "in_progress", "assignee": "sofa",
+                    "priority": 2, "labels": ["sofa:waiting"], "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            store.history.return_value = []
+            store.list.return_value = []
+            store.links.return_value = []
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            asked = []
+
+            def ask(store_, item_, run, question, policy, queue, resume):
+                # Mirror the persisted gate shape (type, title, unanswered answer) so the assertions below read
+                # the fields a real gate carries, not only the ones the projection sets.
+                gate = {"id": "gate-1", "type": "decision", "title": question, "question": question,
+                        "state": "open", "answer": None, "resume": resume, "queue": queue, "run": run,
+                        "owner": "operator", "policy": policy,
+                        "deadline": "2099-01-01T00:00:00+00:00"}
+                item_["metadata"]["sofa"]["decision"] = gate
+                asked.append(gate)
+                return gate
+
+            with patch("sofa.decisions.open_decision", side_effect=ask):
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths", "design_verdict": "not-intended-design"})
+            self.assertEqual(len(asked), 1)                  # the gate is asked once, not twice
+            self.assertEqual(asked[0]["resume"], "design")   # an approval resumes the design step
+            self.assertEqual(asked[0]["state"], "open")
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "human-gate")
+            self.assertNotIn("decisions", m)                 # nothing answered yet: the open gate is the record
+            self.assertEqual(m["decision"]["id"], "gate-1")  # one resumable gate, keyed for decide
+            # A3's answering half is the sandbox conformance case (tests/sofa/planning_conformance.py:175+),
+            # which runs decide against a real store. decide resolves the gate as a native tracker record, so
+            # a Mock store refused it ("missing native manual gate"); asserting that here tested the double.
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_repeated_design_verdict_after_overrule_parks(self):
+        # A4: after the operator overruled the verdict (an approved decision is recorded), the same verdict
+        # repeated by the model is a question asked again: park visibly instead of opening a third gate.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            out = {"design": "Serve the read paths", "design_verdict": "not-intended-design"}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, out)
+                asked = open_gate.call_args.args[3]
+                item["metadata"]["sofa"]["decisions"] = [
+                    {"state": "approved", "question": asked, "answer": "Approved: ship it as designed."}]
+                planning.project(store, "sofa-x", "run-2", "sofa", "trace-2", pin, out)
+            self.assertEqual(open_gate.call_count, 1)          # the repeat never opens another gate
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "parked")
+            self.assertIn("repeated an answered question", m["park_reason"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_design_verdict_on_non_enhancement_work_does_not_gate(self):
+        # A5: the verdict question is an enhancement-only route; a defect or refactoring item keeps the
+        # process's normal continuation, with no decision and no waiting label.
+        from sofa import planning
+        for cls, queue in (("defect", "internal-defects"), ("refactoring", "refactoring")):
+            with self.subTest(work_class=cls):
+                with tempfile.TemporaryDirectory() as tmp:
+                    (Path(tmp) / ".sofa").mkdir()
+                    item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                            "title": "t", "description": "d",
+                            "metadata": {"sofa": {"next_step": "design", "work_class": cls}}}
+                    store = Mock(workspace=Path(tmp))
+                    store.issue.side_effect = lambda iid: item
+                    pin = {"step": "design", "queue": queue, "next": "define-done",
+                           "process": "enhancement", "version": "v1",
+                           "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+                    with patch("sofa.decisions.open_decision") as open_gate:
+                        planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                         {"design": "d", "design_verdict": "not-intended-design"})
+                    open_gate.assert_not_called()
+                    m = item["metadata"]["sofa"]
+                    self.assertEqual(m["next_step"], "define-done")
+                    self.assertNotIn("park_reason", m)
+                    update = store.update.call_args
+                    self.assertNotIn("sofa:waiting", update.kwargs["add"])
+                    self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_conformance_deny_park_reason_pin_is_intact(self):
+        # R1 invariant: the sandbox conformance case keeps pinning the deny-park reason exactly. If this pin
+        # moves or is weakened, the conformance sensor for "Restore not rehearsed" is unenforceable.
+        source = (Path(__file__).resolve().parent / "planning_conformance.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'self.assertEqual(store.issue(denied)["metadata"]["sofa"]["park_reason"], "Restore not rehearsed")',
+            source)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_block_and_sandbox_case_stay_pinned(self):
+        # The sandbox conformance block runs only under m13_sandbox; these source pins fail in the executed
+        # suite when its discriminator or the projection's park/question text drifts.
+        here = Path(__file__).resolve()
+        conformance = (here.parent / "planning_conformance.py").read_text(encoding="utf-8")
+        planning_source = (here.parents[2] / "src/sofa/planning.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'park = "design repeated an answered question without applying the answer: " + question',
+            planning_source)
+        self.assertIn(
+            'f"returned {verdict}. Approve to continue with this design, or deny to have "',
+            planning_source)
+        self.assertIn(
+            'self.assertNotIn("sofa:q-failed-work", store.issue(feature_verdict)["labels"])',
+            conformance)
+        # The unexecuted block's gate order and deny handling are the parts a later sandbox red would have to
+        # localize; pin them here so a drift fails this executed case first.
+        self.assertIn(
+            'decide(store, high2, gate2["id"], "approved", "operator", "Approved fixture rollback")',
+            conformance)
+        # The deny half must not ride a near-identical verdict: the repeat guard parks a re-asked question
+        # (A4's executed case), so the deny half uses a fresh item and the same-verdict rerun pins the park.
+        self.assertIn('feature_deny = intake(deny_line, "enhancement")', conformance)
+        self.assertIn('self.assertEqual(m3["next_step"], "parked")', conformance)
+        self.assertIn('self.assertIn("repeated an answered question", m3["park_reason"])', conformance)
+        self.assertNotIn("different-not-intended-design", conformance)
+        # One verdict literal for the whole block: a second, different verdict after the approval is exactly
+        # what the repeat guard parks, so adding one disjoints the deny half from the guard. Counting the
+        # literal catches that mutation whatever token it uses, not only the token an earlier attempt tried.
+        self.assertEqual(conformance.count('"design_verdict":'), 1)
+        # A parked projection records no resumable gate, so the block must not read m3["decision"]: a mutation
+        # that restores a deny decide on the parked item is refused as a replay of the answered gate.
+        self.assertNotIn('m3["decision"]', conformance)
+        self.assertIn(
+            'self.assertIn("Revise the design", (m4.get("operator_answer"), m4.get("park_reason")))',
+            conformance)
+        # The deny leg and the recovery leg each import a TODO line. They must pick different lines: a second
+        # import of one line strands that leg on an existing item instead of a fresh one, so the deny half
+        # could never open its gate. Pinned here because m13_sandbox is the only runner of the block.
+        self.assertIn('if line not in (10, 11, 32, 38, 86, 145, 979, deny_line)', conformance)
+        self.assertIn('prefix = (" " + named) if named else ""', planning_source)
+        # The verdict is model output on a one-line question, so the design branch bounds it before the
+        # question is built. Reverting that bound alone leaves the rest of the block intact and reds here.
+        self.assertIn("verdict = verdict[:120]", planning_source)
+        # Pin the CALL, not only the park text: the previous guard proof stayed green when the design
+        # branch's repeat check was disabled, because the park string survived as dead code. This contiguous
+        # fragment runs from the rendered question through the guard condition, so mutating that condition
+        # (if False, a dropped restates, a reworded ask) reds this case instead of passing it.
+        self.assertIn('f"it revised.")\n'
+                      '                    answered = approved_questions(m)\n'
+                      '                    if answered and restates(question, answered):\n', planning_source)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
@@ -244,6 +484,31 @@ class PlanningRules(unittest.TestCase):
         item = {"metadata": {"sofa": {"reproduction": {"diagnostic_gaps": []}, "diagnostics": []}}}
         out = checked_output(pin, item, {}, {})
         self.assertEqual(out["tasks"], [])
+
+    def test_an_assess_finding_result_is_accepted_and_preserves_fields(self):
+        # An imported-ktlo item starts at assess-finding: the planner must accept that planning step instead of
+        # refusing it as unknown, and keep the finding-record contract fields for the classify-indirect step.
+        pin = {"step": "assess-finding", "policy": self.policy}
+        raw = {"impact": "indirect", "likelihood": "rare", "evidence_strength": "confirmed-by-check",
+               "source-trust": "confirmed-in-code", "disposition": "assessed",
+               "check": {"command": "grep legacy_signature src", "where": "project suite"},
+               "risk": {"impact": "indirect", "likelihood": "rare"}}
+        out = checked_output(pin, {"metadata": {"sofa": {}}}, dict(raw), {})
+        self.assertEqual(out["impact"], "indirect")
+        self.assertEqual(out["evidence-strength"], "confirmed-by-check")
+        self.assertEqual(out["source-trust"], "confirmed-in-code")
+        self.assertEqual(out["check"], "command: grep legacy_signature src\nwhere: project suite")
+        self.assertEqual(out["risk"], "impact: indirect\nlikelihood: rare")
+        with self.assertRaisesRegex(Refused, "finding check"):
+            checked_output(pin, {"metadata": {"sofa": {}}},
+                           {k: v for k, v in raw.items() if k != "check"}, {})
+
+    def test_the_assess_finding_answer_schema_requires_the_finding_fields(self):
+        from sofa.runner import answer_schema
+        schema = answer_schema({"step": "assess-finding", "policy": {"ranks": {}}})
+        required = set(schema["required"])
+        self.assertGreaterEqual(required, {"impact", "likelihood", "evidence-strength", "source-trust",
+                                           "disposition", "check", "risk"})
 
     def test_every_model_step_has_a_contract(self):
         from sofa.delivery import DELIVERY_CONTRACTS
@@ -324,6 +589,44 @@ class PlanningRules(unittest.TestCase):
         self.assertNotIn("priority", out)          # the flattened keys are lifted off the root
         self.assertNotIn("impact", out)
 
+    def test_child_task_keeps_criteria_on_the_work_order_without_acceptance_chores(self):
+        # A task is one complete work order. Acceptance criteria stay in its done_criteria metadata instead of
+        # being duplicated into tracker chores and validates links.
+        from sofa.storage import Store
+        from sofa.planning import child_task, edges
+        with tempfile.TemporaryDirectory() as workspace:
+            store = Store(workspace)
+            criterion = {"id": "c1", "kind": "executable", "check": "run the sensor",
+                         "expected": "exit 0", "artifact": "tests/x.py"}
+            assessment = dict(self.base, priority="normal")
+            parent = store.create(
+                title="Parent work item", issue_type="chore",
+                metadata={"sofa": {"source": {"revision": "base-rev"},
+                                   "work_class": "defect", "assessment": assessment}})
+            pin = {"version": "v1", "policy": {"ranks": {"priority": {"normal": 2}}}}
+            t = {"key": "work", "title": "Complete work order", "description": "Implement it end to end",
+                 "criteria": ["c1"], "touchpoints": ["src/sofa/planning.py"], "depends_on": []}
+            tid = child_task(store, parent, "run-1", pin, t, criteria([criterion]), assessment,
+                             diagnostic=False)
+            records = store.list()
+            self.assertEqual([r["id"] for r in records
+                              if (r.get("external_ref") or "").startswith("sofa:criterion:")
+                              or str(r.get("title") or "").startswith("Acceptance:")], [])
+            task = store.issue(tid)
+            self.assertEqual(task["metadata"]["sofa"]["done_criteria"], [criterion])
+            links = edges(store, tid)
+            self.assertIn((parent["id"], "parent-child"), links)
+            self.assertFalse([k for _, k in links if k == "validates"])
+
+            # The task is valid without linked sensor chores: its criteria come straight from the issue definition.
+            store.update(parent["id"], metadata={"sofa": {
+                "source": {"revision": "base-rev"}, "work_class": "defect", "assessment": assessment,
+                "planned_tasks": [tid], "plan": [t], "done_criteria": [criterion]}})
+            m = dict(task["metadata"]["sofa"], released_by="run-1", approval_required=False)
+            store.update(tid, metadata={"sofa": m})
+            task = {**store.issue(tid), "issue_type": "task"}
+            validate_task(store, task)
+
     def test_refuse_unsupported_reproduction_unbounded_diagnostics_and_incomplete_plan(self):
         item = {"metadata": {"sofa": {}}}
         with self.assertRaisesRegex(Refused, "contradicted"):
@@ -341,3 +644,101 @@ class PlanningRules(unittest.TestCase):
             plan([{**task, "depends_on": ["A"]}], {"c1": {}})
         with self.assertRaisesRegex(Refused, "not a released"):
             validate_task(Mock(), {"issue_type": "task", "metadata": {"sofa": {"schema_version": 1}}})
+
+
+class CitationGateTests(unittest.TestCase):
+    """The citation gate on checked_output (sofa-149376b75bc2f7eb9c27fd8a39b1671c).
+
+    For the gated planning steps (define-done, plan-tasks) every citation in the answer text must
+    resolve against the base-revision snapshot handed to the step as the ``tree`` keyword; a gated step
+    with no tree fails closed with the documented message instead of passing unchecked. The seeded tree
+    holds the real src/sofa/planning.py, so the accepted case cites a line that exists there and the
+    refused cases cite the same line and an absent artifact and touchpoint.
+    """
+
+    ASSESSMENT = {"disposition": "assessed", "cost_band": "s", "change_risk": "low",
+                  "priority": "normal", "severity": "minor"}
+    FAIL_CLOSED = "citation gate needs the base-revision snapshot"
+    # A pin names the base revision the step runs against; only such a step owes the gate a snapshot.
+    BASE = "19f8318a72c7c050a07fba2169229ad1efb4577b"
+
+    def _seeded_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src" / "sofa").mkdir(parents=True)
+        shutil.copy(Path(planning_module.__file__), root / "src" / "sofa" / "planning.py")
+        return root
+
+    def _empty_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    @staticmethod
+    def _criterion(cid, artifact):
+        return {"id": cid, "kind": "executable", "check": "run the recorded check",
+                "expected": "the recorded expectation holds", "artifact": artifact}
+
+    def _define_done_item(self):
+        return {"id": "sofa-citation-gate",
+                "metadata": {"sofa": {"assessment": dict(self.ASSESSMENT)}}}
+
+    def _plan_item(self):
+        return {"id": "sofa-citation-gate",
+                "metadata": {"sofa": {"assessment": dict(self.ASSESSMENT),
+                                      "done_criteria": [self._criterion("C1", "planning module")]}}}
+
+    @staticmethod
+    def _task(touchpoints):
+        return {"key": "A", "title": "Wire the gate", "description": "Scan the answer text",
+                "criteria": ["C1"], "touchpoints": list(touchpoints), "depends_on": []}
+
+    def test_a_gated_step_called_without_a_tree_refuses_with_the_documented_message(self):
+        for step, item, output in (
+            ("define-done", self._define_done_item(),
+             {"design": "see src/sofa/planning.py:418",
+              "criteria": [self._criterion("C1", "planning module")]}),
+            ("plan-tasks", self._plan_item(), {"tasks": [self._task(["docs/absent.md"])]}),
+        ):
+            with self.subTest(step=step):
+                with self.assertRaises(Refused) as refused:
+                    checked_output({"step": step, "policy": {}, "base": self.BASE}, item, output, {})
+                self.assertEqual(str(refused.exception), self.FAIL_CLOSED)
+
+    def test_a_design_citation_resolving_against_the_seeded_tree_is_accepted_with_text_unchanged(self):
+        root = self._seeded_tree()
+        design = "see src/sofa/planning.py:418"
+        output = checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                                {"design": design,
+                                 "criteria": [self._criterion("C1", "planning module")]},
+                                {}, tree=str(root))
+        self.assertEqual(output["design"], design)
+
+    def test_a_design_citing_a_path_absent_from_the_snapshot_is_refused_naming_the_path(self):
+        root = self._empty_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                           {"design": "see src/sofa/planning.py:418",
+                            "criteria": [self._criterion("C1", "planning module")]},
+                           {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: src/sofa/planning.py:418")
+
+    def test_a_criterion_artifact_absent_from_the_snapshot_is_refused(self):
+        root = self._seeded_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                           {"design": "see src/sofa/planning.py:418",
+                            "criteria": [self._criterion("C1", "src/absent.py")]},
+                           {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: src/absent.py")
+
+    def test_a_plan_task_touchpoint_absent_from_the_snapshot_is_refused(self):
+        root = self._seeded_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "plan-tasks", "policy": {}}, self._plan_item(),
+                           {"tasks": [self._task(["docs/absent.md"])]}, {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: docs/absent.md")
