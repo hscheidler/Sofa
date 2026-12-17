@@ -66,5 +66,21 @@ class QualityScheduleTests(unittest.TestCase):
         self.assertEqual(profile["scheduling"]["planning_order"], list(reversed(emitted)))
 
 
+    def test_quality_steps_pin_declared_inputs_and_costs(self):
+        profile, _ = load_profile(name="sofa")
+        steps = profile["steps"]
+        self.assertEqual(
+            steps["compute-heatmap"]["requires"],
+            ["defect_fixes", "open_defects", "change_history", "smell_maps"])
+        for step, cost, requires in (
+                ("rank-quality-areas", "m", ["statistics", "project_memory"]),
+                ("select-review-skill", "s", ["project_memory"]),
+                ("review-quality-area", "m", ["project_memory"]),
+                ("monthly-cross-cutting-review", "m", ["project_memory"]),
+                ("file-quality-issue", "s", ["statistics", "project_memory"])):
+            self.assertEqual(steps[step]["cost"], cost, step)
+            self.assertEqual(steps[step]["requires"], requires, step)
+
+
 if __name__ == "__main__":
     unittest.main()
