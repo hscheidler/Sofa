@@ -401,7 +401,7 @@ class Promoter(Worker):
             # was silently re-routed behind that decision. The moved set is a superset of decide()'s in-scope set
             # and decide() adds nothing beyond route(), so the recomputed route can only be stricter; keeping the
             # stricter of the two makes that explicit and never drops an adjustment decide() applied.
-            rerouted = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+            rerouted = self.route_review(in_scope, {n: reports[n].get("verdict") for n in names})
             decision = self.stricter(decision, rerouted)
         if m.get("operator_merge_approved") and decision != "accept":
             # The operator already approved merging this task as-is through a review gate. Subsequent
@@ -733,11 +733,12 @@ class Promoter(Worker):
         DECISIONS: accept < polish < rework < gate."""
         return first if DECISIONS.index(first) >= DECISIONS.index(second) else second
 
-    def route(self, in_scope, verdicts):
+    def route_review(self, in_scope, verdicts):
         """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
         or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
         mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
-        gate the change after the route split."""
+        gate the change after the route split. This must not be named `route`: Worker.route(step, meta) selects
+        the model route model_turn calls before inference."""
         open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
         if "blocked" in verdicts or "critical" in open_severities:
@@ -797,7 +798,7 @@ class Promoter(Worker):
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
         verdicts = {reports[n].get("verdict") for n in names}
-        return self.route(in_scope, verdicts), in_scope, out_of_scope
+        return self.route_review(in_scope, verdicts), in_scope, out_of_scope
 
     def scope_by_base(self, findings, base):
         """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope

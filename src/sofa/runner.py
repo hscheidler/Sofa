@@ -320,7 +320,7 @@ def answer_schema(bundle):
         "risk-audit": {
             "change_risk": {"type": "string", "enum": ["low", "medium", "high", "extreme"]},
             "perspectives": {"type": "array", "items": string},
-            "reviewers": {"type": "integer", "minimum": 1},
+            "reviewers": {"type": "integer"},
             "rationale": string, "evidence": string},
         "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
