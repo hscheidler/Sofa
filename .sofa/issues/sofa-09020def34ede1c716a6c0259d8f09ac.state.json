@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-09020def34ede1c716a6c0259d8f09ac",
-  "rev": 97,
-  "status": "open",
-  "assignee": null,
+  "rev": 111,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "767c679764c19e2219a847e5",
-    "expires": 1797545325.6790798
+    "token": "6d4c2204bf72e6872445245a",
+    "expires": 1797552701.896891
   },
   "priority": 2,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:deferred:implement.implement:1",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T21:09:25Z",
+  "updated": "2026-12-17T23:11:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -2262,8 +2262,8 @@
             "criterion": "c0",
             "path": "tests/sofa/test_memory_graph.py",
             "case": "tests.sofa.test_memory_graph.RequiredMemoryNoteGuards.test_every_required_key_has_a_note_with_nonempty_recall_text",
-            "wrong_change": "project_memory.required reverts to stale names, or a required key loses its committed note file / recall body goes empty: profile-load check prints MISSING, implement.project_memory injects null (src/sofa/implement.py:1518-1530).",
-            "evidence": "Registered case at head 92e507616b67f4e14dd4ccada7b6a79407ceef6e, tests/sofa/test_memory_graph.py:83-98. Loads shipped profile, asserts exact required list, then per key asserts .sofa/memory/<key>.md exists with nonempty body - the bytes Store.recall returns (src/sofa/storage.py:399-402). Mutation reverts the required block; the exact-list assert fails before the per-key loop, so the case is red under mutation. Recorded proof: pass (guard_proofs c0). Differential: green at head, red against reverted base a1dea1aaef10ed3028214fce5cc17e393a506f97.",
+            "wrong_change": "project_memory.required reverts to stale names (architecture-overview/module-map), or a required key loses its .sofa/memory note file or its recall body goes empty; the c0 profile-load check then prints MISSING and implement.project_memory injects null (src/sofa/implement.py:1518-1530).",
+            "evidence": "Case registered in inventory rev 92e5076, tests/sofa/test_memory_graph.py:83-98. Asserts the exact required list, then per key asserts .sofa/memory/<key>.md exists with nonempty body - the bytes Store.recall returns (src/sofa/storage.py:399-402). Differential: green in the head suite (1911/1911), red against base a1dea1aa whose required list is the stale pair (supplied diff old side).",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "  required:\n    - architecture\n    - inventory\n    - conventions\n    - build-and-check-commands",
@@ -2274,8 +2274,8 @@
             "criterion": "c6",
             "path": "tests/sofa/test_profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_sofa_profile_config_drops_the_stale_memory_claims",
-            "wrong_change": "Replaced comments revert: 'Beads memories' claim returns at config/process/process.sofa.yaml:43-46, or 'no memory graph' claim returns in the absent-block entry near :601-610.",
-            "evidence": "assertNotIn pins both stale strings out of the shipped config, tests/sofa/test_profile.py:662-673. Mutation restores the Beads-memories wording on line 43: red under mutation, green at head. c6 second half (required list equals note keys) carried by the c9 case plus the c0/c1 per-key checks. Recorded proof: pass (guard_proofs c6).",
+            "wrong_change": "Stale claims return to the shipped config: 'Beads memories' wording back in the memory comment (config/process/process.sofa.yaml:43-48), or the 'no memory graph' claim back in the absent-block entry near :601-610.",
+            "evidence": "tests/sofa/test_profile.py:662-673 assertNotIn pins both stale strings out of the whole config file. Differential: red against base a1dea1aa, which carries both claims; green at head 92e5076. c6's second half (required list equals note keys) rides the c0/c1 and c9 cases. Mutation fast path reverts one comment line.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "is held as committed notes on disk under `.sofa/memory/`,",
@@ -2286,8 +2286,8 @@
             "criterion": "c9",
             "path": "tests/sofa/test_profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_sofa_profile_required_memory_keys_are_the_renamed_notes",
-            "wrong_change": "project_memory.required keeps the stale names, is partially renamed, or retargets to any other key set.",
-            "evidence": "Exact-list assertEqual on the loaded profile, tests/sofa/test_profile.py:647-660. The c9 executable check (test_sofa_profile_declares_memory_and_checks, :632-645) exits 0 in the bound run and carries the same exact-list assert at :638-640; this registered case is the referenced guard, not a duplicate. Red under the required-block mutation, green at head. Recorded proof: pass (guard_proofs c9).",
+            "wrong_change": "project_memory.required keeps the stale names, is partially renamed, or retargets to any other key set; also covers dropping the inline c9 exact-list assert from test_sofa_profile_declares_memory_and_checks (:638-640), which the guard case independently pins.",
+            "evidence": "tests/sofa/test_profile.py:647-660: exact-list assertEqual on the loaded profile. The inline copy in test_sofa_profile_declares_memory_and_checks (:632-645) carries the same assert; this registered case is the referenced guard, not a duplicate. Differential: red at base a1dea1aa, green at head 92e5076. Mutation fast path reverts the required list.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "  required:\n    - architecture\n    - inventory\n    - conventions\n    - build-and-check-commands",
@@ -2298,8 +2298,8 @@
             "criterion": "c10",
             "path": "tests/sofa/test_memory_graph.py",
             "case": "tests.sofa.test_memory_graph.RequiredMemoryNoteGuards.test_no_stale_required_key_name_survives_in_the_shipped_tree",
-            "wrong_change": "A stale key name (architecture-overview or module-map) survives in the shipped profile or in one of the two test modules pinning the list.",
-            "evidence": "Scans the three live-reference surfaces in full; stale needles built from concatenated literals so the guard cannot match itself, tests/sofa/test_memory_graph.py:100-137. Mutation reintroduces both stale names in the profile: red under it, green at head. Residual whole-tree sweep already filed by the previous round (guard docstring). Recorded proof: pass (guard_proofs c10).",
+            "wrong_change": "A stale key name (architecture-overview or module-map) survives in the shipped profile config/process/process.sofa.yaml or in one of the two test modules pinning the required list.",
+            "evidence": "tests/sofa/test_memory_graph.py:100-137 scans the three live-reference surfaces in full; needles built from concatenated literals so the guard cannot self-match. Differential: red against base a1dea1aa (profile carries both stale names), green at head 92e5076. Mutation fast path reverts the required list.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "  required:\n    - architecture\n    - inventory\n    - conventions\n    - build-and-check-commands",
@@ -2322,34 +2322,36 @@
           "6aecb49235c31cfb6e129b3fd980ce236a3baf30a92273cbf0fb2a62cbd986f3",
           "507bd247893279d9f76b510bd6f674847e02c502140146fd808199c7f605c2fd",
           "93ee45da525e6ae08d1f1fef649ec4568ce8399ef329d841fc8a6e71c19d1ad3",
-          "029545f6bbf092b651ff93dc49f0bbae3bfd0f7d1673fcf136fff65967e80be4"
+          "029545f6bbf092b651ff93dc49f0bbae3bfd0f7d1673fcf136fff65967e80be4",
+          "587c9896a5e90105f207d0898dae8c0649e2a3b3f4741b2c3eb1f82656147a5f",
+          "b1dbcfba9a388b2ac13ba36a19fff9e33687510c06a44fc1e83184b5baf21296"
         ],
         "acknowledgement": {
           "criteria": [
             {
               "id": "c0",
               "verdict": "satisfied-at-head",
-              "evidence": "config/process/process.sofa.yaml:52-56 lists required = architecture, inventory, conventions, build-and-check-commands. Note bodies are pinned by tests/sofa/test_memory_graph.py:83-99. Store.recall shape unchanged (src/sofa/storage.py:399-402)."
+              "evidence": "config/process/process.sofa.yaml:50-56 declares project_memory.required as architecture, inventory, conventions, build-and-check-commands with source memory-notes. No edit made: the note files under .sofa/memory are outside this task's touchpoints and not visible in the supplied file listing."
             },
             {
               "id": "c1",
               "verdict": "satisfied-at-head",
-              "evidence": "tests/sofa/test_memory_graph.py:71-99 RequiredMemoryNoteGuards.test_every_required_key_has_a_note_with_nonempty_recall_text asserts each required key has a note file and nonempty body."
+              "evidence": "tests/sofa/test_memory_graph.py:71-98 asserts the shipped profile's exact required list, that each key has a note file, and that the note body after front matter is nonempty (the text Store.recall returns)."
             },
             {
               "id": "c6",
               "verdict": "satisfied-at-head",
-              "evidence": "config/process/process.sofa.yaml:43-49 describes notes on disk read via store; no 'Beads memories' text in the file; the absent bullet at :601-606 no longer claims 'no memory graph'; required list :52-56 equals the note keys."
+              "evidence": "config/process/process.sofa.yaml:43-49 states memory is committed notes on disk read via the store and cites src/sofa/storage.py:399-402 and src/sofa/implement.py:1518-1530; no 'Beads memories' text remains. config/process/process.sofa.yaml:600-612 says only the measured-threshold half is unbuilt; no 'no memory graph' text remains. Guard at tests/sofa/test_profile.py:661-675 asserts both strings absent."
             },
             {
               "id": "c9",
               "verdict": "satisfied-at-head",
-              "evidence": "tests/sofa/test_profile.py:639-641 exact-list assert inside test_sofa_profile_declares_memory_and_checks; dedicated guard test_sofa_profile_required_memory_keys_are_the_renamed_notes at tests/sofa/test_profile.py:648-660."
+              "evidence": "tests/sofa/test_profile.py:632-638 asserts project_memory.required equals exactly the four renamed keys; tests/sofa/test_profile.py:645-658 pins the same exact list."
             },
             {
               "id": "c10",
               "verdict": "satisfied-at-head",
-              "evidence": "tests/sofa/test_memory_graph.py:101-130 sweeps the profile and both pinning test modules for stale key names, which survive only as split string literals in that guard; config/process/process.sofa.yaml:43-56 carries no leftover key name."
+              "evidence": "Stale names absent from all three touchpoints: config/process/process.sofa.yaml:43-56, tests/sofa/test_profile.py:632-675, and tests/sofa/test_memory_graph.py:100-131 which builds its needles by concatenation so the guard itself carries no match."
             }
           ]
         },

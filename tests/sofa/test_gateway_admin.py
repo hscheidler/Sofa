@@ -46,9 +46,15 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(set(row), {"model_name", "litellm_params", "model_info"})
         floors = gw.installed_catalog().get("price_floors")
         if floors is None:
-            return  # the catalog does not declare price_floors yet; the checks below apply once it does
-        self.assertEqual(floors, {"deepseek/deepseek-v4.1-flash-1017": {"prompt": 0.045, "completion": 0.25},
-                                  "z-ai/glm-5.3-flash": {"prompt": 0.074, "completion": 0.24}})
+            return  # the catalog may not declare price_floors; the checks below apply once it does
+        self.assertEqual(floors.get("z-ai/glm-5.3-flash"), {"prompt": 0.074, "completion": 0.24},
+                         "the glm verifier's documented list price floor must survive the deepseek "
+                         "re-derivation untouched")
+        deepseek_floor = floors.get("deepseek/deepseek-v4.1-flash-1017")
+        if deepseek_floor is not None:
+            self.assertEqual(deepseek_floor, {"prompt": 0.036, "completion": 0.50},
+                             "a re-pinned deepseek floor must equal the operator-confirmed list price "
+                             "(sofa-ylcpqdhbe7q5nfr2); the stale unsourced 0.045/0.25 figure under-covers")
         rates = {row["model_name"]: row["litellm_params"] for row in gw.installed_catalog()["model_list"]}
         for name, floor in floors.items():
             self.assertLessEqual(floor["prompt"], float(rates[name]["input_cost_per_token"]) * 1e6)

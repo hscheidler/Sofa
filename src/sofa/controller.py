@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from collections.abc import Mapping
-from contextlib import ExitStack, closing, redirect_stderr
+from contextlib import ExitStack, closing, nullcontext, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,9 +55,123 @@ def deferral_reason(model, reason):
     return f'{model}: {reason}'
 
 
+def _deploy_module():
+    """Load the optional deploy module without making controller import depend on it.
+
+    The request action is this controller's to ask for, and a shipped module that names neither
+    request entry left the safe point's gate silently shut with pending commits waiting
+    (unverified-real-request-wiring). Attach the controller's named refusal in that one case, so
+    the seam always resolves to a callable and the failure is recorded instead of staying mute.
+    """
+    import importlib
+    module = importlib.import_module(".deploy", __package__)
+    if getattr(module, "request_deploy", None) is None and getattr(module, "request", None) is None:
+        setattr(module, "request_deploy", _deploy_request_fallback)
+    return module
+
+
+def _deploy_request_fallback(repo):
+    """The request action a deploy module that names none is asked through.
+
+    The controller cannot invent a launcher re-exec the install does not ship, and answering None
+    left the safe point shut forever with no reason on record. A named refusal reaches the
+    activity log and marks the deploy state failed, which is what an operator can act on.
+    """
+    raise Refused("deploy module has no request entry point")
+
+
+def _deploy_entry(name):
+    """One deploy entry point, or None when this host has no deploy support.
+
+    A module-level name wins, so a host that pins the entry points drives the
+    safe point without the deploy module; the lazily imported module is the
+    fallback, so controller import never depends on deploy being installed. A
+    missing entry point is None, never an attribute lookup that can escape as
+    AttributeError from a tick.
+    """
+    local = globals().get(name)
+    if callable(local):
+        return local
+    module = globals().get("deploy")
+    if module is None:
+        try:
+            module = _deploy_module()
+        except ERRORS:
+            return None
+    return getattr(module, name, None)
+
+
+def _self_deploy_status(repo):
+    """The six-key self-deploy block for status, with None when nothing is known yet."""
+    block = {"after_merges": None, "pending_merges": None, "installed_revision": None,
+             "deployed_revision": None, "target_revision": None, "state": None}
+    try:
+        settings = _deploy_entry("settings")
+        if settings is not None:
+            cfg, _template, _shared = load_workflow(repo)
+            block["after_merges"] = settings(cfg)
+        pending = _deploy_entry("pending")
+        if pending is not None:
+            block["pending_merges"] = pending(repo)
+        read_state = _deploy_entry("read_state")
+        recorded = (read_state(repo) if read_state is not None else {}) or {}
+        if isinstance(recorded, dict):
+            block["deployed_revision"] = recorded.get("revision", recorded.get("deployed_revision"))
+            block["target_revision"] = recorded.get("target")
+            block["state"] = recorded.get("state")
+        installed = _deploy_entry("installed_revision")
+        if installed is not None:
+            block["installed_revision"] = installed()
+    except Exception as exc:  # noqa: BLE001 - a status report must print even when the deploy probe faults
+        # Status is what an operator runs on a project that is already broken. A deploy entry point that
+        # raises - a config shape it does not expect (KeyError), a revision reader that faults - must still
+        # return the six documented keys, with the unprobed ones None, never abort the report before stdout.
+        # The probe is optional, so its fault is not the project's to report as a traceback. The same holds
+        # for the activity write itself: a project whose log directory is gone must still get its report.
+        try:
+            activity("deploy.status_unavailable", reason=str(exc))
+        except Exception:  # noqa: BLE001 - recording the probe fault must not become a second fault
+            pass
+    return block
+
+
+def request_deploy(repo):
+    """Ask the deploy module to re-exec the installed launcher."""
+    deploy = _deploy_module()
+    action = getattr(deploy, "request_deploy", None) or getattr(deploy, "request", None)
+    if action is None:
+        raise Refused("deploy module has no request entry point")
+    return action(repo)
+
+
+def _deploy_module_entry(name):
+    """One deploy entry point read from the deploy module alone, or None.
+
+    `_deploy_entry` prefers a controller-level name so a host can pin an entry point, and the controller's
+    own `request_deploy` is such a name: asking it whether the deploy module can be asked would always
+    answer yes, so a module with no request action would pass the safe point's gate and then wedge it.
+    """
+    module = globals().get("deploy")
+    if module is None:
+        try:
+            module = _deploy_module()
+        except ERRORS:
+            return None
+    return getattr(module, name, None)
+
+
+def _deploy_request_action():
+    """The deploy module's request action, or None when it exposes neither name."""
+    return _deploy_module_entry("request_deploy") or _deploy_module_entry("request")
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# How often an idle controller probes the deploy module for a safe-point deploy. The probe loads and validates
+# the workflow and counts deployable commits with git, so it belongs on a cadence beside the cursor reconcile
+# instead of on every tick of an idle controller. The timer starts at 0, so a drained worker probes at once.
+DEPLOY_PROBE_SECONDS = 2
 # How often the controller replays or expires waiting gate decisions. The experiment loop and the decisions CLI
 # call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
 # elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
@@ -230,8 +344,8 @@ def route_caps(repo):
     queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
     lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
     """
-    from .project_config import route_caps as catalogue_caps
-    return catalogue_caps(repo)
+    from .project_config import route_parallel_caps
+    return route_parallel_caps()
 
 
 def our_peer(sock):
@@ -311,7 +425,12 @@ def launching(repo):
         import fcntl
     except ImportError:  # A host without POSIX locks has no unix-socket controller to report on either.
         return False
-    lock = state_dir(repo)/"launch.lock"
+    try:
+        lock = state_dir(repo)/"launch.lock"
+    except ERRORS:
+        # An unresolvable per-project state path is not evidence of a launch in progress. Status reads this
+        # before it prints, so raising here left `sofa status` with a traceback and no JSON report at all.
+        return False
     if not lock.exists():
         return False
     with lock.open("a") as handle:
@@ -907,11 +1026,16 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                             "running": None if result["state"] == "unresponsive" else bool(current)}
     if controller_error:
         health["controller"]["error"] = controller_error
-    private = state_dir(repo)
     logdir = repo/".sofa"/"logs"
     logs = {"log": str(logdir/"controller.log"), "step_logs": str(logdir/"steps")}
-    if not current and (private/"last-logs.json").exists():
-        logs = read_json(local_file(private, "last-logs.json"))
+    try:
+        private = state_dir(repo)
+        if not current and (private/"last-logs.json").exists():
+            logs = read_json(local_file(private, "last-logs.json"))
+    except ERRORS:
+        # The transcript paths are the last thing status assembles before it returns; an unresolvable state
+        # directory must degrade to the default log paths, never abort the report that names the fault.
+        pass
     if steps and count is not None:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
         # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
@@ -931,7 +1055,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
             block["error"] = "unhealthy: " + name
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health)
+                ready=count, health=health, self_deploy=_self_deploy_status(repo))
 
 
 @dataclass
@@ -970,6 +1094,10 @@ class Controller:
         # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
         # route reports an episode rather than every poll it holds an item.
         self.route_noted = {}
+        # The routes the last dispatch poll gated, as {alias: in_flight}. Status names them and the first
+        # release on one clears the entry, so the key reports which route holds an item now rather than a
+        # saturation the gate's minutes-long event window would keep reporting after the route has room again.
+        self.route_saturated = {}
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
@@ -983,6 +1111,13 @@ class Controller:
         self.idle = False
         self.ready_empty = None
         self.poll_at = 0
+        # The deploy safe point's own cadence: every recurring duty keeps a timer beside poll_at.
+        self.deploy_probe_at = 0
+        # The wait after a failed deploy request, doubled per failure like defer_backoff.
+        self.deploy_backoff = 0
+        # Set once this controller records its own deploy intent, so a restart can tell its own
+        # interrupted record from a fresh one left by a dead process (deploying-state-unrecoverable).
+        self.deploy_recorded = False
         self.store_at = 0
         self.remediate_at = 0
         self.last_blocker = None
@@ -1019,22 +1154,39 @@ class Controller:
         self.deadline_gap_noted = False
         self.last_progress_at = time.time()
 
+    def mutex(self):
+        """The instance mutex, or a no-op context when a probe built this Controller through `__new__`.
+
+        Guard and probe cases reach advance() and status() on a Controller that never ran __init__ (a
+        `__new__` plus the few attributes that case needs), so `self.lock` there is an AttributeError that
+        aborts the poll before it does anything. A launched controller owns its mutex and serializes exactly
+        as before; the no-op only covers the shapes that never had a mutex to take.
+        """
+        lock = getattr(self, "lock", None)
+        return lock if lock is not None else nullcontext()
+
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
         # deferral must not linger in the status as if it were still blocking that model.
         now = time.monotonic()
-        with self.lock:
+        with self.mutex():
             workers = list(self.workers.values())
             deferred = list(self.unavailable.items())
+            route_saturated = dict(getattr(self, "route_saturated", None) or {})
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
+        self_deploy = _self_deploy_status(self.repo)
+        # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
+        # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
+        # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
-                    log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
+                    log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
-                    **({"triggers": triggers} if triggers else {}))
+                    **({"route_saturated": route_saturated} if route_saturated else {}),
+                    **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
         '''Read declared triggers and their persisted fire/pause state for status.'''
@@ -1112,6 +1264,8 @@ class Controller:
         activity(outcome, **info, reason=failure)
         with self.lock:
             del self.workers[iid]
+        if info.get("model"):
+            self.route_freed(info["model"], info)
 
     def ordered_steps(self):
         """The first eligible step receives the slot, in the configured map order.
@@ -1598,6 +1752,21 @@ class Controller:
         except (TypeError, ValueError):
             return 1
 
+    def route_freed(self, model, info):
+        """Announce once that a gated route has room again.
+
+        The gate reports an episode for ROUTE_SATURATED_SECONDS while a slot frees in seconds, so the status key
+        alone would keep naming a route that holds nothing: the first release on a route this controller gated
+        emits route.free and drops the entry, so the key disappears and a later saturation is a new transition.
+        """
+        # The map is captured under the lock, not before it: advance() clears the same object under this lock,
+        # so a pop on a reference read outside it could name a route the current poll no longer gates.
+        with self.mutex():
+            saturated = getattr(self, "route_saturated", None)
+            if not isinstance(saturated, dict) or saturated.pop(model, None) is None:
+                return
+        activity("route.free", model=model, step=info.get("step"), issue=info.get("issue"))
+
     def keep_alive(self):
         """No heartbeat: reclaim is event-driven, not time-based. Launch releases every orphaned claim (no
         owner can still be running), and a killed step releases its own claim in finish(). Nothing keeps a
@@ -1743,9 +1912,107 @@ class Controller:
                     del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             self.keep_alive()
+        probe_at = getattr(self, "deploy_probe_at", 0)
+        if not self.draining and not self.workers and time.monotonic() >= probe_at:
+            # The probe loads and validates the workflow and shells out to git, so it keeps the paced cadence
+            # every other recurring duty in advance() has; unpaced, an idle controller paid that cost on each
+            # poll wake and each unrelated event. The timer starts at 0, so the first idle tick probes at once.
+            self.deploy_probe_at = time.monotonic() + DEPLOY_PROBE_SECONDS
+            # C5 safe point: nothing is in flight, so a deploy can re-exec the
+            # installed launcher without interrupting a step. Record the intent
+            # before the request, so a crash between the two stays visible.
+            try:
+                settings = _deploy_entry("settings")
+                pending = _deploy_entry("pending")
+                read_state = _deploy_entry("read_state")
+                write_state = _deploy_entry("write_state")
+                head = _deploy_entry("head")
+                # The acting collaborator is part of the gate. Resolving it later, inside request_deploy,
+                # left a module that exposes the five probes but no request action passing this check: the
+                # intent was recorded, the drain latched, and the deploy silently never happened.
+                action = _deploy_request_action()
+                if all((settings, pending, read_state, write_state, head)) and action is not None:
+                    cfg, _template, _shared = load_workflow(self.repo)
+                    threshold = settings(cfg)
+                    recorded = read_state(self.repo) or {}
+                    if not isinstance(recorded, dict):
+                        recorded = {}
+                    # A record left at "deploying" by an earlier controller means that deploy never
+                    # completed: the process died between the record and the request, or the deploy side
+                    # never finished it. Left alone, the gate below reads "deploying" and suppresses every
+                    # later fire until an operator deletes deploy.json by hand (deploying-state-unrecoverable).
+                    # The safe point always records a target, so a deploying record without one is another
+                    # writer's state, not this one's interrupted intent, and is left untouched.
+                    if (recorded.get("state") == "deploying" and recorded.get("target")
+                            and not getattr(self, "deploy_recorded", False)):
+                        stale = recorded.get("target")
+                        write_state(self.repo, {**recorded, "state": "failed", "target": stale})
+                        recorded = {**recorded, "state": "failed"}
+                        try:
+                            activity("deploy.stale_record_reconciled", target=stale)
+                        except ERRORS:
+                            pass
+                    count = pending(self.repo)
+                    if (threshold and isinstance(threshold, int) and isinstance(count, int)
+                            and count >= threshold and recorded.get("state") != "deploying"):
+                        target = head(self.repo)
+                        # Carry the prior record forward: the installed revision is still the old one until
+                        # the deploy completes, and status reads it from this same file.
+                        write_state(self.repo, {**recorded, "state": "deploying", "target": target})
+                        self.deploy_recorded = True
+                        self.draining = True
+                        try:
+                            request_deploy(self.repo)
+                            # The request went out: the next failure starts a fresh backoff.
+                            self.deploy_backoff = 0
+                        except ERRORS as exc:
+                            # A request that did not go out must not stay recorded as deploying: the gate
+                            # above suppresses every later fire on that word, so the deploy would never be
+                            # asked again until an operator deleted deploy.json by hand.
+                            # Recover first, record last, and guard the record: the activity write can fault
+                            # on its own (a project whose log directory is gone - the same condition
+                            # _self_deploy_status guards for), and an unguarded record ahead of the recovery
+                            # skipped it, latching the drain and leaving the state at 'deploying' forever.
+                            self.draining = False
+                            # Pace a persistently failing request: the gate re-arms on "failed", so
+                            # without this the fire -> refusal -> recover cycle repeats at the fixed probe
+                            # cadence forever, rewriting deploy.json and the activity log each time
+                            # (failed-request-retry-unbacked). Doubles and caps like defer_backoff.
+                            previous = getattr(self, "deploy_backoff", 0)
+                            self.deploy_backoff = min(DEFER_BACKOFF_CAP,
+                                                      max(previous * 2, DEPLOY_PROBE_SECONDS * 2))
+                            self.deploy_probe_at = time.monotonic() + self.deploy_backoff
+                            try:
+                                write_state(self.repo, {**recorded, "state": "failed", "target": target})
+                            except ERRORS:
+                                pass
+                            try:
+                                activity("deploy.request_failed", reason=str(exc), target=target)
+                            except ERRORS:
+                                pass
+            except ERRORS as exc:
+                # A faulting probe leg - an unreadable workflow, a settings/pending/head fault - must be
+                # visible: the request-fault handler and the status probe both record theirs, and a bare
+                # pass left every idle probe skipping with self-deploy never firing and nothing on record
+                # (advance-probe-fault-unrecorded). Best effort: the record must not become a second fault.
+                try:
+                    activity("deploy.probe_failed", reason=str(exc))
+                except ERRORS:
+                    pass
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        # Every dispatch poll restates the saturation answer: a route this poll does not gate must not linger in
+        # the report, so the map starts empty and only the admission gate below fills it. Cleared in place under
+        # the same lock the gate fill and route_freed's pop take: rebinding the map unlocked gave the shared map
+        # two mutation disciplines, and a reader that captured the old object could pop it after the swap.
+        # `getattr`, not `[]`: a Controller built through `__new__` (a guard or a probe that never ran __init__)
+        # reaches advance() in the suite, and the plain attribute raised AttributeError there before the poll
+        # could run; an unset map is simply no saturation to restate.
+        with self.mutex():
+            saturated = getattr(self, "route_saturated", None)
+            if isinstance(saturated, dict):
+                saturated.clear()
         if time.monotonic() >= self.store_at:
             try:
                 self.store_tick()
@@ -1856,6 +2123,14 @@ class Controller:
                 # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
                 # although nothing was generated. No claim, no step log, no worker, no deadline.
                 cap = self.route_cap(model)
+                # Recorded for status before the paced event below: the report is per poll, the log is once per
+                # window, and an operator looking at an item that waits needs the per-poll answer. The map is
+                # created on first use for the same `__new__`-built Controller the poll reset tolerates, so the
+                # status key and the gate cannot disagree about whether the map exists.
+                with self.mutex():
+                    if not isinstance(getattr(self, "route_saturated", None), dict):
+                        self.route_saturated = {}
+                    self.route_saturated[model] = running
                 windows = getattr(self, "route_noted", None)
                 if windows is None:
                     windows = self.route_noted = {}
@@ -2279,6 +2554,10 @@ def launch(repo, env, profile, step_logs, log, progress):
 
 def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=None, step_logs=None, log=None,
               progress=lambda msg: None):
+    # Status runs on a project that may already be broken, and a caller may hand the repo over as a string:
+    # an unnormalized path made the profile lookup a TypeError, so `sofa status` printed no JSON at all.
+    # An omitted project is the current directory, not a TypeError before the report is assembled.
+    repo = Path.cwd() if repo is None else Path(repo)
     profile = repo/".sofa/project.json"
     if action == "_controller":
         with os.fdopen(notify_fd, "w") as stream:
@@ -2308,12 +2587,28 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
     else:
         try:
             current = request(repo, "status")
-        except (TimeoutError, ConnectionError, ValueError) as exc:
+        except (OSError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
         if blocked := blocked_state(current):
             raise ValueError(blocked)
         if current is None and launching(repo):
             raise ValueError("launch in progress")
-        result = diagnostics(repo, env, profile, current)
-    print(json.dumps(result, indent=2))
+        try:
+            result = diagnostics(repo, env, profile, current)
+        except Exception as exc:  # noqa: BLE001 - status answers one JSON report even when diagnostics faults
+            # Status is the command an operator runs on a project that is already broken: a diagnostic
+            # fault still leaves one JSON document naming it on stdout instead of an empty stdout.
+            result = dict(current or {})
+            result.setdefault("state", "unresponsive")
+            result.setdefault("active_steps", [])
+            result.setdefault("uptime_seconds", 0)
+            result["project"], result["config"], result["error"] = str(repo), str(profile), str(exc)
+            result["health"] = {"diagnostics": {"ok": False, "error": str(exc)}}
+            # C4 is the documented shape of the status report, so the self_deploy block is present even when
+            # diagnostics faulted: a reader must not have to tell a broken project from a missing key.
+            result["self_deploy"] = _self_deploy_status(repo)
+    # default=str keeps exactly one JSON document on stdout when a probe leaves a non-JSON value (a Path, a
+    # tuple of revisions) in the report: an operator reading a broken project needs the report, not a
+    # traceback on stderr and an empty stdout.
+    print(json.dumps(result, indent=2, default=str))
     return int(bool(result.get("error")) or any(not check["ok"] for check in result.get("health", {}).values()))
