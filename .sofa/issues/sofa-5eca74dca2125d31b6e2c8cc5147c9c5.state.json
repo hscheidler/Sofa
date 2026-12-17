@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
-  "rev": 44,
-  "status": "open",
+  "rev": 65,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "2901642a38a3f7937aa56723",
-    "expires": 1797425877.8579783
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.review-prepare:6",
+    "sofa:retry:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-16T11:58:35Z",
-  "closed": null,
+  "updated": "2026-12-16T12:18:27Z",
+  "closed": {
+    "at": "2026-12-16T12:18:27Z",
+    "reason": "Merged pull request #269: Forward guard rejections to review and protect-tests context"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -86,7 +85,7 @@
         "tests/sofa/test_promote.py",
         "config/process/process.sofa.yaml:323-325"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "282b7a8f0b47476ca27117a1b368dc95",
       "approval_required": true,
       "decision": {
@@ -121,8 +120,7 @@
       "impl": {
         "base": "2753e3134c3b3481f41c6442f8d828c40a8eea1e",
         "branch": "sofa/task-sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
-        "head": "09808d8608f75200ab1f86240629c50c644e4761",
+        "head": "07536c4fd2ae2bfd01a478f54e1518d45a4d1043",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1787,36 +1785,36 @@
           "coverage": "Read: full diff vs base 2753e31; supplied sources delivery.py (accept, check_verification), promote.py review(), implement.py context()/check-build guard path, both test additions, process.sofa.yaml project_checks block, both guard records. Runner executed: lint, mypy, full unit suite (1291/1291), baseline run (1288/1288), two mutation proofs (C7, C8 \u2014 each guard case failed under its mutation). Not reached: individual green cases beyond inventory presence; no independent re-runs."
         },
         "prediction": {
-          "probability": 0.6,
+          "probability": 0.88,
           "checklist": {
-            "review-behavior": "Additive context plumbing, no public API change. Diff: src/sofa/promote.py:165-167 forwards guard_rejections beside guard_proofs in review context; src/sofa/implement.py:1520-1521 adds ctx['guard_rejections'] beside test_inventory. Intent per hunk comments: refused guard record carries head excerpt so re-declared mutation copies it. Populate site writing impl['guard_rejections'] absent from diff \u2014 cannot confirm key ever non-empty. C8 requires delivery.py:388 predicate text unchanged; predicate not in evidence, grep not run. New exec path unexecuted by recorded check.",
-            "review-test-evidence": "New pin test tests/sofa/test_promote.py:1302-1310 asserts both guard_proofs and guard_rejections forwarded; mirrors test_inventory_revision test at 1296-1298. C7 (ruff, mypy, unfiltered unittest discover) and C8 (delivery.accept set-equality coverage, predicate grep) both marked 'Not run this pass' per config/process/process.sofa.yaml:323-325 criteria. New surface never executed by any supplied check record. Blind spot: test constructs guard_rejections itself in helper; pins forward, never populate site \u2014 silent no-op would still pass test.",
-            "review-readability": "Each hunk carries rationale comment; style matches neighboring key forwarding lines (guards=, guard_proofs=, test_inventory=). Ruff/mypy not run, C7. No further readability evidence required at this size.",
-            "review-error-handling": "Both reads default .get('guard_rejections', []) \u2014 absent key tolerated, no crash path. Risk: silent-empty default masks missing populate site; reviewer packet then looks complete while hiding stale mutation, defeating change purpose. Delivery path untouched per C8 intent; check_verification src/sofa/delivery.py:150 unchanged required, not run. Consumer tolerance for extra ctx key unverified \u2014 no consumer code in evidence."
+            "review-behavior": "Additive context key only. Refused guard records forwarded beside guards/guard_proofs: src/sofa/promote.py:118, src/sofa/implement.py:908 (diff hunks). No existing consumer reads new key; absent-key behavior unchanged (default []). delivery.py absent from diff \u2014 C8 predicate text unchanged by inspection. No caller-visible change beyond new key.",
+            "review-test-evidence": "New pin tests/sofa/test_guard_rejections_protect_context.py:27-38: forwarded list, head_excerpt intact, empty-list default. Pin tests/sofa/test_promote.py:1302-1310: both guard_proofs and guard_rejections forwarded. C7/C8 executable checks not run this pass; suite execution unobserved by this step; runner gates full suite per operator answer.",
+            "review-readability": "Why-comments both hunks: stale-preimage blindness explained, not what-restated. Naming parallels sibling guard_proofs kwarg. Diff minimal, no dead code, style matches adjacent kwargs.",
+            "review-error-handling": "Absent key defaults [] not None at both sites; avoids None-iteration downstream. Empty-default case pinned (new test :35-38). No control or test removed; no new failure path. Explicit-None input untested \u2014 no evidence flow stores None for guard_rejections, hypothesis only, not raised as finding."
           },
           "retrospective": {
-            "fit": "Right-sized. Diff-only review, one sitting.",
-            "missing": "No run records for C7/C8. File bodies absent, diff only. Touchpoint anchor implement.py:908 mismatches diff hunk :1517.",
-            "wanted": "Full promote.py and implement.py excerpts around both hunks. Command outputs for ruff, mypy, unittest discover on head b26d46c5.",
-            "cost": "Effort went to inferring context-builder identity from hunk context lines. No tools, no retries.",
-            "friction": "Criteria say 'Not run this pass' yet review has no authority to execute them here. Stale line-number anchors in touchpoints.",
-            "cheaper": "yes",
-            "notes": "Operator answer covers rollback and sibling consumers only; missing populate site and silent no-op unaddressed by it."
+            "fit": "Right-sized. Small additive diff, one static pass.",
+            "missing": "Executable check results. Test run not observed or authorized this pass.",
+            "wanted": "Runner suite output for C7. Would replace static reasoning with confirmed-by-check.",
+            "cost": "Reading diff, tracing context consumers, comparing sibling key patterns.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Verdict withheld per step scope: prediction only, no LGTM issued. Cite ids from touchpoints, not diff hunk lines."
           },
           "handover": {
-            "done": "Diff b26d46c5 vs base 2753e313 read. Perspectives review-behavior, review-test-evidence, review-readability, review-error-handling mapped to evidence. Deciding finding F1 stated: cause unverified-rejection-forward; location src/sofa/promote.py:165, src/sofa/implement.py:1520, tests/sofa/test_promote.py:1302; expected context carries guard_proofs plus guard_rejections and C7/C8 exit zero; observed no run record, populate site invisible; impact degraded \u2014 protection re-declares stale preimage blind, original defect persists unnoticed; likelihood unknown; severity unknown; disposition evidence-needed; status open.",
-            "remains": "Run C7 chain from config/process/process.sofa.yaml:323-325 on head b26d46c5. Run C8: grep delivery.py:388 predicate text, delivery.accept set-equality coverage, promote review-context test. Confirm a writer sets impl['guard_rejections'] before both context builds.",
-            "next": "Execute python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; attach outputs to task sofa-5eca74dca2125d31b6e2c8cc5147c9c5.",
-            "decided": "Round 1; no previous_findings supplied, so convergence re-check not applicable and divergence rule not triggered. Skill rule 6: open unknown-severity finding on never-executed new path forces reject routing regardless of operator approval; rework is running C7/C8, not code change, unless populate site missing. Operator rollback approval covers reversibility, not verification. Probability 0.6 is prediction input, not LGTM.",
-            "invariants": "delivery.py:388 predicate text unchanged. check_verification at delivery.py:150 unchanged. Context keys additive: guard_proofs preserved, guard_rejections added beside it, no key removed.",
-            "verified": "Nothing run. No tool access this pass. Evidence limited to supplied diff, criteria, operator answer.",
-            "assumed": "Populate site writes impl['guard_rejections'] before promote and implement context builds. Review-context consumers tolerate extra key. Hunk at implement.py:1517 is the protect-tests context builder despite touchpoint :908. Full suite gates merge later even though not run this pass."
+            "done": "Static review of diff complete for sofa-5eca74dca2125d31b6e2c8cc5147c9c5. Checklist 4/4 mapped. Probability 0.88 issued.",
+            "remains": "C7/C8 executable checks unrun. Findings ledger: none opened, no open finding recorded.",
+            "next": "Run config/process/process.sofa.yaml:323-325 checks: ruff, mypy, unfiltered unittest discover.",
+            "decided": "No open finding: additive key, delivery.py untouched, [] default avoids None. Rejected explicit-None edge as open finding \u2014 no evidence flow stores None; recorded as hypothesis only.",
+            "invariants": "delivery.py:150,388 predicate text unchanged. Review context must carry guard_proofs AND guard_rejections. Full suite passes with no new diagnostic at every risk level.",
+            "verified": "Diff read end to end. delivery.py absence from diff = unchanged by inspection, not by execution.",
+            "assumed": "Review-context receiver accepts guard_rejections kwarg. Worker.context signature matches new test stubbing. Tests pass under runner execution."
           }
         },
         "review": {
           "base": "2753e3134c3b3481f41c6442f8d828c40a8eea1e",
-          "head": "b26d46c5f6a1c0ff6a06cff1c435eaea5f8ec7aa",
-          "stat": "src/sofa/implement.py      | 3 +++\n src/sofa/promote.py        | 3 +++\n tests/sofa/test_promote.py | 9 +++++++++\n 3 files changed, 15 insertions(+)",
+          "head": "09808d8608f75200ab1f86240629c50c644e4761",
+          "stat": "src/sofa/implement.py                              |  3 ++\n src/sofa/promote.py                                |  3 ++\n .../sofa/test_guard_rejections_protect_context.py  | 42 ++++++++++++++++++++++\n tests/sofa/test_promote.py                         |  9 +++++\n 4 files changed, 57 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -1843,8 +1841,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1289,
-                  "passed": 1289
+                  "total": 1291,
+                  "passed": 1291
                 },
                 "failures": [],
                 "passed": true
@@ -1858,58 +1856,64 @@
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Runner executed all three pinned commands at head b26d46c (config/process/process.sofa.yaml:323-325): ruff exit 0, mypy exit 0, unittest 1289/1289 exit 0, no diagnostics. Baseline: same commands, 1288/1288, no diagnostics \u2014 no new ruff/mypy diagnostic; suite delta +1 is the added C8 guard case. Guard proof executed: mutation config/process/process.sofa.yaml -p 'test_*.py' -> 'test_main_*.py' made ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite fail (proof pass), so the pin is a real sensor. Full unfiltered suite passed. Criterion text 'Not run this pass' is stale wording; executed evidence in checks block decides."
+                "evidence": "Task sofa-5eca74dca2125d31b6e2c8cc5147c9c5. Bound check = process.sofa.yaml pinned commands. Runner executed all three at head 09808d86: ruff exit 0; mypy exit 0; unittest discover exit 0, 1291/1291 passed, full unfiltered discovery. Baseline 2753e31: 1288/1288. +3 = cases this change adds (2 new file + 1 test_promote.py). diagnostics empty before and after \u2014 no new ruff/mypy diagnostic. Unfiltered pin live: C7 guard mutation -p 'test_main_*.py' made test_sofa_checks_pin_lint_types_and_full_unfiltered_suite fail (guard_proofs: pass)."
               },
               {
                 "id": "C8",
                 "verdict": "pass",
-                "evidence": "Diff adds ctx['guard_rejections'] at src/sofa/implement.py:1520-1522 (protect-tests context) and guard_rejections= kwarg at src/sofa/promote.py:165-167 (review context); both files are declared touchpoints. New case ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections (tests/sofa/test_promote.py:1302-1310) is in the inventory stamped at head b26d46c and green in the 1289/1289 run; mutation promote.py guard_rejections=impl.get(...) -> [] failed exactly that case (proof pass) \u2014 not a vacuous sensor. Red-before/green-after consistent: guard case was committed at protection head e21602f6 and asserts a key only the implement commit forwards. delivery.py absent from diff base..head, so check_verification (delivery.py:150) and accept set-equality (delivery.py:388) predicate text unchanged; tests.sofa.test_delivery.* cases green in executed suite. Review context keeps guard_proofs and adds guard_rejections; kwargs are additive with defaults, no caller-visible signature change; 'no existing consumer broken' supported by green unfiltered suite. citation_gaps 'delivery.py'/'promote.py' are bare-name tokens from criterion prose, not missing files \u2014 src/sofa/ bodies supplied and read."
+                "evidence": "Task sofa-5eca74dca2125d31b6e2c8cc5147c9c5. Bound check = delivery predicate text unchanged + review-context test forwards guard_rejections. Diff holds zero delivery.py hunks: check_verification rows rule and accept set-equality ({guard criteria} == done-criteria set) stay byte-identical; supplied sources confirm text. Existing Delivery tests green inside 1291 suite. New case tests.sofa.test_promote.ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections present in head inventory (revision 09808d86) and green; asserts guard_proofs AND guard_rejections both reach Promoter.review context. C8 guard mutation guard_rejections=[] at src/sofa/promote.py made that case fail (guard_proofs: pass) \u2014 real sensor. Additive source matches description: promote.py review() adds guard_rejections=impl.get('guard_rejections', []) (~line 168); implement.py protect-tests ctx adds same key (~line 1521), pinned by new tests/sofa/test_guard_rejections_protect_context.py (2 cases, in inventory, green). No existing consumer broken."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. Small diff, two criteria, executed evidence supplied. One sitting.",
-              "missing": "Implement-commit-only diff (protection e21602f6..head) not isolated; no shell to diff it myself.",
-              "wanted": "Supply protection_head..head diff beside base..head \u2014 removes inference about which commit touched the test file.",
-              "cost": "Effort went to guard provenance cross-check and citation_gaps reconciliation. No re-runs possible (no shell).",
-              "friction": "Both criteria end 'Not run this pass' while checks block shows the run executed; cost one re-read to resolve.",
+              "fit": "Right-sized. Small diff, two criteria, single pass.",
+              "missing": "Nothing blocking. citation_gaps field contradicted diff \u2014 confusing input, worked around.",
+              "wanted": "citation_gaps computed correctly; fresh line anchors in criteria \u2014 stale ones (promote.py:118, implement.py:908) forced a re-read of hunks.",
+              "cost": "Effort went to diff-reading, guard-record cross-check, inventory lookups. No re-runs, no guessing.",
+              "friction": "Stale line-number citations; 'absent at base' gap note for files the diff shows modified.",
               "cheaper": "unsure",
-              "notes": "citation_gaps keys are bare 'delivery.py'/'promote.py' from prose tokens; real src/sofa/ files present and read \u2014 informational, not a verification gap."
+              "notes": "No reproduction obligation this task. Both criteria single-task \u2014 no batch attribution needed. Runner-override rule for integrity label applies; diff confirms intact anyway."
             },
             "handover": {
-              "done": "Verified sofa-5eca74dca2125d31b6e2c8cc5147c9c5: head b26d46c vs base 2753e31. C7 pass, C8 pass, integrity sensors-intact. Diff: implement.py +3, promote.py +3, test_promote.py +9 (new case only). No test edited or deleted.",
-              "remains": "verify-quality, review-prepare, referee, adversarial-review, merge. No corrective round needed \u2014 no failed criterion.",
-              "next": "Dispatch implement.verify-quality with this verification record (impl.verification) at head b26d46c.",
-              "decided": "C7 scored pass despite 'Not run this pass' wording: checks block shows the three commands executed at head (exit 0, 1289/1289). Integrity sensors-intact: only test change is an added case. Rejected alternative: unverifiable for C7 \u2014 contradicted by executed evidence in inputs.",
-              "invariants": "Guard cases stay registered: ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite; ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections. Check commands pinned verbatim at config/process/process.sofa.yaml:323-325. delivery.py:150 check_verification and delivery.py:388 accept set-equality text unchanged.",
-              "verified": "Read supplied diff, head sources of both changed files plus delivery.py and test_promote.py, both guard proofs, checks and baseline blocks. Suite 1288 -> 1289; inventory stamped at head b26d46c; both mutation proofs show the guard case failing under the mutation.",
-              "assumed": "Protection commit e21602f6 added the C8 case \u2014 from guard evidence prose, no protection diff supplied. Implement commit made no further test edits \u2014 inferred. Touchpoint line anchors drifted (implement.py:908 vs actual ~1520); file-level scope holds, line drift is review territory."
-            }
+              "done": "Verified sofa-5eca74dca2125d31b6e2c8cc5147c9c5 at head 09808d86 (base 2753e31). C7 pass, C8 pass, integrity sensors-intact. Checks: ruff 0, mypy 0, unit 1291/1291 unfiltered. Guard proofs C7+C8 pass. Change: guard_rejections forwarded to promote.py review context and implement.py protect-tests context; delivery.py untouched.",
+              "remains": "Nothing for verify-done. Graph continues: verify-quality, review-prepare, referee, then pull-request queue.",
+              "next": "Runner advances next_step to verify-quality with this verdict recorded on the item.",
+              "decided": "Scored only from executed evidence (checks list, guard_proofs, diff-vs-base). Rejected: counting citation_gaps 'absent at base' for delivery.py/promote.py as a verification gap \u2014 diff hunks prove both modified, hence present at base. Rejected: sensors-touched \u2014 test_promote.py hunk is add-only, new file is a new test.",
+              "invariants": "Do not edit existing test_review_context_forwards_guard_proofs_and_guard_rejections or tests/sofa/test_process_check_commands_guard.py. Keep delivery.py accept/check_verification predicate text verbatim. Keep process.sofa.yaml unit pattern -p 'test_*.py'.",
+              "verified": "Read full diff, both guard records, both new tests, sources of promote.py/implement.py/delivery.py/yaml block. Counted cases: 1288 baseline -> 1291 head, +3 = added cases; both new cases present in head inventory at revision 09808d86.",
+              "assumed": "Runner-executed check results and mutation proofs are faithful records; I hold no shell and did not re-execute them."
+            },
+            "scope": "Changed files: src/sofa/promote.py, src/sofa/implement.py, tests/sofa/test_promote.py (add-only hunk), new tests/sofa/test_guard_rejections_protect_context.py. All match touchpoint paths; new test file = protected-test allowance. Touchpoints src/sofa/delivery.py and config/process/process.sofa.yaml unchanged as promised. Scope verdict belongs to review; no out-of-scope label here.",
+            "reproduction": "None applies. Not a defect task; no criterion names a reproduction scenario. Baseline green 1288/1288; C8 guard case added by this change, so no red-before obligation exists.",
+            "diagnostics": "Before (baseline 2753e31): lint/types/unit all green, diagnostics empty, 1288/1288. After (head 09808d86): all green, diagnostics empty, 1291/1291. Build configuration compared: same three commands; process.sofa.yaml carries no diff hunk and C7 guard pin holds \u2014 no diagnostic disappeared via flag or suppression change.",
+            "promises": "delivery.accept set-equality and check_verification predicate unchanged \u2014 kept: no delivery.py hunk in diff. Review context keeps guard_proofs \u2014 kept: promote.py forwards it beside new guard_rejections. No existing consumer broken \u2014 kept: full unfiltered suite green. No public API, wire format or version change in diff.",
+            "unverified": "None. Both criteria verified from executed runner evidence. Two caveats recorded: (1) runner citation_gaps mark delivery.py and promote.py 'cited but absent at base revision' \u2014 contradicted by the diff, where both files appear as modified, so present at base; relied on diff + supplied bodies, not the gap note. (2) No shell: mutation proofs taken from runner records, not re-run. Cited line anchors stale (promote.py:118 vs actual ~168; implement.py:908 vs ~1521) \u2014 same files, same code shapes.",
+            "coverage": "Read: full diff vs base 2753e31; supplied sources delivery.py (accept, check_verification), promote.py review(), implement.py context()/check-build guard path, both test additions, process.sofa.yaml project_checks block, both guard records. Runner executed: lint, mypy, full unit suite (1291/1291), baseline run (1288/1288), two mutation proofs (C7, C8 \u2014 each guard case failed under its mutation). Not reached: individual green cases beyond inventory presence; no independent re-runs."
           },
           "prediction": {
-            "probability": 0.6,
+            "probability": 0.88,
             "checklist": {
-              "review-behavior": "Additive context plumbing, no public API change. Diff: src/sofa/promote.py:165-167 forwards guard_rejections beside guard_proofs in review context; src/sofa/implement.py:1520-1521 adds ctx['guard_rejections'] beside test_inventory. Intent per hunk comments: refused guard record carries head excerpt so re-declared mutation copies it. Populate site writing impl['guard_rejections'] absent from diff \u2014 cannot confirm key ever non-empty. C8 requires delivery.py:388 predicate text unchanged; predicate not in evidence, grep not run. New exec path unexecuted by recorded check.",
-              "review-test-evidence": "New pin test tests/sofa/test_promote.py:1302-1310 asserts both guard_proofs and guard_rejections forwarded; mirrors test_inventory_revision test at 1296-1298. C7 (ruff, mypy, unfiltered unittest discover) and C8 (delivery.accept set-equality coverage, predicate grep) both marked 'Not run this pass' per config/process/process.sofa.yaml:323-325 criteria. New surface never executed by any supplied check record. Blind spot: test constructs guard_rejections itself in helper; pins forward, never populate site \u2014 silent no-op would still pass test.",
-              "review-readability": "Each hunk carries rationale comment; style matches neighboring key forwarding lines (guards=, guard_proofs=, test_inventory=). Ruff/mypy not run, C7. No further readability evidence required at this size.",
-              "review-error-handling": "Both reads default .get('guard_rejections', []) \u2014 absent key tolerated, no crash path. Risk: silent-empty default masks missing populate site; reviewer packet then looks complete while hiding stale mutation, defeating change purpose. Delivery path untouched per C8 intent; check_verification src/sofa/delivery.py:150 unchanged required, not run. Consumer tolerance for extra ctx key unverified \u2014 no consumer code in evidence."
+              "review-behavior": "Additive context key only. Refused guard records forwarded beside guards/guard_proofs: src/sofa/promote.py:118, src/sofa/implement.py:908 (diff hunks). No existing consumer reads new key; absent-key behavior unchanged (default []). delivery.py absent from diff \u2014 C8 predicate text unchanged by inspection. No caller-visible change beyond new key.",
+              "review-test-evidence": "New pin tests/sofa/test_guard_rejections_protect_context.py:27-38: forwarded list, head_excerpt intact, empty-list default. Pin tests/sofa/test_promote.py:1302-1310: both guard_proofs and guard_rejections forwarded. C7/C8 executable checks not run this pass; suite execution unobserved by this step; runner gates full suite per operator answer.",
+              "review-readability": "Why-comments both hunks: stale-preimage blindness explained, not what-restated. Naming parallels sibling guard_proofs kwarg. Diff minimal, no dead code, style matches adjacent kwargs.",
+              "review-error-handling": "Absent key defaults [] not None at both sites; avoids None-iteration downstream. Empty-default case pinned (new test :35-38). No control or test removed; no new failure path. Explicit-None input untested \u2014 no evidence flow stores None for guard_rejections, hypothesis only, not raised as finding."
             },
             "retrospective": {
-              "fit": "Right-sized. Diff-only review, one sitting.",
-              "missing": "No run records for C7/C8. File bodies absent, diff only. Touchpoint anchor implement.py:908 mismatches diff hunk :1517.",
-              "wanted": "Full promote.py and implement.py excerpts around both hunks. Command outputs for ruff, mypy, unittest discover on head b26d46c5.",
-              "cost": "Effort went to inferring context-builder identity from hunk context lines. No tools, no retries.",
-              "friction": "Criteria say 'Not run this pass' yet review has no authority to execute them here. Stale line-number anchors in touchpoints.",
-              "cheaper": "yes",
-              "notes": "Operator answer covers rollback and sibling consumers only; missing populate site and silent no-op unaddressed by it."
+              "fit": "Right-sized. Small additive diff, one static pass.",
+              "missing": "Executable check results. Test run not observed or authorized this pass.",
+              "wanted": "Runner suite output for C7. Would replace static reasoning with confirmed-by-check.",
+              "cost": "Reading diff, tracing context consumers, comparing sibling key patterns.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Verdict withheld per step scope: prediction only, no LGTM issued. Cite ids from touchpoints, not diff hunk lines."
             },
             "handover": {
-              "done": "Diff b26d46c5 vs base 2753e313 read. Perspectives review-behavior, review-test-evidence, review-readability, review-error-handling mapped to evidence. Deciding finding F1 stated: cause unverified-rejection-forward; location src/sofa/promote.py:165, src/sofa/implement.py:1520, tests/sofa/test_promote.py:1302; expected context carries guard_proofs plus guard_rejections and C7/C8 exit zero; observed no run record, populate site invisible; impact degraded \u2014 protection re-declares stale preimage blind, original defect persists unnoticed; likelihood unknown; severity unknown; disposition evidence-needed; status open.",
-              "remains": "Run C7 chain from config/process/process.sofa.yaml:323-325 on head b26d46c5. Run C8: grep delivery.py:388 predicate text, delivery.accept set-equality coverage, promote review-context test. Confirm a writer sets impl['guard_rejections'] before both context builds.",
-              "next": "Execute python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; attach outputs to task sofa-5eca74dca2125d31b6e2c8cc5147c9c5.",
-              "decided": "Round 1; no previous_findings supplied, so convergence re-check not applicable and divergence rule not triggered. Skill rule 6: open unknown-severity finding on never-executed new path forces reject routing regardless of operator approval; rework is running C7/C8, not code change, unless populate site missing. Operator rollback approval covers reversibility, not verification. Probability 0.6 is prediction input, not LGTM.",
-              "invariants": "delivery.py:388 predicate text unchanged. check_verification at delivery.py:150 unchanged. Context keys additive: guard_proofs preserved, guard_rejections added beside it, no key removed.",
-              "verified": "Nothing run. No tool access this pass. Evidence limited to supplied diff, criteria, operator answer.",
-              "assumed": "Populate site writes impl['guard_rejections'] before promote and implement context builds. Review-context consumers tolerate extra key. Hunk at implement.py:1517 is the protect-tests context builder despite touchpoint :908. Full suite gates merge later even though not run this pass."
+              "done": "Static review of diff complete for sofa-5eca74dca2125d31b6e2c8cc5147c9c5. Checklist 4/4 mapped. Probability 0.88 issued.",
+              "remains": "C7/C8 executable checks unrun. Findings ledger: none opened, no open finding recorded.",
+              "next": "Run config/process/process.sofa.yaml:323-325 checks: ruff, mypy, unfiltered unittest discover.",
+              "decided": "No open finding: additive key, delivery.py untouched, [] default avoids None. Rejected explicit-None edge as open finding \u2014 no evidence flow stores None; recorded as hypothesis only.",
+              "invariants": "delivery.py:150,388 predicate text unchanged. Review context must carry guard_proofs AND guard_rejections. Full suite passes with no new diagnostic at every risk level.",
+              "verified": "Diff read end to end. delivery.py absence from diff = unchanged by inspection, not by execution.",
+              "assumed": "Review-context receiver accepts guard_rejections kwarg. Worker.context signature matches new test stubbing. Tests pass under runner execution."
             }
           },
           "criteria": [
@@ -1931,11 +1935,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
-          "head": "b26d46c5f6a1c0ff6a06cff1c435eaea5f8ec7aa",
+          "head": "09808d8608f75200ab1f86240629c50c644e4761",
           "base": "2753e3134c3b3481f41c6442f8d828c40a8eea1e",
           "opened": true,
           "number": 269,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/269"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/269",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "b26d46c5f6a1c0ff6a06cff1c435eaea5f8ec7aa",
@@ -2157,103 +2162,6 @@
           "out_of_scope": {},
           "follow_ups": []
         },
-        "polish": {
-          "7c49758d425f4ef2b5360dfcd1f4adf32a360be1a7b8b48781b4e1c96851526d": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:1520-1522 (protect-tests context assembly)",
-            "scenario": "A future edit to the protect-tests context assembly drops or breaks ctx['guard_rejections'] (refactor, key rename); the unfiltered suite stays green because no case asserts the key's presence or value, and a subsequent protection correction re-declares a refused guard mutation without the head excerpt \u2014 the exact blind stale-preimage re-declaration this change exists to prevent on the review side.",
-            "expected": "The protect-tests context forwarding is pinned by an executed assertion symmetric with the promote-side C8 case, since the change title promises forwarding to both contexts.",
-            "observed": "The only new test (tests/sofa/test_promote.py ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections at ~1302-1310) pins the promote.py review context; the C8 guard mutation targets src/sofa/promote.py only; the key is introduced by this change so no pre-existing case can already assert it, and no other inventory case name references guard_rejections.",
-            "evidence": "Diff hunks implement.py +3 at 1520-1522 and test_promote.py +9 at 1302-1310; guard_proofs C8 entry with mutation path src/sofa/promote.py and proof pass; test_inventory stamped at head b26d46c contains no guard_rejections case besides the new one; guard_proofs C7 mutation proof pass confirms sensor discipline is achievable here the same way.",
-            "impact": "Indirect: no current wrong result; if the line later regresses, guard provenance in the delivery pipeline weakens because protection re-declares stale mutations without the refused record's head excerpt, unobserved by any sensor.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In the polish pass, add one assertion to the existing implement-side context coverage in tests/sofa/test_implement.py (e.g., GuardProofsCompositionTests or the protect-tests context test): stub the protect-tests turn with impl guard_rejections populated and assert ctx['guard_rejections'] equals that list (and equals [] when the impl key is absent), mirroring the promote-side case so a dropped forwarding fails the suite.",
-            "cause": "protect-tests-context-guard-rejections-unpinned",
-            "signature": "7c49758d425f4ef2b5360dfcd1f4adf32a360be1a7b8b48781b4e1c96851526d"
-          },
-          "0bda03a345b19cc4a8e09e05c44ec421f8ee5b7eba86d4797325c96c25ef7c17": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:1520-1522 (protect-tests context build)",
-            "scenario": "A future edit to the implement.py context build drops or hardcodes ctx['guard_rejections'] the way the C8 guard mutates the promote.py kwarg; the protect-tests rework turn then re-declares a refused guard mutation against a stale preimage blind, exactly the failure mode the change's own comment describes. The full suite stays green because no test asserts the key in that context.",
-            "expected": "Every context key this change forwards is pinned by a mutation-proven guard case, matching the project's own standard: guard_proofs is pinned in the implement context (GuardProofsCompositionTests) and both keys are now pinned in the review context (the new C8 case with a passing proof). The protect-tests-context forwarding should fail a named test when the key is dropped.",
-            "observed": "The change pins the promote.py review-context side (new case plus executed mutation proof) but adds no case for the implement.py protect-tests context; no inventory case mentions guard_rejections outside the new promote case, so a mutation deleting the implement.py line kills nothing. Line is executed by the suite and cannot fail at runtime, and a dropped key would surface later only as a runtime stale-preimage refusal, so this is a missing sensor, not current breakage.",
-            "evidence": "Supplied diff (no test_implement.py hunk); test inventory stamped at head b26d46c scanned for guard_rejections \u2014 only tests.sofa.test_promote.ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections; C8 guard proof covers promote.py only; checks block: 1289/1289 green at head.",
-            "impact": "If the key is later dropped, protection rework loses the refused head excerpt and burns a correction round on a blind re-declaration before the freshness refusal names the stale case \u2014 degraded, recoverable, no data risk.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add a mirror case in tests/sofa/test_implement asserting the protect-tests context carries both guard_proofs and guard_rejections (same populated-record shape as the promote case), and register a guard mutation on the implement.py line (hardcode to []) proving the new case fails under it.",
-            "cause": "guard-rejections-protect-context-unpinned",
-            "signature": "0bda03a345b19cc4a8e09e05c44ec421f8ee5b7eba86d4797325c96c25ef7c17"
-          },
-          "4d0a53ba526787dfcdd0de9f2fd2a711e18670f8a35f174e0515aee220272aca": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:1520-1522",
-            "scenario": "A future edit drops or breaks ctx[\"guard_rejections\"] in the protect-tests context build; protection rework then re-declares a refused stale mutation without the head excerpt it must copy, and no test fails to catch the regression.",
-            "expected": "The introduced forwarding on the protect-tests path is pinned by an executed assertion, symmetric to the promote.py review-context pin, so removing the key fails the suite.",
-            "observed": "The only new case (tests/sofa/test_promote.py:1302-1310) asserts the promote.py review context; no case name in the head inventory pins guard_rejections in the implement.py protect-tests context, and the C8 guard mutation record targets src/sofa/promote.py only.",
-            "evidence": "Supplied base..head diff (implement.py addition is an unconditional impl.get with [] default); test inventory at head b26d46c contains no protect-tests-context guard_rejections case; C8 guard record mutates src/sofa/promote.py only; verification record cites only the tests/sofa/test_promote.py case as the new pin.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Extend the protect-tests context coverage in tests/sofa/test_implement.py (CheckBuildGuardGateTests or sibling) to assert ctx[\"guard_rejections\"] equals impl.get(\"guard_rejections\", []) for both a populated impl key and an absent one.",
-            "cause": "guard-rejections-protect-tests-context-unpinned",
-            "signature": "4d0a53ba526787dfcdd0de9f2fd2a711e18670f8a35f174e0515aee220272aca"
-          },
-          "2ee4d9d0fee5f9400f213aa393b10f3f66e057612bcfe61dc4db21c9845d1065": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:1520-1522 (Worker protect-tests context builder)",
-            "scenario": "A later change drops or renames ctx['guard_rejections'] in the protect-tests context builder; no unit case asserts the key and no guard mutation targets this site, so the suite stays green and protection corrections resume receiving a packet without the refused guard records and their head excerpts.",
-            "expected": "A forwarding surface added by this change is pinned like its siblings: a protect-tests context case (pattern of test_the_verify_done_context_carries_the_recorded_baseline) or an extension of the C8 guard wrong_change asserts ctx['guard_rejections'] equals the impl record's list.",
-            "observed": "Only the promote.py review-context site is pinned (test_review_context_forwards_guard_proofs_and_guard_rejections, guard-proved against the mutation guard_rejections=impl.get(...) -> []); the implement.py ctx['guard_rejections'] assignment has no asserting case and the C8 guard mutation covers src/sofa/promote.py only.",
-            "evidence": "Diff line present at src/sofa/implement.py:1520-1522; inventory contains only protect-tests routing cases (test_check_build_routes_stale_guard_to_protect_tests, test_an_implementer_edit_to_a_protected_guard_routes_to_protection, test_a_stale_rejected_mutation_blocks_check_build_back_to_protection), no context-contents case for that surface; guards list declares mutations only against config/process/process.sofa.yaml and src/sofa/promote.py.",
-            "impact": "If the forwarding silently regresses, protection corrections lose the head excerpt needed to re-declare a refused mutation accurately; the reviewer-facing surface keeps working, so damage is confined to the correction loop and bounded by existing declare-time backstops (a zero-occurrence preimage is refused with the head excerpt; a re-declared mutation at the same head re-proves every guard).",
-            "likelihood": "rare",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one protect-tests-context pin case asserting ctx['guard_rejections'] forwards verbatim from the impl record (mirror test_the_verify_done_context_carries_the_recorded_baseline or the new review-context case), or extend the C8 guard wrong_change to name both forwarding sites; polish-pass sized.",
-            "cause": "protect-tests-context-guard-rejections-unpinned",
-            "signature": "2ee4d9d0fee5f9400f213aa393b10f3f66e057612bcfe61dc4db21c9845d1065"
-          },
-          "1abe8de5030c20afdd79c08cd8e3e6cfb749822df74133d754111854e7c82576": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py:1520-1522 (protect-tests context build; task anchor implement.py:908)",
-            "scenario": "A later edit to the Worker's protect-tests context assembly drops or renames ctx['guard_rejections']; the full suite stays green because no executed case asserts that key in that context, and protection re-declares a stale mutation without the head excerpt \u2014 the exact blindness this change exists to remove \u2014 with no sensor to catch the regression.",
-            "expected": "Every promised context key is pinned by an executed sensor, as the promote.py site is: guard_rejections=[] there fails ReviewInventoryRevisionTests.test_review_context_forwards_guard_proofs_and_guard_rejections under the recorded C8 mutation.",
-            "observed": "The only guard_rejections sensor targets Promoter.review via tests/sofa/test_promote.py; no case in the head-stamped inventory names guard_rejections for the implement.py protect-tests context (the nearest, GuardProofsCompositionTests.test_review_context_carries_the_advance_guard_proofs_in_order, covers guard_proofs), so deleting implement.py:1520 leaves the 1289-case suite green.",
-            "evidence": "Diff hunk src/sofa/implement.py:1517-1522; C8 guard_proofs record mutates src/sofa/promote.py only; test inventory stamped at head b26d46c lists no protect-context guard_rejections case; verification handover confirms the new test is the sole test change.",
-            "impact": "degraded \u2014 the protection packet can silently regress to an incomplete one, weakening the stale-mutation re-declaration defense on that path only.",
-            "likelihood": "rare \u2014 requires a future edit that removes the line while the unfiltered suite stays green.",
-            "evidence-strength": "static-reasoning \u2014 the added line and the promote.py-only C8 mutation were read directly; the absence-of-sensor claim is reasoned from the supplied inventory names, not proven by grep or by mutating implement.py.",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one assertion beside the existing protect-context coverage in tests/sofa/test_implement.py (e.g. a sibling of GuardProofsCompositionTests.test_review_context_carries_the_advance_guard_proofs_in_order): build the protect-tests context from an impl record carrying guard_rejections and assert ctx['guard_rejections'] equals that record; ideally prove it by mutating implement.py:1520 the way the C8 case mutates promote.py.",
-            "cause": "protect-tests-context-guard-rejections-unpinned",
-            "signature": "1abe8de5030c20afdd79c08cd8e3e6cfb749822df74133d754111854e7c82576"
-          }
-        },
         "review_findings_to_address": {
           "7c49758d425f4ef2b5360dfcd1f4adf32a360be1a7b8b48781b4e1c96851526d": {
             "attribution": "introduced",
@@ -2357,11 +2265,46 @@
           "2ee4d9d0fee5f9400f213aa393b10f3f66e057612bcfe61dc4db21c9845d1065": "Pinned both populated and absent guard_rejections in the new protect-context test, so a dropped key fails on assertIn/equality.",
           "4d0a53ba526787dfcdd0de9f2fd2a711e18670f8a35f174e0515aee220272aca": "New case checks populated list equality and absent-key empty-list default for ctx['guard_rejections'].",
           "7c49758d425f4ef2b5360dfcd1f4adf32a360be1a7b8b48781b4e1c96851526d": "New test file mirrors the promote-side pin on the implement-side protect-tests context; mutation registration stays with the protection step."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1343,
+                "passed": 1343
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "config/process/process.sofa.yaml:323-325: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit zero each; full unfiltered suite passed; no new ruff/mypy diagnostic. Applies every task at every risk level. Not run this pass.\nExisting Delivery tests plus grep that delivery.py:388 predicate text unchanged; review context test for promote.py:118 forwards guard_rejections. -> delivery.accept set-equality coverage and check_verification(delivery.py:150) unchanged; review context still receives guard_proofs plus new guard_rejections. Not run this pass.",
   "master_sha256": "c15dd11b4c83552bbd430fb921feb82ca14b064383ec805b2a108045885836ce",
-  "notes": "Sofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection"
+  "notes": "Sofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry"
 }

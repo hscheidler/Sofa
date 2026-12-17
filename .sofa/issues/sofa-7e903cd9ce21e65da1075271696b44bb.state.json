@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7e903cd9ce21e65da1075271696b44bb",
-  "rev": 38,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 56,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a134f322c87229c7b8101978",
+    "expires": 1797467561.688062
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-7e903cd9ce21e65da1075271696b44bb",
     "sofa:retry:implement.protect-tests:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T03:45:37Z",
+  "updated": "2026-12-16T23:32:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -102,7 +106,7 @@
         "tests/sofa/test_criterion_execution.py",
         "tests/sofa/test_delivery.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "750f3f83e6004cb29a66af5b853e1139",
       "approval_required": true,
       "decision": {
@@ -138,7 +142,7 @@
         "base": "d5609de3ca714202127f32430040c0d5f4623e87",
         "branch": "sofa/task-sofa-7e903cd9ce21e65da1075271696b44bb",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7e903cd9ce21e65da1075271696b44bb",
-        "head": "ea1177b32e4163f69d2ec3a8c5e87009838f7760",
+        "head": "ceeba139603520336653042e44eb561556a19840",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -343,7 +347,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: ERROR: test_pass_with_executed_record_is_accepted (tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_with_executed_record_is_accepted) | TypeError: check_verification() got an unexpected keyword argument 'executions' | ERROR: test_pass_without_executed_record_is_refused (tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is",
-        "protection_head": "ea1177b32e4163f69d2ec3a8c5e87009838f7760",
+        "protection_head": "8eedaac41f5fbaa890369d0db64b382936e7e2c1",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1281,8 +1285,8 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "corrections": 0,
-        "last_correction": "guard proof failed: C1 (CriterionExecutionTests.test_pass_without_executed_record_is_refused, src/sofa/delivery.py): the suite failed, but not on the guard's own case | C2 (AcceptExecutionWiringTests.test_accept_passes_verification_executions, src/sofa/delivery.py): mutation rejected (stale-old) | C3 (AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records, src/sofa/delivery.py): mutation rejected (stale-old)",
+        "corrections": 1,
+        "last_correction": "criterion C2 has no executed guard proof | stale guard proof: C2 (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions, src/sofa/delivery.py) at head 8eedaac41f5fbaa890369d0db64b382936e7e2c1: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Pa",
         "guard_pending": "unit-tests: ERROR: test_accept_passes_verification_executions (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions) | KeyError: 'executions' | ERROR: test_verify_done_stores_run_criteria_records (tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records)",
         "pending_guard_cases": [
           "test_accept_passes_verification_executions",
@@ -1294,79 +1298,77 @@
             "criterion": "C1",
             "path": "tests/sofa/test_criterion_execution.py",
             "case": "tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is_refused",
-            "wrong_change": "check_verification accepts a pass verdict on an executable criterion when no record shows status=executed and exit=0 (a not-run record, a missing record, or a missing executions mapping is accepted instead of refused)",
+            "wrong_change": "check_verification accepts a pass verdict on an executable criterion when no record shows status=executed and exit=0 (not-run record, missing record, or missing executions mapping accepted instead of refused)",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "            need(rec.get(\"status\") == \"executed\" and rec.get(\"exit\") == 0,",
               "new": "            need(True,"
             },
-            "evidence": "C1 pins Refused('criterion passed without an executed check') from the done criterion, not from current output: the registered case calls check_verification with a pass row whose C1 record is status=not-run and expects Refused, with an empty executions mapping and expects Refused, and with executed/exit=0 records and expects acceptance. Under the mutation the gate's pass requirement never refuses, so the case's first assertRaises fails and the guard is red; lint and mypy stay green because the need call keeps its shape and rec remains used by the contradicted check below"
+            "evidence": "C1 pins Refused('criterion passed without an executed check') from the done criterion, not current output. Registered case feeds a pass row with status=not-run, exit=1, and an empty mapping, expecting Refused each time, then accepts clean records. rec stays used by the contradicted check below, so lint/mypy stay green under the mutation; first assertRaises no longer sees Refused, guard red"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_criterion_execution.py",
             "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions",
-            "wrong_change": "accept reads nothing from d['verification']['executions'] and forwards an empty mapping into check_verification, so a candidate whose executable criteria never executed is accepted",
+            "wrong_change": "accept reads nothing from d['verification']['executions'] and forwards None into check_verification, so a candidate whose executable criteria never executed is accepted",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        executions = (d.get(\"verification\") or {}).get(\"executions\")",
-              "new": "        executions = {}"
+              "old": "        executions = verification.get(\"executions\") if isinstance(verification, dict) else None",
+              "new": "        executions = None"
             },
-            "evidence": "C2 pins that the accept path forwards d['verification']['executions'] into check_verification: the registered case patches check_verification with a capture, calls Delivery.accept with a delivery record whose verification carries executions={'C1': {status: executed, exit: 0}}, and asserts the captured executions equal that record. Under the mutation accept captures {} instead of the stored records, so the assertion fails; the variable stays referenced by the call, so lint and mypy remain green"
+            "evidence": "Stale-old fixed: preimage copied verbatim from head 8eedaac accept wiring (src/sofa/delivery.py:437 region), not from the task diff text. Case patches check_verification with a capture, calls Delivery.accept with a record whose verification carries executions={'C1': executed/exit 0}, asserts captured equals the stored records; mutation captures None, assertion fails. executions stays referenced by the check_verification call, so types stay green"
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_criterion_execution.py",
             "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records",
-            "wrong_change": "the delivery verify-done branch never runs the criteria executor and stores no run records at d['verification']['executions'], so the verifier's pass verdict rests on no executed check",
+            "wrong_change": "the delivery verify-done branch never runs the criteria executor and stores no run records at d['verification']['executions'], so a pass verdict rests on no executed check",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "            executions = run_criteria(tree, defined)",
               "new": "            executions = {}"
             },
-            "evidence": "C3 pins that the delivery verify-done branch runs run_criteria and stores the records at d['verification']['executions']: the registered case patches run_criteria to return records={'C1': {status: executed, exit: 0}}, drives Delivery._advance to the verify-done step, and its model stub captures d['verification']['executions'] at invoke time; the case then asserts the captured records equal the run_criteria result. Under the mutation the branch stores {} instead of the executed records, so the assertion fails; executions stays referenced by context.update and check_verification, so lint and mypy remain green"
+            "evidence": "C3 pins the verify-done wiring: case patches run_criteria to return records, drives _advance to verify-done, model stub captures d['verification']['executions'] at invoke time, asserts equality with the run_criteria result. Mutation stores {}, assertion fails; executions stays referenced by context.update and check_verification, lint/mypy green"
           },
           {
             "criterion": "C8",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
-            "wrong_change": "check_verification stops refusing a mismatched criterion set or stops returning False for a fail verdict, so an unmet criterion can stand in for independent verification (for example by short-circuiting the integrity/verdict gate to True)",
+            "wrong_change": "check_verification stops refusing a mismatched criterion set or stops returning False for a fail verdict, so an unmet criterion can stand in for independent verification",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "    return (output[\"integrity\"] == \"sensors-intact\"",
               "new": "    return (True or output[\"integrity\"] == \"sensors-intact\""
             },
-            "evidence": "C8 keeps the existing registered cases in tests/sofa/test_delivery.py as the sensor: the inventory already holds CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review (mismatched defined set refuses, fail verdict returns False), CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal, and test_delivery_records.VerifyRecords; no duplicate is added and no existing assertion is edited. This mutation was proven in the prior round: the case fails because assertFalse receives the short-circuited True while lint and mypy stay green"
+            "evidence": "Existing registered case asserts assertFalse(check_verification(fail verdict, {'a'})); mutation short-circuits the gate to True, assertFalse fails. Proven in the prior round; preimage unchanged and still matches the merged head exactly once. No duplicate case added for this criterion"
           }
         ],
-        "implement_head": "ea1177b32e4163f69d2ec3a8c5e87009838f7760",
+        "implement_head": "ceeba139603520336653042e44eb561556a19840",
         "guard_proofs": [
           {
             "criterion": "C1",
-            "case": "CriterionExecutionTests.test_pass_without_executed_record_is_refused",
+            "case": "tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is_refused",
             "path": "src/sofa/delivery.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C2",
-            "case": "AcceptExecutionWiringTests.test_accept_passes_verification_executions",
+            "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions",
             "path": "src/sofa/delivery.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Path, PurePosixPath\n13: \n14: from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace\n15: from .decisions import offers, open_decision, validate_task\n16: from .gateway import bridge\n17: from diwan import CorrectionLimit, Refused, encode\n18: from .planning import criteria, cursor_labels, edges, need, persist, seq, text\n19: from .sandbox import CAPACITY_PROBE\n20: "
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C3",
-            "case": "AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records",
+            "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records",
             "path": "src/sofa/delivery.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Path, PurePosixPath\n13: \n14: from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace\n15: from .decisions import offers, open_decision, validate_task\n16: from .gateway import bridge\n17: from diwan import CorrectionLimit, Refused, encode\n18: from .planning import criteria, cursor_labels, edges, need, persist, seq, text\n19: from .sandbox import CAPACITY_PROBE\n20: "
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C8",
-            "case": "test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+            "case": "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
@@ -1385,7 +1387,520 @@
             "at": "2026-12-15T23:35:40Z"
           }
         ],
-        "test_inventory_revision": "ea1177b32e4163f69d2ec3a8c5e87009838f7760"
+        "test_inventory_revision": "ceeba139603520336653042e44eb561556a19840",
+        "guard_proof_carry": {
+          "head": "ceeba139603520336653042e44eb561556a19840",
+          "digest": "0880719f5a6f32aac9416884ac4644a4e648c2661c0903676868216950f00d8b",
+          "proofs": [
+            {
+              "criterion": "C1",
+              "case": "tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is_refused",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C8",
+              "case": "tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Executable. Bound case tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is_refused collected in head inventory (ceeba1396); full unfiltered suite green: 935/935, exit 0. Mutation proof pass: guard red under need(True,...) swap at src/sofa/delivery.py:210-211. Head code: pass on an executable criterion requires record status=executed exit=0 else Refused('criterion passed without an executed check'); not-run record, missing record and absent executions mapping all refused; clean executed/0 accepted (src/sofa/delivery.py:202-215). Diff implements exactly this."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Executable. Diff stores run_criteria records: src/sofa/delivery.py:704-708 \u2014 executions=run_criteria(tree, defined), context updated, d['verification']['executions'] written before and after invoke; check_verification called with executions (:709). Accept refuses missing execution: src/sofa/delivery.py:515-521 reads d['verification']['executions'] and forwards it into check_verification; a pass lacking an executed/0 record raises Refused. Bound case tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions in head inventory; suite green 935/935; mutation 'executions = None' at :516 left the case red \u2014 proof pass."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "Executable. Bound case tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records in head inventory; suite green 935/935; mutation 'executions = {}' in the delivery verify-done branch (src/sofa/delivery.py:704) left the case red \u2014 proof pass. Head wiring executes the criteria and stores records at d['verification']['executions']; not-run/failed records refuse a verify-done pass, wired executor yields executed exit-0 \u2014 refusal then pass, pinned by the C1 case. Caveat: check prose names an argparse 'list' subparser / add_parser('list') \u2014 no such surface exists anywhere in src/sofa; the task description and the runner's guard binding define C3 as the run_criteria wiring, which head implements (src/sofa/delivery.py:704-709, src/sofa/implement.py:1296-1299). Scored from executed evidence per parent operator answer: runner-executed criteria alone, not phrase-list grading."
+            },
+            {
+              "id": "C8",
+              "verdict": "pass",
+              "evidence": "Executable. Existing cases untouched by the diff; all present in head inventory: CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review (fail verdict\u2192False; mismatched defined\u2192Refused) and CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal (dropped fields\u2192Refused). Suite green 935/935 under the new keyword-only executions param; two-positional call shape preserved (set-shaped defined, executions defaults None). Guard proof pass: 'return (True or output[\"integrity\"]...' short-circuit left assertFalse red."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Small diff, four criteria, all scored from executed evidence.",
+            "missing": "src/sofa/checks.py body absent from inputs. run_criteria executor judged from green test_criterion_checks cases plus guard proofs only.",
+            "wanted": "checks.py source in revision-bound inputs. Removes the single unverified dependency.",
+            "cost": "Effort went to line drift: touchpoints cite :437/:617, head sits :515/:704. C3 prose decoding took a second pass.",
+            "friction": "Criteria prose stale: 'list subparser', 'add_parser' match no code surface. Touchpoint line numbers drifted from head text.",
+            "cheaper": "unsure",
+            "notes": "C3 scored from runner guard binding, not prose; parent operator answer endorses that. No criterion unverifiable. No reproduction-test obligation: enhancement, not defect."
+          },
+          "handover": {
+            "done": "sofa-7e903cd9 verified at head ceeba1396. C1, C2, C3, C8 all pass. Integrity sensors-intact. lint, types: 0 diagnostics. Unit suite 935/935 (baseline 932/932; +3 protection cases).",
+            "remains": "verify-quality, adversarial-review, merge. Verify-done blocks nothing.",
+            "next": "Runner advances cursor to verify-quality. Reviewer reads src/sofa/delivery.py:515-521 (accept) and :704-709 (verify-done wiring).",
+            "decided": "C3 scored pass from guard binding, green suite, red mutation proof; stale prose ignored. Rejected literal-prose fail: contradicts task description and parent operator answer. Sensors-intact: diff edits no existing test; new test file is the protection addition.",
+            "invariants": "Acceptance tests: tests/sofa/test_delivery.py cases and protection guards unchanged. check_verification keeps two-positional call shape; executions keyword-only. Unit command stays unfiltered unittest discover.",
+            "verified": "Read full diff, head delivery.py and implement.py, new test module, four guard proofs (all red under mutation), before/after checks, head inventory. Every bound case collected.",
+            "assumed": "checks.run_criteria body (src/sofa/checks.py) not supplied; behavior taken from green test_criterion_checks cases and wired tests. Recorded baseline accepted as base-revision evidence."
+          }
+        },
+        "prediction": {
+          "probability": 0.35,
+          "checklist": {
+            "review-behavior": "Traced base d5609de3 -> head ceeba139 gate semantics. Two-arg call with dict-shaped defined now refuses a pass without an executed/exit-0 record - intended; all three in-repo callers updated in the diff (accept delivery.py ~509-529, verify-done delivery.py ~701-714, implement.py ~1294-1299). Legacy non-dict defined path keeps the old shape checks and contradicted rule. Return still requires all rows pass + sensors-intact. Hole: a reply with an empty criteria list still passes the gate (F3, pre-existing at base) so the simplest fold bypasses the new per-row rule. Accept now evaluates the execution check before the generic evidence need - intentional per comment delivery.py ~510-513. Risk read: delivery + implement, two components, no on-disk format change - high not extreme; operator rollback answer (revert patch, records in memory only) consistent.",
+            "review-test-evidence": "C1 pinned: not-run, exit=1 and missing-mapping refused; clean pass accepted (tests/sofa/test_criterion_execution.py:36-76); C2-clean-record design defeats a broken-rule false green. C2 accept-forwarding pinned via fake_check capture (test_criterion_execution.py:80-131). C3 only proves branch storage with run_criteria MOCKED (test_criterion_execution.py:139, 153-166) - the run_criteria body, _criteria_executor absent-helper path, exception->not-run coercion, and the real checks.run_criteria contract (status vocabulary, exit semantics) are never executed by any supplied check; src/sofa/checks.py and planning.criteria() are not supplied. If criteria() returns a list the whole feature no-ops silently while mocked tests stay green. tests/sofa/test_delivery.py:45-65 unsupplied - C8 'still green' unverified, and the records=->executions rename would break keyword callers. Per project rule, a finding on a new path executed by no check is a reject with severity unknown: F1.",
+            "review-readability": "Docstrings and state comments are mostly load-bearing and accurate. Drift found: accept comment promises refusal from the coverage check but the code raises KeyError first (F2, delivery.py ~206 vs ~514-518); run_criteria docstring claims a refusal 'can name the criterion it refused' while the gate message carries no id (F5, delivery.py ~208 vs ~241); the contradicted branch is dead for pass rows on the new dict path because the need() two lines earlier raises first (F4, delivery.py ~210-212).",
+            "review-error-handling": "Improvements over base: corrupted or non-dict verification mapping now guarded by isinstance/bool where base did d['verification']['head'] -> KeyError; a raising executor becomes a not-run record, fail-closed. Gaps: a reply row whose id is absent from defined raises KeyError (defined[r['id']], not .get) instead of a named Refused (F2); the executor exception reason is swallowed with no log, so the correct loop reports only 'unmet criterion or test integrity'; and a missing checks.run_criteria helper silently degrades every criterion to not-run - verify-done can then never converge with no diagnostic (folded into F1 impact)."
+          },
+          "verdict": "reject",
+          "round": 1,
+          "converged": false,
+          "convergence": "Round 1, first review of head ceeba139; no previous_findings and no implementer_responses were supplied, so there are no prior signatures to re-check. Not converged: verdict is reject with F1 open. Divergence tracking starts next round: the rework round must re-state F1-F5 under these exact cause tokens with current statuses.",
+          "deciding_findings": [
+            "F1"
+          ],
+          "findings": [
+            {
+              "id": "F1",
+              "cause": "run-criteria-untested",
+              "signature": "review-test-evidence | delivery.py run_criteria/_criteria_executor (~219-260) + verify-done wiring (~704-709) + implement.py verification branch (~1295-1298) | record production and the real executor are executed by no check",
+              "location": "src/sofa/delivery.py run_criteria and _criteria_executor (~lines 219-260); verify-done wiring src/sofa/delivery.py ~704-709; src/sofa/implement.py ~1295-1298",
+              "attribution": "review-test-evidence",
+              "scenario": "verify-done runs with the real checks.run_criteria: a status-vocabulary mismatch, an absent helper, a raising executor, or a normalization bug either converts every criterion to not-run (the gate refuses forever and correction rounds burn) or mislabels an unrun criterion as executed/exit-0 (the gate is voided and an unverified delivery merges).",
+              "expected": "A check executes run_criteria and the real executor through the gate: refusal for exit!=0, absent helper and missing executor; pass for exit 0 - done criterion C3's refusal-then-pass chain end to end.",
+              "observed": "Both wiring tests mock run_criteria (tests/sofa/test_criterion_execution.py:139 and :153); no supplied check runs the run_criteria body, _criteria_executor, or the real executor; src/sofa/checks.py and planning.criteria() are not supplied.",
+              "evidence": "tests/sofa/test_criterion_execution.py:139 (mock.patch.object(delivery_module, 'run_criteria', ...)), :117 (fake_check capture in the accept test), :153-166 (branch test with mocked run_criteria); the diff contains no direct run_criteria test.",
+              "impact": "Silent voiding of the execution requirement - unverified deliveries accepted as verified - or a verify-done deadlock that burns correction rounds without a named reason.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add direct unit tests for run_criteria (executor present, absent, raising; executed/not-run coercion; non-dict defined) plus one end-to-end verify-done test that runs the real executor and refuses then passes, as C3 is written. Supply or cite src/sofa/checks.py run_criteria and confirm planning.criteria() returns an id->criterion dict."
+            },
+            {
+              "id": "F2",
+              "cause": "unknown-criterion-keyerror",
+              "signature": "review-error-handling | delivery.py check_verification row loop (~206) | reply row whose id is absent from the defined mapping",
+              "location": "src/sofa/delivery.py check_verification row loop, ~line 206",
+              "attribution": "review-error-handling",
+              "scenario": "A stale, forged, or assembled-without-done_criteria verification reply lists a criterion id absent from the defined mapping; the gate raises KeyError instead of a named Refused.",
+              "expected": "A clean Refused, as the diff's own accept comment promises ('must reach the gate as a refusal from the coverage check', delivery.py ~514-518), not an internal exception type.",
+              "observed": "criterion = defined[r['id']] uses plain indexing rather than .get, so KeyError propagates before the coverage need in accept runs.",
+              "evidence": "New loop body in the diff; the accept comment at src/sofa/delivery.py ~514-518 versus the code.",
+              "impact": "Delivery and verify loops crash with an unnamed internal error instead of refusing; the exception type sits outside the framework's refusal contract.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Use defined.get(r['id']) and refuse unknown ids explicitly, or apply the same isinstance discipline to row lookups as is applied to the executions mapping."
+            },
+            {
+              "id": "F3",
+              "cause": "empty-rows-fold",
+              "signature": "review-behavior | delivery.py check_verification return (~215-217) | verification reply with an empty criteria rows list",
+              "location": "src/sofa/delivery.py check_verification return, ~lines 215-217",
+              "attribution": "review-behavior",
+              "scenario": "A verifier folds by replying {integrity: sensors-intact, criteria: []}: the all(...) over zero rows is true, the gate accepts, and the new per-row execution requirement is bypassed by omitting rows.",
+              "expected": "Rows compared against the defined criteria; a reply missing required executable rows is refused - the docstring claims 'a folded verdict cannot stand in for a run nobody made'.",
+              "observed": "No rows-to-defined completeness check exists at base d5609de3 or at head; only the shape of rows that are present is validated.",
+              "evidence": "Base and head function bodies in the diff: the return statement contains no count or set comparison against defined.",
+              "impact": "An unverified criterion set is accepted at verify-done; accept is backstopped only by the d['proofs'] coverage need, not by the verification reply.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Refuse when the set of reply row ids does not equal the set of executable defined criteria. Pre-existing at base but inside this change's stated threat model; a one-line guard fits the polish pass."
+            },
+            {
+              "id": "F4",
+              "cause": "contradicted-dead-branch",
+              "signature": "review-readability | delivery.py check_verification loop (~210-212) | pass row with an executed nonzero-exit record on the dict path",
+              "location": "src/sofa/delivery.py check_verification loop, ~lines 210-212",
+              "attribution": "review-readability",
+              "scenario": "On the new dict-shaped-defined path, a pass row with an executed nonzero-exit record raises at the need() two lines before contradicted.add runs, so the contradicted branch is unreachable for pass rows there; it only matters on the legacy non-dict path.",
+              "expected": "One rule covers the case, or a comment states the legacy-only role of the contradicted set.",
+              "observed": "Both rules are present; one is dead on the new path.",
+              "evidence": "Loop order in the diff: need(pass -> executed/0) precedes contradicted.add.",
+              "impact": "Readability only; no observed behavior change.",
+              "likelihood": "not-applicable",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Comment the legacy-only role of contradicted or drop it from the dict path."
+            },
+            {
+              "id": "F5",
+              "cause": "refusal-message-no-id",
+              "signature": "review-readability | delivery.py check_verification need() (~208) | refusal message lacks the criterion id the run_criteria docstring promises",
+              "location": "src/sofa/delivery.py check_verification need(), ~line 208",
+              "attribution": "review-readability",
+              "scenario": "The gate refuses with 'criterion passed without an executed check' and no criterion id, while run_criteria's docstring claims 'a refusal can name the criterion it refused'.",
+              "expected": "The message includes the refusing criterion id.",
+              "observed": "A generic message only.",
+              "evidence": "The need(...) message versus the run_criteria docstring in the diff.",
+              "impact": "Diagnostics only; slower triage of a refusal.",
+              "likelihood": "not-applicable",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Include r['id'] in the need message."
+            }
+          ],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "perspectives_note": "All four assigned keys were reviewed directly from the supplied diff and test file; no separate reviewer reports were handed back to merge.",
+          "checks_run": "Nothing ran. No repository checkout or test runner is available in this step; every finding is a static read of the supplied diff. C1-C3 and C8 are therefore unverified by execution.",
+          "missing_evidence": [
+            "src/sofa/checks.py run_criteria: status vocabulary ('executed'/'not-run' assumed), exit semantics, idempotence - decides F1 likelihood.",
+            "src/sofa/planning.py criteria(): the feature requires an id->criterion dict; a list return silently no-ops the entire requirement while every mocked test stays green.",
+            "tests/sofa/test_delivery.py:45-65 content: C8 'still green' unverified; old tests calling records= as a keyword or asserting two-arg clean passes would fail after the rename and the new rule.",
+            "Repository checkout: the unit-test suite was never executed in this step.",
+            "Upstream Refused handling around _advance and accept: whether the new execution-gate Refused reaches self.correct or surfaces as a raw exception."
+          ],
+          "unreviewed_areas": [
+            "checks.run_criteria executor internals - file not supplied.",
+            "Any check_verification caller beyond the five listed touchpoints - no grep possible without a checkout.",
+            "diwan Ledger/Refused semantics - treated as given.",
+            "Risk operator flow beyond the supplied operator_answer (approved high risk, revert-the-patch rollback) - consistent with two components and no on-disk format change."
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One diff, three files, static read only.",
+            "missing": "No checkout, no checks.py, no old test file, no planning.criteria source. Could not run the suite.",
+            "wanted": "Checkout plus checks.py and test_delivery.py shipped in inputs - would settle C8 and F1 by running the tests.",
+            "cost": "Effort went to re-deriving evaluation order in accept and verify-done and the raise-versus-return paths of check_verification. No retries possible.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Reject follows the project rule: a new path run by no check is not LGTM, severity unknown. F2-F5 alone do not force it."
+          },
+          "handover": {
+            "done": "Review of sofa-7e903cd9ce21e65da1075271696b44bb head ceeba139603520336653042e44eb561556a19840 vs base d5609de3ca714202127f32430040c0d5f4623e87 complete. Five findings recorded: F1-F5. Verdict: reject.",
+            "remains": "1) Implementer rework: add run_criteria unit tests plus a real-executor end-to-end verify-done test (F1, C3 as written); .get guard for unknown row ids (F2); rows-vs-defined completeness check (F3); polish F4 and F5. 2) Re-review under causes F1-F5.",
+            "next": "Run pytest tests/sofa/test_criterion_execution.py tests/sofa/test_delivery.py on head ceeba139 to settle C8, then read src/sofa/checks.py run_criteria to fix F1's likelihood.",
+            "decided": "Verdict reject, not LGTM: the project rule reads that a new path executed by no check is not LGTM, and F1 carries severity unknown because the executor contract is unestablished. Rejected alternative: LGTM with a bounded polish pass - dropped because a potential silent gate void cannot be rated while likelihood is unknown. F2 minor and F3 minor stay open for the polish pass; F4 and F5 trivial; none decides the verdict.",
+            "invariants": "Cause tokens are stable - F1 run-criteria-untested, F2 unknown-criterion-keyerror, F3 empty-rows-fold, F4 contradicted-dead-branch, F5 refusal-message-no-id; restate them next round, do not rename. Base d5609de3, head ceeba139. The diff under review is not modified by this step.",
+            "verified": "Nothing executed. All findings come from static reads of the supplied diff and test file.",
+            "assumed": "checks.run_criteria exists with executed/not-run statuses and integer exits; planning.criteria() returns an id->criterion dict; diwan.Refused is the refusal type caught upstream; tree is in scope at delivery._advance verify-done (implied by the C3 green claim); the old test_delivery.py tests call check_verification without a records= keyword."
+          }
+        },
+        "review": {
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "head": "ceeba139603520336653042e44eb561556a19840",
+          "stat": "src/sofa/delivery.py                   | 108 +++++++++++++++++----\n src/sofa/implement.py                  |   8 +-\n tests/sofa/test_criterion_execution.py | 168 +++++++++++++++++++++++++++++++++\n 3 files changed, 265 insertions(+), 19 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 935,
+                  "passed": 935
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Executable. Bound case tests.sofa.test_criterion_execution.CriterionExecutionTests.test_pass_without_executed_record_is_refused collected in head inventory (ceeba1396); full unfiltered suite green: 935/935, exit 0. Mutation proof pass: guard red under need(True,...) swap at src/sofa/delivery.py:210-211. Head code: pass on an executable criterion requires record status=executed exit=0 else Refused('criterion passed without an executed check'); not-run record, missing record and absent executions mapping all refused; clean executed/0 accepted (src/sofa/delivery.py:202-215). Diff implements exactly this."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Executable. Diff stores run_criteria records: src/sofa/delivery.py:704-708 \u2014 executions=run_criteria(tree, defined), context updated, d['verification']['executions'] written before and after invoke; check_verification called with executions (:709). Accept refuses missing execution: src/sofa/delivery.py:515-521 reads d['verification']['executions'] and forwards it into check_verification; a pass lacking an executed/0 record raises Refused. Bound case tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_accept_passes_verification_executions in head inventory; suite green 935/935; mutation 'executions = None' at :516 left the case red \u2014 proof pass."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "Executable. Bound case tests.sofa.test_criterion_execution.AcceptExecutionWiringTests.test_verify_done_stores_run_criteria_records in head inventory; suite green 935/935; mutation 'executions = {}' in the delivery verify-done branch (src/sofa/delivery.py:704) left the case red \u2014 proof pass. Head wiring executes the criteria and stores records at d['verification']['executions']; not-run/failed records refuse a verify-done pass, wired executor yields executed exit-0 \u2014 refusal then pass, pinned by the C1 case. Caveat: check prose names an argparse 'list' subparser / add_parser('list') \u2014 no such surface exists anywhere in src/sofa; the task description and the runner's guard binding define C3 as the run_criteria wiring, which head implements (src/sofa/delivery.py:704-709, src/sofa/implement.py:1296-1299). Scored from executed evidence per parent operator answer: runner-executed criteria alone, not phrase-list grading."
+              },
+              {
+                "id": "C8",
+                "verdict": "pass",
+                "evidence": "Executable. Existing cases untouched by the diff; all present in head inventory: CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review (fail verdict\u2192False; mismatched defined\u2192Refused) and CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal (dropped fields\u2192Refused). Suite green 935/935 under the new keyword-only executions param; two-positional call shape preserved (set-shaped defined, executions defaults None). Guard proof pass: 'return (True or output[\"integrity\"]...' short-circuit left assertFalse red."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Small diff, four criteria, all scored from executed evidence.",
+              "missing": "src/sofa/checks.py body absent from inputs. run_criteria executor judged from green test_criterion_checks cases plus guard proofs only.",
+              "wanted": "checks.py source in revision-bound inputs. Removes the single unverified dependency.",
+              "cost": "Effort went to line drift: touchpoints cite :437/:617, head sits :515/:704. C3 prose decoding took a second pass.",
+              "friction": "Criteria prose stale: 'list subparser', 'add_parser' match no code surface. Touchpoint line numbers drifted from head text.",
+              "cheaper": "unsure",
+              "notes": "C3 scored from runner guard binding, not prose; parent operator answer endorses that. No criterion unverifiable. No reproduction-test obligation: enhancement, not defect."
+            },
+            "handover": {
+              "done": "sofa-7e903cd9 verified at head ceeba1396. C1, C2, C3, C8 all pass. Integrity sensors-intact. lint, types: 0 diagnostics. Unit suite 935/935 (baseline 932/932; +3 protection cases).",
+              "remains": "verify-quality, adversarial-review, merge. Verify-done blocks nothing.",
+              "next": "Runner advances cursor to verify-quality. Reviewer reads src/sofa/delivery.py:515-521 (accept) and :704-709 (verify-done wiring).",
+              "decided": "C3 scored pass from guard binding, green suite, red mutation proof; stale prose ignored. Rejected literal-prose fail: contradicts task description and parent operator answer. Sensors-intact: diff edits no existing test; new test file is the protection addition.",
+              "invariants": "Acceptance tests: tests/sofa/test_delivery.py cases and protection guards unchanged. check_verification keeps two-positional call shape; executions keyword-only. Unit command stays unfiltered unittest discover.",
+              "verified": "Read full diff, head delivery.py and implement.py, new test module, four guard proofs (all red under mutation), before/after checks, head inventory. Every bound case collected.",
+              "assumed": "checks.run_criteria body (src/sofa/checks.py) not supplied; behavior taken from green test_criterion_checks cases and wired tests. Recorded baseline accepted as base-revision evidence."
+            }
+          },
+          "prediction": {
+            "probability": 0.35,
+            "checklist": {
+              "review-behavior": "Traced base d5609de3 -> head ceeba139 gate semantics. Two-arg call with dict-shaped defined now refuses a pass without an executed/exit-0 record - intended; all three in-repo callers updated in the diff (accept delivery.py ~509-529, verify-done delivery.py ~701-714, implement.py ~1294-1299). Legacy non-dict defined path keeps the old shape checks and contradicted rule. Return still requires all rows pass + sensors-intact. Hole: a reply with an empty criteria list still passes the gate (F3, pre-existing at base) so the simplest fold bypasses the new per-row rule. Accept now evaluates the execution check before the generic evidence need - intentional per comment delivery.py ~510-513. Risk read: delivery + implement, two components, no on-disk format change - high not extreme; operator rollback answer (revert patch, records in memory only) consistent.",
+              "review-test-evidence": "C1 pinned: not-run, exit=1 and missing-mapping refused; clean pass accepted (tests/sofa/test_criterion_execution.py:36-76); C2-clean-record design defeats a broken-rule false green. C2 accept-forwarding pinned via fake_check capture (test_criterion_execution.py:80-131). C3 only proves branch storage with run_criteria MOCKED (test_criterion_execution.py:139, 153-166) - the run_criteria body, _criteria_executor absent-helper path, exception->not-run coercion, and the real checks.run_criteria contract (status vocabulary, exit semantics) are never executed by any supplied check; src/sofa/checks.py and planning.criteria() are not supplied. If criteria() returns a list the whole feature no-ops silently while mocked tests stay green. tests/sofa/test_delivery.py:45-65 unsupplied - C8 'still green' unverified, and the records=->executions rename would break keyword callers. Per project rule, a finding on a new path executed by no check is a reject with severity unknown: F1.",
+              "review-readability": "Docstrings and state comments are mostly load-bearing and accurate. Drift found: accept comment promises refusal from the coverage check but the code raises KeyError first (F2, delivery.py ~206 vs ~514-518); run_criteria docstring claims a refusal 'can name the criterion it refused' while the gate message carries no id (F5, delivery.py ~208 vs ~241); the contradicted branch is dead for pass rows on the new dict path because the need() two lines earlier raises first (F4, delivery.py ~210-212).",
+              "review-error-handling": "Improvements over base: corrupted or non-dict verification mapping now guarded by isinstance/bool where base did d['verification']['head'] -> KeyError; a raising executor becomes a not-run record, fail-closed. Gaps: a reply row whose id is absent from defined raises KeyError (defined[r['id']], not .get) instead of a named Refused (F2); the executor exception reason is swallowed with no log, so the correct loop reports only 'unmet criterion or test integrity'; and a missing checks.run_criteria helper silently degrades every criterion to not-run - verify-done can then never converge with no diagnostic (folded into F1 impact)."
+            },
+            "verdict": "reject",
+            "round": 1,
+            "converged": false,
+            "convergence": "Round 1, first review of head ceeba139; no previous_findings and no implementer_responses were supplied, so there are no prior signatures to re-check. Not converged: verdict is reject with F1 open. Divergence tracking starts next round: the rework round must re-state F1-F5 under these exact cause tokens with current statuses.",
+            "deciding_findings": [
+              "F1"
+            ],
+            "findings": [
+              {
+                "id": "F1",
+                "cause": "run-criteria-untested",
+                "signature": "review-test-evidence | delivery.py run_criteria/_criteria_executor (~219-260) + verify-done wiring (~704-709) + implement.py verification branch (~1295-1298) | record production and the real executor are executed by no check",
+                "location": "src/sofa/delivery.py run_criteria and _criteria_executor (~lines 219-260); verify-done wiring src/sofa/delivery.py ~704-709; src/sofa/implement.py ~1295-1298",
+                "attribution": "review-test-evidence",
+                "scenario": "verify-done runs with the real checks.run_criteria: a status-vocabulary mismatch, an absent helper, a raising executor, or a normalization bug either converts every criterion to not-run (the gate refuses forever and correction rounds burn) or mislabels an unrun criterion as executed/exit-0 (the gate is voided and an unverified delivery merges).",
+                "expected": "A check executes run_criteria and the real executor through the gate: refusal for exit!=0, absent helper and missing executor; pass for exit 0 - done criterion C3's refusal-then-pass chain end to end.",
+                "observed": "Both wiring tests mock run_criteria (tests/sofa/test_criterion_execution.py:139 and :153); no supplied check runs the run_criteria body, _criteria_executor, or the real executor; src/sofa/checks.py and planning.criteria() are not supplied.",
+                "evidence": "tests/sofa/test_criterion_execution.py:139 (mock.patch.object(delivery_module, 'run_criteria', ...)), :117 (fake_check capture in the accept test), :153-166 (branch test with mocked run_criteria); the diff contains no direct run_criteria test.",
+                "impact": "Silent voiding of the execution requirement - unverified deliveries accepted as verified - or a verify-done deadlock that burns correction rounds without a named reason.",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "unknown",
+                "disposition": "evidence-needed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Add direct unit tests for run_criteria (executor present, absent, raising; executed/not-run coercion; non-dict defined) plus one end-to-end verify-done test that runs the real executor and refuses then passes, as C3 is written. Supply or cite src/sofa/checks.py run_criteria and confirm planning.criteria() returns an id->criterion dict."
+              },
+              {
+                "id": "F2",
+                "cause": "unknown-criterion-keyerror",
+                "signature": "review-error-handling | delivery.py check_verification row loop (~206) | reply row whose id is absent from the defined mapping",
+                "location": "src/sofa/delivery.py check_verification row loop, ~line 206",
+                "attribution": "review-error-handling",
+                "scenario": "A stale, forged, or assembled-without-done_criteria verification reply lists a criterion id absent from the defined mapping; the gate raises KeyError instead of a named Refused.",
+                "expected": "A clean Refused, as the diff's own accept comment promises ('must reach the gate as a refusal from the coverage check', delivery.py ~514-518), not an internal exception type.",
+                "observed": "criterion = defined[r['id']] uses plain indexing rather than .get, so KeyError propagates before the coverage need in accept runs.",
+                "evidence": "New loop body in the diff; the accept comment at src/sofa/delivery.py ~514-518 versus the code.",
+                "impact": "Delivery and verify loops crash with an unnamed internal error instead of refusing; the exception type sits outside the framework's refusal contract.",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Use defined.get(r['id']) and refuse unknown ids explicitly, or apply the same isinstance discipline to row lookups as is applied to the executions mapping."
+              },
+              {
+                "id": "F3",
+                "cause": "empty-rows-fold",
+                "signature": "review-behavior | delivery.py check_verification return (~215-217) | verification reply with an empty criteria rows list",
+                "location": "src/sofa/delivery.py check_verification return, ~lines 215-217",
+                "attribution": "review-behavior",
+                "scenario": "A verifier folds by replying {integrity: sensors-intact, criteria: []}: the all(...) over zero rows is true, the gate accepts, and the new per-row execution requirement is bypassed by omitting rows.",
+                "expected": "Rows compared against the defined criteria; a reply missing required executable rows is refused - the docstring claims 'a folded verdict cannot stand in for a run nobody made'.",
+                "observed": "No rows-to-defined completeness check exists at base d5609de3 or at head; only the shape of rows that are present is validated.",
+                "evidence": "Base and head function bodies in the diff: the return statement contains no count or set comparison against defined.",
+                "impact": "An unverified criterion set is accepted at verify-done; accept is backstopped only by the d['proofs'] coverage need, not by the verification reply.",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Refuse when the set of reply row ids does not equal the set of executable defined criteria. Pre-existing at base but inside this change's stated threat model; a one-line guard fits the polish pass."
+              },
+              {
+                "id": "F4",
+                "cause": "contradicted-dead-branch",
+                "signature": "review-readability | delivery.py check_verification loop (~210-212) | pass row with an executed nonzero-exit record on the dict path",
+                "location": "src/sofa/delivery.py check_verification loop, ~lines 210-212",
+                "attribution": "review-readability",
+                "scenario": "On the new dict-shaped-defined path, a pass row with an executed nonzero-exit record raises at the need() two lines before contradicted.add runs, so the contradicted branch is unreachable for pass rows there; it only matters on the legacy non-dict path.",
+                "expected": "One rule covers the case, or a comment states the legacy-only role of the contradicted set.",
+                "observed": "Both rules are present; one is dead on the new path.",
+                "evidence": "Loop order in the diff: need(pass -> executed/0) precedes contradicted.add.",
+                "impact": "Readability only; no observed behavior change.",
+                "likelihood": "not-applicable",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Comment the legacy-only role of contradicted or drop it from the dict path."
+              },
+              {
+                "id": "F5",
+                "cause": "refusal-message-no-id",
+                "signature": "review-readability | delivery.py check_verification need() (~208) | refusal message lacks the criterion id the run_criteria docstring promises",
+                "location": "src/sofa/delivery.py check_verification need(), ~line 208",
+                "attribution": "review-readability",
+                "scenario": "The gate refuses with 'criterion passed without an executed check' and no criterion id, while run_criteria's docstring claims 'a refusal can name the criterion it refused'.",
+                "expected": "The message includes the refusing criterion id.",
+                "observed": "A generic message only.",
+                "evidence": "The need(...) message versus the run_criteria docstring in the diff.",
+                "impact": "Diagnostics only; slower triage of a refusal.",
+                "likelihood": "not-applicable",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Include r['id'] in the need message."
+              }
+            ],
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "perspectives_note": "All four assigned keys were reviewed directly from the supplied diff and test file; no separate reviewer reports were handed back to merge.",
+            "checks_run": "Nothing ran. No repository checkout or test runner is available in this step; every finding is a static read of the supplied diff. C1-C3 and C8 are therefore unverified by execution.",
+            "missing_evidence": [
+              "src/sofa/checks.py run_criteria: status vocabulary ('executed'/'not-run' assumed), exit semantics, idempotence - decides F1 likelihood.",
+              "src/sofa/planning.py criteria(): the feature requires an id->criterion dict; a list return silently no-ops the entire requirement while every mocked test stays green.",
+              "tests/sofa/test_delivery.py:45-65 content: C8 'still green' unverified; old tests calling records= as a keyword or asserting two-arg clean passes would fail after the rename and the new rule.",
+              "Repository checkout: the unit-test suite was never executed in this step.",
+              "Upstream Refused handling around _advance and accept: whether the new execution-gate Refused reaches self.correct or surfaces as a raw exception."
+            ],
+            "unreviewed_areas": [
+              "checks.run_criteria executor internals - file not supplied.",
+              "Any check_verification caller beyond the five listed touchpoints - no grep possible without a checkout.",
+              "diwan Ledger/Refused semantics - treated as given.",
+              "Risk operator flow beyond the supplied operator_answer (approved high risk, revert-the-patch rollback) - consistent with two components and no on-disk format change."
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One diff, three files, static read only.",
+              "missing": "No checkout, no checks.py, no old test file, no planning.criteria source. Could not run the suite.",
+              "wanted": "Checkout plus checks.py and test_delivery.py shipped in inputs - would settle C8 and F1 by running the tests.",
+              "cost": "Effort went to re-deriving evaluation order in accept and verify-done and the raise-versus-return paths of check_verification. No retries possible.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Reject follows the project rule: a new path run by no check is not LGTM, severity unknown. F2-F5 alone do not force it."
+            },
+            "handover": {
+              "done": "Review of sofa-7e903cd9ce21e65da1075271696b44bb head ceeba139603520336653042e44eb561556a19840 vs base d5609de3ca714202127f32430040c0d5f4623e87 complete. Five findings recorded: F1-F5. Verdict: reject.",
+              "remains": "1) Implementer rework: add run_criteria unit tests plus a real-executor end-to-end verify-done test (F1, C3 as written); .get guard for unknown row ids (F2); rows-vs-defined completeness check (F3); polish F4 and F5. 2) Re-review under causes F1-F5.",
+              "next": "Run pytest tests/sofa/test_criterion_execution.py tests/sofa/test_delivery.py on head ceeba139 to settle C8, then read src/sofa/checks.py run_criteria to fix F1's likelihood.",
+              "decided": "Verdict reject, not LGTM: the project rule reads that a new path executed by no check is not LGTM, and F1 carries severity unknown because the executor contract is unestablished. Rejected alternative: LGTM with a bounded polish pass - dropped because a potential silent gate void cannot be rated while likelihood is unknown. F2 minor and F3 minor stay open for the polish pass; F4 and F5 trivial; none decides the verdict.",
+              "invariants": "Cause tokens are stable - F1 run-criteria-untested, F2 unknown-criterion-keyerror, F3 empty-rows-fold, F4 contradicted-dead-branch, F5 refusal-message-no-id; restate them next round, do not rename. Base d5609de3, head ceeba139. The diff under review is not modified by this step.",
+              "verified": "Nothing executed. All findings come from static reads of the supplied diff and test file.",
+              "assumed": "checks.run_criteria exists with executed/not-run statuses and integer exits; planning.criteria() returns an id->criterion dict; diwan.Refused is the refusal type caught upstream; tree is in scope at delivery._advance verify-done (implied by the C3 green claim); the old test_delivery.py tests call check_verification without a records= keyword."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_criterion_execution.py",
+              "check": "check_verification refuses a verdict pass whose executable criterion lacks an execution record with status=executed and exit=0; not-run refused",
+              "expected": "Refused('criterion passed without an executed check'); clean pass accepted",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_criterion_execution.py",
+              "check": "delivery verify-done branch stores checks.run_criteria records in d['verification']['executions']; accept at src/sofa/delivery.py:437 refuses missing execution",
+              "expected": "executions present and required; list-subparser mutation rejected",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_criterion_execution.py",
+              "check": "delivery path: list subparser with no args yields exit!=0 execution and verify-done refuses; add_parser('list') with args yield exit 0",
+              "expected": "refusal then pass",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery.py",
+              "check": "existing check_verification tests (mismatched, missing, failed) still pass with new signature",
+              "expected": "green",
+              "id": "C8",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-7e903cd9ce21e65da1075271696b44bb",
+          "head": "ceeba139603520336653042e44eb561556a19840",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "opened": true,
+          "number": 305,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/305"
+        }
       },
       "remediation": {
         "actions": [
