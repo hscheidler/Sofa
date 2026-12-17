@@ -97,6 +97,23 @@ class EditTests(unittest.TestCase):
                     [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
             with self.assertRaises(Refused):
                 guard_edits(bad)
+        # Guards-mode protection (commit_edits guards=True) refuses an edit that touches an existing src path
+        # even when the task declares that path a touchpoint: protection may only add new tests (delivery.py).
+        from sofa.delivery import commit_edits
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=str(tree), check=True, capture_output=True)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "delivery.py").write_text("KEEP = 1\n", encoding="utf-8")
+            for args in (["add", "-A"],
+                         ["-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            with self.assertRaises(Refused):
+                commit_edits(tree, head, [{"path": "src/sofa/delivery.py", "old": "KEEP = 1", "new": "KEEP = 2"}],
+                             ["src/sofa/delivery.py"], guards=True)
 
 
 class GuardPendingTests(unittest.TestCase):

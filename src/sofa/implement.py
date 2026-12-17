@@ -2530,14 +2530,19 @@ class Worker:
     PR_PAGE_LIMIT = 20
 
     def find_pull_request(self, branch):
-        """The open or merged pull request whose head is this branch, or None."""
+        """The open pull request whose head is this branch, or None.
+
+        Query open pull requests: a branch with an existing open PR is the only case push_and_open needs to
+        adopt, and state=all becomes prohibitively slow on a forge with a long closed-PR history. Use the larger
+        read timeout because the forge's PR listing is slow even when the page is small.
+        """
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        api = forge.api_base(remote) + "/pulls?state=all&limit=50"
+        api = forge.api_base(remote) + "/pulls?state=open&limit=50"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
         for page in range(1, self.PR_PAGE_LIMIT + 1):
-            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            data, _ = local_json(f"{api}&page={page}", headers, None, 60)
             rows = data if isinstance(data, list) else []
             for pr in rows:
                 if (pr.get("head") or {}).get("ref") == branch:

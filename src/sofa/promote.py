@@ -8,6 +8,7 @@ to ``implement`` (rework) on its existing worktree; a correction limit parks it 
 """
 
 import hashlib
+import importlib
 import json
 import re
 import shutil
@@ -1564,15 +1565,108 @@ class Promoter(Worker):
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
         return True
 
+    def store_commit_helper(self):
+        """The store-commit helper when this revision ships it, else None.
+
+        A revision with no helper keeps today's behaviour. A helper that exists but fails
+        to import disables the recovery, so that condition is logged under its own event
+        instead of being reported as an ordinary merge divergence.
+        """
+        try:
+            return importlib.import_module(".store_commit", __package__)
+        except ModuleNotFoundError as exc:
+            if str(exc.name or "").endswith("store_commit"):
+                return None
+            self.log("merge.store_helper_import_failed", error=str(exc))
+            return None
+        except ImportError as exc:
+            self.log("merge.store_helper_import_failed", error=str(exc))
+            return None
+
+    def store_only_ahead(self, helper):
+        """Whether every local path ahead of origin/main is inside store_commit.SCOPE.
+
+        The probe is conservative: no helper, no scope, no commits or an unreadable git
+        answer all return False, so a real divergence keeps today's failure path. Rename
+        detection is disabled so a move out of scope still lists its source path.
+        """
+        scope = getattr(helper, "SCOPE", None)
+        if not scope:
+            return False
+        try:
+            # Count commits rather than formatting an empty log line: `--format=` prints a
+            # whitespace-only line per commit, which a strip() would read as no commits ahead.
+            ahead = str(self.git(self.repo, "rev-list", "--count", "origin/main..HEAD")).strip()
+            if not ahead.isdigit() or int(ahead) == 0:
+                return False
+            # Three-dot diffs against the merge base: a two-dot diff also lists origin/main's
+            # own changes, so merged non-store work would block the store-only recovery.
+            listing = self.git(self.repo, "diff", "--name-only", "--no-renames", "origin/main...HEAD")
+        except Refused:
+            return False
+        paths = [line.strip() for line in str(listing).splitlines() if line.strip()]
+        if not paths:
+            return False
+
+        def inside(path):
+            for prefix in scope:
+                prefix = str(prefix)
+                if path == prefix or path.startswith(prefix.rstrip("/") + "/"):
+                    return True
+            return False
+
+        return all(inside(path) for path in paths)
+
+    def rebase_in_progress(self):
+        """Whether the checkout carries a stopped rebase from a failed sync."""
+        for name in ("rebase-merge", "rebase-apply"):
+            try:
+                path = self.git(self.repo, "rev-parse", "--git-path", name)
+            except Refused:
+                continue
+            if not path:
+                continue
+            # git answers --git-path relative to its own working directory (the checkout root), while
+            # Path.exists() resolves against the process CWD: anchor a relative answer to the checkout, else
+            # the abort hint is silently dropped whenever the process runs outside the project checkout.
+            resolved = Path(path)
+            if not resolved.is_absolute():
+                resolved = Path(self.repo) / resolved
+            if resolved.exists():
+                return True
+        return False
+
     def refresh_main(self):
         """Fast-forward the project checkout so the next task's worktree branches from the merged revision."""
-        for args in (("-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main"),
-                     ("merge", "--ff-only", "origin/main")):
-            try:
-                self.git(self.repo, *args)
-            except Refused as exc:
-                self.log("merge.main_refresh_failed", error=str(exc))
-                return
+        try:
+            self.git(self.repo, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        except Refused as exc:
+            self.log("merge.main_refresh_failed", error=str(exc))
+            return
+        try:
+            self.git(self.repo, "merge", "--ff-only", "origin/main")
+            return
+        except Refused as exc:
+            helper = self.store_commit_helper()
+            if helper is not None and self.store_only_ahead(helper):
+                sync = getattr(helper, "sync", None)
+                if sync is not None:
+                    try:
+                        sync(self.repo)
+                    except Exception as sync_exc:
+                        note = str(sync_exc)
+                        if self.rebase_in_progress():
+                            note += " (rebase in progress: run git rebase --abort)"
+                        self.log("merge.main_refresh_failed", error=note)
+                        return
+                    try:
+                        self.git(self.repo, "merge", "--ff-only", "origin/main")
+                        return
+                    except Refused as retry_exc:
+                        self.log("merge.main_refresh_failed", error=str(retry_exc))
+                        return
+            self.log("merge.main_refresh_failed", error=str(exc))
+            return
 
     def test_inventory_revision(self, tree):
         """The revision `test_inventory` collected from: the head the task tree holds.
