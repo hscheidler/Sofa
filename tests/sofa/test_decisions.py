@@ -7,6 +7,7 @@ gate" and every human gate stalled forever. These tests pin the wiring and the a
 """
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ from diwan import Refused
 from sofa.decisions import decide, open_decision, tick
 from sofa.planning import persist
 from sofa.project import reconcile_prs
-from sofa.storage import Store
+from sofa.storage import Store, StoreError
 
 
 class ManualGateTests(unittest.TestCase):
@@ -975,6 +976,379 @@ class ManualGateTests(unittest.TestCase):
         after = self.store.issue(second)["metadata"]["sofa"]
         self.assertEqual(after["next_step"], "merge")
         self.assertNotIn("pr_reconcile", after)
+
+    def parked_pending(self, pr=None):
+        """Park one waiter denied at its merge gate, so metadata.sofa.pr_reconcile reads 'pending'."""
+        waiter, gate_id = self.parked_waiter(pr=pr)
+        decide(self.store, waiter, gate_id, "denied", "operator", "not now")
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
+        return waiter
+
+    def recorder_forge(self, *, fail_comment=None, fail_close=None, already_closed=None):
+        """A fake forge that records its calls; ``closed`` stays absent unless a probe is asked for."""
+        class Forge:
+            closed = None
+
+            def __init__(self):
+                self.calls = []
+
+            def comment(self, number, body):
+                self.calls.append(("comment", number, body))
+                if fail_comment is not None:
+                    raise fail_comment
+
+            def close(self, number):
+                self.calls.append(("close", number))
+                if fail_close is not None:
+                    raise fail_close
+
+        forge = Forge()
+        if already_closed is not None:
+            def closed(number):
+                forge.calls.append(("closed", number))
+                return already_closed
+
+            forge.closed = closed
+        return forge
+
+    def test_reconcile_prs_names_the_mark_commented_stage_when_the_marker_write_fails(self):
+        # The stage is the operator's retry signal: 'mark-commented' means the reason was already posted, so a
+        # retry closes without commenting twice. The comment succeeded here and only the marker write refused.
+        waiter = self.parked_pending(42)
+        real_update = Store.update
+
+        def flaky(store_self, *args, **kwargs):
+            marker = (kwargs.get("metadata") or {}).get("sofa") or {}
+            if marker.get("pr_reconcile") == "commented":
+                raise StoreError("store refused the marker write")
+            return real_update(store_self, *args, **kwargs)
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "update", flaky):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual([c[0] for c in forge.calls], ["comment"])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("mark-commented", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
+
+    def test_reconcile_prs_names_the_clear_stage_when_the_clearing_write_fails(self):
+        # The pull request is already closed when the clearing write is refused: the marker must stay
+        # readable as 'commented' and the failed entry must name 'clear', so a retry closes nothing twice.
+        waiter = self.parked_pending(42)
+        real_update = Store.update
+
+        def flaky(store_self, *args, **kwargs):
+            marker = (kwargs.get("metadata") or {}).get("sofa") or {}
+            if "pr_reconcile" in marker and marker["pr_reconcile"] is None:
+                raise StoreError("store refused the clearing write")
+            return real_update(store_self, *args, **kwargs)
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "update", flaky):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual([c[:2] for c in forge.calls], [("comment", 42), ("close", 42)])
+        self.assertEqual([f["stage"] for f in out["failed"]], ["clear"])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
+    def test_reconcile_prs_names_the_skip_stage_when_the_skip_write_fails(self):
+        # A marker the sweep cannot act on must not dangle: when even the 'skipped' write is refused the
+        # failure is recorded under stage 'skip' and the marker is left exactly as it was.
+        waiter = self.parked_pending()
+        real_update = Store.update
+
+        def flaky(store_self, *args, **kwargs):
+            marker = (kwargs.get("metadata") or {}).get("sofa") or {}
+            if marker.get("pr_reconcile") == "skipped":
+                raise StoreError("store refused the skip write")
+            return real_update(store_self, *args, **kwargs)
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "update", flaky):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual(forge.calls, [])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("skip", None)])
+        self.assertEqual(out["skipped"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
+
+    def test_reconcile_prs_names_the_reread_stage_when_the_live_record_is_unreadable(self):
+        # The live re-read is the guard that keeps a resumed waiter's pull request open, so its failure must be
+        # contained per item and named 'reread': neither aborting the batch nor reaching the forge blind.
+        waiter = self.parked_pending(42)
+        from sofa import planning
+        stale = [r for r in planning.rows(self.store, "--all") if r["id"] == waiter]
+        real_issue = Store.issue
+
+        def flaky(store_self, *args, **kwargs):
+            if args and args[0] == waiter:
+                raise StoreError("state file is unreadable")
+            return real_issue(store_self, *args, **kwargs)
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "issue", flaky), \
+                mock.patch.object(planning, "rows", return_value=stale):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual(forge.calls, [])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("reread", None)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
+
+    def test_reconcile_prs_clears_when_the_forge_says_already_closed(self):
+        # A sweep killed after a successful close but before the clearing write leaves 'commented' over an
+        # already-closed pull request. Re-closing refuses; the forge's own answer turns that refusal into the
+        # success it is, so the item clears instead of retrying stage 'close' on every run for ever.
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+        forge = self.recorder_forge(fail_close=OSError("pull request is closed"), already_closed=True)
+        out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual([c[0] for c in forge.calls], ["close", "closed"])
+        self.assertEqual(out, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
+        self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
+
+    def test_reconcile_prs_keeps_the_close_stage_when_the_forge_says_still_open(self):
+        # Complement: the probe answered 'not closed', so the refusal stands. A real forge failure must never be
+        # swallowed into a swept record, or the marker clears while the pull request stays open.
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+        forge = self.recorder_forge(fail_close=OSError("forge 5xx"), already_closed=False)
+        out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual([c[0] for c in forge.calls], ["close", "closed"])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("close", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
+    def test_reconcile_prs_cli_sweeps_through_the_real_forge_adapter(self):
+        # The dispatch and the real GitHub-CLI adapter run here: only command() is stubbed, so the exact gh
+        # argv, project_root's Git probe, the printed JSON report and the exit code are all executed code.
+        from sofa import project as project_module
+        waiter = self.parked_pending(42)
+        (self.repo / ".git").mkdir()
+        seen = []
+
+        def fake(repo, env, *args):
+            seen.append(args)
+            if args[:2] == ("gh", "pr"):
+                return ""
+            if "--show-toplevel" in args:
+                return str(self.repo.resolve())
+            return f"{self.repo.resolve()}/.git\n{self.repo.resolve()}/.git"
+
+        with mock.patch.object(project_module, "command", fake), \
+                mock.patch("sys.argv", ["sofa", "reconcile-prs", str(self.repo)]), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(project_module.main(), 0)
+        self.assertIn(("gh", "pr", "comment", "42", "--body", "Sofa parked this pull request: not now"), seen)
+        self.assertIn(("gh", "pr", "close", "42"), seen)
+        report = json.loads(out.getvalue())
+        self.assertEqual(report, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
+        self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
+
+    def test_reconcile_prs_cli_reports_a_real_gh_failure_per_item(self):
+        # The channel a real gh failure uses: check_output raises CalledProcessError, which must land in the
+        # per-item failed record (stage 'comment') instead of escaping the sweep, and exit 1 tells the script.
+        from sofa import project as project_module
+        waiter = self.parked_pending(42)
+        (self.repo / ".git").mkdir()
+
+        def fake(repo, env, *args):
+            if args[:2] == ("gh", "pr"):
+                raise subprocess.CalledProcessError(1, args, output="", stderr="forge down")
+            if "--show-toplevel" in args:
+                return str(self.repo.resolve())
+            return f"{self.repo.resolve()}/.git\n{self.repo.resolve()}/.git"
+
+        with mock.patch.object(project_module, "command", fake), \
+                mock.patch("sys.argv", ["sofa", "reconcile-prs", str(self.repo)]), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(project_module.main(), 1)
+        report = json.loads(out.getvalue())
+        self.assertEqual([(f["item"], f["pr"], f["stage"]) for f in report["failed"]], [(waiter, 42, "comment")])
+        self.assertEqual(report["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "pending")
+
+    def test_ghforge_closed_reads_closed_and_merged_and_refuses_unreadable(self):
+        # The real probe body executes here, not a fake closed attribute: the exact gh argv is pinned,
+        # CLOSED and MERGED read true, and an empty, non-JSON, non-object or string JSON answer reads
+        # false so a real close refusal still stands instead of silently clearing the marker.
+        from sofa import project as project_module
+        seen = []
+
+        def fake(repo, env, *args):
+            seen.append(args)
+            return '{"state": "CLOSED"}'
+
+        with mock.patch.object(project_module, "command", fake):
+            self.assertTrue(project_module._GhForge(self.repo, {}).closed(42))
+        self.assertEqual(seen, [("gh", "pr", "view", "42", "--json", "state")])
+
+        for body, expected in (('{"state": "MERGED"}', True), ("", False), ("not json", False),
+                               ('["CLOSED"]', False), ('"CLOSED"', False)):
+            with mock.patch.object(project_module, "command", lambda *a, _body=body, **k: _body):
+                self.assertIs(project_module._GhForge(self.repo, {}).closed(42), expected, body)
+
+    def test_forge_closed_probe_contains_refusals(self):
+        # _forge_closed wraps the adapter: a forge with no probe, or one whose probe raises a refusal
+        # channel, reads false. Only the outer containment is pinned here; the adapter body is above.
+        from sofa import project as project_module
+
+        class Forge:
+            def __init__(self, exc):
+                self.exc = exc
+
+            def closed(self, number):
+                raise self.exc
+
+        for exc in (OSError("down"), subprocess.CalledProcessError(1, ["gh"]), Refused("no"), ValueError("bad")):
+            self.assertFalse(project_module._forge_closed(Forge(exc), 42))
+        self.assertFalse(project_module._forge_closed(object(), 42))
+
+    def test_reconcile_prs_real_probe_absorbs_a_closed_refusal(self):
+        # The recovery branch through the real adapter: a commented marker over an already-closed pull
+        # request, gh pr close refuses, the view answer is MERGED, and the item clears and is swept.
+        from sofa import project as project_module
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+        seen = []
+
+        def fake(repo, env, *args):
+            seen.append(args)
+            if args[:3] == ("gh", "pr", "close"):
+                raise subprocess.CalledProcessError(1, args, output="", stderr="already closed")
+            if args[:3] == ("gh", "pr", "view"):
+                return '{"state": "MERGED"}'
+            return ""
+
+        with mock.patch.object(project_module, "command", fake):
+            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
+        self.assertIn(("gh", "pr", "view", "42", "--json", "state"), seen)
+        self.assertEqual(out, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
+        self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
+
+    def test_reconcile_prs_real_probe_keeps_the_close_failure_when_unreadable(self):
+        # Complement: the view answer is empty, so the probe reads false and the close refusal stands as
+        # failed stage 'close' with the marker left at 'commented' for the next retry.
+        from sofa import project as project_module
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+
+        def fake(repo, env, *args):
+            if args[:3] == ("gh", "pr", "close"):
+                raise subprocess.CalledProcessError(1, args, output="", stderr="forge down")
+            if args[:3] == ("gh", "pr", "view"):
+                return ""
+            return ""
+
+        with mock.patch.object(project_module, "command", fake):
+            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("close", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
+    def test_reconcile_prs_clears_a_pending_marker_when_a_close_refuses_but_the_forge_is_closed(self):
+        # The pending-state close-refusal arm executes: the comment landed and the marker moved to
+        # 'commented', gh pr close refuses because the pull request was merged out-of-band, and the
+        # view answer CLOSED absorbs the refusal so the next run does not re-comment and re-fail.
+        from sofa import project as project_module
+        waiter = self.parked_pending(42)
+        seen = []
+
+        def fake(repo, env, *args):
+            seen.append(args)
+            if args[:3] == ("gh", "pr", "close"):
+                raise subprocess.CalledProcessError(1, args, output="", stderr="already merged")
+            if args[:3] == ("gh", "pr", "view"):
+                return '{"state": "CLOSED"}'
+            return ""
+
+        with mock.patch.object(project_module, "command", fake):
+            out = reconcile_prs(self.repo, {}, forge=project_module._GhForge(self.repo, {}))
+        self.assertIn(("gh", "pr", "comment", "42", "--body", "Sofa parked this pull request: not now"), seen)
+        self.assertIn(("gh", "pr", "view", "42", "--json", "state"), seen)
+        self.assertEqual(out, {"swept": [{"item": waiter, "pr": 42}], "skipped": [], "failed": []})
+        self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
+
+    def test_reconcile_prs_keeps_the_recovery_marker_when_a_pending_close_refuses(self):
+        # A genuine close failure, not an already-closed answer: the pending path has already commented
+        # and written 'commented', so the failure is named 'close' and the marker stays retryable
+        # without posting the park reason a second time.
+        waiter = self.parked_pending(42)
+        forge = self.recorder_forge(fail_close=OSError("forge 5xx"))
+        out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual([c[:2] for c in forge.calls], [("comment", 42), ("close", 42)])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("close", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
+    def test_reconcile_prs_reads_dict_shaped_pr_numbers(self):
+        # _pr_number tolerates a dict shape: promote can record pr as {'number': N}, and older records
+        # carry delivery.pr as the same dict. Both reach the forge as the integer number.
+        direct, gate_id = self.parked_waiter(pr={"number": 42})
+        decide(self.store, direct, gate_id, "denied", "operator", "not now")
+        nested, gate_id = self.parked_waiter()
+        decide(self.store, nested, gate_id, "denied", "operator", "not now")
+        self.store.update(nested, metadata={"sofa": {"delivery": {"pr": {"number": 43}}}})
+
+        forge = self.recorder_forge()
+        out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual(sorted(r["pr"] for r in out["swept"]), [42, 43])
+        self.assertEqual(sorted(c[1] for c in forge.calls if c[0] in ("comment", "close")), [42, 42, 43, 43])
+
+    def test_reconcile_prs_skips_close_when_decide_lands_during_the_comment(self):
+        # The per-item window the pre-close re-read exists for: the sweep passes its first live read,
+        # posts the park reason, and while the comment is in flight the operator reopens and approves
+        # the gate. The second read sees next_step='merge', clears the marker the sweep just wrote, and
+        # never closes the pull request the gate approved.
+        waiter, gate_id = self.parked_waiter(pr=42)
+        decide(self.store, waiter, gate_id, "denied", "operator", "not now")
+        calls = []
+
+        class Forge:
+            def comment(self, number, body):
+                calls.append(("comment", number))
+                reopened = self.store.issue(waiter)
+                reopened["metadata"]["sofa"]["next_step"] = "human-gate"
+                open_decision(self.store, reopened, "run-2", "Approve the merge?",
+                              {"owner": "operator", "gate_seconds": 3600}, "pull-request", "merge")
+                persist(self.store, reopened, add=["sofa:waiting"])
+                second = self.store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
+                decide(self.store, waiter, second, "approved", "operator", "merge it")
+
+            def close(self, number):
+                calls.append(("close", number))
+
+        out = reconcile_prs(self.repo, {}, forge=Forge())
+        self.assertEqual(calls, [("comment", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual([r["item"] for r in out["skipped"]], [waiter])
+        after = self.store.issue(waiter)["metadata"]["sofa"]
+        self.assertEqual(after["next_step"], "merge")
+        self.assertNotIn("pr_reconcile", after)
+
+    def test_reconcile_prs_rechecks_a_commented_waiter_before_the_retry_close(self):
+        # The same pre-close guard on the commented-retry path: the first read sees 'commented', the
+        # waiter is resumed before the next read, so the retry closes nothing and clears no newer marker.
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+        real_issue = Store.issue
+        calls = {"n": 0}
+
+        def flaky(store_self, *args, **kwargs):
+            result = real_issue(store_self, *args, **kwargs)
+            if args and args[0] == waiter:
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    store_self.update(waiter, metadata={"sofa": {"next_step": "merge", "pr_reconcile": None}})
+                    return real_issue(store_self, *args, **kwargs)
+            return result
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "issue", flaky):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(forge.calls, [])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual([r["item"] for r in out["skipped"]], [waiter])
+        self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
 
 
 if __name__ == "__main__":

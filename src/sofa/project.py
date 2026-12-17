@@ -150,6 +150,31 @@ class _GhForge:
     def close(self, number):
         command(self.repo, self.env, "gh", "pr", "close", str(number))
 
+    def closed(self, number):
+        """True when the forge already reports this pull request closed.
+
+        A sweep killed between a successful close and the clearing write leaves the marker at
+        ``commented`` over a pull request the forge already closed, and re-closing it refuses. The
+        recovery state needs a way to tell "already done" from "the forge failed": an unreadable
+        answer reads as not closed, so a real failure still reaches the caller as a failure.
+        """
+        raw = command(self.repo, self.env, "gh", "pr", "view", str(number), "--json", "state")
+        try:
+            return json.loads(raw).get("state") in ("CLOSED", "MERGED")
+        except (ValueError, AttributeError):
+            return False
+
+
+def _forge_closed(forge, number):
+    """True when the forge says the pull request is closed already; no probe, or a refusal, reads False."""
+    probe = getattr(forge, "closed", None)
+    if not callable(probe):
+        return False
+    try:
+        return bool(probe(number))
+    except (OSError, subprocess.SubprocessError, Refused, ValueError):
+        return False
+
 
 def _pr_number(sofa):
     """Return the pull-request number a parked waiter carries, or None.
@@ -186,6 +211,32 @@ def _mark_skipped(store, item_id, reason, skipped, failed):
         skipped.append({"item": item_id, "reason": reason})
 
 
+def _reconcile_abandoned(store, item_id, marker, number, skipped, failed):
+    """True when the waiter moved on before the close; clear the marker this sweep wrote.
+
+    The per-item live re-read at the top of the loop narrows the race to one item, not to zero: a
+    decide can land while the sweep posts the comment, writes the recovery marker or waits on the
+    forge. This second read runs immediately before ``forge.close`` so the pull request is not
+    closed after its gate was re-approved. The residual window is one forge round-trip and cannot be
+    removed without a transaction shared with the operator's decide.
+    """
+    try:
+        live = (store.issue(item_id).get("metadata") or {}).get("sofa") or {}
+    except StoreError as exc:
+        failed.append({"item": item_id, "pr": number, "stage": "reread", "error": str(exc)})
+        return True
+    if isinstance(live, dict) and live.get("next_step") == "parked" and live.get("pr_reconcile") == marker:
+        return False
+    if isinstance(live, dict) and live.get("pr_reconcile") == marker:
+        try:
+            store.update(item_id, metadata={"sofa": {"pr_reconcile": None}})
+        except StoreError as exc:
+            failed.append({"item": item_id, "pr": number, "stage": "clear", "error": str(exc)})
+            return True
+    skipped.append({"item": item_id, "reason": "resumed during the sweep"})
+    return True
+
+
 def reconcile_prs(repo, env, *, forge=None):
     """Comment, close and clear every pull request parked behind a denied or expired gate.
 
@@ -197,7 +248,9 @@ def reconcile_prs(repo, env, *, forge=None):
     comments the park reason, closes the pull request, then clears the marker. ``commented`` is the recovery state for a crash between the comment and the close, so a retry
     whose marker write landed closes without posting the reason twice -- that promise holds only once the
     write succeeded, which is why a ``failed`` entry carries the ``stage`` the sweep stopped at
-    (``mark-commented`` means the reason was already posted). A marker with an unreadable or missing
+    (``mark-commented`` means the reason was already posted). A ``commented`` marker whose re-close the forge
+    refuses because the pull request is already closed clears instead of retrying that stage for ever.
+    A marker with an unreadable or missing
     pull-request number is cleared to ``skipped`` rather than left dangling. One item's forge or store
     failure is recorded and the batch continues through the rest of it.
     """
@@ -217,7 +270,8 @@ def reconcile_prs(repo, env, *, forge=None):
             # operator's decide can resume a later waiter while the sweep is still working through earlier
             # ones, and acting on the batch snapshot would then comment on and close a pull request whose gate
             # was just approved. A live marker that moved on (cleared on resume, or already changed) is left
-            # alone, so the forge only ever sees the record as it is now.
+            # alone. The re-read narrows the window to one item, not to zero: the pre-close re-read below is
+            # the closest the sweep can get to the forge without a transaction shared with decide.
             try:
                 live = (store.issue(item["id"]).get("metadata") or {}).get("sofa") or {}
             except StoreError as exc:
@@ -252,7 +306,19 @@ def reconcile_prs(repo, env, *, forge=None):
                     stage = "mark-commented"
                     store.update(item["id"], metadata={"sofa": {"pr_reconcile": "commented"}})
                     stage = "close"
-                forge.close(number)
+                if _reconcile_abandoned(store, item["id"], "commented", number, skipped, failed):
+                    continue
+                try:
+                    forge.close(number)
+                except (OSError, subprocess.SubprocessError, Refused, ValueError):
+                    # A crash between a successful close and the clearing write leaves the marker at
+                    # 'commented' over a pull request the forge already closed, and re-closing refuses.
+                    # The forge is the only authority on whether the close landed: a CLOSED/MERGED answer
+                    # clears the item, and a failure to answer leaves the refusal standing. This is
+                    # consulted for a pending marker too, so a pull request merged out-of-band converges
+                    # instead of re-commenting and re-failing on every run.
+                    if not _forge_closed(forge, number):
+                        raise
                 stage = "clear"
                 store.update(item["id"], metadata={"sofa": {"pr_reconcile": None}})
             except (OSError, subprocess.SubprocessError, Refused, StoreError, ValueError) as exc:
