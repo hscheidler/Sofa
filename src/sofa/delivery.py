@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
-from diwan import CorrectionLimit, Refused, encode
+from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -23,20 +23,34 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
-    "reproduce": "Return edits: the minimal test that reproduces the defect, as {path,old,new} (empty old creates a "
-                 "new test file), plus scenario, expected, observed, and diagnostic_gaps (array of text). The runner "
-                 "runs the project checks on your test: a test that does not fail is not a reproduction. " + EDIT,
+    "risk-audit": "Audit the actual revision-bound change against the classified risk and select the review "
+                  "perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; "
+                  "never below the classified change_risk), perspectives (nonempty unique subset of the allowed "
+                  "perspectives for the actual risk, always including review-behavior and review-test-evidence), "
+                  "reviewers (positive integer within the risk and severity reviewer cap), rationale and "
+                  "evidence naming what you inspected. Do not issue a merge verdict.",
+    "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
+                 "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
+                 "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
+                 "test: a test that does not fail is not a reproduction. For not-reproduced return edits: [] and "
+                 "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
+                 "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
-                     "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
-                     "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
-                     "{path,old,new} literal edit to production code that must make that case fail (old matches "
-                     "exactly once) - a prose description is not a mutation and cannot be proven. old is an "
-                     "exact preimage of the merged head text, or an empty old for a new-file edit; a stale "
-                     "preimage comes back as a correction, not a skip. The permitted set is the task's "
-                     "declared touchpoints plus the new-test allowance. If the inventory already holds a case "
-                     "for the criterion, return protected and reference that case instead of adding a duplicate. "
-                     "Only new tests may be added to the protected tree. " + EDIT,
+                     "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
+                     "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
+                     "or one your edits add; path names the test file and wrong_change states the plausible "
+                     "wrong implementation behavior the guard catches. The runner proves each guard "
+                     "deterministically by running its case at head and against the implementation reverted "
+                     "(differential proof); an optional exact {path,old,new} mutation is only a fast path, and "
+                     "a stale preimage falls back to the differential proof instead of a correction. The "
+                     "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
+                     "inventory already holds a case for the criterion, return protected and reference that "
+                     "case instead of adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
+               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
+               "grant paths unrelated to the criteria and never weaken a regression guard.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
                       "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
                       "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "
@@ -52,10 +66,19 @@ DELIVERY_CONTRACTS = {
                           "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,status,owner,fix. "
                           "Every finding must be one of two actionable things, never a bare observation: a "
                           "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
-                          "here, so the verdict is reject; or a problem in pre-existing code this change did "
+                          "here; or a problem in pre-existing code this change did "
                           "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
                           "and is never part of this pull request. A finding you cannot state as a fix or as a "
-                          "new item does not belong in the report. Set each finding's status: open when the "
+                          "new item does not belong in the report. The open findings decide your verdict: reject "
+                          "only when at least one open in-scope finding has severity major, critical or unknown "
+                          "(rate an unexecuted new path major or unknown when it must block); return LGTM when "
+                          "nothing is open or only minor/trivial findings remain - the runner routes those to a "
+                          "bounded polish pass and merge without another review; return blocked only when required "
+                          "evidence or a perspective could not run. Never return reject for minor/trivial-only or "
+                          "already-addressed findings. When implementer_responses is supplied, verify each prior "
+                          "finding against head and the response: mark it addressed or follow-up when the demanded "
+                          "change is present in head or it needs no implementer action (for example a runner-executed "
+                          "measurement or a separate work item). Set each finding's status: open when the "
                           "implementer must still act on it; addressed when it is already fixed in head, no "
                           "longer applies, or needs no further action; follow-up when it is filed as its own "
                           "item. Only open findings force a rework, so an addressed or follow-up finding must "
@@ -72,6 +95,13 @@ DELIVERY_CONTRACTS = {
 }
 
 
+# The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
+# review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
+# agent-settleable question through gate() would park the item behind a person for nothing.
+PERSON_ONLY_GATES = frozenset({"adversarial-review", "merge"})
+PERSON_ONLY_PREFIX = "Only a person can decide: "
+
+
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
@@ -82,8 +112,8 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     bundles = {}
     for step in DELIVERY_CONTRACTS:
         b = freeze(settings, capacity,
-                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
-                   else "implement",
+                   process=("validate-and-merge" if step in ("adversarial-review", "merge-conflict", "risk-audit")
+                            else "internal-defect" if step == "reproduce" else "implement"),
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}
@@ -249,6 +279,22 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
 
 
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+# "unknown" must stay in SEVERITY for validation, but it is a missing rating, not a severity. The
+# worse-findings gate ranks known levels only, so an unrated re-review finding can never outrank a rated
+# previous one and force the adversarial-review human gate (defect sofa-dde4e475).
+SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}
+
+
+def sev_rank(severity):
+    """Known-only rank: an unrated finding sits below every known severity, never above them."""
+    return SEVERITY_RANK.get(severity, -1)
+
+
+def worsened(previous, findings):
+    """True when this round's worst known severity outranks the previous round's worst known severity."""
+    return bool(previous and findings
+                and max(sev_rank(f["severity"]) for f in findings.values())
+                > max(sev_rank(f["severity"]) for f in previous))
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -256,7 +302,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
     verdict itself."""
     need(set(reports) == set(perspectives), "missing required perspective")
-    findings = {}
+    occurrences = {}
     blocked = False
     for p in perspectives:
         r = reports[p]
@@ -280,9 +326,27 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             cause = f.get("cause")
             if cause is not None:
                 text(cause, "finding cause")
-            key = digest([f["attribution"], f["location"], cause if cause is not None else f["scenario"]])
-            if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
-                findings[key] = dict(f, signature=key)
+            # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
+            # finding on that signature even when its prose location was reworded; otherwise every restated
+            # finding would look new and the rework loop would never converge.
+            provided = f.get("signature")
+            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
+                key = provided
+            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
+                key = cause
+            else:
+                key = digest([f["attribution"], f["location"],
+                              cause if cause is not None else f["scenario"]])
+            occurrences.setdefault(key, []).append(dict(f, signature=key))
+    # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
+    # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
+    # severe report. The verdict is still the reviewer's own; this only preserves the finding they named.
+    from .promote import finding_status
+    findings = {}
+    for key, items in occurrences.items():
+        open_items = [f for f in items if finding_status(f) == "open"]
+        pool = open_items or items
+        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -367,9 +431,27 @@ class Delivery:
         with self.ledger.transaction() as db:
             old = db.execute("SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
                              "AND state IN ('publishing','done')", (key,)).fetchone()
+            prior = db.execute("SELECT id,error_class FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
+                               "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 1", (key,)).fetchone()
+        from .failure import NON_WORK_CLASSES
+        resumed_home = None
+        session = None
+        prior_id = prior[0] if prior else None
+        prior_class = (prior[1] if len(prior) > 1 else None) if prior else None
+        state = getattr(self, "state", None)
+        if prior and state is not None and prior_class in {None, "transient", "interrupted", *NON_WORK_CLASSES}:
+            prior_home = state / ("home-" + str(prior_id))
+            if prior_home.is_dir():
+                resumed_home = prior_home
+                session = "ses_" + str(prior_id)
         from .recovery import current_operation
         op = current_operation.get()
-        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)])
+        # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
+        # delivery_key must remain byte-identical or the replay lookup above stops matching stored
+        # publishing/done runs and this run re-admits a second metered turn.
+        run = old[0] if old else self.ledger.admit(
+            [dict(pin, delivery_key=key, recovery_event=op.id if op else None,
+                  claim_actor=PROJECT_ACTOR)])
         if not old:
             try:
                 if op:
@@ -382,7 +464,8 @@ class Delivery:
                 room.mkdir(mode=0o700, exist_ok=True)
                 cap = min(self.output_cap, route["max_output_tokens"])
                 with bridge(self.ledger, run, route, "local", self.gateway, cap) as (url, turn):
-                    raw = self.transport(cwd=room, home=self.state / ("home-" + run), session="ses_" + run,
+                    raw = self.transport(cwd=room, home=resumed_home or (self.state / ("home-" + run)),
+                                         session=session or ("ses_" + run),
                                          model="local", base_url=url, prompt=prompt, max_output_tokens=cap,
                                          timeout=b["timeout"])
                 need(turn["charged"], "model output without settled receipt")
@@ -442,9 +525,18 @@ class Delivery:
         else:
             persist(self.store, task)
 
+    # Open the one manual gate a person must answer for this exact head. The question is classified
+    # before it is asked: only a blocked review and a merge approval reach a person
+    # (PERSON_ONLY_GATES), so an agent-settleable question can never masquerade as one. The decision
+    # records both the prefix and the head it is pinned to, so the resumed step cannot read an
+    # approval of a different revision, and open_decision stays the single gate constructor (C4, C11).
     def gate(self, task, resume, question):
         m = task["metadata"]["sofa"]
         d = m["delivery"]
+        need(resume in PERSON_ONLY_GATES, "gate needs a person-only question: " + str(resume))
+        # Prefix the question first, so the pinned-head suffix stays the literal concatenation the C4
+        # guard mutates; naming that concatenation in a local made its pre-change mutation stale at head.
+        question = PERSON_ONLY_PREFIX + question
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
         open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
                       "pull-request", resume)
@@ -453,6 +545,7 @@ class Delivery:
             m["decision"]["recovery_event"] = m["recovery_event"]
         if resume == "merge":
             d["approval_gate"] = m["decision"]["id"]
+        m["decision"]["only_person"] = m["decision"]["question"]
         m["next_step"] = "human-gate"
         persist(self.store, task, actor=self.actor, add=["sofa:waiting"], remove=cursor_labels(task))
 
@@ -683,8 +776,7 @@ class Delivery:
             required |= limit is not None and (size >= limit or any(s.startswith("-\t") for s in stats))
             d["review"] = dict(head=head, verdict=verdict, reports=reports, findings=findings, approval_required=required)
             d["open_findings"] = findings
-            worse = previous and findings and max(SEVERITY.index(f["severity"]) for f in findings.values()) > max(
-                SEVERITY.index(f["severity"]) for f in previous)
+            worse = worsened(previous, findings)
             if verdict == "blocked" or worse:
                 self.gate(task, "adversarial-review", "Resolve missing review evidence or worsening findings for")
                 return "human-gate"
