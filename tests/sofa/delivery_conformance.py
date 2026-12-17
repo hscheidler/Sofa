@@ -179,7 +179,7 @@ class CompiledDelivery(unittest.TestCase):
                         lgtm = dict(verdict="LGTM", change_risk="medium", evidence="checked assigned scope", findings=[])
                         with patch.object(Delivery, "model", record_review):
                             self.assertEqual(advance("adversarial-review", lgtm), "human-gate")
-                        rework = review_contexts[1]
+                        rework = next(c for c in review_contexts if c["round"] > review_contexts[0]["round"])
                         self.assertEqual(rework["previous_reviewed_head"], rejected_head)
                         self.assertNotEqual(rejected_head, meta()["delivery"]["head"])
                         self.assertIn("test/extra.cpp", rework["delta"])
