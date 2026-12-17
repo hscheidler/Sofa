@@ -1,0 +1,133 @@
+"""Guards for the retrospective scan contract.
+
+The guarded module is created by the later implement step, so every case
+imports it lazily inside the case body: collecting this file never breaks
+the suite before the change exists. At the protection base the module is
+absent and each case fails on its absent-contract message; that red state
+is what the runner diffs against head.
+"""
+
+import unittest
+
+
+def _load(case):
+    try:
+        from sofa.self_improvement import scan
+    except ImportError:
+        case.fail(
+            "sofa.self_improvement.scan is absent: "
+            "the scan contract is not implemented yet"
+        )
+    return scan
+
+
+def _retro(**overrides):
+    """One published retrospective: blurb fields; 'none' means no finding."""
+    base = {
+        "step": "plan-tasks",
+        "fit": "none",
+        "missing": "none",
+        "wanted": "none",
+        "cost": "none",
+        "friction": "none",
+        "cheaper": "none",
+        "notes": "none",
+    }
+    base.update(overrides)
+    return base
+
+
+class ScanGuards(unittest.TestCase):
+    """One case per done criterion: c1 basic, c2 idempotent, c8 purity."""
+
+    def test_c1_scan_basic(self):
+        scan = _load(self)
+        empty = scan([], {}, 50)
+        self.assertEqual(empty["findings"], [])
+        self.assertEqual(empty["next_watermarks"], {})
+        fields = {
+            "missing": "read the same file twice in one sitting",
+            "wanted": "cite file:line for every claim",
+            "friction": "the rule forced a second full-suite run",
+            "cost": "effort went into re-deriving one decision",
+            "cheaper": "unsure",
+        }
+        one = scan([_retro(**fields)], {}, 50)["findings"]
+        two = scan([_retro(**fields), _retro(**fields)], {}, 50)["findings"]
+        self.assertGreaterEqual(len(two), 1)
+        self.assertEqual(len(one), len(two))
+
+    def test_c2_scan_idempotent(self):
+        scan = _load(self)
+        retros = [
+            _retro(missing="the plan named a file the tree does not have"),
+            _retro(wanted="name the rejected option beside each decision"),
+        ]
+        first = scan(retros, {}, 50)
+        self.assertGreaterEqual(len(first["findings"]), 1)
+        second = scan(retros, first["next_watermarks"], 50)
+        self.assertEqual(second["findings"], [])
+        self.assertEqual(second["next_watermarks"], first["next_watermarks"])
+
+    def test_c8_security(self):
+        scan = _load(self)
+        # Retro text is data: a wrong implementation that evaluates it dies here.
+        sneaky = scan([_retro(missing="1/0")], {}, 50)
+        self.assertIsInstance(sneaky["findings"], list)
+        long_text = "x" * 3000
+        bounded = scan([_retro(missing=long_text)], {}, 50)["findings"]
+        self.assertGreaterEqual(len(bounded), 1)
+        for finding in bounded:
+            self.assertLessEqual(len(str(finding.get("title", ""))), 120)
+            body = finding.get("description", finding.get("body", ""))
+            self.assertLessEqual(len(str(body)), 1000)
+        many = [
+            _retro(missing=f"distinct finding number {number}")
+            for number in range(6)
+        ]
+        self.assertLessEqual(len(scan(many, {}, 3)["findings"]), 3)
+
+    def test_c2_capped_scan_replays_withheld_tail(self):
+        scan = _load(self)
+        many = [
+            _retro(missing=f"distinct finding number {number}")
+            for number in range(6)
+        ]
+        first = scan(many, {}, 3)
+        self.assertEqual(len(first["findings"]), 3)
+        emitted = {finding["id"] for finding in first["findings"]}
+        all_keys = set(scan(many, {}, 6)["next_watermarks"])
+        withheld = all_keys - emitted
+        self.assertGreaterEqual(len(withheld), 3)
+        # A finding the cap withheld must not be watermarked: that is the loss this pins.
+        for key in withheld:
+            self.assertNotIn(key, first["next_watermarks"])
+        second = scan(many, first["next_watermarks"], 6)
+        second_ids = {finding["id"] for finding in second["findings"]}
+        self.assertEqual(second_ids, withheld)
+        self.assertFalse(second_ids & emitted)
+
+    def test_c2_grown_payload_emits_only_new_finding(self):
+        scan = _load(self)
+        retros = [
+            _retro(missing="one recorded inefficiency"),
+            _retro(wanted="one recorded request"),
+        ]
+        first = scan(retros, {}, 50)
+        self.assertEqual(len(first["findings"]), 2)
+        grown = [*retros, _retro(missing="a brand new inefficiency text")]
+        second = scan(grown, first["next_watermarks"], 50)
+        self.assertEqual(len(second["findings"]), 1)
+        found = second["findings"][0]
+        self.assertEqual(found["field"], "missing")
+        self.assertIn("brand new", found["title"])
+        self.assertNotIn(found["id"], first["next_watermarks"])
+        expected = dict(first["next_watermarks"])
+        expected[found["id"]] = 1
+        self.assertEqual(second["next_watermarks"], expected)
+
+    def test_c8_invalid_limit_is_refused(self):
+        scan = _load(self)
+        for bad in (0, -1, True, "3", None):
+            with self.assertRaises(ValueError):
+                scan([_retro(missing="a finding that must not be swallowed")], {}, bad)

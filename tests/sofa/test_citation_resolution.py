@@ -50,6 +50,8 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1,3"), "")
+        self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
 
 class SymbolCase(unittest.TestCase):
@@ -161,6 +163,33 @@ class ExemptAndLimitCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "README"), "")
 
 
+class ProseSlashTokenCase(unittest.TestCase):
+    def test_relative_prose_word_pairs_and_existing_dirs_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
+                     "see src/", "touch src/sofa/", "GET /api/control returns the panel",
+                     "POST /api/snapshot refresh"):
+            with self.subTest(text=text):
+                self.assertEqual(resolve(tree, text), "")
+
+    def test_real_unsafe_and_dotted_paths_still_refuse(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for token in ("/etc/passwd", "x/.git/config", "src/absent.py"):
+            with self.subTest(token=token):
+                self.assertEqual(resolve(tree, token), "cited path absent at base revision: " + token)
+
+    def test_negated_absent_paths_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
+        self.assertEqual(
+            resolve(tree, "see memories-ADRs.md"),
+            "cited path absent at base revision: memories-ADRs.md")
+
+
 class NullBytePathCase(unittest.TestCase):
     def test_unencodable_path_is_refused_not_raised(self):
         tree = _make_tree({"f.py": "a\n"})
@@ -181,6 +210,108 @@ class LazyReadCase(unittest.TestCase):
         ):
             self.assertEqual(resolve(tree, "see f.py today"), "")
         self.assertEqual(resolve(tree, "f.py:1-2"), "")
+
+
+class StrictReadFailureCase(unittest.TestCase):
+    """C2: in strict mode a read failure is a refusal, not a skip; default stays a skip."""
+
+    def test_read_failure_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            refusal = resolve(tree, "f.py:1-3", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            self.assertEqual(resolve(tree, "f.py:1-3"), "")
+
+
+class StrictUnparseableCase(unittest.TestCase):
+    """C3: in strict mode an unparseable source refuses instead of skipping."""
+
+    def test_pathological_source_refuses_in_strict_mode(self):
+        deep = "(" * 5000 + "1" + ")" * 5000 + "\n"
+        tree = _make_tree({"deep.py": deep})
+        self.addCleanup(shutil.rmtree, tree, True)
+        refusal = resolve(tree, "deep.py:TABLE", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unparseable at base revision: "),
+            refusal,
+        )
+        # Pin the default branch on the same input: a change that refuses
+        # unconditionally, or that ignores ``strict``, leaves the assertion
+        # above green and would pass this guard while breaking every
+        # non-strict caller that relies on the documented skip.
+        self.assertEqual(resolve(tree, "deep.py:TABLE"), "")
+
+
+class StrictVerifiedCase(unittest.TestCase):
+    """C4: strict must not refuse a checkable citation; a verified range is accepted."""
+
+    def test_readable_range_accepts_empty_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "f.py:1-3", strict=True), "")
+
+
+class StrictRangeUnreadableCase(unittest.TestCase):
+    """C2: the _check_range MemoryError branch skips by default and refuses in strict mode.
+
+    Without this case the strict wiring inside _check_range is unobserved: a
+    change that refuses unconditionally, or that drops ``strict`` on that path,
+    stays green on the read-failure case alone.
+    """
+
+    class _Unsplittable(str):
+        """A readable source whose line counting raises MemoryError."""
+
+        def splitlines(self, *args, **kwargs):
+            raise MemoryError
+
+    def test_range_that_cannot_be_counted_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        source = self._Unsplittable("a\nb\n")
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            refusal = resolve(tree, "f.py:1-2", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=source):
+            self.assertEqual(resolve(tree, "f.py:1-2"), "")
+
+
+class DocstringStrictCase(unittest.TestCase):
+    """C7: docstrings name the strict switch and which skips become refusals."""
+
+    def test_docstrings_name_strict_and_the_refusing_skips(self):
+        import sofa.citations as citations_module
+
+        module_doc = citations_module.__doc__ or ""
+        self.assertIn("``strict=True`` turns the skips", module_doc)
+        self.assertIn("an unreadable source and an unparseable one", module_doc)
+        self.assertIn("an unreadable file is a skip,", module_doc)
+        resolve_doc = resolve.__doc__ or ""
+        self.assertIn(
+            "``strict`` decides what a check that cannot be made means", resolve_doc
+        )
+        self.assertIn(
+            "unreadable or unparseable source is a skip; in strict mode it is a refusal",
+            resolve_doc,
+        )
+
+
+class NoGateSymbolCase(unittest.TestCase):
+    """C8: the change stays in the scanner; no citation_gate symbol here."""
+
+    def test_no_citation_gate_symbol_is_introduced(self):
+        import sofa.citations as citations_module
+
+        self.assertFalse(hasattr(citations_module, "citation_gate"))
+        self.assertTrue(callable(citations_module.resolve))
 
 
 class ReadFailureCase(unittest.TestCase):
