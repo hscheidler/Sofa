@@ -200,13 +200,14 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
-def check_verification(output, defined, *, executions=None):
+def check_verification(output, defined, *, executions=None, records=None):
     """Gate the verify-done reply, cross-checked against the criterion records the runner executed.
 
-    ``executions`` maps a criterion id to ``{id, status, exit}`` for what the runner executed; ``None`` means the
-    caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a record with
-    ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run`` record are
-    all refused, so a folded verdict cannot stand in for a run nobody made.
+    ``executions`` maps a criterion id to ``{id, status, exit}`` for what the runner executed; ``records`` is the
+    same map under the name the stored check-build records use, so either caller can pass the run behind it.
+    ``None`` means the caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a
+    record with ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run``
+    record are all refused, so a folded verdict cannot stand in for a run nobody made.
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
@@ -223,7 +224,7 @@ def check_verification(output, defined, *, executions=None):
     # The durable record is re-read at acceptance, so a corrupted mapping (a list or a string where an
     # id-to-record map belongs) must refuse cleanly here instead of raising AttributeError out of `.get` and
     # crashing the merge with no named reason.
-    records = executions if isinstance(executions, dict) else {}
+    records = executions if isinstance(executions, dict) else (records if isinstance(records, dict) else {})
     contradicted = set()
     for r in rows:
         # A verdict row citing an id the done criteria do not carry is a corrupted reply or record. Name it as a
@@ -322,6 +323,49 @@ def execution_gaps(executions):
         if rec.get("status") != "executed":
             parts.append("%s not-run: %s" % (cid, str(rec.get("reason") or "no cause recorded")[:200]))
     return "; ".join(parts)[:600]
+
+
+def criterion_failures(output, records=None):
+    """Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.
+
+    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-the-acceptance-tests clause,
+    so the reason names the integrity problem as well as each criterion's own evidence. A fixed "unmet
+    criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is what the next
+    turn or the operator needs (implement.Worker.verification_failures keeps the same shape). A contradicted
+    pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case this change
+    exists to catch collapsed to "no criterion verdict" - no id, no run behind it.
+    """
+    parts = []
+    integrity = output.get("integrity")
+    if integrity and integrity != "sensors-intact":
+        parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
+    records = records if isinstance(records, dict) else {}
+    for row in output.get("criteria") or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get("verdict") != "pass":
+            parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
+                                        " ".join(str(row.get("evidence") or "").split())[:400]))
+            continue
+        rec = records.get(row.get("id"))
+        rec = rec if isinstance(rec, dict) else {}
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            parts.append("%s pass contradicted by its executed record: status %s, exit %s, %s"
+                         % (row.get("id"), rec.get("status"), rec.get("exit"),
+                            " ".join(str(rec.get("reason") or rec.get("command") or "").split())[:200]))
+    return " | ".join(parts) or "no criterion verdict"
+
+
+def verification_unverifiable(output):
+    """True when verify-done did not pass but nothing failed - only evidence was missing.
+
+    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of
+    spending a corrective round (implement.py:1242 applies the same rule on the other path).
+    """
+    rows = [r for r in output.get("criteria") or [] if isinstance(r, dict)]
+    return (output.get("integrity") == "sensors-intact" and bool(rows)
+            and all(r.get("verdict") != "fail" for r in rows)
+            and any(r.get("verdict") == "unverifiable" for r in rows))
 
 
 def inventory(report):
@@ -804,12 +848,28 @@ class Delivery:
                           "failed build or incomplete unit inventory: " + result["directory"])
                 self.correct(task, step, reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
+            # The configured checks passed, so the executable criteria are run at this same revision: their
+            # records let verify-done's gate catch a verdict that contradicts what actually ran, and they are
+            # bound to the head that ran them. A criterion that cannot run is recorded not-run, never a pass,
+            # and no criterion is run at all when the checks failed above.
+            # Resolved at call time through ``checks`` on purpose: the conformance cases patch
+            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module. The
+            # alias also keeps this branch from shadowing the module-level ``run_criteria`` adapter below.
+            from . import checks as _checks
+            executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
+            rows = _checks.run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = "verify-done"
         elif step == "verify-done":
-            # The runner executes the criteria first, before the verifier is asked: the records are what makes a
-            # ``pass`` checkable, and they are durable in the delivery record so acceptance can re-read them.
-            executions = run_criteria(tree, defined)
+            # The records check-build stored are the run behind each verdict; records bound to another revision
+            # describe a run that is not this head, so the criteria are executed here instead.
+            executions = (d.get("criterion_records") or {}).get("records")
+            if not isinstance(executions, dict) or (d.get("criterion_records") or {}).get("head") != head:
+                executions = run_criteria(tree, defined)
             context.update(checks=d["precheck"], guards=d["guards"], executions=executions)
+            # The records travel with the verification reply: a ``pass`` on an executable criterion is accepted
+            # only when the runner's own record shows it executed and exited clean, and they stay durable in the
+            # delivery record so acceptance can re-read them.
             d["verification"] = dict(d.get("verification") or {}, head=head, executions=executions)
             out = invoke(step)
             d["verification"] = dict(out, head=head, executions=executions)
@@ -822,7 +882,17 @@ class Delivery:
                 verified = False
                 cause = ("%s | %s" % (exc, cause)) if cause else str(exc)
             if not verified:
-                self.correct(task, step, "unmet criterion or test integrity" + (": " + cause if cause else ""))
+                reason = criterion_failures(out, executions)
+                if cause:
+                    reason = reason + ": " + cause
+                if verification_unverifiable(out):
+                    # Nothing failed; the verifier could not obtain evidence. That is not a change the
+                    # implementer can make, so it parks for a person instead of a blind corrective round.
+                    m.update(next_step="parked", park_reason="verify-done unverifiable: " + reason)
+                    persist(self.store, task, actor=self.actor, remove=cursor_labels(task),
+                            add=["sofa:q-failed-work"])
+                    return "parked"
+                self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
         elif step == "verify-quality":

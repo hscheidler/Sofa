@@ -19,13 +19,13 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification, execution_gaps, run_criteria
-from .gateway import NotDispatched, answer_problem, local_json
-import diwan
+from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
@@ -35,20 +35,6 @@ from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_w
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
-def token_estimate(byte_count):
-    """Tokens for an assembled prompt of ``byte_count`` UTF-8 bytes: about four bytes per token.
-
-    The ledger meters a request in tokens while this module assembles its prompt in bytes, so the booking and
-    its reader resolve this one function instead of a second ratio.
-    """
-    need(type(byte_count) is int and byte_count >= 0, "token estimate needs a non-negative byte count")
-    return max(1, (byte_count + 3) // 4)
-
-
-# diwan owns the ledger, this module owns the prompt it measures: publish the estimate on the package both
-# the booking call site and the reader (`from diwan import token_estimate`) resolve.
-setattr(diwan, "token_estimate", token_estimate)
-
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
           "edits as exact literal substring replacements of the supplied content and never invent a file, a "
@@ -57,11 +43,60 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
 PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
 VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
-                    "referee"})
-ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
-         "verify-done", "verify-quality", "review-prepare")
-CURSORS = ORDER + ("referee",)
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+                    "referee", "risk-audit"})
+
+
+@lru_cache(maxsize=None)
+def _profile():
+    """The loaded project profile, read once on first use.
+
+    The local import keeps this module importable while the profile module is
+    initialising, and the cache makes each graph lookup the same read.
+    """
+    from .profile import load_profile
+    loaded, _versions = load_profile(ROOT, "sofa")
+    return loaded
+
+
+def _graph_steps(process_name: str) -> tuple[str, ...]:
+    """The ordered step names a profile process graph declares.
+
+    A profile that declares no such process (or two) is refused by name: the bare
+    unpack raised a ValueError that named neither the process nor the profile, so a
+    reader could not tell a renamed graph from a missing one.
+    """
+    profile = _profile()
+    matches = [p for p in profile["processes"] if p["name"] == process_name]
+    need(len(matches) == 1, "profile declares no single process named " + process_name)
+    return tuple(step.strip() for step in matches[0]["graph"].split("->"))
+
+
+def _model_steps(process_name: str) -> frozenset[str]:
+    """The steps of a process graph whose mechanism is a model turn.
+
+    A graph step the profile never defines is refused by name: the bare
+    ``profile["steps"][step]`` lookup raised KeyError carrying only the step name, which named
+    neither the process nor the missing definition, so a renamed step surfaced as an unreadable
+    import failure instead of a diagnosable profile defect (conventions: a bad input is named).
+
+    A defined step that carries no mechanism is refused the same way: the ``["mechanism"]`` index ran
+    unchecked, so a profile edit that dropped that key passed the undefined-step need and then raised
+    bare KeyError('mechanism') at import, naming neither the process nor the step.
+    """
+    profile = _profile()
+    graph = _graph_steps(process_name)
+    missing = [step for step in graph if step not in profile["steps"]]
+    need(not missing, "process " + process_name + " declares undefined step(s): " + ", ".join(missing))
+    untyped = [step for step in graph if "mechanism" not in profile["steps"][step]]
+    need(not untyped, "process " + process_name + " declares step(s) with no mechanism: " + ", ".join(untyped))
+    return frozenset(step for step in graph if profile["steps"][step]["mechanism"] == "model")
+
+
+_IMPLEMENT_STEPS = _graph_steps("implement")
+ORDER = _IMPLEMENT_STEPS[:-1]
+CURSORS = _IMPLEMENT_STEPS
+MODEL = _model_steps("implement")
+REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
@@ -74,12 +109,12 @@ STEP_KEYS = {
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
     "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
+    "risk-audit": ["change_risk", "perspectives", "reviewers", "rationale", "evidence"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
-# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
-# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
-# validation step" even after the profile declares it.
-VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
+VALIDATE_MODEL = _model_steps("validate-and-merge")
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the complete graph, so a step the
+# profile declares is dispatchable instead of stranding with "unknown validation step".
+VALIDATE_STEPS = frozenset(_graph_steps("validate-and-merge"))
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -95,8 +130,6 @@ CORRECTION_DEFAULT = 2
 REPRODUCE_ATTEMPTS = 2
 # A quarantine name (`<id>.broken-<stamp>`) takes a numeric suffix on collision; after this many, give up.
 QUARANTINE_SUFFIX_MAX = 99
-# A blocked decision routed to the referee is capped so automation cannot loop forever.
-REFEREE_LIMIT = 2
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
 # The raw spawn/read exception classes are named once here. Worker.git is the only place that normalizes a
@@ -107,7 +140,8 @@ _READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
-    return ORDER[ORDER.index(step) + 1]
+    at = ORDER.index(step)
+    return ORDER[at + 1] if at + 1 < len(ORDER) else OUT_QUEUE
 
 
 def normalized_verdict(verdict, edits):
@@ -406,20 +440,36 @@ def bounded_lines(lines, limit, tail="and %d more line(s)"):
 
 
 def stale_guard_message(stale):
-    """Name every refused guard mutation inside the correction bound, so the next protection turn can
-    re-declare each one with the head lines to copy."""
+    """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
+    each one.
+
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names,
+    so a multi-guard declaration arrived with nothing to re-declare for most of its guards. The first
+    ``STALE_SHOWN`` entries keep their occurrence count and file, every remaining case is named in a bounded
+    tail, and the whole message stays inside the bound.
+
+    The repair is a re-declaration, never a preimage copy: the mutation is an optional fast path and the runner
+    proves a re-declared guard differentially, so echoing the stored excerpt back only pushed real case names
+    out of the stored reason. The head_excerpt record field stays for the proof; it is not repeated here.
+    """
     parts = []
     for item in stale[:STALE_SHOWN]:
-        case, count, hint = item[0], item[1], item[2]
+        case, count = item[0], item[1]
+        # The file the mutation was declared against, when the caller supplies it: a multi-guard refusal that
+        # names only the case leaves the next turn guessing which of several files to re-declare against.
         where = item[3] if len(item) > 3 and item[3] else ""
-        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
-            case, " (" + str(where) + ")" if where else "", count)
-        if hint:
-            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        entry = ("%s%s: the mutation's old occurs %d time(s) at head, not exactly once; re-declare case and "
+                 "wrong_change; proof reruns differentially"
+                 % (case, " (" + str(where) + ")" if where else "", count))
         parts.append(entry)
+    # A tail entry keeps its file too: with several stale guards across files the case name alone does not
+    # say which file the mutation was declared against, and the next turn must re-declare the case and its
+    # wrong_change there while the proof reruns differentially. No preimage is copied from the file.
     rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             for item in stale[STALE_SHOWN:]]
     if rest:
+        # Whole case names only: cutting the join at a character offset emitted a truncated id, and the next
+        # turn could neither match nor re-declare it. The budget drops trailing names, never part of one.
         listed, used = [], 0
         for case in rest:
             if used + len(case) + 2 > STALE_NAMES:
@@ -432,10 +482,17 @@ def stale_guard_message(stale):
         parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
     message = "\n".join(parts)
     if len(message) > STALE_TOTAL:
+        # Long case ids can still overflow the bound, so fall back to one name line per refused guard: the next
+        # turn can re-read a file it is told to re-read, but it cannot re-declare a case whose name the store cut
+        # off, so names outrank every other detail here. Each line is added whole and trailing lines are dropped
+        # once the budget is spent: slicing the joined text ended the message in the middle of a case id, which
+        # is the same unnameable refusal in another shape. A single line longer than the whole budget is kept
+        # intact rather than trimmed, for the same reason.
         lines, used = [], 0
         for item in stale:
-            line = "%s%s: the mutation's old does not occur exactly once at head" % (
-                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            line = ("%s%s: the mutation's old does not occur exactly once at head; re-declare case and "
+                    "wrong_change" % (str(item[0]),
+                                      " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
             if lines and used + len(line) + 1 > STALE_TOTAL:
                 break
             lines.append(line)
