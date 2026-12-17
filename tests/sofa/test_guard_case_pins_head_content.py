@@ -14,13 +14,12 @@ import unittest
 from sofa.delivery import DELIVERY_CONTRACTS, EDIT
 
 CONTRACT_NEEDLES = (
-    "exact preimage",
-    "merged head",
-    "new-file edit",
-    "declared touchpoints",
+    "differential proof",
+    "optional",
     "new-test allowance",
+    "declared touchpoints",
     "stale preimage",
-    "correction",
+    "falls back",
 )
 
 UNCHANGED_EDIT = ("edits is an array of {path,old,new}: to change a file that already exists, "
