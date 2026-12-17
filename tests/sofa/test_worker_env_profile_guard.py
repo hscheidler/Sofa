@@ -29,9 +29,6 @@ class WorkerEnvProfileGuardTests(unittest.TestCase):
     """
 
     def test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec(self):
-        def probe(repo, env, steps, name, claim=False):
-            return [dict(id="item-" + name, title=name, labels=[])]
-
         # A step spec carries the workflow's `type`/`next` fields too: step_selector and the
         # workflow validator read them, and a spec missing one turns this env assertion into
         # a KeyError from unrelated code instead of a result about the env.
@@ -41,8 +38,15 @@ class WorkerEnvProfileGuardTests(unittest.TestCase):
                                   stamp="pin-456")}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp).resolve()
+            # advance() claims from the Store snapshot it reads (store.ready_from), never from the
+            # module-level ready() probe: a patched probe claims nothing, Popen is never called, and
+            # the env unpack below fails on an empty result instead of asserting about the env. One
+            # real open item per step, labelled with that step, is what starts both workers here.
+            store = controller._store(root)
+            for name in steps:
+                store.create(id="item-" + name, title=name, issue_type="task",
+                             labels=[controller.PREFIX + name])
             with ExitStack() as stack:
-                stack.enter_context(mock.patch("sofa.controller.ready", side_effect=probe))
                 stack.enter_context(mock.patch("sofa.controller.new_step_log",
                                                return_value=root / "planner.jsonl"))
                 stack.enter_context(mock.patch("sofa.controller.activity"))
@@ -57,6 +61,7 @@ class WorkerEnvProfileGuardTests(unittest.TestCase):
                 popen = stack.enter_context(mock.patch("sofa.controller.subprocess.Popen"))
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.decisions_at = c.reviews_at = c.cursor_at = float("inf")
                 c.advance()
         first, second = (call.kwargs["env"] for call in popen.call_args_list)
         self.assertEqual(first["SOFA_CONFIG_PIN"], "pin-123")

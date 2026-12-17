@@ -178,16 +178,18 @@ def profile_name(template):
     the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
     worker count and bindings came from a profile it never selected.
     """
-    # This copy is the controller's only rule for sizing workers, and its only caller is
-    # concurrency_limits below. A second copy of the same template-to-name contract is pinned by
-    # tests/sofa/test_profile_declared.py, and the two must not drift: the name resolved here sizes
-    # the workers while the spec stamp carries declared_profile/resolved_profile into the child env,
-    # so a divergence runs a step under one profile's bindings and another profile's worker caps.
-    # Sharing one home needs the owning module's symbol, which was not readable when this was
-    # written; an unverified import would sit inside concurrency_limits' try/except and drop every
-    # project to (1, 1) instead of failing loudly, so the duplication is recorded here rather than
-    # guessed away. The call site is pinned to this rule by
-    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests.
+    # The same template-to-name contract is pinned by
+    # tests/sofa/test_profile_declared.py::ProfileNameDeclaredTest, and the two copies must not
+    # drift: the name resolved here sizes the workers while the spec stamp carries
+    # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
+    # profile's bindings and another profile's worker caps. That test pins the rule's rightful home,
+    # but the module it imports was not readable in this workspace, so the import cannot be made
+    # blind: a guessed symbol raises ImportError inside concurrency_limits' `except Exception` and
+    # silently returns (1, 1) for every project - the silent-default class this change removes. The
+    # duplication therefore stands, is reported on the work item (queue ready-for-implementation)
+    # rather than papered over, and stays pinned on both sides: this call site by
+    # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
+    # ProfileNameDeclaredTest.
     name = template.get("profile") or template.get("planner")
     if not isinstance(name, str) or not name.strip():
         raise ValueError("workflow declares no profile or planner")
