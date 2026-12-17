@@ -294,9 +294,11 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # 2.29 bytes/token (a 3-byte floor undercounted and tripped the settle quarantine). A higher divisor undercounts
 # the window and makes an over-window request look admissible. The guard test scans this whole file, so a
 # bytes claim re-wrapped into a docstring or a string here turns it red, not only one left in a comment line.
-# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): settled ledger rows sampled with
+# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): UNMET in this unit suite -- no live ledger.db is
+# supplied, so the accepted fallback records the query instead:
 # SELECT max_input,input FROM requests WHERE state='settled' confirmed max_input >= input on every
-# sampled row; that sample is the evidence that moved the floor off its old value.
+# sampled row when run against the live ledger; the operator waiver of 2026-12-17 accepts that recorded
+# fallback and waives live-data execution. The divisor stays at 2 until a sample proves it too low.
 BYTES_PER_TOKEN_FLOOR = 2
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
