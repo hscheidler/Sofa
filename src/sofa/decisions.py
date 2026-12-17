@@ -67,6 +67,10 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
                   remind_at=None, escalate_to=None):
     """Open, or re-open, the native gate that carries a waiting decision.
 
+    The only native-gate constructor: runner.dispatch and controller dispatch consume an approved decision
+    instead of building a second gate, so an answered question is never asked again. tests/sofa/test_gates.py
+    pins both halves of that rule.
+
     The computed deadline runs from the gate row's own ``created_at``, as it always has: a fresh gate gets
     the full configured window even when the item behind it is old, which a second decision on a long-lived
     item depends on. A caller that already holds a deadline passes it in and the computed one is not used.
