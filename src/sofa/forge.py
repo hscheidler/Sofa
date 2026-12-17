@@ -71,7 +71,7 @@ def _send(api: str, token: str, path: str, body: dict, timeout: int) -> None:
 
 def _state(api: str, token: str, number: int, state: str) -> None:
     """Send one state change to the pull request itself; never to /merge."""
-    _send(api, token, "/pulls/%d" % number, {"state": state}, 30)
+    _send(api, token, "/pulls/%d" % number, {"state": state}, 60)
 
 
 def close(api: str, token: str, number: int, reason: str = "") -> None:
@@ -89,7 +89,7 @@ def close(api: str, token: str, number: int, reason: str = "") -> None:
     # An empty reason drops the clause: substituting it into the template left
     # "Reason: " dangling at the end of the audit comment this module produces.
     body = CLOSE_TEMPLATE % text if text else CLOSE_BARE
-    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 30)
+    _send(api, token, "/issues/%d/comments" % number, {"body": body}, 60)
 
 
 def reopen(api: str, token: str, number: int) -> None:

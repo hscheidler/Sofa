@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-54b8ee6313db7ccf802aa4b49075add1",
-  "rev": 35,
+  "rev": 37,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "01b6de01cb56e79c797b02fd",
+    "expires": 1797502448.301594
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-54b8ee6313db7ccf802aa4b49075add1",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:21:02Z",
+  "updated": "2026-12-17T09:16:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -93,7 +97,7 @@
         "src/sofa/project.py",
         "tests/sofa/test_project_optional_arg.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "d8e21509db044f42bb86b2ca68750c48",
       "approval_required": false,
       "impl": {
@@ -307,7 +311,7 @@
           "passed": true
         },
         "guard_failure": "lint: F821 Undefined name `os` | --> tests/sofa/test_project_arguments.py:128:22 | |",
-        "protection_head": "94cc7a7216aa4419619591d471835029e187386e",
+        "protection_head": "b08d9ee56a8f8187c2d47d1fcc051c27a5a9296c",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1260,63 +1264,68 @@
         "guards": [
           {
             "criterion": "C1-single-declaration",
-            "path": "src/sofa/project.py",
+            "path": "tests/sofa/test_project_argument_guards.py",
             "case": "tests.sofa.test_project_argument_guards.SingleDeclarationGuard.test_c1_single_declaration_ast_pin",
-            "wrong_change": "after extraction, a site keeps or re-adds an inline add_argument(\"project\", ...) outside _add_project_argument, so declarations are not single-sourced",
+            "wrong_change": "a call site keeps or re-gains an inline add_argument(\"project\", ...) outside _add_project_argument, so the declaration is no longer single-sourced (AST count leaves 2-inside / 0-outside)",
+            "evidence": "Case walks the ast of src/sofa/project.py, collects add_argument calls whose first positional is Constant \"project\", splits them by _add_project_argument's line span, and asserts exactly 2 inside and 0 outside. Passes at head b08d9ee5; fails under the mutation (3 calls, 1 outside). Differential proof: at the reverted implementation _helper_span() is None, so (0, 6) fails against (2, 0).",
             "mutation": {
               "path": "src/sofa/project.py",
-              "old": "    listing.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                         help=\"the project root (default: the current directory)\")",
-              "new": "    listing.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                         help=_PROJECT_HELP)\n    listing.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                         help=_PROJECT_HELP)"
+              "old": "    _add_project_argument(listing)\n    return parser",
+              "new": "    _add_project_argument(listing)\n    listing.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                         help=_PROJECT_HELP)\n    return parser"
             },
-            "evidence": "case walks ast over src/sofa/project.py, collects add_argument calls with first arg Constant \"project\", splits them by _add_project_argument's line span, and asserts the post-change shape (exactly 2, both inside, 0 elsewhere); a red-at-base contract pin like the serve()/make_server() pins in tests/sofa/test_dashboard.py. The duplicate add_argument call raises the call count to 8 with 6 outside the helper, so the case fails under the mutation. Verified statically against the supplied head text: the mutation old string occurs once (the listing block, followed by the comment + `listing.add_argument` line); the mutated file raises TypeError('required' is an invalid argument for positionals) at parse construction, so the mutation is also caught behaviourally by every parse case in this module."
+            "mutation_proof": "pass"
           },
           {
             "criterion": "C2-help-literal-once",
-            "path": "src/sofa/project.py",
+            "path": "tests/sofa/test_project_argument_guards.py",
             "case": "tests.sofa.test_project_argument_guards.HelpLiteralGuard.test_c2_project_root_help_sentence_declared_once",
-            "wrong_change": "the root help sentence is duplicated again at a call site (or _PROJECT_HELP is dropped) instead of being declared once on the _PROJECT_HELP line",
+            "wrong_change": "the root help sentence is hard-coded again at a call site (or _PROJECT_HELP is dropped), so the wording is duplicated or lost",
+            "evidence": "Case counts lines of src/sofa/project.py containing 'the project root (default: the current directory)' and asserts exactly one hit (the _PROJECT_HELP line) plus the 2-call helper shape. Passes at head; fails under the mutation (sentence on 2 lines); the mutation old matches head exactly once.",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "    filing = actions.add_parser(\"file\", help=\"file one trusted internal issue for intake\")",
               "new": "    filing = actions.add_parser(\"file\", help=\"file one trusted internal issue for intake\",\n                                 description=\"the project root (default: the current directory)\")"
             },
-            "evidence": "case counts lines of src/sofa/project.py containing 'the project root (default: the current directory)' and asserts the post-change contract (exactly 1, the _PROJECT_HELP line); the mutation adds a second line carrying the literal, so the count is 2 and the case fails. old matches the supplied head text exactly once."
+            "mutation_proof": "pass"
           },
           {
             "criterion": "C3-parsed-values-unchanged",
-            "path": "src/sofa/project.py",
+            "path": "tests/sofa/test_project_argument_guards.py",
             "case": "tests.sofa.test_project_argument_guards.ParsedValuesGuard.test_c3_parsed_values_are_identical_to_base_for_every_subcommand",
-            "wrong_change": "extraction drops or retypes the project argument on a subcommand: parse then loses the positional (omitted -> SystemExit 2), drops the Path('.') default, or returns str instead of Path",
+            "wrong_change": "the extraction drops or retypes the project argument on a subcommand: the Path('.') default is lost, omission stops parsing to Path('.'), or a str leaks where Path is parsed",
+            "evidence": "Case drives project.build_parser().parse_args over every listed subcommand (file/report/dashboard optional; init/import-chufu-todo/launch/shutdown/status/_plan required), omitting and giving the project token, plus the `file --title t subdir` pin. Passes at head; fails under the mutation (dashboard omitted yields str '.' instead of Path('.')). Differential proof: at the reverted implementation build_parser() is absent, so the case errors. The case asserts Path('.') for required sites because the shipped contract keeps nargs='?' with the cwd default there (pinned by SharedDefaultTests); only the help sentence differs per site.",
             "mutation": {
               "path": "src/sofa/project.py",
-              "old": "    dashboard.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                           help=\"the project root (default: the current directory)\")",
-              "new": "    dashboard.add_argument(\"project\", type=str, nargs=\"?\", default=\".\",\n                           help=\"the project root (default: the current directory)\")"
+              "old": "        parser.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), help=_PROJECT_HELP)",
+              "new": "        parser.add_argument(\"project\", type=str, nargs=\"?\", default=\".\", help=_PROJECT_HELP)"
             },
-            "evidence": "case drives parser.parse_args over every listed subcommand from the task's call-site list, omitting and giving the project token, and asserts the base contract: omitted -> project is Path('.') with no exit, given -> project is that Path. Red at base only through build_parser() absence (the priced C3 surface the implement step fills); under the mutation the dashboard omitted case sees str '.' not Path('.') and fails, and the given case sees str not Path. old matches the supplied head text exactly once."
+            "mutation_proof": "pass"
           },
           {
             "criterion": "C4-help-output-unchanged",
-            "path": "src/sofa/project.py",
+            "path": "tests/sofa/test_project_argument_guards.py",
             "case": "tests.sofa.test_project_argument_guards.HelpOutputGuard.test_c4_subcommand_help_output_matches_the_base_contract",
-            "wrong_change": "extraction changes caller-visible help: a `[project]` usage token or the root help sentence disappears from a subcommand's --help, or the metavar usage shape drifts",
+            "wrong_change": "the extraction changes caller-visible help: a [project] usage token disappears from a subcommand, the root help sentence is lost from an optional site (file/report/dashboard), or the sentence leaks into a required site (init/import-chufu-todo/launch)",
+            "evidence": "Case runs PYTHONPATH=src python -m sofa.project <sub> --help as a subprocess (probe pattern of tests/sofa/test_dashboard.py:846) for the six probed subcommands, asserts exit 0 and [project] everywhere, and pins the sentence per site (assertNotIn on required sites, assertIn on optional sites); a parser half re-checks the same through build_parser(). Passes at head; fails under the mutation (usage shows [TARGET], not [project]); the mutation old matches head exactly once. Differential proof: at the reverted implementation the required sites print the sentence and build_parser() is absent.",
             "mutation": {
               "path": "src/sofa/project.py",
-              "old": "    dashboard.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n                           help=\"the project root (default: the current directory)\")",
-              "new": "    dashboard.add_argument(\"project\", metavar=\"PROJECT\", type=Path, nargs=\"?\", default=Path(\".\"),\n                           help=\"the project root (default: the current directory)\")"
+              "old": "        parser.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), help=_PROJECT_HELP)",
+              "new": "        parser.add_argument(\"project\", metavar=\"TARGET\", type=Path, nargs=\"?\", default=Path(\".\"), help=_PROJECT_HELP)"
             },
-            "evidence": "case runs PYTHONPATH=src python -m sofa.project <sub> --help (subprocess, like the probe pattern at tests/sofa/test_dashboard.py:846-852) for the six probed subcommands, asserts exit 0, `[project]` present for every probed site, and pins the base contract with per-site presence/absence of the root sentence (assertNotIn on required sites, assertIn on optional sites) - the assertion pair at base is the base capture itself. Under the mutation dashboard's usage shows [PROJECT] not [project], so the `[project]` check fails. The probe and parser assertions fail at base through build_parser() absence until implement extracts it."
+            "mutation_proof": "pass"
           },
           {
             "criterion": "C8-chained-parser-gone",
-            "path": "src/sofa/project.py",
+            "path": "tests/sofa/test_project_argument_guards.py",
             "case": "tests.sofa.test_project_argument_guards.ChainedParserGuard.test_c8_import_chufu_todo_parser_is_a_named_binding",
-            "wrong_change": "the import-chufu-todo subparser stays chained as add_parser(...).add_argument(...) instead of being bound to a name, so the project argument keeps its second declaration",
+            "wrong_change": "the import-chufu-todo subparser is chained again as add_parser(...).add_argument(...) instead of being bound to a name, keeping a second inline project declaration",
+            "evidence": "Case parses src/sofa/project.py and asserts no add_argument call hangs off an add_parser call. Passes at head (every add_parser is a named binding); fails under the mutation (the chained node reappears); the mutation old matches head exactly once. Differential proof: at the reverted implementation the import-chufu-todo line is chained and the case fails.",
             "mutation": {
               "path": "src/sofa/project.py",
-              "old": "    actions.add_parser(\"import-chufu-todo\", help=\"explicitly import Chufu's working TODO.md\").add_argument(\n        \"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n        help=\"the project root (default: the current directory)\")",
-              "new": "    actions.add_parser(\"import-chufu-todo\", help=\"explicitly import Chufu's working TODO.md\").add_argument(\n        \"project\", type=Path, nargs=\"?\", default=Path(\".\"),\n        help=\"the project root (default: the current directory)\"); actions.add_parser(\"import-chufu-todo\").add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), help=_PROJECT_HELP)"
+              "old": "    importing = actions.add_parser(\"import-chufu-todo\", help=\"explicitly import Chufu's working TODO.md\")\n    _add_project_argument(importing, required=True)",
+              "new": "    actions.add_parser(\"import-chufu-todo\", help=\"explicitly import Chufu's working TODO.md\").add_argument(\n        \"project\", type=Path, nargs=\"?\", default=Path(\".\"), help=_PROJECT_HELP)"
             },
-            "evidence": "case parses src/sofa/project.py and asserts every add_parser call is a plain statement (its parent statement carries no .add_argument continuation) - the C8 checklist contract. The mutation re-adds a chained add_parser(...).add_argument(...) node, so the case fails. Red at base (the base line IS chained) until implement binds the parser to a name."
+            "mutation_proof": "pass"
           }
         ],
         "implement_head": "b08d9ee56a8f8187c2d47d1fcc051c27a5a9296c",
