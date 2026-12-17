@@ -1,0 +1,111 @@
+"""Executing guards for damage-hold boundaries the review findings left unpinned.
+
+Claim and list walks must survive a damaged state half: claim by id reads the
+record as unavailable and leaves its bytes alone, list keeps the record visible
+held for a person with no invented rev, status or lease. The reconcile arms this
+task's diff touched — a corrupt or non-object history log and the stray-master
+mismatch branch — must name the damage and keep scanning.
+"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from ottoman.store import PARK, Tracker
+
+
+class DamageCallerSurvivalTest(unittest.TestCase):
+    def test_claim_by_id_reads_a_corrupt_state_as_unavailable(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            first = tracker.create(title="a")
+            second = tracker.create(title="b")
+            path = Path(root) / "issues" / f"{first['id']}.state.json"
+            path.write_bytes(b"{")
+            self.assertIsNone(tracker.claim("worker", ttl=60, attribute={"id": first["id"]}))
+            self.assertEqual(path.read_bytes(), b"{")
+            self.assertIsNotNone(tracker.claim("worker", ttl=60, attribute={"id": second["id"]}))
+            log = Path(root) / "history" / f"{first['id']}.jsonl"
+            events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+            self.assertEqual([event["event"] for event in events], ["created"])
+
+    def test_claim_by_id_reads_a_non_object_state_as_unavailable(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            path = Path(root) / "issues" / f"{iid}.state.json"
+            path.write_bytes(b"7")
+            self.assertIsNone(tracker.claim("worker", ttl=60, attribute={"id": iid}))
+            self.assertEqual(path.read_bytes(), b"7")
+
+    def test_list_keeps_a_record_whose_state_half_is_corrupt(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            path = Path(root) / "issues" / f"{iid}.state.json"
+            path.write_bytes(b"{")
+            rows = tracker.list()
+            self.assertEqual([row["id"] for row in rows], [iid])
+            self.assertIn(PARK, rows[0]["labels"])
+            for invented in ("rev", "status", "lease"):
+                self.assertNotIn(invented, rows[0])
+            self.assertEqual(path.read_bytes(), b"{")
+
+    def test_a_corrupt_history_is_named_and_the_sweep_reaches_the_tombstone(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            broken = tracker.create(title="a")["id"]
+            whole = tracker.create(title="b")["id"]
+            for iid in (broken, whole):
+                (Path(root) / "issues" / f"{iid}.md").unlink()
+                (Path(root) / "issues" / f"{iid}.state.json").unlink()
+            (Path(root) / "history" / f"{broken}.jsonl").write_bytes(b"\xff")
+            with (Path(root) / "history" / f"{whole}.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"at": "2024-01-01T00:00:00Z", "rev": 2, "event": "deleted"}) + "\n")
+            problems = tracker.reconcile()
+            self.assertIn(f"unreadable history for {broken}: {broken}.jsonl", problems)
+            self.assertIn(f"tombstoned {whole}: history records a deleted event and no files remain", problems)
+
+    def test_a_non_object_history_row_is_named_not_raised(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            (Path(root) / "issues" / f"{iid}.md").unlink()
+            (Path(root) / "issues" / f"{iid}.state.json").unlink()
+            log = Path(root) / "history" / f"{iid}.jsonl"
+            row = {"at": "2024-01-01T00:00:00Z", "rev": 1, "event": "created"}
+            log.write_text(json.dumps(row) + "\n123\n", encoding="utf-8")
+            problems = tracker.reconcile()
+            self.assertIn(f"unreadable history for {iid}: {iid}.jsonl", problems)
+
+    def test_a_non_object_history_row_does_not_abort_the_duplicate_sweep(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            with (Path(root) / "history" / f"{iid}.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write("123\n")
+            duplicate = Path(root) / "issues" / "dup-copy.md"
+            duplicate.write_text(f"---\nid: {iid}\ntitle: copy\n---\n\ncopy\n", encoding="utf-8")
+            problems = tracker.reconcile()
+            self.assertIn(f"duplicate id {iid}: dup-copy.md claims it; kept {iid}.md", problems)
+            self.assertIn(PARK, tracker.get(iid)["labels"])
+
+    def test_a_stray_master_claiming_a_missing_id_is_reported_and_parked(self):
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            (Path(root) / "issues" / f"{iid}.md").unlink()
+            stray = Path(root) / "issues" / f"{iid}-stray.md"
+            stray.write_text(f"---\nid: {iid}\ntitle: stray\n---\n\nstray\n", encoding="utf-8")
+            problems = tracker.reconcile()
+            self.assertIn(f"master id mismatch: {iid}-stray.md claims {iid}", problems)
+            self.assertIn(f"state without a master: {iid}.state.json", problems)
+            state = json.loads((Path(root) / "issues" / f"{iid}.state.json").read_text(encoding="utf-8"))
+            self.assertIn(PARK, state["labels"])
+            self.assertIn(f"reconcile: {iid}.state.json has no {iid}.md; deleted nothing", state["notes"])
+            self.assertTrue(stray.is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
