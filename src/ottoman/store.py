@@ -13,6 +13,7 @@ reconciliation described in the design are a later optimisation. A single writer
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -32,6 +33,8 @@ OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
 # and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
 # pins the two strings together).
 PARK = "sofa:needs-inspection"
+
+logger = logging.getLogger(__name__)
 
 
 def _now():
@@ -53,6 +56,26 @@ def _split_master(text):
     front = yaml.safe_load("\n".join(lines[1:end])) or {}
     body = "\n".join(lines[end + 1:]).strip("\n")
     return front, body
+
+
+def _read_memory_note(path):
+    """Read one memory note, naming the file's own defect instead of raising it.
+
+    A bulk scan over memory/ that raises on the first damaged file hides every note behind it, so an
+    unreadable file, front matter that is not a mapping, or a links value the note format does not allow comes
+    back as a problem string naming the file. memory_get keeps raising: there the caller asked for that one note.
+    """
+    try:
+        front, text = _split_master(path.read_text(encoding="utf-8"))
+    except (IssueError, OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        return None, f"corrupt memory note {path.name}: {exc}"
+    if not isinstance(front, dict):
+        return None, f"corrupt memory note {path.name}: front matter is not a mapping"
+    links = front.get("links")
+    if links is not None and not isinstance(links, list):
+        # Worded as the health sweep words it, so the note and its defect read the same in both reports.
+        return None, f"corrupt memory note {path.name}: {path.parent.name}/{path.name} has a non-list links value"
+    return (front, text), None
 
 
 def _dump_master(front, body):
@@ -441,10 +464,33 @@ class Tracker:
         front, text = _split_master(path.read_text(encoding="utf-8"))
         return {"key": key, "text": text, **front}
 
-    def memory_search(self, *, link=None, include_expired=False):
+    def memory_delete(self, key):
+        """Delete one memory note; a missing note is a no-op."""
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
+    def memory_search(self, *, link=None, include_expired=False, problems=None):
+        """Every memory note, with a damaged note named instead of raised.
+
+        A bulk reader that stops at the first corrupt file costs the caller every note behind it, so the scan
+        continues: the problem is appended to `problems` when the caller passed a list, and logged for a caller
+        that passed nothing, so the file's name reaches an operator either way.
+        """
         found = []
         for path in sorted(self.memory_dir.glob("*.md")):
-            front, text = _split_master(path.read_text(encoding="utf-8"))
+            note, problem = _read_memory_note(path)
+            if problem is not None:
+                if problems is not None:
+                    problems.append(problem)
+                else:
+                    logger.warning("%s", problem)
+                continue
+            front, text = note
             if not include_expired and front.get("expires") and front["expires"] < _now():
                 continue
             if link and link not in (front.get("links") or []):
@@ -501,7 +547,9 @@ class Tracker:
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
-                    self._park(iid, path.name)
+                    problem = self._park(iid, path.name)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():

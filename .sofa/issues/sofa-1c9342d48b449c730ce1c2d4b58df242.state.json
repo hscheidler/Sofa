@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "sofa-1c9342d48b449c730ce1c2d4b58df242",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-1c9342d48b449c730ce1c2d4b58df242",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:20:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "568d54b7fed24011ba19b42d9cbb5d86",
+      "parent": "sofa-zgtxf6ehhft772zt",
+      "base": "232a1bd6fd58d92842e05a5707b2bfa689377fce",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- report.py:135 runs read, report.py:136-139 requests read, both in _ledger.\n- grep src+tests: no _has_runs_table, no OperationalError catch at this revision.\n- tests/sofa/test_report.py:90-91 only happy-path ledger dicts; no missing-table case.\n- runner red sensor: unit-tests FAIL test_runs_only_ledger_renders_empty_cost_figures.\n- operator binding: degrade, never raise; crash not contract.\n- severity match: crash on rare foreign/half-created ledger, localized, no wrong figures -> minor (impact degraded, likelihood rare).\n- scope: item stays requests-probe in _ledger; wider 'any missing table/column' hardening = separate items.\n- check missed: no live sqlite repro run this step; _read_only needs absolute path.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "unit-tests: FAIL tests.sofa.test_report_missing_requests_table.MissingRequestsTableLedgerTest.test_runs_only_ledger_renders_empty_cost_figures (sqlite3.OperationalError: no such column: state), tree .../work/sofa-zgtxf6ehhft772zt",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of one commit in src/sofa/report.py restores prior raise; no data, no consumers, no migration; verified by code shape only (no patch exists yet).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Real defect: _ledger raises on ledger missing requests table; operator contract says degrade to empty figures."
+      },
+      "pool": "chufu",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_dashboard.py:44 test_recent_runs_reads_ledger_read_only, :87 limit clamp, :112 build key set; tests/sofa/test_report.py:84 render",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report tests.sofa.test_dashboard",
+          "expected": "Green before and after: recent_runs unchanged, build() key set unchanged, render() cost table unchanged, one ?mode=ro opener kept.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "runner last_check + rerun",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All pass, no new lint/type/test diagnostic. Runner: ruff E4,E9,F exit 0, mypy exit 0, unit 861/862 with only the item sensor failing. tests/sofa/test_dashboard.DashboardCliTests errors here only because sandbox forbids 'git init' (/tmp/tmp*/proj) \u2014 environmental, not code.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zgtxf6ehhft772zt",
+          "parent-child"
+        ],
+        [
+          "sofa-eabf7b465d1f11b808664a41b4a6e56e",
+          "blocks"
+        ],
+        [
+          "sofa-176c666fc5887eefe2c034f08fc329ec",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_report.py:84-107 render",
+        "tests/sofa/test_dashboard.py:44,87,112"
+      ],
+      "next_step": "worktree",
+      "released_by": "568d54b7fed24011ba19b42d9cbb5d86",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_report tests.sofa.test_dashboard -> Green before and after: recent_runs unchanged, build() key set unchanged, render() cost table unchanged, one ?mode=ro opener kept.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All pass, no new lint/type/test diagnostic. Runner: ruff E4,E9,F exit 0, mypy exit 0, unit 861/862 with only the item sensor failing. tests/sofa/test_dashboard.DashboardCliTests errors here only because sandbox forbids 'git init' (/tmp/tmp*/proj) \u2014 environmental, not code.",
+  "master_sha256": "14438238086891f2c7ee6d95e27ad9b7952ef11c69c1968227e628f0b2a97cbf"
+}

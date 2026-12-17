@@ -45,6 +45,76 @@ def positive_int(value):
     return type(value) is int and value > 0
 
 
+def self_deploy_after_merges(profile_doc):
+    '''The `self_deploy.after_merges` count a parsed profile declares.
+
+    The one parse rule for the block: `settings` (the read path) and
+    `validate_profile` (the load path) both call this function, so the two
+    surfaces cannot drift apart about what the setting means. An absent block
+    is the default of 1 -- the trigger runs unless the profile disables it --
+    and a present 0 stays 0 rather than falling back to that default.
+
+    Every shape the validator refuses is refused here too, with this module's
+    `ValueError`: a document that is not a mapping, a block that is not a
+    mapping, a stray sibling key, and a block that omits `after_merges`. Only
+    an absent block reads as enabled; a malformed one never silently does.
+    `type(...) is int` refuses a bool because `False == 0` is True in Python.
+    '''
+    require(isinstance(profile_doc, dict), "invalid profile document")
+    if "self_deploy" not in profile_doc:
+        return 1
+    block = profile_doc["self_deploy"]
+    require(isinstance(block, dict), "invalid self_deploy block")
+    # Closed shape: a stray key is a typo'd sibling of after_merges, and
+    # accepting it would ship a setting nothing reads with no diagnostic.
+    unknown = sorted(set(block) - {"after_merges"})
+    require(not unknown, f"unknown self_deploy key: {', '.join(map(str, unknown))}")
+    # Present-but-keyless is not "defaulted": it is a block whose author forgot
+    # the setting, so it is refused here exactly as at load.
+    after_merges = block.get("after_merges")
+    require((type(after_merges) is int and after_merges == 0) or positive_int(after_merges),
+            "self_deploy.after_merges must be 0 or a positive integer")
+    return after_merges
+
+
+def settings(profile_doc):
+    '''The self-deploy settings a parsed profile declares.
+
+    A thin read-path name for `self_deploy_after_merges`, which holds the one
+    parse rule; `validate_profile` calls the same function. The validator stays
+    the authority for the rest of the profile (schema version, project, checks,
+    routes); this reader matches it on the block itself, so an unvalidated
+    document cannot read a malformed block as enabled.
+    '''
+    return self_deploy_after_merges(profile_doc)
+
+
+def signal_outcomes(step, signals):
+    '''The outcome names a step declares in `signals`.
+
+    A list (or tuple/set) declares outcomes directly. A mapping declares one
+    group per key, as `verify-done` does (`integrity`, `per_criterion`), and its
+    values are unioned. Any other shape is a profile defect named with the step:
+    a bare string or a mapping of scalars would otherwise silently declare
+    nothing and exempt every route on that step.
+    '''
+    if isinstance(signals, (list, tuple, set)):
+        groups = [signals]
+    elif isinstance(signals, dict):
+        groups = list(signals.values())
+    else:
+        raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+    outcomes = set()
+    for group in groups:
+        if not isinstance(group, (list, tuple, set)):
+            raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+        for outcome in group:
+            if not (isinstance(outcome, str) and outcome):
+                raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+            outcomes.add(outcome)
+    return outcomes
+
+
 def classification_label(profile, field, key, display):
     rank = profile["classification"]["report_ranks"][field][key]
     return f"{rank}-{display}"
@@ -184,6 +254,12 @@ def validate_profile(p, voc):
     require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
             "expected a project profile version 1")
     project = p["project"]
+    # self_deploy is optional. When present, after_merges is a whole number:
+    # 0 disables the trigger and a positive count enables it. The block rules
+    # live in `self_deploy_after_merges`, which `settings` also calls, so the
+    # load path and the read path cannot disagree about the block shape or the
+    # value; this call is the load path's validation of that block.
+    self_deploy_after_merges(p)
     # One validation rule for the check block: `project_checks` runs the shape
     # checks for every project and, for `chufu`, the reviewed command contract
     # (`require_check_block`) as well -- so the load path here and the read path
@@ -298,6 +374,21 @@ def validate_profile(p, voc):
     for proc, step, outcome, required_target in required_routes:
         actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
         require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
+    # A pinned route has its own reviewed target and is checked by the loop
+    # above; checking it against `signals` too would reject the Sofa
+    # `merge.conflict` route, whose `merge` step declares only pass/fail.
+    pinned = {(proc, step, outcome) for proc, step, outcome, _ in required_routes}
+    for process in p["processes"]:
+        for step, outcomes in process.get("routes", {}).items():
+            declared = (None if "signals" not in steps[step]
+                        else signal_outcomes(step, steps[step]["signals"]))
+            if declared is None:
+                continue
+            for outcome in outcomes:
+                if (process["name"], step, outcome) in pinned:
+                    continue
+                require(outcome in declared,
+                        f"invalid {step}.{outcome} route: {step} declares no {outcome} signal")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"
             and routes_by_name["implement"]["loop_back"]["on_exhaustion"] == "failed-work",
             "missing human approval or correction exhaustion gate")
@@ -306,7 +397,7 @@ def validate_profile(p, voc):
             gate["on_denial"] == "park-with-reason" and gate["release_worker_while_waiting"] is True,
             "unsafe manual gate policy")
     for q in p["queues"]:
-        require(q["name"] in consumers or q.get("consumer") == "operator",
+        require(q["name"] in consumers or q.get("consumer") in ("operator", "scheduled-review"),
                 f"queue has no consumer: {q['name']}")
         require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
 
@@ -377,6 +468,8 @@ def validate_profile(p, voc):
         if "emits_tasks_to" in step:
             require(step["emits_tasks_to"] in queues, f"unknown emitted queue: {name}")
         require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
+        if "signals" in step:
+            signal_outcomes(name, step["signals"])
 
 
 def resource(root, name):

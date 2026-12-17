@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-3a46e8baff50c0e026e714a0ac35c562",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-3a46e8baff50c0e026e714a0ac35c562",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-17T02:20:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ab7b919105a64bb09750f9a6b9190c1c",
+      "parent": "sofa-aft2cdwigt4c7xgr",
+      "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/install/install.py:139-141 catch logs then returns None, no removal; src/install/install.py:134 python.is_file() guard then trusts leftover target; reproduction oracle showed target_exists_after=True at e6f82b50/b2b66881/f4f2e792 (bisect handover.verified).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the try/except block at src/install/install.py:139-141; no persisted state touched, next install recreates venv as today.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Next disk-full/EACCES mid-create leaves a log naming target and cleanup result; next run recreates cleanly instead of failing in pip-repair."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/install/test_install.py",
+          "check": "Mock install.venv.EnvBuilder.create to make target/bin/python then raise OSError(ENOSPC); call install.install_gateway(prefix) with captured stderr; assert return is None.",
+          "expected": "stderr line names target path and states cleanup (removed / not fully removed); target directory absent after call.",
+          "id": "C1-partial-target-removed",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install.py",
+          "check": "Same mock, force cleanup itself to fail (rmtree raises OSError); assert stderr.",
+          "expected": "stderr names target and says cleanup failed; no exception escapes install_gateway.",
+          "id": "C2-cleanup-failure-logged",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-aft2cdwigt4c7xgr",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "ab7b919105a64bb09750f9a6b9190c1c",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Mock install.venv.EnvBuilder.create to make target/bin/python then raise OSError(ENOSPC); call install.install_gateway(prefix) with captured stderr; assert return is None. -> stderr line names target path and states cleanup (removed / not fully removed); target directory absent after call.\nSame mock, force cleanup itself to fail (rmtree raises OSError); assert stderr. -> stderr names target and says cleanup failed; no exception escapes install_gateway.",
+  "master_sha256": "16d32b47137f47ce98dcfd8e6d916fee02070d9f374cfe1ff432aea919cfc3be"
+}
