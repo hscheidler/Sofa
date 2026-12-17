@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ffae93f15f5892d813c136c31d86dea6",
-  "rev": 145,
-  "status": "open",
+  "rev": 148,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "d01c5faab96c8f5c384642c8",
-    "expires": 1797506012.853529
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-ffae93f15f5892d813c136c31d86dea6",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:task-sofa-ffae93f15f5892d813c136c31d86dea6"
   ],
-  "updated": "2026-12-17T10:13:50Z",
-  "closed": null,
+  "updated": "2026-12-17T10:16:27Z",
+  "closed": {
+    "at": "2026-12-17T10:16:27Z",
+    "reason": "Merged pull request #306: Add previous-reviewed-head..current-head delta to review context"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -87,14 +84,13 @@
         "tests/sofa/delivery_conformance.py:124-183",
         "tests/sofa/test_review_delta_execution.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "d53a5e98453c442cb333fa2c0d43fca3",
       "approval_required": false,
       "impl": {
         "base": "a54e48008537e0f7a88215f81a1264b527efd4b8",
         "branch": "sofa/task-sofa-ffae93f15f5892d813c136c31d86dea6",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ffae93f15f5892d813c136c31d86dea6",
-        "head": "7e800b5c62f80b8a8e90d6e81586e54323c505f6",
+        "head": "60aec717cb6fc23d4b6c2da55bc6adf36c540a1c",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1872,26 +1868,40 @@
           "evidence": "Read diff a54e4800..3a9f9015, all hunks.\n- src/sofa/delivery.py @@657: prior from d[review][head]; history fallback step=adversarial-review.\n- Reachability probe read-only: git cat-file prior^{commit}.\n- Missing prior: delta key absent, delta_unavailable string shown; review round never aborts.\n- src/sofa/delivery.py:527 untouched: cumulative base..head diff preserved.\n- History step/head keys pre-exist: src/sofa/delivery.py:381, :535.\n- tests/sofa/delivery_conformance.py:140-204: round-0 asserts no prior head, no delta; rework asserts rejected head, exact delta range, unchanged value.h excluded.\n- tests/sofa/test_review_delta_execution.py:1-230: ReworkReviewContextFlow drives Delivery._advance through rework; three contexts asserted incl. f*40 fallback.\n- tests/sofa/test_review_delta_guards.py:1-48: c1/c2/c3 source pins; undeclared touchpoint, test-only.\n- Not checked here: c1 test execution, sandbox fixture run.",
           "head": "3a9f9015a98d0829a44d75d87bd316aebd9d670a"
         },
-        "polish": {
-          "review-delta-unmoved-head-unexecuted": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py:665 (the 'prior and prior != head' guard); assertion gap in tests/sofa/test_review_delta_execution.py::ReworkReviewContextFlow",
-            "scenario": "A delivery re-enters adversarial-review without an intervening correction (a retry or resume path): d['review'].head equals the current head, so the guard must omit the delta key entirely.",
-            "expected": "The invariant the code comment declares \u2014 the delta key stays absent when there is no earlier reviewed head or the head did not move \u2014 is bound by an executed assertion, so deleting the 'prior != head' clause cannot ship green.",
-            "observed": "No executed case reaches prior == head: ReworkReviewContextFlow covers round 0 (prior None), a moved head (prior is the rejecting head, exact delta) and an unreachable prior, but never an unmoved head. Deleting the 'prior != head' clause leaves every supplied check green, because the mutant only changes behavior on the unexercised unmoved path.",
-            "evidence": "Static reading of the merged branch plus the executed flow's covered cases; no inventory case names the unmoved-head branch.",
-            "impact": "Degraded only: on the unmoved path a mutant yields an empty delta string instead of an absent key \u2014 the same truthful information with one redundant key; reviewers keep the cumulative diff. No wrong result and no data effect.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "fix",
-            "status": "open",
-            "owner": "implementer (task sofa-ffae93f15f5892d813c136c31d86dea6)",
-            "fix": "Add one executed assertion to ReworkReviewContextFlow: with d['review'] = {'head': head} and next_step 'adversarial-review' while head is unchanged, assert context['previous_reviewed_head'] == head and 'delta' not in context.",
-            "cause": "review-delta-unmoved-head-unexecuted",
-            "signature": "08f421d5aa097b8901b1ee8f279196a4307bb50dc4c13f290bcf5f405bb692b7"
-          }
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1756,
+                "passed": 1756
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "remediation": {
