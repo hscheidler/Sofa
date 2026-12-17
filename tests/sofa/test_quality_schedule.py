@@ -44,15 +44,19 @@ class QualityScheduleTests(unittest.TestCase):
                 self.assertIn(step, steps)
 
         self.assertEqual(steps["compute-heatmap"]["mechanism"], "compute")
+        self.assertEqual(steps["compute-heatmap"]["role"], "sensor")
         self.assertEqual(steps["compute-heatmap"]["writes_to"], "internal-enhancements")
+        self.assertEqual(steps["file-quality-issue"]["mechanism"], "model")
         self.assertEqual(steps["file-quality-issue"]["skill"], "generate-refactoring")
+        for step in QUALITY_STEPS[1:]:
+            self.assertEqual(steps[step]["mechanism"], "model", step)
+            self.assertEqual(steps[step]["role"], "work", step)
         for step in QUALITY_STEPS[1:5]:
-            self.assertEqual(steps[step]["mechanism"], "model")
             self.assertEqual(steps[step]["skill"], "review-change-coordinator")
 
     def test_planning_order_still_equals_the_served_reversal(self):
-        groups = ["internal-intake", "internal-defect", "unreproducible", "enhancement",
-                  "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
+        groups = ["internal-intake", "improvement-review", "internal-defect", "unreproducible",
+                  "enhancement", "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
         profile, _ = load_profile(name="sofa")
         by_name = {process["name"]: process for process in profile["processes"]}
         emitted = []
