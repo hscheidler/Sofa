@@ -50,7 +50,7 @@ _SUFFIXES = frozenset(
 )
 _TRIM = ",;.)]}\"'`"
 _TRIM_LEAD = "`'\"([{"
-_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
+_RANGE_RE = re.compile(r"^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$")
 
 
 def resolve(
@@ -207,17 +207,8 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
 
 
 def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
-    match = _RANGE_RE.match(rest)
-    if match is None:
+    if _RANGE_RE.match(rest) is None:
         return ""
-    try:
-        start = int(match.group(1))
-        end = int(match.group(2)) if match.group(2) else start
-    except ValueError:
-        # A digit string past CPython's int-string conversion limit (4300
-        # digits by default) cannot name a real line of any file: refuse it
-        # instead of letting the conversion abort the scan mid-gate.
-        return RANGE_PAST_EOF + token
     try:
         total = len(source.splitlines())
     except MemoryError:
@@ -225,8 +216,18 @@ def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
         # module promises resolve() never raises for any snapshot content. In
         # strict mode the citation stays unverified, so refuse it instead.
         return UNREADABLE + token if strict else ""
-    if start < 1 or end < start or end > total:
-        return RANGE_PAST_EOF + token
+    for part in rest.split(","):
+        start_text, _, end_text = part.partition("-")
+        try:
+            start = int(start_text)
+            end = int(end_text) if end_text else start
+        except ValueError:
+            # A digit string past CPython's int-string conversion limit (4300
+            # digits by default) cannot name a real line of any file: refuse it
+            # instead of letting the conversion abort the scan mid-gate.
+            return RANGE_PAST_EOF + token
+        if start < 1 or end < start or end > total:
+            return RANGE_PAST_EOF + token
     return ""
 
 

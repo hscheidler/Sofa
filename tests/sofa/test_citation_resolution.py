@@ -50,6 +50,8 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1,3"), "")
+        self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
 
 class SymbolCase(unittest.TestCase):
