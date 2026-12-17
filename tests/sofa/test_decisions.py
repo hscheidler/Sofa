@@ -192,6 +192,7 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(results, [])
         self.assertEqual(self.store.issue(gate_id)["status"], "open")
         self.assertIn("sofa:waiting", self.store.issue(w["id"])["labels"])
+        self.assertNotIn("decisions", self.store.issue(w["id"])["metadata"]["sofa"])
 
     def test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting(self):
         # Guards for review findings 2f9b0c and f408c4 (and 0dc654): a `sofa:waiting` label can
@@ -336,8 +337,43 @@ class ManualGateTests(unittest.TestCase):
         after = self.store.issue(w["id"])
         self.assertNotIn("sofa:waiting", after["labels"])
         self.assertEqual([h["state"] for h in after["metadata"]["sofa"]["decisions"]], ["superseded"])
+        self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
+        self.assertNotIn("sofa:notify", after["labels"])
         self.assertEqual(self.store.issue(live_gate)["status"], "open")
         self.assertIn("sofa:waiting", self.store.issue(live["id"])["labels"])
+
+    def test_tick_reconciles_a_closed_waiter_whose_decision_is_terminal(self):
+        # Guard for review finding 167a42d3 (the closed branch's record shape), and the closed arm of the
+        # ladder branch test_tick_finishes_a_half_superseded_waiter covers for 'superseded'. A crash after the
+        # answer write but before the publish leaves a closed waiter carrying a terminal decision, the
+        # `sofa:waiting` label and an open native gate: no operator can answer a closed waiter. tick must close
+        # that gate, drop the label and report exactly one record keyed by the waiter id, like every other
+        # branch of the sweep, not by the gate id that lives only in the decision block.
+        w = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        self.store.close(w["id"], "duplicate of another report")
+        # Rebuild the stale shape: the answer landed, the publish did not, and the close path's own unwind is
+        # undone so the gate reads open and the label offers the closed waiter to a repair again.
+        stale = self.store.issue(w["id"])
+        stale["metadata"]["sofa"]["decision"].update(state="approved", actor="operator", answer="go",
+                                                     at="2026-01-01T00:00:00+00:00")
+        persist(self.store, stale, add=["sofa:waiting"])
+        self.store.update(gate_id, set={"status": "open"})
+        self.assertEqual(self.store.issue(w["id"])["status"], "closed")
+        self.assertEqual(self.store.issue(gate_id)["status"], "open")
+
+        results = tick(self.store)
+
+        self.assertEqual(results, [{"id": w["id"], "state": "superseded", "gates": [gate_id]}])
+        self.assertEqual(self.store.issue(gate_id)["status"], "closed")
+        after = self.store.issue(w["id"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertIn("approved", [h["state"] for h in after["metadata"]["sofa"]["decisions"]])
 
     def test_a_reopened_gate_does_not_inherit_the_previous_answer(self):
         # A second gate on the same item must not read as already answered. metadata JSON-merges recursively
