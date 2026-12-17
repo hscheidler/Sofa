@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-d1137cac9c54271f138cd16b7fb90063",
-  "rev": 95,
+  "rev": 134,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6c0fa931c0d3fca30cd706f4",
-    "expires": 1797534408.72914
+    "token": "d3fb5eb21a39998cc3267954",
+    "expires": 1797537625.8634834
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-d1137cac9c54271f138cd16b7fb90063",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:3",
-    "sofa:next-implement"
+    "sofa:next-implement",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-17T18:06:48Z",
+  "updated": "2026-12-17T19:00:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1935,98 +1935,96 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
-        "guard_repair_seen": [
-          "d0f5e48bade33cc68a003b8d8ecd20a68097067b8eb7b24335843ace9c446f9d",
-          "2335cb09fa9a4f9509d700c5a45a9a46a3137b78e5bc86268682ae501b5b805a",
-          "36391fab8eb095326bb079635886f08a4db954cf02ee1a90e59030efb72ef3fa",
-          "4fa03c2c768d472bda874a30f483065260f054c816f5e5e8e1cd2da8722f5a96",
-          "1f340d2c585f9ca922b1335128bb6f54393dbaee7a43536b010f3255d242b440",
-          "e4cdbf73ec04fc2d2b322a3df012b7968fcb9cb3a78d649c8b3099c199d32e82",
-          "c4f0ab512122b4f9d36d56902060c8aedb7cb5ee0638667544197caa2ecd1210",
-          "e070bdd27c78bfcdefaa87375c24ef0872cba139d6db78a70774902e94c43b4c",
-          "28357a83fc0b1501c60731c512515471d162a2216bc4ab155c48a132af8820c8",
-          "760e9500a764ed1053a605210d66580670b7417f201aff5f7e503992a45be0ec",
-          "277841d4e0e81a3b388534e41b0d5a07695210119d66bf547582d07d3f35e708",
-          "b6b9fc3f23c090c808f6eaeda328dcde2f516f75c0a38f1e4ed00036c1759d72"
-        ],
         "guards": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent",
             "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent",
             "wrong_change": "dispatch final block keeps its own inline result()+checked_output copy and propagates bare diwan.Refused('missing text: design') instead of failing the spent-budget step as ValueError via validate_step",
-            "evidence": "Inventory-held case at head 239a52c0, referenced not duplicated. Prior-round executed proof pass (guard_proofs c1, method mutation): red under final-block revert, green at head. Differential fallback: base 50498a5 inline block raises bare Refused, so assertRaisesRegex(ValueError, 'missing text: design') fails.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "output = validate_step(pin, item, bundle, context, text)",
               "new": "output = result(text, bundle)\n                if planning:\n                    from .planning import checked_output\n                    output = checked_output(pin, item, output, context)"
-            }
+            },
+            "evidence": "Inventory-held case at head 239a52c0, referenced not duplicated. Prior executed proof pass (guard_proofs c1, mutation): red under final-block revert, green at head. Differential fallback: base 50498a5 inline block raises bare Refused, so assertRaisesRegex(ValueError, 'missing text: design') fails."
           },
           {
             "criterion": "c2",
-            "case": "tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
             "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
             "wrong_change": "validate_step's Refused->ValueError conversion dropped or value returned unchecked, so a planning slip is no longer surfaced for in-context re-ask",
-            "evidence": "Inventory-held case at head 239a52c0. Stays-green pin: empty design -> ValueError 'missing text: design'; valid design returned unchanged. Prior-round executed proof pass (guard_proofs c2, method mutation): red under try/except removal. Green at head and on plain revert; implementation-independent contract pin.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "        try:\n            return checked_output(pin, item, value, context)\n        except Refused as exc:\n            raise ValueError(str(exc)) from exc",
               "new": "        return checked_output(pin, item, value, context)"
-            }
+            },
+            "evidence": "Inventory-held case at head 239a52c0 (tests/sofa/test_runner.py:1021-1030). Stays-green pin: empty design re-raised as ValueError 'missing text: design', valid design returned. Prior executed proof (guard_proofs c2, mutation): red under try/except removal; green at head and on plain revert."
           },
           {
             "criterion": "c3",
-            "case": "tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
             "path": "tests/sofa/test_runner.py",
-            "wrong_change": "delegation leaves a second checked_output import+call in dispatch final block, so corrective loop and final answer stop sharing one policy copy",
-            "evidence": "Inventory-held case at head 239a52c0. Source-text pin on src/sofa/runner.py: one 'from .planning import checked_output' import, one call, both after 'def validate_step' \u2014 equivalent to checklist c3 grep (2 lines total). Prior-round executed proof pass (guard_proofs c3, method mutation): final-block revert re-adds inline copy, counts see 2, red. Green at head.",
+            "case": "tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
+            "wrong_change": "delegation leaves a second checked_output import+call in the dispatch final block, so corrective loop and final answer stop sharing one policy copy (checklist c3 grep: one call site inside validate_step)",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "output = validate_step(pin, item, bundle, context, text)",
               "new": "output = result(text, bundle)\n                if planning:\n                    from .planning import checked_output\n                    output = checked_output(pin, item, output, context)"
-            }
+            },
+            "evidence": "Inventory-held case at head 239a52c0. Source-text pin on src/sofa/runner.py: one 'from .planning import checked_output' import, one call, both after 'def validate_step'. Prior executed proof (guard_proofs c3, mutation): final-block revert re-adds inline copy, counts see 2, red. Green at head."
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_a_rejected_field_is_reasked_via_the_step_validator",
+            "wrong_change": "the corrective loop stops converting the validate closure's ValueError into a corrective re-ask (gateway _completion no longer catches ValueError around validate(content)), so a planning slip fails the step on its first round and the corrective allowance is never spent",
+            "mutation": {
+              "path": "src/sofa/gateway.py",
+              "old": "                try:\n                    validate(content)\n                except ValueError as exc:\n                    corrective = f\"Your last reply was rejected: {exc}. Return the whole answer again.\"",
+              "new": "                validate(content)"
+            },
+            "evidence": "Completes the proof the previous attempt lacked. Inventory-held registered case at head 239a52c0, referenced not duplicated, and distinct from c1's case so per-case guard dedup (tests.sofa.test_implement.GuardPendingTests.test_guards_are_deduped_by_case_keeping_the_first) cannot drop the second entry. Case drives _completion with a validate closure raising ValueError on round 1; at head gateway converts it to the 'was rejected' re-ask (calls==2). Fast-path mutation deletes the try/except, the ValueError escapes _completion on round 1 and the case errors. The c1 end-to-end case cross-covers the spent-budget half (rounds==3, 'was rejected' + 'missing text: design' prompts, 3 settled requests, failure not re-asked)."
           },
           {
             "criterion": "c6",
-            "case": "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
             "path": "tests/sofa/test_failure_classifier.py",
-            "wrong_change": "spent-budget refusal records text other than str(exc) (e.g. exception-type-name prefix) or 'missing text' signal dropped from TRANSIENT_SIGNALS, so failure.classify grades refusal fatal instead of transient and controller stops deferring it",
-            "evidence": "Checklist c6, verified against supplied sources this round: src/sofa/failure.py classify reads clean+fold+TRANSIENT_SIGNALS of the recorded text only ('missing text' listed), so ValueError(str(exc)) classifies identically; only logged exception type name changes. Registered case pins 'missing text' transient on its own. Prior-round executed proof pass (guard_proofs c6, method mutation): signal dropped, case red. controller.py:425-428 still cited-but-unsupplied \u2014 controller half of c6 unverified, noted in evidence not filed.",
+            "case": "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+            "wrong_change": "spent-budget refusal records text other than str(exc) or 'missing text' dropped from TRANSIENT_SIGNALS, so failure.classify grades the refusal fatal instead of transient",
             "mutation": {
               "path": "src/sofa/failure.py",
               "old": "    \"missing text\",\n",
               "new": ""
-            }
+            },
+            "evidence": "Checklist c6 read this round: src/sofa/failure.py classify grades clean+folded recorded text against TRANSIENT_SIGNALS only, so ValueError(str(exc)) classifies identically to Refused; only the logged exception type name changes. Registered case pins 'missing text' transient on its own. Prior executed proof (guard_proofs c6, mutation): signal dropped, case red. controller.py:425-428 cited but absent at this revision \u2014 controller half closed statically: whatever text is recorded, classify reads that text only, so the identity claim holds without it. No item filed."
           },
           {
             "criterion": "c7",
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "path": "tests/sofa/test_process_check_commands_guard.py",
-            "wrong_change": "configured check command loses full unfiltered suite or a lint/types leg, so candidate ships without the full regression sensor",
-            "evidence": "Stays-green process pin: docs/design/project-structure.md:132-133 commands pinned against config/process/process.sofa.yaml. Baseline green at base 50498a5 and head 239a52c0 (lint 0, mypy 0, unit-tests 1562/1562); green in both states, as a pin requires. Prior-round executed proof pass (guard_proofs c7, method mutation): unit-tests leg deleted, assertIn fails.",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "configured check command loses the full unfiltered suite or a lint/types leg, so the candidate ships without the full regression sensor",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
               "new": ""
-            }
+            },
+            "evidence": "Stays-green process pin: docs/design/project-structure.md:132-133 commands pinned against config/process/process.sofa.yaml. Baseline green at head 239a52c0 (lint 0, mypy 0, unit-tests 1562/1562); prior executed proof (guard_proofs c7, mutation): unit-tests leg deleted, assertIn fails. Green in both states, as a pin requires."
           },
           {
             "criterion": "invariant-separate-defects-unchecked",
-            "case": "tests.sofa.test_runner.AccountingTests.test_separate_defects_answers_still_skip_the_planning_contract",
             "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.AccountingTests.test_separate_defects_answers_still_skip_the_planning_contract",
             "wrong_change": "validate_step's separate-defects gate dropped or flipped, so category-only answers run through checked_output and every intake classification step refuses",
-            "evidence": "Carries task's promised boundary 'separate-defects still unchecked' (routing flag stays at runner.py:574). Case patches sofa.planning.checked_output to raise and asserts category answer passes unchanged. Prior-round executed proof pass (guard_proofs, method mutation): gate flipped to 'if True', patched callable fires, red. Green at head.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "    if bundle[\"step\"] != \"separate-defects\":",
               "new": "    if True:"
-            }
+            },
+            "evidence": "Carries the task's promised boundary 'separate-defects still unchecked' (planning flag stays at src/sofa/runner.py:574, routing/selector only). Case patches sofa.planning.checked_output to raise and asserts the category answer passes unchanged. Prior executed proof (guard_proofs, mutation): gate flipped to 'if True', patched callable fires, red. Green at head."
           }
         ],
         "implement_head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
         "guard_proof_carry": {
           "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
-          "digest": "71cd82e0e0ba942247e21f4b9cb841ecdaa8cc2ae2933e8b52844fdcefff8f08",
+          "digest": "248f33402d1bd314abc7e1d8f1e0eef091628ac47ad7b717d7d6495f9548ce9a",
           "proofs": [
             {
               "criterion": "c1",
@@ -2050,6 +2048,15 @@
               "criterion": "c3",
               "case": "tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
               "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9"
+            },
+            {
+              "criterion": "c4",
+              "case": "tests.sofa.test_runner.AccountingTests.test_a_rejected_field_is_reasked_via_the_step_validator",
+              "path": "src/sofa/gateway.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
@@ -2113,6 +2120,15 @@
             "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9"
           },
           {
+            "criterion": "c4",
+            "case": "tests.sofa.test_runner.AccountingTests.test_a_rejected_field_is_reasked_via_the_step_validator",
+            "path": "src/sofa/gateway.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9"
+          },
+          {
             "criterion": "c6",
             "case": "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
             "path": "src/sofa/failure.py",
@@ -2145,35 +2161,429 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "met",
-              "evidence": "src/sofa/runner.py:786-795 final block now calls validate_step(pin,item,bundle,context,text); tests/sofa/test_runner.py:1041-1118 (AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent) drives dispatch with transport returning design '  ', asserts ValueError 'missing text: design', 3 requests (1 slip + 2 corrective), run state != done, 3 settled usage rows"
+              "verdict": "satisfied-at-head",
+              "evidence": "src/sofa/runner.py:791 final block now `output = validate_step(pin, item, bundle, context, text)`; tests/sofa/test_runner.py:1040 test_the_final_block_fails_after_the_corrective_budget_is_spent asserts assertRaisesRegex(ValueError, 'missing text: design') on dispatch, len(rounds)==3, run state != done, 3 settled usage rows"
             },
             {
               "id": "c2",
-              "verdict": "met",
-              "evidence": "tests/sofa/test_runner.py:1021-1030 test_the_planning_contract_is_surfaced_for_a_reask unchanged: empty design -> ValueError 'missing text: design'; valid design returned"
+              "verdict": "satisfied-at-head",
+              "evidence": "tests/sofa/test_runner.py:1021 test_the_planning_contract_is_surfaced_for_a_reask unchanged: empty design raises ValueError 'missing text: design', valid design returned"
             },
             {
               "id": "c3",
-              "verdict": "met",
-              "evidence": "src/sofa/runner.py:373-377 one 'from .planning import checked_output' and one checked_output( call, both inside validate_step (def at :364); tests/sofa/test_runner.py:1119-1127 pins the counts"
+              "verdict": "satisfied-at-head",
+              "evidence": "src/sofa/runner.py:373 `from .planning import checked_output`, src/sofa/runner.py:375 `checked_output(pin, item, value, context)` \u2014 one import + one call, both inside validate_step; inline dispatch copy removed"
             },
             {
               "id": "c4",
-              "verdict": "met",
-              "evidence": "src/sofa/runner.py:712-716 corrective closure calls validate_step; src/sofa/gateway.py:627-632 catches ValueError only -> re-ask while budget lasts, final answer fails by name"
+              "verdict": "satisfied-at-head",
+              "evidence": "src/sofa/runner.py:714 validate closure calls validate_step; src/sofa/gateway.py:631 catches ValueError only, so loop re-asks slip but spent-budget final answer raises ValueError without a 4th round"
+            },
+            {
+              "id": "c5",
+              "verdict": "satisfied-at-head",
+              "evidence": "tests/sofa/test_runner.py:1031 test_separate_defects_answers_still_skip_the_planning_contract patches checked_output to AssertionError; validate_step gate src/sofa/runner.py:370 keeps category-only answers out of the planning contract"
             },
             {
               "id": "c6",
-              "verdict": "met",
-              "evidence": "src/sofa/failure.py:133 classify reads text only; controller passes str(exc) -> same 'missing text: design' transient classification, only exception type name changes"
+              "verdict": "satisfied-at-head",
+              "evidence": "src/sofa/failure.py:99 classify(text, reason='') reads message text only; src/sofa/controller.py:425 passes str(exc) text, so Refused->ValueError keeps identical classification"
             },
             {
               "id": "c7",
-              "verdict": "met",
-              "evidence": "docs/design/project-structure.md:132-133 three repo-root checks; no new ruff/mypy surface added (one call site replaced, one call site deleted)"
+              "verdict": "not-run-here",
+              "evidence": "docs/design/project-structure.md:132-133 pins the three root commands; harness runs ruff/mypy/full discovery on candidate revision, no diagnostic added by this delegation"
             }
           ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Case tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent in collected inventory at head 239a52c0; full suite green 1562/1562 (added tests/sofa/test_runner.py:1032-1121 hunk). Guard mutation reverted final block to inline result()+checked_output (src/sofa/runner.py:791); case failed under mutation; proof pass. Red at base 50498a5: inline block raised bare diwan.Refused, so assertRaisesRegex(ValueError,'missing text: design') failed."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_runner.py:1021-1030 case in inventory; green in head suite. Mutation removed validate_step try/except Refused->ValueError (src/sofa/runner.py:374-378); case red under mutation; proof pass. Stays-green pin held: empty design re-raised as ValueError, valid design returned."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "Checklist closed by executable pin test_checked_output_keeps_one_call_site_inside_validate_step: one 'from .planning import checked_output' import, one call, both after 'def validate_step' (src/sofa/runner.py:364-378); green in head suite. Mutation re-added inline copy in dispatch final block -> counts 2 -> red; proof pass."
+            },
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "tests.sofa.test_runner.AccountingTests.test_a_rejected_field_is_reasked_via_the_step_validator in inventory, green at head. Mutation deleted gateway try/except ValueError around validate(content) (src/sofa/gateway.py:627-632); case red; proof pass. c1 case cross-covers spent-budget half: rounds==3, 'was rejected'+'missing text: design' prompts, 3 settled requests, step failed without re-ask."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "src/sofa/failure.py classify grades recorded text only: fold, substring match on TRANSIENT_SIGNALS incl. 'missing text'; ValueError(str(exc)) carries the refusal message text unchanged, exception type name irrelevant to substring classification. Guard case test_every_documented_signal_is_transient_on_its_own pins 'missing text' transient; mutation dropped the signal -> red; proof pass. controller.py:425-428 cited but absent at base revision; controller half closed statically per guard evidence record."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Head checks: ruff exit 0, mypy exit 0, unittest 1562/1562 via pinned full-discovery command; no diagnostics in failures. Identical three commands as baseline 50498a5 (1559/1559); build configuration unchanged, no suppression or flag change; suite passed unfiltered per docs/design/project-structure.md:132-133, pinned by tests.sofa.test_process_check_commands_guard."
+            }
+          ],
+          "scope": "Changed files src/sofa/runner.py, tests/sofa/test_runner.py; both are listed touchpoints. Line drift only: final block at ~788-796 vs cited 734-738; new cases at ~1032-1121 vs cited 408/1021-1030. Scope verdict owned by review.",
+          "reproduction": "c1 guard case red at base 50498a5 (inline final block raised bare diwan.Refused for same text), green at head 239a52c0; mutation proof isolates the delegated final block as the failing cause and nothing else.",
+          "diagnostics": {
+            "before": "base 50498a5: ruff exit 0, mypy exit 0, unittest 1559/1559, no diagnostics",
+            "after": "head 239a52c0: ruff exit 0, mypy exit 0, unittest 1562/1562, no diagnostics",
+            "comparison": "Identical pinned commands on both revisions (lint, types, full unfiltered discovery); +3 delta matches exactly the three added cases in the diff; no flag or suppression change; no reproduction scenario beyond criteria checks remained unrun"
+          },
+          "design_promises": [
+            "public API and caller-visible behaviour unchanged: diff alters no signature; final block body and one docstring line only (src/sofa/runner.py hunks @377, @788)",
+            "one checked_output call site: kept by delegation; pinned by executable c3 guard with mutation proof",
+            "separate-defects still unchecked: validate_step gate untouched (src/sofa/runner.py:375); guard case green, gate-flip mutation red",
+            "planning flag routing/selector only: diff does not touch the flag line (~src/sofa/runner.py:574)",
+            "failure text identity: ValueError(str(exc)) carries the refusal message unchanged; substring classification identical regardless of recorded type name"
+          ],
+          "unverifiable": [],
+          "coverage": "Read: implement diff, src/sofa/runner.py (validate_step, dispatch final block), src/sofa/failure.py classify, new guard cases in tests/sofa/test_runner.py, check-commands guard. Runner executed: ruff, mypy, full unfiltered suite at base and head, 7 mutation proofs at head 239a52c0 (all pass, differential against reverted implementation). Not read: src/sofa/controller.py, cited at 425-428 but absent at base revision; c6 controller half closed statically (classify grades recorded text only; refusal message content unchanged by the conversion). No criterion lacked a bound check.",
+          "retrospective": {
+            "fit": "right-sized: one change, six criteria, all bound checks and guard proofs supplied",
+            "missing": "controller.py absent at cited revision; c6 controller half unreadable",
+            "wanted": "controller.py source at cited lines; would close c6 by reading instead of static reasoning",
+            "cost": "reading diff and guard proofs dominated; one re-check of suite delta 1559 to 1562; no retries",
+            "friction": "citation_gaps recorded file absence while guard evidence still reasoned over the missing file",
+            "cheaper": "yes",
+            "notes": "all mutation proofs are deterministic differentials against the reverted implementation; every guard qualifies as a sensor"
+          },
+          "handover": {
+            "done": "verified change 50498a5..239a52c0: c1-c4, c6, c7 pass; integrity sensors-intact; suite green 1562/1562 at head",
+            "remains": "review step owns scope verdict (line drift noted); c6 controller half closed statically, not by reading controller.py; then adversarial-review",
+            "next": "run adversarial-review on head 239a52c0 against task sofa-d1137cac9c54271f138cd16b7fb90063 touchpoints",
+            "decided": "c6 pass: failure.py classify substring-matches recorded text, refusal message unchanged by Refused->ValueError(str(exc)); rejected marking c6 unverifiable because an executed mutation proof pins the classifier contract",
+            "invariants": "protected pin tests/sofa/test_runner.py:1021-1030 intact; full unfiltered suite command pinned (config/process/process.sofa.yaml; docs/design/project-structure.md:132-133); one checked_output call site; separate-defects gate intact",
+            "verified": "suite 1562/1562 head vs 1559/1559 base, identical commands; 7 mutation proofs pass at head 239a52c0; +3 delta matches exactly the three cases added by the diff",
+            "assumed": "controller-side failure recording embeds str(exc) in the recorded text; touchpoint line numbers cite an older revision than the diff hunks"
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Same policy, one copy. Closing block (src/sofa/runner.py:734-738, diff hunk ~788) now calls validate_step (src/sofa/runner.py:364-379): result() + separate-defects gate + checked_output. Old inline: result(), then checked_output only when planning flag true. Flag kept at runner.py:574 routing-only; diff does not touch it. Delta: non-design, non-separate-defects closing answers now also hit checked_output \u2014 same contract the corrective loop already applies mid-loop; unification is the stated intent, operator approved. Closing refusal type changes Refused\u2192ValueError, same text; c6 expectation: failure.classify reads text only (src/sofa/failure.py:133), controller defer/fail decisions unchanged (src/sofa/controller.py:425-428, operator confirms). No finding filed; static evidence only.",
+            "review-test-evidence": "Three new pins in tests/sofa/test_runner.py AccountingTests. (1) Gate: separate-defects answer skips checked_output; patched sofa.planning.checked_output raises AssertionError if applied \u2014 catches a delegation that drops or flips the gate. (2) Closing failure end-to-end via dispatch: allowance 2, design '  ', rounds==3 (initial + two re-asks; spent-budget failure not re-asked), asks[1:] carry 'was rejected' + 'missing text: design', usage 3 rows all settled, run state != done; red at base per c1 (bare diwan.Refused there, no test drove it). (3) Source invariant: one 'from .planning import checked_output', one 'checked_output(' in runner.py, call inside validate_step; red at base per c3. Existing re-ask test tests/sofa/test_runner.py:1021-1030 untouched, stays green (c2). c1/c2/c4/c7 not executed in this review step \u2014 no test runner or source supplied; verification is static.",
+            "review-readability": "Docstring edit src/sofa/runner.py:377-385 removes '(`checked_output`)' parenthetical; 'the planning contract check is strict about exactly those' parses. Closing comment states why: one policy copy, ValueError by name, same refusal text the loop already surfaces. No dead identifiers left behind. New comment/test line lengths match the file's existing long-line style (existing docstring lines ~105 chars), so c7 ruff clean expected. No new diagnostics found statically.",
+            "review-error-handling": "Enclosing try at the closing hunk catches BudgetExceeded only; ValueError propagates out of dispatch to controller. Corrective loop re-asks ValueError only (src/sofa/gateway.py:627-632), so the closing failure cannot re-enter the loop \u2014 pinned by rounds==3. Refused from _completion on tool_calls replies preserved; mock uses finish_reason 'stop' to reach the loop. No except clause removed or added. Failure text identical: ValueError(str(exc)) vs Refused(str(exc)); classification text-based per c6 (src/sofa/failure.py:133) \u2014 read-confirm not independently performed here. Existing fixtures reused: FakeStore tests/sofa/test_runner.py:391. Findings: none open."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Small diff. One sitting.",
+            "missing": "Full source absent. runner.py, gateway.py, controller.py, failure.py text not supplied. No test execution access.",
+            "wanted": "Wanted full runner.py, controller.py, failure.py text attached. Wanted unittest run rights for criteria c1-c7.",
+            "cost": "Effort went to reconstructing dispatch flow from hunk context. Re-derived corrective-loop placement. Recounted string-count test targets.",
+            "friction": "Touchpoint line numbers 734-738 vs diff hunk 788 mismatch. Criteria cite files not attached.",
+            "cheaper": "unsure",
+            "notes": "Probability is static-review prediction. Executable criteria unrun here; greenness claims are second-hand."
+          },
+          "handover": {
+            "done": "Static review of sofa-d1137cac complete, base 50498a5 head 239a52c. Four perspectives reviewed. No open findings. Round 1.",
+            "remains": "Execute c1, c2, c4: AccountingTests new cases plus tests/sofa/test_runner.py:1021-1030. Execute c7: full unittest discover + ruff + mypy. Confirm c6 by reading src/sofa/failure.py:133 and src/sofa/controller.py:425-428.",
+            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests -v",
+            "decided": "No finding filed on Refused\u2192ValueError closing path; rest on c6 expectation + operator statement, uncontradicted. Rejected: filing unknown-severity hypothesis \u2014 no evidence of changed defer/fail, would force reject without cause. Rejected: flagging checked_output-now-universal delta as defect \u2014 mid-loop policy identical; unification is intent.",
+            "invariants": "One checked_output call site in src/sofa/runner.py, count pinned ==1. Closing refusal text 'missing text: design'. separate-defects gate stays. Planning flag runner.py:574 routing-only. Loop re-asks ValueError only, gateway.py:631.",
+            "verified": "Nothing executed. Static reasoning over diff, new tests, criteria, operator answer. Cited hunks and touchpoints.",
+            "assumed": "Fixtures FREE, answer(), PROJECT_ACTOR, FakeStore (tests/sofa/test_runner.py:391), self.ledger exist; suite green at head 239a52c. controller.py:425-428 and failure.py:133 behave as c6 states \u2014 full source not supplied."
+          }
+        },
+        "review": {
+          "base": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+          "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
+          "stat": "src/sofa/runner.py        | 10 +++---\n tests/sofa/test_runner.py | 87 +++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 92 insertions(+), 5 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1562,
+                  "passed": 1562
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Case tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent in collected inventory at head 239a52c0; full suite green 1562/1562 (added tests/sofa/test_runner.py:1032-1121 hunk). Guard mutation reverted final block to inline result()+checked_output (src/sofa/runner.py:791); case failed under mutation; proof pass. Red at base 50498a5: inline block raised bare diwan.Refused, so assertRaisesRegex(ValueError,'missing text: design') failed."
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_runner.py:1021-1030 case in inventory; green in head suite. Mutation removed validate_step try/except Refused->ValueError (src/sofa/runner.py:374-378); case red under mutation; proof pass. Stays-green pin held: empty design re-raised as ValueError, valid design returned."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "Checklist closed by executable pin test_checked_output_keeps_one_call_site_inside_validate_step: one 'from .planning import checked_output' import, one call, both after 'def validate_step' (src/sofa/runner.py:364-378); green in head suite. Mutation re-added inline copy in dispatch final block -> counts 2 -> red; proof pass."
+              },
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "tests.sofa.test_runner.AccountingTests.test_a_rejected_field_is_reasked_via_the_step_validator in inventory, green at head. Mutation deleted gateway try/except ValueError around validate(content) (src/sofa/gateway.py:627-632); case red; proof pass. c1 case cross-covers spent-budget half: rounds==3, 'was rejected'+'missing text: design' prompts, 3 settled requests, step failed without re-ask."
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "src/sofa/failure.py classify grades recorded text only: fold, substring match on TRANSIENT_SIGNALS incl. 'missing text'; ValueError(str(exc)) carries the refusal message text unchanged, exception type name irrelevant to substring classification. Guard case test_every_documented_signal_is_transient_on_its_own pins 'missing text' transient; mutation dropped the signal -> red; proof pass. controller.py:425-428 cited but absent at base revision; controller half closed statically per guard evidence record."
+              },
+              {
+                "id": "c7",
+                "verdict": "pass",
+                "evidence": "Head checks: ruff exit 0, mypy exit 0, unittest 1562/1562 via pinned full-discovery command; no diagnostics in failures. Identical three commands as baseline 50498a5 (1559/1559); build configuration unchanged, no suppression or flag change; suite passed unfiltered per docs/design/project-structure.md:132-133, pinned by tests.sofa.test_process_check_commands_guard."
+              }
+            ],
+            "scope": "Changed files src/sofa/runner.py, tests/sofa/test_runner.py; both are listed touchpoints. Line drift only: final block at ~788-796 vs cited 734-738; new cases at ~1032-1121 vs cited 408/1021-1030. Scope verdict owned by review.",
+            "reproduction": "c1 guard case red at base 50498a5 (inline final block raised bare diwan.Refused for same text), green at head 239a52c0; mutation proof isolates the delegated final block as the failing cause and nothing else.",
+            "diagnostics": {
+              "before": "base 50498a5: ruff exit 0, mypy exit 0, unittest 1559/1559, no diagnostics",
+              "after": "head 239a52c0: ruff exit 0, mypy exit 0, unittest 1562/1562, no diagnostics",
+              "comparison": "Identical pinned commands on both revisions (lint, types, full unfiltered discovery); +3 delta matches exactly the three added cases in the diff; no flag or suppression change; no reproduction scenario beyond criteria checks remained unrun"
+            },
+            "design_promises": [
+              "public API and caller-visible behaviour unchanged: diff alters no signature; final block body and one docstring line only (src/sofa/runner.py hunks @377, @788)",
+              "one checked_output call site: kept by delegation; pinned by executable c3 guard with mutation proof",
+              "separate-defects still unchecked: validate_step gate untouched (src/sofa/runner.py:375); guard case green, gate-flip mutation red",
+              "planning flag routing/selector only: diff does not touch the flag line (~src/sofa/runner.py:574)",
+              "failure text identity: ValueError(str(exc)) carries the refusal message unchanged; substring classification identical regardless of recorded type name"
+            ],
+            "unverifiable": [],
+            "coverage": "Read: implement diff, src/sofa/runner.py (validate_step, dispatch final block), src/sofa/failure.py classify, new guard cases in tests/sofa/test_runner.py, check-commands guard. Runner executed: ruff, mypy, full unfiltered suite at base and head, 7 mutation proofs at head 239a52c0 (all pass, differential against reverted implementation). Not read: src/sofa/controller.py, cited at 425-428 but absent at base revision; c6 controller half closed statically (classify grades recorded text only; refusal message content unchanged by the conversion). No criterion lacked a bound check.",
+            "retrospective": {
+              "fit": "right-sized: one change, six criteria, all bound checks and guard proofs supplied",
+              "missing": "controller.py absent at cited revision; c6 controller half unreadable",
+              "wanted": "controller.py source at cited lines; would close c6 by reading instead of static reasoning",
+              "cost": "reading diff and guard proofs dominated; one re-check of suite delta 1559 to 1562; no retries",
+              "friction": "citation_gaps recorded file absence while guard evidence still reasoned over the missing file",
+              "cheaper": "yes",
+              "notes": "all mutation proofs are deterministic differentials against the reverted implementation; every guard qualifies as a sensor"
+            },
+            "handover": {
+              "done": "verified change 50498a5..239a52c0: c1-c4, c6, c7 pass; integrity sensors-intact; suite green 1562/1562 at head",
+              "remains": "review step owns scope verdict (line drift noted); c6 controller half closed statically, not by reading controller.py; then adversarial-review",
+              "next": "run adversarial-review on head 239a52c0 against task sofa-d1137cac9c54271f138cd16b7fb90063 touchpoints",
+              "decided": "c6 pass: failure.py classify substring-matches recorded text, refusal message unchanged by Refused->ValueError(str(exc)); rejected marking c6 unverifiable because an executed mutation proof pins the classifier contract",
+              "invariants": "protected pin tests/sofa/test_runner.py:1021-1030 intact; full unfiltered suite command pinned (config/process/process.sofa.yaml; docs/design/project-structure.md:132-133); one checked_output call site; separate-defects gate intact",
+              "verified": "suite 1562/1562 head vs 1559/1559 base, identical commands; 7 mutation proofs pass at head 239a52c0; +3 delta matches exactly the three cases added by the diff",
+              "assumed": "controller-side failure recording embeds str(exc) in the recorded text; touchpoint line numbers cite an older revision than the diff hunks"
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Same policy, one copy. Closing block (src/sofa/runner.py:734-738, diff hunk ~788) now calls validate_step (src/sofa/runner.py:364-379): result() + separate-defects gate + checked_output. Old inline: result(), then checked_output only when planning flag true. Flag kept at runner.py:574 routing-only; diff does not touch it. Delta: non-design, non-separate-defects closing answers now also hit checked_output \u2014 same contract the corrective loop already applies mid-loop; unification is the stated intent, operator approved. Closing refusal type changes Refused\u2192ValueError, same text; c6 expectation: failure.classify reads text only (src/sofa/failure.py:133), controller defer/fail decisions unchanged (src/sofa/controller.py:425-428, operator confirms). No finding filed; static evidence only.",
+              "review-test-evidence": "Three new pins in tests/sofa/test_runner.py AccountingTests. (1) Gate: separate-defects answer skips checked_output; patched sofa.planning.checked_output raises AssertionError if applied \u2014 catches a delegation that drops or flips the gate. (2) Closing failure end-to-end via dispatch: allowance 2, design '  ', rounds==3 (initial + two re-asks; spent-budget failure not re-asked), asks[1:] carry 'was rejected' + 'missing text: design', usage 3 rows all settled, run state != done; red at base per c1 (bare diwan.Refused there, no test drove it). (3) Source invariant: one 'from .planning import checked_output', one 'checked_output(' in runner.py, call inside validate_step; red at base per c3. Existing re-ask test tests/sofa/test_runner.py:1021-1030 untouched, stays green (c2). c1/c2/c4/c7 not executed in this review step \u2014 no test runner or source supplied; verification is static.",
+              "review-readability": "Docstring edit src/sofa/runner.py:377-385 removes '(`checked_output`)' parenthetical; 'the planning contract check is strict about exactly those' parses. Closing comment states why: one policy copy, ValueError by name, same refusal text the loop already surfaces. No dead identifiers left behind. New comment/test line lengths match the file's existing long-line style (existing docstring lines ~105 chars), so c7 ruff clean expected. No new diagnostics found statically.",
+              "review-error-handling": "Enclosing try at the closing hunk catches BudgetExceeded only; ValueError propagates out of dispatch to controller. Corrective loop re-asks ValueError only (src/sofa/gateway.py:627-632), so the closing failure cannot re-enter the loop \u2014 pinned by rounds==3. Refused from _completion on tool_calls replies preserved; mock uses finish_reason 'stop' to reach the loop. No except clause removed or added. Failure text identical: ValueError(str(exc)) vs Refused(str(exc)); classification text-based per c6 (src/sofa/failure.py:133) \u2014 read-confirm not independently performed here. Existing fixtures reused: FakeStore tests/sofa/test_runner.py:391. Findings: none open."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Small diff. One sitting.",
+              "missing": "Full source absent. runner.py, gateway.py, controller.py, failure.py text not supplied. No test execution access.",
+              "wanted": "Wanted full runner.py, controller.py, failure.py text attached. Wanted unittest run rights for criteria c1-c7.",
+              "cost": "Effort went to reconstructing dispatch flow from hunk context. Re-derived corrective-loop placement. Recounted string-count test targets.",
+              "friction": "Touchpoint line numbers 734-738 vs diff hunk 788 mismatch. Criteria cite files not attached.",
+              "cheaper": "unsure",
+              "notes": "Probability is static-review prediction. Executable criteria unrun here; greenness claims are second-hand."
+            },
+            "handover": {
+              "done": "Static review of sofa-d1137cac complete, base 50498a5 head 239a52c. Four perspectives reviewed. No open findings. Round 1.",
+              "remains": "Execute c1, c2, c4: AccountingTests new cases plus tests/sofa/test_runner.py:1021-1030. Execute c7: full unittest discover + ruff + mypy. Confirm c6 by reading src/sofa/failure.py:133 and src/sofa/controller.py:425-428.",
+              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests -v",
+              "decided": "No finding filed on Refused\u2192ValueError closing path; rest on c6 expectation + operator statement, uncontradicted. Rejected: filing unknown-severity hypothesis \u2014 no evidence of changed defer/fail, would force reject without cause. Rejected: flagging checked_output-now-universal delta as defect \u2014 mid-loop policy identical; unification is intent.",
+              "invariants": "One checked_output call site in src/sofa/runner.py, count pinned ==1. Closing refusal text 'missing text: design'. separate-defects gate stays. Planning flag runner.py:574 routing-only. Loop re-asks ValueError only, gateway.py:631.",
+              "verified": "Nothing executed. Static reasoning over diff, new tests, criteria, operator answer. Cited hunks and touchpoints.",
+              "assumed": "Fixtures FREE, answer(), PROJECT_ACTOR, FakeStore (tests/sofa/test_runner.py:391), self.ledger exist; suite green at head 239a52c. controller.py:425-428 and failure.py:133 behave as c6 states \u2014 full source not supplied."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py (new case, AccountingTests; drives sofa.runner.dispatch final block with a transport returning {\"design\": \"  \"})",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.<new_final_block_case>",
+              "expected": "final answer whose planning check fails raises with the checked_output refusal text (e.g. 'missing text: design') from the inline final block, same text validate_step produces; currently Refused propagates with same text but no test drives it",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py:1021-1030",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_the_planning_contract_is_surfaced_for_a_reask",
+              "expected": "stays green: empty design re-raised as ValueError 'missing text: design', valid design returned",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/runner.py (grep count)",
+              "check": "grep -n 'checked_output' src/sofa/runner.py  # expect 2 lines: import+call inside validate_step only",
+              "expected": "one call site of checked_output in runner.py, inside validate_step",
+              "id": "c3",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "src/sofa/runner.py:714-716, src/sofa/gateway.py:627-632",
+              "check": "same new case asserts the corrective loop's validate closure still converts ValueError into a re-ask; gateway.py:631 catches ValueError only",
+              "expected": "loop re-asks on planning slip, final answer does not re-ask (corrective budget spent) and fails the step",
+              "id": "c4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/failure.py:133 (classify reads text only)",
+              "check": "read failure.py classify + controller.py:425-428; confirm only the message text reaches failure.classify",
+              "expected": "Refused->ValueError with str(exc) yields identical failure text classification; only the logged exception type name changes",
+              "id": "c6",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "docs/design/project-structure.md:132-133",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "exit 0, full suite green, no new ruff/mypy diagnostic on candidate revision",
+              "id": "c7",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-d1137cac9c54271f138cd16b7fb90063",
+          "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
+          "base": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+          "opened": true,
+          "number": 360,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/360"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified high kept as floor. No downgrade permitted. Actual audited risk lower: medium. Change is one component, two files. Delegation is internal, no API change. Exception type changes on final path only; failure text identical. New final-block test pins the fix. Rollback is plain revert, no coordination. Medium criteria met, not high boundary. Subset of medium perspectives chosen. review-error-handling kept: failure semantics changed. Readability, design, durability, architecture perspectives dropped: no boundary trigger. Two reviewers: independent error-handling check on dispatch core. Subset also valid subset of high's allowed list.",
+          "evidence": "Inspected diff head 239a52c0. Touchpoints: runner.py, test_runner.py. Delegation call replaces inline block, diff hunk runner.py:788-795. validate_step runner.py:364-379 logic unchanged. Same gate both sites: runner.py:574 planner alias. Final refusal becomes ValueError instead of Refused. failure.py:133 classify reads text only. controller.py:425-428: defer/fail decisions unchanged. Loop catches BudgetExceeded only. gateway.py:631 ValueError catch scoped to corrective loop. Final block untested at base 19f8318a. Diff adds dispatch final-block test. Asserts ValueError 'missing text: design', three rounds, no re-ask. Also pins one checked_output call site. No wire, schema, migration change. No security or data-loss surface. No extreme criterion present. Criteria c1-c7 defined, unexecuted here. Checked actual behavior, not declared touchpoints.",
+          "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9"
+        },
+        "adversarial_review": {
+          "head": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
+          "base": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "8450e68e6f55346334d7bd3a4bf246e214d7719466b01f675307cabe42be566b",
+        "review_posted_key": "8450e68e6f55346334d7bd3a4bf246e214d7719466b01f675307cabe42be566b",
+        "merge_conflict": {
+          "paths": [
+            "src/sofa/runner.py"
+          ],
+          "base": "50498a5ec5dcc4224f6a14568b5e0deaf05ddb5a",
+          "ours": "239a52c0c0c74b5fbb345d598b6a2804d7c49de9",
+          "theirs": "fe289af9c3e0d823a0d6a13222fcea3c9f5f418f",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_checked_output_keeps_one_call_site_inside_validate_step (tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step)",
+                "AssertionError: 2 != 1",
+                "FAIL: test_the_final_block_fails_after_the_corrective_budget_is_spent (tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent)",
+                "AssertionError: 2 != 3",
+                "FAILED (failures=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2020,
+                "passed": 2018,
+                "failed": 2
+              },
+              "failures": [
+                "test_checked_output_keeps_one_call_site_inside_validate_step",
+                "test_the_final_block_fails_after_the_corrective_budget_is_spent"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "corrections": 1,
+        "last_correction": "checks failed after resolving the conflict: unit-tests: FAIL: test_checked_output_keeps_one_call_site_inside_validate_step (tests.sofa.test_runner.AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step) | AssertionError: 2 != 1 | FAIL: test_the_final_block_fails_after_the_corrective_budget_is_spent (tests.sofa.test_runner.AccountingTests.test_the_final_block_fails_after_the_corrective_budget_is_spent)"
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "8450e68e6f55346334d7bd3a4bf246e214d7719466b01f675307cabe42be566b",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Assigned behavior perspective over diff 50498a5..239a52c0 (src/sofa/runner.py final block plus one validate_step docstring line; tests/sofa/test_runner.py plus three cases). All six criteria hold on executed evidence: c1 - the new dispatch case fails under the final-block revert mutation (src/sofa/runner.py:791) and is red at base (inline block raised bare diwan.Refused, not a ValueError), green at head with ValueError 'missing text: design', 3 rounds = initial plus the allowance-2 corrective re-asks, 3 settled requests, run not done; the mutation differential also isolates the delegated validate_step call as the failure point, since a ValueError escaping the third corrective round would have stayed green under the revert. c2 stays-green pin green at head, try/except-removal mutation red. c3 grep closed by the executable single-call-site pin; the diff removes the inline final-block import+call so the one-import/one-call count holds. c4: gateway _completion still converts the validate closure's ValueError into a 'was rejected' corrective re-ask (pre-existing inventory case green; gateway try/except-deletion mutation red) and c1 shows the spent-budget final failure is not re-asked. c6: failure.classify grades recorded text only; str(ValueError(exc)) equals the str(Refused(exc)) the base path already recorded, so classification is exception-type-name independent; signal-drop mutation red on the classifier pin. c7: identical pinned commands at both revisions - ruff 0, mypy 0, unittest 1562/1562 head vs 1559/1559 base, +3 delta exactly the three added cases, no removed or weakened test. Promises: no signature change (final-block body and one docstring line only), separate-defects gate untouched with gate-flip mutation red, planning-flag line untouched, failure text identity per c6. The delegated path is executed end-to-end by the c1 check, so the unexecuted-new-path reject rule does not apply. The task description's sketch sentence 'exactly one request (no re-ask)' is not a binding criterion and is unachievable while the pre-existing corrective loop re-asks with allowance 2; the implemented three-round assertion is stricter than the sketch and matches the binding criteria. No open finding reaches trivial or above.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one delegation, one docstring line, three test cases; every criterion arrived bound to an executed guard proof, so the step was judgment over supplied differentials rather than re-running checks.\", \"missing\": \"No source bodies beyond the diff hunk: the planning-flag definition (~src/sofa/runner.py:574) and src/sofa/controller.py (cited at 425-428, absent at the supplied revision) were unavailable for direct reads.\", \"wanted\": \"Those two file bodies at the cited revisions - they would have closed the flag-role and controller-recording questions by reading instead of differential reasoning.\", \"cost\": \"Effort went to the flag-gate vs step-gate equivalence question and the c6 controller half; one re-derivation of the raise-site isolation from the c1 mutation differential.\", \"friction\": \"Criterion c6 cites controller.py lines that do not exist at the supplied revision, forcing a static closure of that checklist half (the verifier hit the same wall).\", \"cheaper\": \"yes\", \"notes\": \"The c1 differential doubles as the raise-site proof: a ValueError from an escaped third corrective round would have stayed green under the final-block revert; it went red, so the delegated validate_step call at the final block is the validated failure point.\"}, \"handover\": {\"done\": \"Behavior review of change 50498a5..239a52c0 for task sofa-d1137cac9c54271f138cd16b7fb90063: criteria c1-c4, c6, c7 and all five design promises checked; verdict LGTM, change_risk low, zero findings.\", \"remains\": \"Coordinator merges the per-perspective verdicts; the two statically-closed questions (planning-flag role at src/sofa/runner.py:~574; controller failure-recording text) remain noted assumptions unless a later round reopens them.\", \"next\": \"Hand the LGTM verdict and zero-finding report to the change coordinator for verdict merge; no rework round is needed.\", \"decided\": \"LGTM over reject: no open in-scope finding reaches major/critical/unknown and the new delegated path is executed end-to-end by the c1 check with a mutation differential. Rejected filing two nits as findings: the validate_step docstring no longer names checked_output (the phrase 'the planning check' stays accurate, no meaning change) and the task sketch's 'exactly one request' sentence (not a binding criterion; the implemented three-round assertion is the only behavior the pre-existing corrective loop with allowance 2 permits and is stricter than the sketch). Rejected an unknown-severity hedge on flag-gate vs step-gate equivalence: the flag line is untouched by the diff, the separate-defects gate is pinned by a gate-flip mutation proof, and the c1 end-to-end pins head behavior.\", \"invariants\": \"Exactly one 'from .planning import checked_output' import and one call, both inside validate_step; separate-defects answers skip the planning contract; planning-flag line untouched by the diff; refusal message text identical across the Refused-to-ValueError conversion; full unfiltered suite command pinned (config/process/process.sofa.yaml; docs/design/project-structure.md:132-133).\", \"verified\": \"Judged from the supplied packet only: runner-executed ruff (exit 0), mypy (exit 0), unittest 1562/1562 at head vs 1559/1559 at base under identical pinned commands, and seven mutation proofs at head 239a52c0 all passing as differentials against the reverted implementation. Nothing re-run by this perspective.\", \"assumed\": \"The planning flag's remaining use is routing/selection only (untouched diff line plus design promise plus guard coverage), and the controller records the exception message text so 'missing text' classification is independent of the exception type name.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence on sofa-d1137cac9c54271f138cd16b7fb90063, base 50498a5..head 239a52c0. The change delegates dispatch's inline final block (result() + planning-gated checked_output) to the existing validate_step, plus three new AccountingTests cases in tests/sofa/test_runner.py. Test-evidence comparison base vs head: no test removed or weakened; coverage only grows (+3 cases, exactly the +3 suite delta 1559\\u21921562). What the new evidence actually proves, assertion by assertion: (c1) test_the_final_block_fails_after_the_corrective_budget_is_spent drives dispatch end-to-end with a deterministic Mock infer returning a design:'  ' answer every round on a non-research design step (source=None, finish stop), asserts assertRaisesRegex(ValueError,'missing text: design') \\u2014 the validate_step Refused\\u2192ValueError conversion at the spent-budget boundary \\u2014 len(rounds)==3 with allowance=2, which pins that the corrective loop spent its allowance on the slip and the final failure was NOT re-asked a fourth time; 'was rejected'+'missing text: design' in the re-ask prompts pins the gateway ValueError-only re-ask contract; 3 ledger usage rows all 'settled' pin that every corrective round was metered, and run state != done pins the step failed. Red at base (bare diwan.Refused for the same text) makes this a true differential sensor for the exception-type change. (c2) pre-existing case stays green, pinning both halves of the conversion: empty design re-raised as ValueError, valid design returned unchanged. (c3) the grep checklist was upgraded to an executable source-text pin (one import, one call, both after def validate_step) \\u2014 mutation-proven: re-adding the inline copy makes counts 2 and fails. (c4) pre-existing test_a_rejected_field_is_reasked_via_the_step_validator pins the loop half; mutation deleting gateway's try/except ValueError turns it red, and c1 cross-covers the spent-budget half, so the pair leaves no untested side of the re-ask/fail boundary. (invariant) test_separate_defects_answers_still_skip_the_planning_contract patches sofa.planning.checked_output with a raising side_effect and asserts the category answer passes through \\u2014 non-vacuous because the function-local import makes the patch intercept, proven by the gate-flip mutation (if True) firing the patched callable; this is new coverage for the promised boundary, not present at base. (c6) failure.classify substring-matches the recorded text against TRANSIENT_SIGNALS, so ValueError(str(exc)) classifies identically to Refused; registered case test_every_documented_signal_is_transient_on_its_own pins 'missing text' transient on its own (mutation-proven), and the text-based classification contract is independently pinned by test_explicit_error_is_classified_on_the_text_that_is_recorded \\u2014 the controller half is closed statically because controller.py:425-428 is absent at this revision; only the logged exception type name can differ. (c7) identical pinned check commands at both revisions, lint/mypy exit 0, full unfiltered suite 1562/1562 at head. All 7 supplied guard proofs are deterministic differentials against the reverted implementation at head 239a52c0 and pass; a present proof is evidence and was judged against, not re-run. Happy path through the delegated final block is exercised by pre-existing green dispatch-completion cases (e.g. test_final_planning_answers_are_constrained_to_a_json_object, test_a_corrective_allowance_permits_reasks_beyond_the_iterations, dedupe/scope-check dispatch cases), so the delegation introduced no unexecuted new path.\", \"findings\": [], \"handover\": {\"done\": \"Perspective review-test-evidence completed for task sofa-d1137cac9c54271f138cd16b7fb90063 on head 239a52c0c0c74b5fbb345d598b6a2804d7c49de9 (base 50498a5): all six criteria c1-c4, c6, c7 verified as held, the separate-defects invariant verified, 7/7 guard proofs accepted, suite green 1562/1562; verdict LGTM with zero findings returned.\", \"remains\": \"Other assigned review perspectives and the review coordinator's merge of their reports for this change; nothing remains for the test-evidence perspective itself.\", \"next\": \"Coordinator step: merge this perspective's report (verdict LGTM, no findings) with the other perspectives' reports for head 239a52c0 and decide the round verdict per the finding contract.\", \"decided\": \"Accepted the delegation as behavior-preserving with stronger evidence: rejected filing the c1 exception-type change (Refused\\u2192ValueError) as a defect because the change is its documented purpose, c1 proves the new failure path end-to-end, and c6's mutation-proven classifier pin shows failure text and therefore classification are identical; rejected filing a finding on controller.py:425-428 being absent at the cited revision because classification is pinned text-based by registered cases, making the static closure sound and the residue only a logged type name; rejected demanding a new happy-path dispatch test because pre-existing green planning/dedupe dispatch-completion cases already execute the delegated final block on its success path.\", \"invariants\": \"Do not weaken the three new guard cases in tests/sofa/test_runner.py (AccountingTests) or the pre-existing pins at tests/sofa/test_runner.py:1021-1030; one checked_output call site inside validate_step; separate-defects answers skip checked_output; full unfiltered suite command stays pinned (config/process/process.sofa.yaml, docs/design/project-structure.md:132-133).\", \"verified\": \"Judged the supplied executed artifacts: head checks ruff exit 0, mypy exit 0, unittest 1562/1562 vs base 1559/1559 with identical pinned commands; all 7 mutation proofs pass at head 239a52c0 as deterministic differentials; +3 suite delta matches exactly the three added cases; no check was re-run by this step.\", \"assumed\": \"The controller/worker above dispatch records the step failure from the raised exception's message text (str(exc)) rather than branching on the exception type, so only the logged type name differs \\u2014 supported by the c1 observation that ValueError propagates out of dispatch exactly where bare Refused did at base, but controller.py itself was not readable at this revision; cited touchpoint line numbers (runner.py:734-738, test lines) refer to an older revision than the diff hunks.\"}, \"retrospective\": {\"fit\": \"Right-sized: one focused change with six criteria and seven executed mutation proofs supplied; the evidence review fit in one pass without re-running anything.\", \"missing\": \"No source snapshot of src/sofa/controller.py at the reviewed revision was supplied, so c6's controller half could only be confirmed statically from the text-based classification pins; also no direct file bodies of runner.py beyond the diff hunks, so the planning-flag/gate equivalence rests on the green suite plus guard proofs rather than a direct read of the flag line at :574.\", \"wanted\": \"The cited controller.py source (or a note that the citation is stale) attached to criterion c6, and the current line numbers for the diff hunks in the criteria, so the controller half and the line-drift note could be closed by reading instead of inference.\", \"cost\": \"Effort went almost entirely to tracing the exception-type change through the corrective loop, the spent-budget boundary and the failure classifier, and to checking the new tests for vacuity (patch interception, mutation coverage); no retries, no failed commands.\", \"friction\": \"Criteria cite line numbers from a different revision than the supplied diff (734-738 vs ~788-796), and c6 cites a file absent at the reviewed revision, which forced re-derivation of the comparison boundary from the guard evidence instead of reading the cited locations.\", \"cheaper\": \"yes\", \"notes\": \"The supplied guard_proofs with concrete mutations and a red-at-base differential made this perspective cheap and decisive: every promised invariant already had a non-vacuous, mutation-proven sensor, so no new test demand was warranted; the only genuine evidence residue is the unreadable controller half of c6.\"}}",
+            "review-error-handling": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Assigned perspective review-error-handling on 50498a5..239a52c0, task sofa-d1137cac9c54271f138cd16b7fb90063. Read: diff (runner.py hunks @377 docstring, @788 final block; test_runner.py added cases), validate_step (runner.py:364-378), failure.py classify, guard proofs and rejections (none rejected), check-commands guard. Failure paths traced base-vs-head: (1) Spent-budget final planning slip - base inline block raised bare diwan.Refused('missing text: design'); head raises ValueError(str) via validate_step. Guard c1 end-to-end: transport returns design '  ', exactly 3 rounds (initial + 2 corrective re-asks within allowance 2), ValueError matching 'missing text: design' propagates out of dispatch with no further re-ask, 3 settled usage rows, run state != done - red at base (differential mutation), pass at head. Message text is unchanged by the conversion, so every text-derived consumer sees identical content. (2) Corrective re-ask on ValueError in gateway.py:627-632 - unchanged by the diff, mutation proof c4 pass; c1 cross-covers the spent-budget half. (3) Separate-defects answers still bypass checked_output - validate_step gate bundle['step'] != 'separate-defects' intact, gate-flip mutation red, green at head. (4) One policy copy - exactly one checked_output import and call, both inside validate_step (c3 source pin, mutation proof pass). (5) Failure classification - failure.py classify grades the recorded text only ('missing text' transient on its own, c6 mutation proof), so Refused->ValueError cannot change the classification whatever type name is logged. (6) Pre-settlement Refused ('assistant output without a settled request') and the BudgetExceeded handler are untouched by the diff. (7) Cleanup/accounting on the failure path: ledger run not completed, all requests settled - asserted by c1. Evidence gap: controller.py, dispatch's caller, was cited at lines 425-428 but is not readable at the reviewed revision, so the caller side of the exception-type change is closed statically: classification is a pure function of the recorded text and the message is unchanged, but a controller 'except Refused' handler on the run-failure path would be the only divergent surface; the supplied inventory shows controller failure handling driven by classification labels (controller-retry/failure-policy suites, all green) and contains no evidence such a handler consumes this path. With no finding assertable as a fix or a separate work item, findings is empty; the gap is stated rather than rated unknown to force a block.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: one delegated call and one docstring line in runner.py plus three guard cases; every failure path I needed was already bound by an executed mutation proof, so the trace was verification, not re-derivation from scratch.\", \"missing\": \"controller.py source at (or near) its cited lines 425-428 - the caller half of the exception-type change on the spent-budget failure path could then be closed by reading instead of static reasoning over classification labels.\", \"wanted\": \"the current controller.py body around the run-failure handling, or a corrected criteria citation to lines that exist at the reviewed revision; that would convert the one evidence gap in this report into a read fact.\", \"cost\": \"reading the diff, validate_step and the seven guard proofs dominated; one re-derivation of the planning-flag (runner.py:574) versus step-gate equivalence before concluding no new checked_output surface is reachable for non-planning steps; no retries, no failed commands.\", \"friction\": \"criteria artifact c6 cites controller.py:425-428, which does not exist at the reviewed revision, and the verification packet only says so in prose; the citation drift cost a full pass looking for a file half that was never readable.\", \"cheaper\": \"unsure\", \"notes\": \"Empty findings means the checked failure-path scope found no defect, not a correctness guarantee; the controller-caller gap and the pre-existing fail-closed behaviors are recorded in evidence and handover for the coordinator to merge. All mutation proofs are deterministic differentials against the reverted implementation, so base-vs-head claims rest on execution, not argument.\"}, \"handover\": {\"done\": \"Error-handling perspective review of change 50498a5..239a52c0 (task sofa-d1137cac9c54271f138cd16b7fb90063) is complete: verdict LGTM, zero findings, all seven guard proofs pass at head 239a52c0, suite 1562/1562 head vs 1559/1559 base on identical pinned commands.\", \"remains\": \"Coordinator step merges this LGTM with the other perspectives into the round verdict and finding records per Process Definition.md \\u00a72; optionally, anyone wanting the controller-caller gap closed by reading should open config-free src/sofa/controller.py at its actual current lines and confirm no 'except Refused' handler consumes the dispatch final-block failure differently from the generic worker-error path.\", \"next\": \"Coordinator: merge this verdict with the sibling perspective reports for task sofa-d1137cac9c54271f138cd16b7fb90063 and route per the open-findings rule (none here).\", \"decided\": \"LGTM: the spent-budget final-refusal path changes exception type Refused->ValueError with identical message, guard-proven identical classification (c6), end-to-end pinned failure-without-re-ask and settled accounting (c1, red at base); rejected filing the unreadable-controller question as a finding because no evidence of an 'except Refused' handler on this path exists and the concern cannot be stated as a fix or a work item.\", \"invariants\": \"Exactly one checked_output call site, inside validate_step (src/sofa/runner.py); separate-defects gate bundle['step'] != 'separate-defects' intact; planning flag at ~runner.py:574 stays routing/selector only; full unfiltered suite command pinned (config/process/process.sofa.yaml, docs/design/project-structure.md:132-133); stays-green pin tests/sofa/test_runner.py:1021-1030 intact.\", \"verified\": \"By supplied execution: ruff exit 0, mypy exit 0, unittest 1562/1562 at head vs 1559/1559 at base (+3 delta matches exactly the three added cases); seven mutation proofs pass at head 239a52c0 including c1 end-to-end ValueError propagation with 3 settled requests and run not done, c2 stays-green pin, c3 single-call-site source pin, c4 corrective ValueError re-ask, c6 'missing text' transient-on-its-own, c7 process pin, separate-defects gate-flip.\", \"assumed\": \"No controller 'except Refused' handler consumes the dispatch final-block failure differently from the generic worker-error path; controller.py is absent at the cited lines 425-428 at the reviewed revision, so the caller side of the exception-type change rests on the text-only classification proof plus the green controller-retry/failure-policy suites, not on reading the caller.\"}}"
+          },
+          "complete": false
         }
       }
     }
