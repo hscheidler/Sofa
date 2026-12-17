@@ -285,6 +285,10 @@ class RouteAdmissionTests(unittest.TestCase):
                         self.assertIn(key, report)
                     self.assertEqual("running", report["state"])
                     self.assertEqual(8, len(report["active_steps"]))
+                    # Value-level pins, not presence only: step_logs is the env value this test set, and this
+                    # controller was built outside launch, so log reads None instead of raising KeyError.
+                    self.assertEqual(str(root), report["step_logs"])
+                    self.assertIsNone(report["log"])
                 else:
                     self.assertNotIn("route_saturated", report)
 
@@ -317,11 +321,37 @@ class RouteAdmissionTests(unittest.TestCase):
                 c.advance()
                 frees = [call for call in activity.call_args_list
                          if call.args and call.args[0] == "route.free"]
-                self.assertGreaterEqual(len(frees), 1)
-                self.assertTrue(all(call.kwargs.get("model") == ALIAS for call in frees))
+                # Exactly one: all eight completions share one alias, so the first release emits route.free and
+                # the pop-once guard in route_freed silences the other seven (one activity per transition).
+                self.assertEqual(1, len(frees))
+                self.assertEqual(ALIAS, frees[0].kwargs.get("model"))
                 self.assertEqual(1, len(c.workers))
                 self.assertEqual("step-8", next(iter(c.workers.values())).info["step"])
                 self.assertNotIn("route_saturated", c.status())
+
+    def test_status_reports_none_for_unset_log_env_keys(self):
+        """Finding 1c2c7f36: a controller built outside launch, with neither SOFA_CONTROLLER_LOG nor
+        SOFA_STEP_LOG_DIR in its env, reports None for both keys instead of raising KeyError, so the
+        report shape the rider documents is the one a probe actually gets."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            with mock.patch("sofa.controller.activity"):
+                c = controller.Controller.__new__(controller.Controller)
+                c.lock = threading.Lock()
+                c.workers = {}
+                c.unavailable = {}
+                c.route_saturated = {}
+                c.env = {}
+                c.repo = root
+                c.steps = {}
+                c.started = 0
+                c.draining = False
+                c.error = None
+                report = c.status()
+        self.assertIn("log", report)
+        self.assertIn("step_logs", report)
+        self.assertIsNone(report["log"])
+        self.assertIsNone(report["step_logs"])
 
 
 if __name__ == "__main__":
