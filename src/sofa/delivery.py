@@ -309,7 +309,10 @@ def labelled(rows):
     Never substitute the current head: a prior finding's revision is what tells a rework round whether the
     demanded change is already in this candidate, and a borrowed head would make an old finding look new.
     """
-    return {key: dict(row, head=row.get("head") or UNKNOWN_HEAD) for key, row in rows.items()}
+    # A stored row that is not a mapping (a truncated or hand-edited record) reads as unknown head instead of
+    # crashing the delivery loop: the finding still reaches the reader, which is the point of the label.
+    return {key: (dict(row, head=row.get("head") or UNKNOWN_HEAD) if isinstance(row, dict)
+                   else dict(head=UNKNOWN_HEAD)) for key, row in rows.items()}
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
