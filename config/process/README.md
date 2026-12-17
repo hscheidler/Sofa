@@ -2,6 +2,32 @@
 
 The scheduling concurrency knobs (`per_project`, `per_queue`, `per_provider`, `per_resource`, `agent_pool`, `max_parallel_requests`) are documented, with their read paths and which of them the controller actually enforces, under [`Process Definition.md` §6 item 4](../Process%20Definition.md). — vocabularies
 
+## Planning order
+
+`scheduling.planning_order` declares the order in which the controller serves
+the process steps. The controller reads it from `project_planner.steps`, the
+map the planner emits, keyed by a `process.step` name such as
+`implement.implement`, and `Controller.ordered_steps` returns it unchanged.
+In a profile the key sits under `scheduling`, beside `selection` and
+`concurrency`.
+
+Fallback when the key is absent: the controller serves the **planner emission order**
+with **no reversal**; an unconfigured profile keeps exactly the order the
+planner produced.
+
+The old served order was implicit, keyed on `queue`-presence in a step
+rather than on this list: a step that named a `queue` made
+`Controller.ordered_steps` serve the planner list in reverse, so the step
+that filled a queue came before the step that drained it, and the shipped
+lists had to be written backwards to compensate. That reversal is gone; the
+lists in [process.mvp.yaml](process.mvp.yaml) and
+[process.sofa.yaml](process.sofa.yaml) now reproduce today's **served order**
+directly, so declaring the key changes nothing that runs.
+
+Entries are served in the list's own order, first to last, and the lists must
+name the steps the shipped processes declare; a profile that adds or drops a
+step updates its declared order in the same change.
+
 Layered per §Configuration: installation defaults → team → project. These
 files are the project layer for Chufu.
 

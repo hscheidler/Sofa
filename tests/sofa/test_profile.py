@@ -109,6 +109,7 @@ class ProfileTests(unittest.TestCase):
                 "internal-defect.reproduce",
                 "validate-and-merge.merge",
                 "validate-and-merge.adversarial-review",
+                "validate-and-merge.risk-audit",
                 "validate-and-merge.merge-conflict",
                 "implement.referee",
                 "implement.review-prepare",
@@ -138,6 +139,8 @@ class ProfileTests(unittest.TestCase):
                 "internal-defect.classify",
                 "internal-defect.diagnostic-coverage",
                 "internal-defect.bisect-blame",
+                "improvement-review.review-low-value-candidates",
+                "improvement-review.review-file-memory",
                 "internal-intake.dedupe",
                 "internal-intake.separate-defects",
             ],
@@ -606,6 +609,25 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("ktlo-producer", resolve_workflow(EXAMPLES / "default.json")["processes"])
         self.assertNotIn("ktlo-producer", resolved["processes"])
         self.assertIn("internal-intake", resolved["processes"])
+
+    def test_sofa_profile_retry_defaults_unchanged(self):
+        """c14-guard-profile: the shipped sofa profile keeps its declared
+        infrastructure-retry contract. `step_defaults.retry` stays
+        {max: 1, delays: []} (infrastructure attempts, not corrective rounds)
+        and the per-step {max, delays} overrides keep their reviewed values:
+        separate-defects 3x[1m, 5m], reproduce 2x[10m], define-done
+        3x[5m, 15m]. Guards the wrong change of altering a max, dropping or
+        reordering a delay ladder, or losing the {max, delays} mapping shape
+        at load."""
+        p, _ = load_profile(name="sofa")
+        self.assertEqual(p["step_defaults"]["retry"], {"max": 1, "delays": []})
+        steps = p["steps"]
+        self.assertEqual(steps["separate-defects"]["retry"],
+                         {"max": 3, "delays": ["1m", "5m"]})
+        self.assertEqual(steps["reproduce"]["retry"],
+                         {"max": 2, "delays": ["10m"]})
+        self.assertEqual(steps["define-done"]["retry"],
+                         {"max": 3, "delays": ["5m", "15m"]})
 
     def test_sofa_profile_declares_memory_and_checks(self):
         p, _ = load_profile(name="sofa")

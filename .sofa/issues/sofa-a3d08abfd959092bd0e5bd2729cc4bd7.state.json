@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
-  "rev": 17,
+  "rev": 32,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,10 +9,10 @@
   "labels": [
     "sofa:task-sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T20:56:54Z",
+  "updated": "2026-12-17T12:03:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,30 +90,6 @@
         [
           "sofa-gmn5kfsdmc4tf6be",
           "parent-child"
-        ],
-        [
-          "sofa-fd6e648a478eee41fbb4bdf54c7c7f43",
-          "validates"
-        ],
-        [
-          "sofa-fe185a682239dfa2d27e59f4b01548f2",
-          "validates"
-        ],
-        [
-          "sofa-8f6d7fb7d5d675be114db22f0243e4f0",
-          "validates"
-        ],
-        [
-          "sofa-96c4cbe17393884d086129d2d1a09e56",
-          "validates"
-        ],
-        [
-          "sofa-3ec57cb5aa9b790659d7bceaf2c75d38",
-          "validates"
-        ],
-        [
-          "sofa-f35e341a63a663129b5f927972bdf654",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -130,7 +106,7 @@
         "base": "42537d497c76b9084960faa9446c368f2de9d1d2",
         "branch": "sofa/task-sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
-        "head": "3585b13e4690100d07a4667b31e7ab8759e1671e",
+        "head": "fafbf076691fa0d9ab8b3bbafc5b618a8725b55a",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -318,7 +294,7 @@
           "test_write_json_fsyncs_temp_file_before_replace",
           "test_write_jsonl_fsyncs_temp_file_before_replace"
         ],
-        "protection_head": "3585b13e4690100d07a4667b31e7ab8759e1671e",
+        "protection_head": "fafbf076691fa0d9ab8b3bbafc5b618a8725b55a",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1470,73 +1446,73 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "test_inventory_revision": "3585b13e4690100d07a4667b31e7ab8759e1671e",
+        "test_inventory_revision": "fafbf076691fa0d9ab8b3bbafc5b618a8725b55a",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
-            "wrong_change": "write_json skips flush+fsync of the temp file and replaces directly, so a host interruption leaves the target holding bytes the OS never made durable",
+            "wrong_change": "write_json skips the flush+fsync of the temp file and replaces directly, so a host interruption leaves the target holding bytes the OS never made durable",
+            "evidence": "Inventory case, registered at head fafbf076. Spy on os.fsync/os.replace asserts 'fsync' present, exactly one 'replace', fsync ordered before replace, payload round-trips. Recorded red at base 6d0c9ea: 'fsync' not found in ['replace'], 1/1127 failed. Green at head (1149/1149). Mutation removes both flush+fsync pairs from write_json; old anchored by the write_json-only comment pair, matches head exactly once.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()",
-              "new": "            f.write(\"\\n\")\n            f.close()"
-            },
-            "evidence": "Inventory case, already registered. Proof: recorded red at base 6d0c9ea against the identical sensor - spy on os.fsync/os.replace saw ['replace'] with no 'fsync', 1/1127 failed. Mutation reproduces that state: no fsync call, case fails on assertIn('fsync', calls) and the ordering assert. Prior round rejected stale-old because the comment block sits between f.write and f.flush at head; this preimage includes it and matches head 3585b13e exactly once. Also executably carries c2's ordering promise (assertLess fsync index < replace index). Case green at head (1149/1149)."
+              "old": "            f.write(\"\\n\")\n            # fsync the temp file before the rename: a finished write must survive a host interruption,\n            # and a failed fsync must raise instead of reporting a durable write that never landed.\n            f.flush()\n            os.fsync(f.fileno())\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())",
+              "new": "            f.write(\"\\n\")"
+            }
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace",
             "wrong_change": "write_jsonl left without the mirrored flush+fsync-before-replace, so per-run records lines can be lost after a reported-successful replace",
+            "evidence": "Inventory case. Spies os.fsync/os.replace for write_jsonl, asserts fsync before the single replace and round-trips both record lines. Mutation drops write_jsonl's two flush+fsync pairs; old anchored by the write_jsonl-only loop line and comments, matches head exactly once. Round-trip assertion also catches payload loss.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "                f.write(json.dumps(record) + \"\\n\")\n            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()",
-              "new": "                f.write(json.dumps(record) + \"\\n\")\n            f.close()"
-            },
-            "evidence": "Inventory case. Mutation old anchored by the 16-space json.dumps write line plus the write_jsonl-only comment, unique to write_jsonl at head; drops the mirrored fsync. Case spies os.fsync/os.replace, fails on assertIn('fsync', calls) exactly as the recorded write_json red shows, and round-trips both lines so payload loss is caught too. Case green at head."
+              "old": "                f.write(json.dumps(record) + \"\\n\")\n            # Same durability rule as write_json: fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())\n            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())",
+              "new": "                f.write(json.dumps(record) + \"\\n\")"
+            }
           },
           {
             "criterion": "c4",
-            "path": "src/sofa/project_config.py",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
             "wrong_change": "write_json stops persisting the payload (tmp.replace dropped or write mangled), so initialize_config's operator.json/project.json pair never lands and every caller round-trip breaks",
+            "evidence": "No new test: caller sensors already registered and named by c4's command (test_project_config_pair_guard, test_project_config_pair_order, test_triggers, test_controller_planner_blocker). Mutation drops the single tmp.replace from write_json; finally unlinks the temp, so project.json and operator.json never appear and the fresh-init pair case goes red. json.dump line makes old unique to write_json. Symlink refusal, indent rule, trailing newline untouched by the planned change, so c4's regression run is the pin.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\n            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)",
-              "new": "            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\n            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()"
-            },
-            "evidence": "No new test: caller sensors already registered (tests.sofa.test_project_config_pair_guard, test_project_config_pair_order, test_triggers, test_controller_planner_blocker per c4's command). Mutation drops the single tmp.replace from write_json; finally unlinks the temp, operator.json never appears, the pair round-trip fails and the named case goes red. json.dump line makes old unique to write_json. Symlink refusal, indent rule, trailing newline untouched by the planned change, so no extra pin beyond c4's regression run."
+              "old": "            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\n            f.write(\"\\n\")\n            # fsync the temp file before the rename: a finished write must survive a host interruption,\n            # and a failed fsync must raise instead of reporting a durable write that never landed.\n            f.flush()\n            os.fsync(f.fileno())\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)",
+              "new": "            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\n            f.write(\"\\n\")\n            # fsync the temp file before the rename: a finished write must survive a host interruption,\n            # and a failed fsync must raise instead of reporting a durable write that never landed.\n            f.flush()\n            os.fsync(f.fileno())\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()"
+            }
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_fsync_failure_propagates_and_leaves_target_untouched",
             "wrong_change": "a failed fsync is swallowed and the replace still runs, reporting a write that never became durable and clobbering the target's previous bytes",
+            "evidence": "Inventory case. Stubs os.fsync to raise OSError over an existing target holding '{\"previous\": true}'; asserts OSError propagates, target keeps previous bytes, folder holds only cfg.json. Mutation wraps the write_json fsync in try/except OSError: pass; replace then runs, assertRaises fails - red for exactly this wrong change. Old includes both head fsync pairs so the stubbed raise cannot be re-raised by a surviving second os.fsync. Green at head.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()",
-              "new": "            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            try:\n                os.fsync(f.fileno())\n            except OSError:\n                pass\n            f.close()"
-            },
-            "evidence": "Inventory case. Case stubs os.fsync to raise OSError over an existing target and asserts: OSError propagates, target keeps previous bytes, only cfg.json remains. Under the mutation the raise is swallowed, replace runs, assertRaises(OSError) fails - red for exactly this wrong change. Old anchored by the write_json-only comment block, unique at head."
+              "old": "            f.write(\"\\n\")\n            # fsync the temp file before the rename: a finished write must survive a host interruption,\n            # and a failed fsync must raise instead of reporting a durable write that never landed.\n            f.flush()\n            os.fsync(f.fileno())\n            # Flush and fsync the temp file before the rename, so a completed write survives a host\n            # interruption and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()",
+              "new": "            f.write(\"\\n\")\n            f.flush()\n            try:\n                os.fsync(f.fileno())\n            except OSError:\n                pass\n            f.close()"
+            }
           },
           {
             "criterion": "c6",
-            "path": "src/sofa/project_config.py",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "wrong_change": "the implementation adds an unused import or other diagnostic to project_config.py, so the pinned ruff guard or the full suite goes red",
+            "evidence": "No new test: pinned analyzer sensors already registered (test_lint_rule_set_guard ruff case, test_mypy_config_guard mypy case) and c6's command runs the full suite. Mutation adds an unused import; F401 is in the pinned rule set (test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors), so the pinned ruff case fails. Preimage matched at head in the prior round and was not rejected; planned change imports nothing new (os already at project_config.py:10), so no diagnostic expected.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "import getpass\n",
               "new": "import getpass\nimport statistics\n"
-            },
-            "evidence": "No new test: pinned analyzer sensors already registered (test_lint_rule_set_guard ruff case, test_mypy_config_guard mypy case) and c6's command runs the full suite. Mutation adds an unused import; F401 is in the pinned rule set (test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors), so the pinned ruff case fails. This preimage matched at head last round and was not rejected; planned change imports nothing new (os already at project_config.py:10), so no diagnostic expected."
+            }
           }
         ],
-        "implement_head": "3585b13e4690100d07a4667b31e7ab8759e1671e",
+        "implement_head": "fafbf076691fa0d9ab8b3bbafc5b618a8725b55a",
         "guard_proof_carry": {
-          "head": "3585b13e4690100d07a4667b31e7ab8759e1671e",
-          "digest": "504c541bb8004f82a4724e39ad4e5e035538b686e670b7322252dee8c4891e00",
+          "head": "fafbf076691fa0d9ab8b3bbafc5b618a8725b55a",
+          "digest": "b17f207964071bc5d47ea5874d65c9460ab2f3c2a9c968b08c34f9640bf6be9c",
           "proofs": [
             {
               "criterion": "c6",
@@ -1549,6 +1525,17 @@
         },
         "guard_proofs": [
           {
+            "criterion": "c6",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "corrections": 2,
+        "last_correction": "criterion c1 has no executed guard proof | criterion c2 has no executed guard proof | criterion c3 has no executed guard proof | criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | stale guard proof: c1 (tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace, src/sofa/project_config.py) at head fafbf076691fa0d9ab8b3bbafc5b618a8725b55a: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\n2: \n3: The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one\n4: of them before it asks anything, so a half-configured pair is repaired rathe | c3 (tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace, src/sofa/project_config.py) at head fafbf076691fa0d9ab8b3bbafc5b618a8725b55a: mutation stale-old rejected; copy the head lines exactly:\n1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\n2: \n3: The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one\n4: of them before it asks anything, so a half-configured pair is repaired rathe | and 2 more stale guard(s)",
+        "guard_rejections": [
+          {
             "criterion": "c1",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
             "path": "src/sofa/project_config.py",
@@ -1579,21 +1566,12 @@
             "proof": "rejected",
             "reason": "stale-old",
             "head_excerpt": "1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\n2: \n3: The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one\n4: of them before it asks anything, so a half-configured pair is repaired rather than answered past.\n5: \"\"\"\n6: \n7: import getpass\n8: import hashlib\n9: import json\n10: import os\n11: import re\n12: import shutil\n13: import tempfile\n14: from http.client import HTTPException\n15: from pathlib import Path\n16: from urllib.error import HTTPError\n17: from urllib.parse import urlsplit\n18: \n19: from diwan import Refused\n20: "
-          },
-          {
-            "criterion": "c6",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": "src/sofa/project_config.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
           }
-        ],
-        "corrections": 1,
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace, src/sofa/project_config.py): mutation rejected (stale-old) | c3 (tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace, src/sofa/project_config.py): mutation rejected (stale-old) | c4 (tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair, src/sofa/project_config.py): mutation rejected (stale-old) | c5 (tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_fsync_failure_propagates_and_leaves_target_untouched, src/sofa/project_config.py): mutation rejected (stale-old)"
+        ]
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace -> Exit 0. Spied events contain a 'fsync' before the single 'replace'; target holds the payload. Recorded red at base 6d0c9ea: 'fsync' not found in ['replace'], 1/1127 failed.\nstatic read of write_json: f.flush() and os.fsync(f.fileno()) sit between json.dump/close and tmp.replace(path); no fsync after replace required -> fsync of temp file ordered before tmp.replace in write_json; directory fsync optional\ngrep -A14 'def write_jsonl' src/sofa/project_config.py | grep -n 'os.fsync' -> write_jsonl has the same flush+fsync-before-replace as write_json; one helper or identical sequence, no divergence\nPYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order tests.sofa.test_triggers tests.sofa.test_controller_planner_blocker -> Exit 0 before and after change: symlink refusal, config round-trip, trigger and planner write callers unchanged\nstatic read: fsync failure raises OSError out of write_json, finally tmp.unlink(missing_ok=True) removes temp, tmp.replace never runs on failure -> OSError propagates to caller; target keeps previous bytes; no partial or zero-length target from a failed fsync\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan -> 1127 passed, 0 failed; ruff exit 0; mypy exit 0; no new compiler/analyzer diagnostic. Base state: 1126 passed, 1 failed (c1).",
-  "master_sha256": "57e72621591b9b620703da873b65e6cc33c15a79b331a71b72ed0429414ae27f",
+  "master_sha256": "ed3936229f8be3d22227d4f93895eb8078f4126917382792718b8c1c0568c4e4",
   "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }

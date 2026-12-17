@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -109,6 +110,32 @@ def parse_triggers(
             )
         )
     return parsed, diagnostics
+
+
+def named_schedules(
+    entries: Iterable[Mapping[str, Any]],
+) -> tuple[list[Trigger], list[str]]:
+    """The named schedule entries of a profile, refusing a duplicated name.
+
+    ``fire_key`` folds the trigger's name into its fire window, so two schedule
+    entries sharing one name mint the same id per window and the second entry
+    can never fire. Refusing the duplicate keeps that silent loss out of a
+    profile; an unnamed entry is not returned here, because it carries no
+    cadence identity for the caller to read.
+    """
+    parsed, diagnostics = parse_triggers(entries)
+    named: list[Trigger] = []
+    seen: set[str] = set()
+    for trigger in parsed:
+        if trigger.kind != "schedule" or trigger.name is None:
+            continue
+        if trigger.name in seen:
+            raise TriggerConfigError(
+                f"duplicate schedule name: {trigger.name!r}"
+            )
+        seen.add(trigger.name)
+        named.append(trigger)
+    return named, diagnostics
 
 
 def _optional_text(value: object, field_name: str, index: int) -> str | None:
@@ -268,6 +295,54 @@ def pull_intake(store: Any, parent: str, edge: str, now: float) -> str:
 
 FIRED_LIMIT = 512
 
+# The request kinds `serve_clients` may record for a fire that runs later on the
+# controller thread; anything else is refused before it is persisted.
+PENDING_KINDS: tuple[str, ...] = ('event', 'manual')
+
+# The pending outbox carries the same flat-cost promise as the fired map: a store
+# outage plus a sustained event source must not grow triggers.json without limit.
+# Past the cap a new caller key is refused, so the caller learns its trigger was
+# not accepted instead of the map growing without bound.
+PENDING_LIMIT = 256
+
+# The same promise covers the payload, not just the entry count: every accept
+# rewrites the whole file, so an unbounded key or body would grow triggers.json
+# per accept. An oversized request is refused before it is persisted.
+PENDING_TEXT_LIMIT = 8192
+
+# One process-wide lock around the state file's read-merge-write. The responder
+# thread records a request while the controller thread fires or forgets one;
+# without this, a save whose _read ran before the other writer's write rewrites
+# the file without it, and an acknowledged request is lost with the next crash.
+_SAVE_LOCK = threading.RLock()
+
+
+def _pending_entry(value: object, key: str) -> dict[str, str] | None:
+    '''One recorded request under its caller key, or None when it cannot fire.'''
+    if not isinstance(value, dict) or value.get('trigger') not in PENDING_KINDS:
+        return None
+    if not isinstance(key, str) or not key or len(key) > PENDING_TEXT_LIMIT:
+        return None
+    body = value.get('body')
+    if not isinstance(body, str) or not body or len(body) > PENDING_TEXT_LIMIT:
+        return None
+    return {'trigger': str(value['trigger']), 'key': key, 'body': body}
+
+
+def trigger_request(action: object) -> dict[str, str] | None:
+    '''The one accepted shape of a manual/event trigger control request.
+
+    The control-protocol gate (``controller.serve_clients``), the drain and the
+    persistence gate (``TriggersState.record_request``) all call this, so a rule
+    change lands in one place instead of two validators that can drift apart.
+    '''
+    if not isinstance(action, dict) or 'trigger' not in action:
+        return None
+    key = action.get('key')
+    if not isinstance(key, str):
+        return None
+    return _pending_entry(action, key)
+
 
 class TriggersState:
     '''Fire keys, paused processes and edge counters persisted beside the project state.
@@ -279,19 +354,33 @@ class TriggersState:
     entries, so per-fire IO and startup load stay flat; an evicted key loses no
     work, because `enqueue_fire` derives the same item id and the store's
     `already exists` refusal returns the item it already holds.
+
+    The same file carries the accepted-but-unfired requests (`pending`): the
+    responder thread records one before it answers `accepted`, and the drain
+    deletes it only after the fire landed, or was refused as a caller-key
+    conflict. A deletion needs a tombstone in `_forgotten`, because `save`
+    merges the disk copy back in; the save that wrote the file clears it.
+
+    Writes are serialized by one process-wide lock (``_SAVE_LOCK``). That scope
+    assumes a single active project per process, which is how the controller
+    runs today; key the lock per repo before two projects share a process.
     '''
 
     def __init__(self, repo: str | Path) -> None:
         from .project_config import state_dir
 
         self.path = Path(state_dir(repo)) / 'triggers.json'
+        # Kept for the fire-key derivation the accept path shares with the drain.
+        self.repo = repo
         self._fired: dict[str, str] = {}
         self._paused: set[str] = set()
         self._edges: dict[str, int] = {}
+        self._pending: dict[str, dict[str, str]] = {}
+        self._forgotten: set[str] = set()
         self._load()
 
-    def _read(self) -> tuple[dict[str, str], set[str], dict[str, int]] | None:
-        '''This file's (fired, paused, edges) triple, or None when it does not exist.'''
+    def _read(self) -> tuple[dict[str, str], set[str], dict[str, int], dict[str, dict[str, str]]] | None:
+        '''This file's (fired, paused, edges, pending) state, or None when it does not exist.'''
         if not self.path.exists():
             return None
         try:
@@ -304,8 +393,10 @@ class TriggersState:
         paused = data.get('paused', [])
         # A state file written before the edge counters existed has no 'edges'
         # key; it must still read, or every upgrade would refuse the project's
-        # own trigger state and stall the pull it carries.
+        # own trigger state and stall the pull it carries. The same rule covers
+        # 'pending', which exists only since accepted requests are recorded.
         edges = data.get('edges', {})
+        pending = data.get('pending', {})
         if not isinstance(fired, dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in fired.items()):
             raise Refused('invalid trigger fired state: ' + str(self.path))
@@ -314,12 +405,22 @@ class TriggersState:
         if not isinstance(edges, dict) or not all(
                 isinstance(k, str) and type(v) is int and v >= 0 for k, v in edges.items()):
             raise Refused('invalid trigger edge state: ' + str(self.path))
-        return dict(fired), set(paused), dict(edges)
+        if not isinstance(pending, dict):
+            raise Refused('invalid trigger pending state: ' + str(self.path))
+        recorded: dict[str, dict[str, str]] = {}
+        for key, value in pending.items():
+            entry = _pending_entry(value, key)
+            # _pending_entry already refuses a non-str, empty or oversized key,
+            # so no second key clause belongs here.
+            if entry is None:
+                raise Refused('invalid trigger pending state: ' + str(self.path))
+            recorded[key] = entry
+        return dict(fired), set(paused), dict(edges), recorded
 
     def _load(self) -> None:
         loaded = self._read()
         if loaded is not None:
-            self._fired, self._paused, self._edges = loaded
+            self._fired, self._paused, self._edges, self._pending = loaded
 
     def mark_fired(self, key: str, item_id: str) -> None:
         # Re-inserting moves the key to the newest position, so the cap always
@@ -358,29 +459,113 @@ class TriggersState:
         if value > self._edges.get(key, 0):
             self._edges[key] = value
 
+    def pending_requests(self) -> list[dict[str, str]]:
+        '''The accepted-but-unfired requests, in caller-key order.'''
+        return [dict(self._pending[key]) for key in sorted(self._pending)]
+
+    def record_request(self, request: dict[str, str]) -> None:
+        '''Persist one accepted manual/event request under its caller key.
+
+        Written before the caller is told `accepted`: the fire runs later on the
+        controller thread, so a termination or a store failure in between must
+        replay the request instead of losing an acknowledged trigger.
+        '''
+        key = request.get('key')
+        if not isinstance(key, str) or not key:
+            raise Refused('missing trigger request key')
+        entry = _pending_entry(request, key)
+        if entry is None:
+            raise Refused('invalid trigger request: ' + key)
+        with _SAVE_LOCK:
+            # Another writer may have recorded since this instance loaded; the
+            # disk copy is the authority for the conflict and cap checks, not
+            # this snapshot. Without the refresh a stale instance accepts a
+            # conflicting body and reports success for a request the file will
+            # never hold.
+            on_disk = self._read()
+            disk_fired: dict[str, str] = {}
+            if on_disk is not None:
+                # Unpack by name, as _save_locked does: a positional index reads
+                # the wrong field the moment the state tuple grows.
+                disk_fired, _paused, _edges, disk_pending = on_disk
+                # Rebuild from the disk authority instead of merging into this
+                # snapshot: a key another writer forgot since this instance
+                # loaded must stay forgotten, or the next save resurrects it.
+                self._pending = {k: v for k, v in disk_pending.items() if k not in self._forgotten}
+            fired = dict(self._fired)
+            fired.update(disk_fired)
+            # A key already bound to a fired item would be accepted here and then
+            # dropped by the drain's Refused branch, so the caller would never
+            # learn its trigger produced nothing. Refuse at accept time instead;
+            # the drain's Refused drop stays the backstop past FIRED_LIMIT.
+            if fire_key(str(self.repo), Trigger(kind=entry['trigger']), 0.0, key) in fired.values():
+                # Distinct from a live-record conflict: the caller retrying an
+                # already-executed key must stop, not conclude its body clashed.
+                raise Refused('conflicting trigger request body: ' + key
+                              + ' (trigger key already fired)')
+            known = self._pending.get(key)
+            if known is not None and (known.get('trigger') != entry['trigger']
+                                      or known.get('body') != entry['body']):
+                # A kind change is a different fire id under one caller key; keep
+                # the first acknowledged record and refuse the second, or an
+                # unfired event request is overwritten and never fires.
+                raise Refused('conflicting trigger request: ' + key)
+            if known is None and len(self._pending) >= PENDING_LIMIT:
+                raise Refused('too many unfired trigger requests')
+            self._pending[key] = entry
+            self._forgotten.discard(key)
+            self.save()
+
+    def forget_request(self, key: str) -> None:
+        '''Delete the record once the fire landed or was refused as caller error.'''
+        if not isinstance(key, str) or not key:
+            raise Refused('missing trigger request key')
+        with _SAVE_LOCK:
+            self._pending.pop(key, None)
+            # save() merges the disk copy back in, so the deletion needs a tombstone.
+            self._forgotten.add(key)
+            self.save()
+
     def save(self) -> None:
+        # Serialized across threads: record, forget and mark_fired saves run on
+        # different threads, and an unserialized read-merge-write lets one
+        # writer's read predate another's write and erase it.
+        with _SAVE_LOCK:
+            self._save_locked()
+
+    def _save_locked(self) -> None:
+        '''The read-merge-write body; the caller holds _SAVE_LOCK.'''
         from .project_config import write_json
 
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fired = dict(self._fired)
         paused = set(self._paused)
         edges = dict(self._edges)
+        pending = {key: dict(value) for key, value in self._pending.items()}
         # Another writer may have persisted since this instance loaded; merge
-        # instead of overwriting so a stale snapshot cannot drop a pause entry
-        # or move an edge counter backwards.
+        # instead of overwriting so a stale snapshot cannot drop a pause entry,
+        # a recorded request or an edge counter.
         on_disk = self._read()
         if on_disk is not None:
-            disk_fired, disk_paused, disk_edges = on_disk
+            disk_fired, disk_paused, disk_edges, disk_pending = on_disk
             for fire, item_id in disk_fired.items():
                 fired.setdefault(fire, item_id)
             paused |= disk_paused
             for key, value in disk_edges.items():
                 if value > edges.get(key, 0):
                     edges[key] = value
+            for key, request in disk_pending.items():
+                pending.setdefault(key, request)
+        for key in self._forgotten:
+            pending.pop(key, None)
         while len(fired) > FIRED_LIMIT:
             fired.pop(next(iter(fired)))
         write_json(self.path, {
             'fired': dict(sorted(fired.items())),
             'paused': sorted(paused),
             'edges': dict(sorted(edges.items())),
+            'pending': {key: pending[key] for key in sorted(pending)},
         })
+        # The write is what makes the tombstone superfluous: the file no longer
+        # holds the deleted key, so a later merge cannot resurrect it.
+        self._forgotten.clear()
