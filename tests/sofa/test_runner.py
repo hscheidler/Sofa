@@ -2488,66 +2488,162 @@ class CitationRefusalReaskGuard(unittest.TestCase):
         self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
 
     def test_a_citing_answer_is_reasked_with_the_citation_refusal(self):
+        from contextlib import nullcontext
+        import hashlib
         from unittest.mock import Mock
 
-        from sofa.gateway import _completion
-        from sofa.research import snapshot
+        from sofa.runner import dispatch
 
-        route = {**FREE, "max_output_tokens": 10000}
-        unverified = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
-        verified = json.dumps({**answer(), "design": "cite README.md:1 for the layout"})
-        replies = [("stop", {"content": unverified}), ("stop", {"content": verified})]
-        rounds = []
+        # Drives the production call site, runner.dispatch, with the research snapshot mocked to a
+        # fixture tree and the step contract (planning.checked_output) made permissive: the only
+        # thing that can refuse the citing reply is the runner's own gate, bound to that snapshot.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            work, source, state = root / "work", root / "source", root / "state"
+            for folder in (work, source, state):
+                folder.mkdir()
+            (source / "README.md").write_text("main\n", encoding="utf-8")
+            revision = "a" * 40
+            description = "Bind the base-revision snapshot as the tree."
+            item = {"id": "sofa-tree", "title": "Pass the tree", "description": description,
+                    "priority": 2, "status": "in_progress", "assignee": "fixture-actor",
+                    "labels": ["sofa:q-internal-defects"],
+                    "metadata": {"sofa": {
+                        "schema_version": 1, "next_step": "design",
+                        "source": {"path": "internal", "revision": revision,
+                                   "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}}
+            store = Mock()
+            store.issue.side_effect = lambda iid: {**item, "id": iid}
+            store.memory_keys.return_value = []
+            route = {"provider": "strata", "model": "local", "version": "fixture", "options": {},
+                     "input_usd_per_token": 0, "output_usd_per_token": 0, "max_output_tokens": 100}
+            bundle = {"queue": "internal-defects", "step": "design", "process": "enhancement",
+                      "next": "plan-tasks", "version": "fixture", "skill": "design",
+                      "skill_version": "v1", "tokens": 100000, "iterations": 3, "allowance": 2,
+                      "source_path": "internal", "source_file": None, "timeout": 60,
+                      "prompt": "fixture prompt",
+                      "policy": {"ranks": {}, "severity": {}, "owner": "fixture-owner"},
+                      "host_limits": {"cpu": 1, "memory_bytes": 1, "min_free_memory_bytes": 0,
+                                      "workspace_bytes": 1, "min_free_disk_bytes": 0},
+                      "routes": [route]}
+            unverified = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
+            verified = json.dumps({**answer(), "design": "cite README.md:1 for the layout"})
+            refusals = []
 
-        def infer(request, route, messages, cap, **kwargs):
-            rounds.append([m.get("content") or "" for m in messages])
-            reason, msg = replies.pop(0)
-            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+            class StubBridge:
+                """Stands in for the gateway bridge's corrective loop: the runner's validate closure is
+                called from inside the mounted snapshot -- refusal first, then the re-ask."""
 
+                def __init__(self, validate):
+                    self.validate = validate
+
+                def __enter__(self):
+                    try:
+                        self.validate(unverified)
+                    except ValueError as exc:
+                        refusals.append(str(exc))
+                        self.validate(verified)   # the re-ask settles; the citing reply never does
+                        raise
+                    raise AssertionError("runner accepted a citation the base revision refutes")
+
+                def __exit__(self, *exc):
+                    return False
+
+            def permissive(pin, item_arg, value, context, **kwargs):
+                # A step contract that does not scan citations: only the runner's own gate refuses.
+                return value
+
+            ledger = Ledger.create(root / "ledger.sqlite", 1, 1)
+            self.addCleanup(ledger.close)
+            with patch("sofa.runner.worktree", return_value=work), \
+                    patch("sofa.research.referenced_branches", return_value=[]), \
+                    patch("sofa.research.snapshot", return_value=nullcontext(str(source))), \
+                    patch("sofa.planning.checked_output", permissive), \
+                    patch("sofa.planning.step_context", return_value={}), \
+                    patch("sofa.runner.planning_input", return_value="fixture planning input"), \
+                    patch("sofa.runner.bridge", lambda *args, **kwargs: StubBridge(kwargs["validate"])):
+                with self.assertRaises(ValueError) as caught:
+                    dispatch(ledger, store, Mock(), Mock(), bundle, routes=[route], output_cap=None,
+                             checkout=root, state=state, transport=lambda **kwargs: verified,
+                             owned=("sofa-tree", "fixture-actor"), research=True)
+        self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+        self.assertEqual(refusals, ["cited path absent at base revision: src/absent.py:1"])
+        self.assertFalse(store.project_step.called)   # the citing answer never advanced the item
+
+
+class ValidateStepCitationGate(unittest.TestCase):
+    """C5 sensor at the validate_step call site: the runner hands the base-revision snapshot to the
+    gate, so a design citing a path the snapshot refutes is refused with resolve()'s own message --
+    the text the corrective loop re-asks -- while the same output with no tree bound stays unchanged
+    for a caller that has no snapshot. Wrong changes caught: the gate resolving without the tree, so
+    the citing answer settles; or resolving against the sparse worktree instead of the snapshot root,
+    so the f.py:1 citation that the snapshot root holds is wrongly refused.
+    """
+
+    def test_a_citation_absent_at_base_is_refused_and_a_present_one_accepted(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\nb\nc\n", encoding="utf-8")
         pin_ = {"step": "design", "policy": {}}
         item = {"metadata": {"sofa": {}}}
         bundle = {"step": "design"}
-        context = {}
-        holder = {"tree": None}
+        absent = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
+        present = json.dumps({**answer(), "design": "see f.py:1 for the layout"})
 
-        def validate(text):
-            # Dispatch's own wiring: the holder is read at call time, inside the snapshot block.
-            return validate_step(pin_, item, bundle, context, text, tree=holder["tree"])
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # A step contract that does not scan citations: only the runner's own gate can refuse.
+            return value
 
-        run = self.ledger.admit([{**pin("design", routes=[route], iterations=4), "tokens": 20000}])
+        with patch("sofa.planning.checked_output", permissive):
+            with self.assertRaises(ValueError) as caught:
+                validate_step(pin_, item, bundle, {}, absent, tree=str(tree))
+            self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+            self.assertEqual(validate_step(pin_, item, bundle, {}, present, tree=str(tree))["design"],
+                             "see f.py:1 for the layout")
+            # No snapshot bound: the gate cannot check, so a caller without one sees its output unchanged.
+            self.assertEqual(validate_step(pin_, item, bundle, {}, absent)["design"],
+                             "see src/absent.py:1 for the layout")
+            # The retrospective and hand-over blocks are bookkeeping and are not scanned: they may cite
+            # lines this very change adds, so a refusal there would refuse every later step's output.
+            report_only = json.dumps({**answer(), "design": "keep the layout",
+                                      "handover": {**answer()["handover"],
+                                                   "verified": "see src/absent.py:1"}})
+            self.assertEqual(validate_step(pin_, item, bundle, {}, report_only, tree=str(tree))["design"],
+                             "keep the layout")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
 
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
+class DeliveryAnswerCitationScope(unittest.TestCase):
+    """The runner's citation gate is aimed at answers that claim base-revision facts, not at an
+    implementation answer carrying edits: an edit that creates a file absent at base would otherwise be
+    refused as a false citation and re-asked until the step burnt its iterations. Wrong changes caught: the
+    gate scanning every step key, so an implement answer naming its own new file never settles; and the gate
+    dropped for a planning answer, so C5's design refusal below stops happening.
+    """
 
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "fixture")
-            revision = git("rev-parse", "HEAD")
-            state = root / "state"
-            state.mkdir()
-            tree = Path(worktree(state, repo, revision, "d" * 32))
-            with snapshot(tree, revision) as source:
-                holder["tree"] = str(source)
-                _, _, _, reply = _completion(
-                    self.ledger, run, route, Mock(infer=infer),
-                    [{"role": "user", "content": "Define done."}], None, None, None, {},
-                    time.monotonic() + 30, 0, None, None, None, validate)
+    def test_an_implement_answer_that_creates_a_file_is_not_refused(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\nb\nc\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
 
-        self.assertEqual(reply["content"], verified)
-        self.assertEqual(len(rounds), 2)                     # exactly one corrective re-ask
-        self.assertTrue(any("src/absent.py" in text for text in rounds[1]))
-        self.assertEqual(self.ledger.get(run)["state"], "reserved")  # citing answer never advanced
-        self.ledger.cancel(run, "end fixture")
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        creating = json.dumps({**answer(), "edits": [
+            {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]})
+        with patch("sofa.planning.checked_output", permissive):
+            out = validate_step({"step": "implement", "policy": {}}, item, {"step": "implement"}, {},
+                                creating, tree=str(tree))
+            self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
+            # Boundary kept: a planning answer carries no edits, so the gate still refuses a citation the
+            # snapshot refutes.
+            with self.assertRaises(ValueError) as caught:
+                validate_step({"step": "design", "policy": {}}, item, {"step": "design"}, {},
+                              json.dumps({**answer(), "design": "see src/absent.py:1"}), tree=str(tree))
+        self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
 
 
 

@@ -409,6 +409,18 @@ def _tree_checked_output(checked, pin, item, value, context, tree):
     return checked(pin, item, value, context)
 
 
+def citation_refusal(value, tree):
+    """The first citation the base-revision snapshot refutes, or "" when every one resolves.
+
+    Both production call sites arm this one gate, so the snapshot binding has a single shape: only the
+    step's own keys are scanned, and the retrospective and hand-over blocks are skipped because they are
+    bookkeeping and may cite lines this very change adds.
+    """
+    from .citations import resolve
+    return resolve(tree, encode({key: field for key, field in value.items()
+                                 if key not in REPORT_CONTRACT}))
+
+
 def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
@@ -425,6 +437,14 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
+        # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
+        # contract does not scan citations would otherwise settle a claim the base revision refutes.
+        # An answer carrying edits describes a change, not the base revision: its paths are the files the
+        # change adds, so scanning them would refuse every new file and re-ask the step until the allowance
+        # ran out. Those answers are left to the step's own contract.
+        refusal = "" if "edits" in value else citation_refusal(value, tree)
+        if refusal:
+            raise ValueError(refusal)
         try:
             return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
