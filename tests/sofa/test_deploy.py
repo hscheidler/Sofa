@@ -834,6 +834,62 @@ class SafePointRecoveryTests(unittest.TestCase):
         self.assertFalse(fake.draining)
 
 
+class SafePointActivityFaultTests(unittest.TestCase):
+    """C5 record leg (request-failed-activity-unprotected): recording the
+    request fault must not become a second fault. The handler recovers first
+    (drain clear, state failed) and guards the record write and the activity
+    write, so a faulting activity cannot latch the drain or skip the mark."""
+
+    def test_an_activity_fault_leaves_the_recovery_complete(self):
+        """C5: request_deploy raises and the activity write faults: the drain
+        clears and the record still reads failed, never latched at deploying."""
+        from unittest import mock
+        _deploy_mod, controller_mod = _self_deploy_armed()
+        self.assertIsNotNone(
+            controller_mod,
+            "the C5 safe point must exist in Controller.advance")
+        calls = {"write": [], "request": []}
+        stub = _DeployStub({}, calls)
+        holder = {"record": {}}
+
+        def failing_request(*args, **kwargs):
+            calls["request"].append(args)
+            raise ValueError("request refused")
+
+        def failing_activity(*args, **kwargs):
+            raise OSError("log directory gone")
+
+        plain = {
+            "pending": lambda repo: 5,
+            "settings": lambda doc: 1,
+            "read_state": lambda repo: dict(holder["record"]),
+            "write_state": lambda repo, payload: calls["write"].append(dict(payload)),
+            "head": lambda repo: "t" * 40,
+            "load_workflow": lambda *args, **kwargs: ({}, {}, False),
+        }
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
+        for name, fn in plain.items():
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+        patchers.append(mock.patch.object(controller_mod, "request_deploy", failing_request))
+        patchers.append(mock.patch.object(controller_mod, "activity", failing_activity))
+        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore()))
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = _fake_controller(controller_mod, tmp, {})
+            for patcher in patchers:
+                patcher.start()
+            try:
+                controller_mod.Controller.advance(fake)
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+        self.assertFalse(fake.draining,
+                         "a faulting record must not latch the drain")
+        self.assertEqual(len(calls["write"]), 2,
+                         "the recovery must still mark the record failed")
+        self.assertEqual(calls["write"][1]["state"], "failed")
+        self.assertEqual(calls["write"][1]["target"], "t" * 40)
+
+
 class LifecycleStatusFaultTests(unittest.TestCase):
     """C4 outermost guard (be64cd5d): status answers one JSON document even
     when diagnostics faults."""
