@@ -1738,6 +1738,7 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
     def test_a_zero_occurrence_preimage_falls_back_to_differential_proof(self):
         tree = self._tree()
         t, m, out = self._case("STALE PREIMAGE")
+        m.setdefault("impl", {})["last_correction"] = "guard proof failed: A9"
         self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
         self.assertIsNone(m["impl"].get("last_correction"))
         self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
