@@ -1384,6 +1384,10 @@ class Worker:
             status, path = parts[0].strip(), parts[-1].strip()
             if path.startswith("tests/") or path.startswith("test/"):
                 continue
+            # Store snapshots carried in by a main merge are not production code: reverting thousands of
+            # .sofa history/issue files one by one made differential guard proofs take tens of minutes.
+            if path == ".sofa" or path.startswith(".sofa/"):
+                continue
             if status.startswith("A"):
                 fp = Path(scratch) / path
                 if fp.is_file() and not fp.is_symlink():

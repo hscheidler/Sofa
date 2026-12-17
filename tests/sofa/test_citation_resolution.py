@@ -50,6 +50,8 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1,3"), "")
+        self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
 
 class SymbolCase(unittest.TestCase):
@@ -159,6 +161,45 @@ class ExemptAndLimitCase(unittest.TestCase):
         self.assertEqual(resolve(tree, ".sofa/history/x"), "")
         self.assertEqual(resolve(tree, ".sofa/attachments/a"), "")
         self.assertEqual(resolve(tree, "README"), "")
+
+
+class ProseSlashTokenCase(unittest.TestCase):
+    def test_relative_prose_word_pairs_and_existing_dirs_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
+                     "see src/", "touch src/sofa/", "GET /api/control returns the panel",
+                     "POST /api/snapshot refresh"):
+            with self.subTest(text=text):
+                self.assertEqual(resolve(tree, text), "")
+
+    def test_real_unsafe_and_dotted_paths_still_refuse(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for token in ("/etc/passwd", "x/.git/config", "src/absent.py"):
+            with self.subTest(token=token):
+                self.assertEqual(resolve(tree, token), "cited path absent at base revision: " + token)
+
+    def test_negated_absent_paths_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
+        self.assertEqual(
+            resolve(tree, "Do not create a new memories-ADRs.md or docs/adr/ directory."), "")
+        self.assertEqual(
+            resolve(tree, "see memories-ADRs.md"),
+            "cited path absent at base revision: memories-ADRs.md")
+
+    def test_existing_directories_and_unique_basenames_resolve(self):
+        tree = _make_tree({"src/sofa/sub/x.py": "a\nb\n", "tests/sofa/test_x.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "edit src/sofa"), "")
+        self.assertEqual(resolve(tree, "see test_x.py:1-2"), "")
+        self.assertTrue(resolve(tree, "see test_x.py:9999").startswith("cited range past EOF: "))
+        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n"})
+        self.addCleanup(shutil.rmtree, ambiguous, True)
+        self.assertEqual(resolve(ambiguous, "see dup.py"), "cited path absent at base revision: dup.py")
 
 
 class NullBytePathCase(unittest.TestCase):

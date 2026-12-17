@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-156e1b5c977d261d78f59f925e7a6495",
-  "rev": 36,
+  "rev": 38,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6cc4a36787a5ae0ce1104885",
+    "expires": 1797508692.557265
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-156e1b5c977d261d78f59f925e7a6495",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:20:47Z",
+  "updated": "2026-12-17T10:59:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -128,7 +132,7 @@
         "tests/install/test_install_pip_bootstrap_error.py",
         "tests/install/test_gateway_probe_degrade.py:31"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "7b591dfbf22143cbb3f0592db310cb8f",
       "approval_required": false,
       "impl": {
@@ -409,7 +413,7 @@
           "test_create_catch_widening_and_log_line_are_pinned",
           "test_pip_bootstrap_failure_is_logged_and_returns_none"
         ],
-        "protection_head": "54de74df2f3769e9e91ebf857a441f9c749d3add",
+        "protection_head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1604,75 +1608,75 @@
         "guards": [
           {
             "criterion": "C1",
-            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "case": "tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "wrong_change": "revert widen: create catch back to bare OSError at src/install/install.py:144, CalledProcessError escapes install_gateway and aborts the offline install",
+            "evidence": "Executed revert-widen mutation: case failed, CalledProcessError escaped bare OSError catch at src/install/install.py:144. Passes at head f3f561c. Pins return None + 'install:' stderr + rmtree cleanup (contract src/install/install.py:131-135).",
             "mutation": {
               "path": "src/install/install.py",
               "old": "venv.EnvBuilder(with_pip=True).create(target)\n        except (OSError, subprocess.SubprocessError) as exc:",
               "new": "venv.EnvBuilder(with_pip=True).create(target)\n        except OSError as exc:"
-            },
-            "evidence": "red at head by design: CalledProcessError subclasses SubprocessError, not OSError, so at head 8425638 it escapes the :144 catch and the case errors; green after widen; fails again under mutation. Fake builder create() raises CalledProcessError(1, ['python','-m','ensurepip']); case pins return None + 'install:' stderr + rmtree cleanup (contract src/install/install.py:131-135)."
+            }
           },
           {
             "criterion": "C2",
-            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "case": "tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "wrong_change": "log line 'gateway venv could not be created' reworded or dropped so the degrade loses its documented message at src/install/install.py:145",
+            "evidence": "Source pin asserts create catch text at :144, log prefix at :145, cleanup + return None. Failed under executed log-line mutation; passes at head f3f561c.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "_log(f\"gateway venv could not be created ({exc})\")",
               "new": "_log(f\"gateway venv creation failed ({exc})\")"
-            },
-            "evidence": "source pin asserts create catch text at :144, log prefix at :145 and cleanup+return None; red at head by design, green after widen, fails under mutation; behavioral sensor C1 also fails under it."
+            }
           },
           {
             "criterion": "C5",
-            "path": "tests/install/test_install_partial_venv.py",
             "case": "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
+            "path": "tests/install/test_install_partial_venv.py",
             "wrong_change": "failed create no longer removes the half-built venv (rmtree dropped), so the guard skips creation forever",
+            "evidence": "Registered inventory case, green at head, referenced not duplicated. Failed under executed rmtree-drop mutation. OSError path pinned unchanged.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "# Drop the half-built venv, else the guard above skips creation forever.\n            shutil.rmtree(target, ignore_errors=True)\n            return None",
               "new": "# Drop the half-built venv, else the guard above skips creation forever.\n            return None"
-            },
-            "evidence": "registered inventory case, green at head, referenced not duplicated; fails under mutation. OSError path pinned unchanged by the existing case; no new ENOSPC duplicate added."
+            }
           },
           {
             "criterion": "C7",
-            "path": "tests/install/test_gateway_probe_degrade.py",
             "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
+            "path": "tests/install/test_gateway_probe_degrade.py",
             "wrong_change": "probe OSError clause at src/install/install.py:152 re-raised so a dead or non-executable venv python aborts the whole install",
+            "evidence": "Registered guard, green at head (all probe-degrade cases green in baseline). Failed under executed re-raise mutation. Second case test_vanished_interpreter_returns_none carries FileNotFoundError path.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "_log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        return None",
               "new": "_log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        raise"
-            },
-            "evidence": "registered guard, green at head (all 5 probe-degrade cases green per recorded baseline), referenced not duplicated; fails under mutation; second registered case test_vanished_interpreter_returns_none carries the FileNotFoundError path."
+            }
           },
           {
             "criterion": "C8",
-            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "case": "tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
             "wrong_change": "pip clause at src/install/install.py:164 narrowed back to bare OSError so a CalledProcessError from the gateway pip install escapes and aborts the offline install",
+            "evidence": "Green at head (clause already the widened pair; no earlier behavioral test covered it). Failed under executed narrow mutation. Both clause texts pinned by CreateCatchContractPins.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "check=True, timeout=1800)\n    except (OSError, subprocess.SubprocessError) as exc:",
               "new": "check=True, timeout=1800)\n    except OSError as exc:"
-            },
-            "evidence": "case green at head (clause already the pair; no existing behavioral test covered it, gap filled); fails under mutation. Both clause texts pinned statically by CreateCatchContractPins; probe clause behavior carried by the C7 cases."
+            }
           },
           {
             "criterion": "C9",
-            "path": "tests/install/test_install.py",
             "case": "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+            "path": "tests/install/test_install.py",
             "wrong_change": "undefined name introduced in the create clause (venv -> ven) leaves a new F821 diagnostic",
+            "evidence": "Registered ruff pin, failed under executed F821 typo mutation. Real widen adds no new names: lint and mypy clean at head (mypy scans src/sofa|ottoman|diwan only).",
             "mutation": {
               "path": "src/install/install.py",
               "old": "venv.EnvBuilder(with_pip=True).create(target)",
               "new": "ven.EnvBuilder(with_pip=True).create(target)"
-            },
-            "evidence": "registered ruff pin referenced, fails under the F821 typo; the real widen adds no new names so lint and mypy stay clean (recorded baseline green at head; mypy scans src/sofa|ottoman|diwan only)."
+            }
           }
         ],
         "implement_head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
@@ -1783,13 +1787,7 @@
             "request": "Correction limit 2 reached: criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C6 has no executed guard proof | criterion C10 has no executed guard proof",
             "at": "2026-12-16T22:20:42Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "Proof-registration gap, not code gap.\nChecks green: lint, mypy, 1188 unit tests.\nDiff at head f3f561c implements widen (src/install/install.py:144) plus new tests/install/test_install_pip_bootstrap_error.py.\nGuard proofs recorded only for C1, C2, C5, C7, C8, C9.\nRunner demands one executed proof per criterion; C3, C4, C6, C10 listed missing.\nC4 and C6 behavior already exercised by C1's sensor case; C3 and C10 already pinned by CreateCatchContractPins in same file.\nprotect-tests declared one guard case per criterion and never mapped shared cases to the remaining four.\nRe-running the same revert-widen mutation against those criteria closes the gap with no edits.",
-          "instruction": "In protect-tests, re-execute the revert-widen mutation at src/install/install.py:144 and record it as the executed guard proof for C4 and C6 via InstallGatewayPipBootstrapFailureTest and for C3 and C10 via CreateCatchContractPins \u2014 no file edits.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       }
     }
   },

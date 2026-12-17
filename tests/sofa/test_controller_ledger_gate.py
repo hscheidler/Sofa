@@ -37,9 +37,23 @@ def new_controller(workers=None):
     return c
 
 
+class ReleaseProbeStore:
+    """The store seam ledger_gate's release path reads after a retirement.
+
+    A fake ledger has no store behind it and the check sandbox gives the fixture
+    /repo no writable one, so the seam is probed here: a row that is not
+    in_progress under this controller's actor is a clean no-op release, and the
+    ledger assertions above stay the only sensors.
+    """
+
+    def issue(self, item):
+        return {"status": "open"}
+
+
 def run_gate(ledger, c):
     with patch.object(controller, "Ledger", lambda path: ledger), \
-            patch.object(controller, "state_dir", lambda repo: Path("/state")):
+            patch.object(controller, "state_dir", lambda repo: Path("/state")), \
+            patch.object(controller, "_store", lambda repo: ReleaseProbeStore()):
         return c.ledger_gate()
 
 
