@@ -128,7 +128,9 @@ class DeferralCapTests(unittest.TestCase):
                 run = ledger.admit([_pin()])
                 ledger.defer_local_attempt(run, 'gateway refused the request before inference: HTTP 404')
                 outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME))
-                self.assertEqual(outcome, 'step.deferred')
+                # A 404 is a provider configuration fault: fail fast at the controller with an alarm,
+                # release the item without charging a retry.
+                self.assertEqual(outcome, 'step.provider_fault')
                 self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
         self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
         self.assertEqual([l for l in fake.row['labels'] if l.startswith('sofa:deferred:')],
@@ -199,6 +201,127 @@ class DeferralCapTests(unittest.TestCase):
         self.assertIsNone(ledger.paused_reason())
 
 
+class DeferralReasonLabelTests(unittest.TestCase):
+    """The stored deferral reason names its model, exactly once, and status renders it unchanged.
+
+    The ledger re-read at :869 feeds an already-labelled reason back through defer_model, so labelling must be
+    idempotent: a second deferral of the same refusal must not grow a second 'strata: ' prefix. The status
+    render site stays untouched: it keeps '%s (retry in %ds)' and drops expired entries.
+    """
+
+    def _controller(self):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.env = {"SOFA_CONTROLLER_LOG": "/tmp/controller.log",
+                          "SOFA_STEP_LOG_DIR": "/tmp/steps"}
+        controller.started = time.monotonic()
+        controller.steps = {}
+        controller.workers = {}
+        controller.lock = threading.Lock()
+        controller.draining = False
+        controller.error = None
+        controller.unavailable = {}
+        controller.defer_backoff = {}
+        return ctl, controller
+
+    def test_a_deferred_reason_is_labelled_once_and_status_names_the_model(self):
+        ctl, controller = self._controller()
+        reason = "gateway rate-limited the request (HTTP 429); no inference"
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.defer_model("strata", reason)
+            stored = controller.unavailable["strata"][1]
+            self.assertTrue(stored.startswith("strata: "), stored)
+            self.assertEqual(stored.count("strata: "), 1, stored)
+            # An already-labelled reason (the ledger re-read path) must not grow a second prefix.
+            controller.defer_model("strata", stored)
+            stored = controller.unavailable["strata"][1]
+            self.assertEqual(stored.count("strata: "), 1, stored)
+            with patch.object(ctl, "activity"):
+                rendered = controller.status()["unavailable_models"]
+        self.assertRegex(
+            rendered["strata"],
+            r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
+
+
+class DeferralReasonHelperTests(unittest.TestCase):
+    """The pure helper is the one place the model label is added, so it must add it exactly once."""
+
+    def test_the_helper_labels_once_and_keeps_a_model_less_reason_unchanged(self):
+        from sofa.controller import deferral_reason
+        reason = "gateway rate-limited the request (HTTP 429); no inference"
+        self.assertEqual(deferral_reason("strata", reason), "strata: " + reason)
+        # The ledger re-read feeds a labelled reason back in; a second prefix would render 'strata: strata:'.
+        self.assertEqual(deferral_reason("strata", "strata: " + reason), "strata: " + reason)
+        self.assertEqual(deferral_reason(None, reason), reason)
+        self.assertEqual(deferral_reason("", reason), reason)
+
+
+class StatusRenderTests(unittest.TestCase):
+    """The status render contract for deferred models.
+
+    Each value keeps the '%s (retry in %ds)' shape and names its model; an expired deferral is dropped from
+    unavailable_models, and the key itself is absent when nothing is deferred. The live entry is produced by
+    defer_model itself, so a deferral that stops naming its model fails here and not only in a hand-seeded map.
+    """
+
+    def _controller(self, unavailable):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.env = {"SOFA_CONTROLLER_LOG": "/tmp/controller.log",
+                          "SOFA_STEP_LOG_DIR": "/tmp/steps"}
+        controller.started = time.monotonic()
+        controller.steps = {}
+        controller.workers = {}
+        controller.lock = threading.Lock()
+        controller.draining = False
+        controller.error = None
+        controller.unavailable = dict(unavailable)
+        # defer_model reads the per-model backoff map, so the render tests need it too.
+        controller.defer_backoff = {}
+        return ctl, controller
+
+    def _defer(self, ctl, controller, reason="gateway rate-limited the request (HTTP 429); no inference"):
+        # Drive the real defer_model: the rendered value must come from the same labelling the ledger stores.
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.defer_model("strata", reason)
+
+    def test_the_unavailable_models_render_contract_is_unchanged(self):
+        # Sensor for criterion C2: the value names its model, keeps the '(retry in Ns)' suffix, and an expired
+        # deferral disappears while a live one stays.
+        ctl, controller = self._controller({})
+        self._defer(ctl, controller)
+        controller.unavailable["stale"] = (time.monotonic() - 1, "stale: an expired refusal")
+        with patch.object(ctl, "activity"):
+            rendered = controller.status()["unavailable_models"]
+        self.assertEqual(set(rendered), {"strata"})
+        self.assertNotIn("stale", rendered)
+        self.assertRegex(rendered["strata"],
+                         r"^strata: gateway rate-limited the request \(HTTP 429\); "
+                         r"no inference \(retry in \d+s\)$")
+
+    def test_an_expired_deferral_is_dropped_and_an_empty_map_omits_the_key(self):
+        # No deferral at all means no unavailable_models key: an idle controller must not render an empty map
+        # as if a model were blocked, and a deferral whose wait elapsed must leave the map too.
+        ctl, controller = self._controller({})
+        with patch.object(ctl, "activity"):
+            self.assertNotIn("unavailable_models", controller.status())
+        self._defer(ctl, controller)
+        reason = controller.unavailable["strata"][1]
+        controller.unavailable["strata"] = (time.monotonic() - 1, reason)
+        with patch.object(ctl, "activity"):
+            self.assertNotIn("unavailable_models", controller.status())
+
+
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
 
@@ -212,6 +335,7 @@ class DeferBackoffTests(unittest.TestCase):
         return ctl, controller
 
     def test_the_wait_doubles_from_a_minute_and_caps(self):
+        # Sensor for criterion C5: the ladder itself is a promised boundary of the deferral change.
         ctl, controller = self._controller()
         seen = []
         with ExitStack() as stack:

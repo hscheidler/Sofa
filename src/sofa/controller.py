@@ -37,6 +37,19 @@ MAX_ATTEMPTS = 3
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+
+
+def deferral_reason(model, reason):
+    """Name the model that refused, exactly once.
+
+    The ledger re-read hands an already-labelled reason back through defer_model, so a second prefix would
+    accumulate. A model-less step keeps the reason unchanged.
+    """
+    if not model or reason.startswith(f'{model}: '):
+        return reason
+    return f'{model}: {reason}'
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
@@ -46,6 +59,8 @@ CURSOR_RECONCILE_SECONDS = 120
 DECISIONS_TICK_SECONDS = 60
 # The Store commit/push cadence. The first tick always evaluates because __init__ sets store_at to 0.
 STORE_TICK_SECONDS = 60
+REMEDIATE_INTERVAL_SECONDS = 60
+REMEDIATE_BATCH = 5
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -402,17 +417,24 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         iid, name = active
     else:
         return
+    from .failure import (PROVIDER_FAULT_CLASSES, PROVIDER_TIMEOUT, RETRYABLE_NON_WORK_CLASSES,
+                          classify, read_worker_error)
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
     if unavailable is None and step_log:
-        # The worker's last error line decides whether its exit is a provider-side refusal or the item's
-        # fault. A pre-inference refusal (no run, or a pool paused under the worker) and a provider timeout
-        # that left its request pending (unreconciled) are both transient: the item defers without charging a
-        # retry, while the pending request is retired as interrupted (cost 0) below and its pause clears. A
-        # fatal transcript line still takes the failure path.
-        from .failure import classify, read_worker_error
+        # The worker's last error line decides whether its exit is a provider/model-class fault or the
+        # item's fault. Pre-inference, timeout and output-contract failures belong to the model call, not
+        # the candidate: the item defers without charging a retry, while the pending request is retired as
+        # interrupted (cost 0) below and its pause clears. Configuration/budget faults fail fast at the
+        # controller: the item is released without a retry and the provider is paused with an alarm.
         refusal = read_worker_error(step_log)
-        if refusal and classify(refusal) == "transient":
+        if refusal and classify(refusal) in RETRYABLE_NON_WORK_CLASSES | PROVIDER_FAULT_CLASSES:
             unavailable = refusal
+    if (unavailable is None and reason
+            and any(word in str(reason).lower() for word in ("deadline", "timeout", "timed out", "forced shutdown"))
+            and classify(reason) == PROVIDER_TIMEOUT):
+        # A deadline/forced kill leaves no worker.error line; the controller's own timeout wording is evidence.
+        unavailable = reason
+    failure_class = classify(unavailable) if unavailable else "interrupted"
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
     # Store first: if the controller dies before retirement, boot sees an already released issue.
@@ -445,7 +467,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
             count = (int(match[1]) if match else 0) + 1
-            note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
+            if failure_class in PROVIDER_FAULT_CLASSES:
+                note = f"Provider fault ({failure_class}): {blocker}; deferred {count}; no retry charged"
+            else:
+                note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
             current = row.get("notes") or ""
             _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
                                 set={"assignee": None, "status": "open",
@@ -460,9 +485,15 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         # A worker may exit after it committed its projection or released a claim. Never change it again.
         print(f"{reason}: {iid} no longer claimed; leaving issue unchanged", file=sys.stderr, flush=True)
     if run:
-        ledger.retire_local_attempt(run["id"], unavailable or reason)
+        if unavailable and failure_class in RETRYABLE_NON_WORK_CLASSES | PROVIDER_FAULT_CLASSES:
+            ledger.retire_local_attempt(run["id"], unavailable, error=unavailable, error_class=failure_class)
+        else:
+            ledger.retire_local_attempt(run["id"], reason)
         activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=unavailable or reason)
-    return ("step.deferred", unavailable) if unavailable and not forced else ("step.failed", reason)
+    if unavailable and not forced:
+        outcome = "step.provider_fault" if failure_class in PROVIDER_FAULT_CLASSES else "step.deferred"
+        return outcome, unavailable
+    return "step.failed", reason
 
 
 def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
@@ -675,12 +706,14 @@ class Controller:
         self.ready_empty = None
         self.poll_at = 0
         self.store_at = 0
+        self.remediate_at = 0
         self.last_blocker = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
         self.decisions_at = 0
+        self.reviews_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -688,6 +721,11 @@ class Controller:
         # list cross threads, so a narrow lock guards those; draining/error/force are single assignments.
         self.lock = threading.Lock()
         self.waiters = []
+        # Manual and event trigger requests accepted by serve_clients; advance()
+        # drains them through the same idempotent fire path as scheduled kinds.
+        # serve_clients records each one in the trigger state before it answers
+        # `accepted`, so a restart replays whatever a termination left unfired.
+        self.trigger_requests = pending_trigger_requests(repo)
         self.listener = None
         self.budget_at = 0.0          # when the cached provider budget must be read again
         self.budget_remaining = None  # OpenRouter remaining USD, or None when unreadable
@@ -697,6 +735,11 @@ class Controller:
         # Per-model backoff for a refused (429) request: the wait doubles so a lingering request's single slot
         # is not hammered every minute. Reset when the model answers.
         self.defer_backoff = {}
+        # The deadline alarm fires once per stall window; the gap latch keeps a disabled timeout from being
+        # re-reported on every poll. last_progress_at is the newest claim or step start, in wall-clock seconds.
+        self.deadline_alarmed = False
+        self.deadline_gap_noted = False
+        self.last_progress_at = time.time()
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -775,14 +818,17 @@ class Controller:
             with self.lock:
                 self.defer_backoff.pop(info.get("model"), None)
         if outcome == "step.deferred":
-            # A transient refusal (rate limit, model unavailable). The gateway is the probe: LiteLLM has no
-            # per-deployment busy query and does not queue, so back off and retry instead of holding a guessed
-            # window. It does not fail the item or pause the whole controller.
+            # A retryable provider/model failure (rate limit, timeout, output contract). The gateway is the
+            # probe: back off and retry without charging the item a retry or holding it.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
             # A model-less step (e.g. the forge merge, deferred by a momentarily busy forge) has no model to
             # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not
             # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge.
+        elif outcome == "step.provider_fault":
+            # Configuration/budget faults are not per-item failures: pause dispatch with an alarm at the
+            # provider/controller level so every item stops hammering the same broken route or exhausted key.
+            self.provider_fault(info.get("model"), failure)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -800,8 +846,12 @@ class Controller:
         return list(self.steps.items())
 
     def defer_model(self, model, reason):
+        # The reset is read from the provider's original text; the labelled text is what the ledger, status and
+        # activity carry, so every reader can name the model without re-parsing a prefixed reason.
+        reset = reset_in_reason(reason)
+        reason = deferral_reason(model, reason)
         ledger = Ledger(ledger_path(self.repo))
-        if reset := reset_in_reason(reason):
+        if reset:
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             ledger.exhaust_model(model, reset, reason)
             seconds = max(60, reset - time.time())
@@ -816,6 +866,33 @@ class Controller:
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
+
+    def provider_fault(self, model, reason):
+        """Fail fast on a provider configuration/budget fault: pause dispatch and raise an alarm.
+
+        A 401/403/404 route or credentials fault and a 402/exhausted budget are provider-level states:
+        retrying every queued item against them multiplies the failure without generating any useful
+        work. The item that hit it is released (no retry charged) and the ledger pauses until an operator
+        fixes the provider and resumes, or until the reported reset time.
+        """
+        from .failure import PROVIDER_BUDGET, classify
+        failure_class = classify(reason)
+        ledger = Ledger(ledger_path(self.repo))
+        try:
+            if failure_class == PROVIDER_BUDGET:
+                reset = reset_in_reason(reason)
+                ledger.pause("provider budget-exhausted", reset)
+                kind = "provider_budget"
+            else:
+                ledger.pause("provider configuration: " + str(reason)[:200], None)
+                kind = "provider_configuration"
+        except ERRORS as exc:
+            activity("provider.pause_failed", model=model, reason=str(exc))
+        with self.lock:
+            label = deferral_reason(model, str(reason)) if model else str(reason)
+            self.unavailable[model or "provider"] = (time.monotonic() + DEFER_BACKOFF_CAP, label)
+        activity("provider.fault", kind=kind, model=model, reason=reason, no_retry_charged=True)
+        activity("alarm.raised", kind=kind, model=model, reason=reason)
 
     def provider_budget(self):
         """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
@@ -871,14 +948,20 @@ class Controller:
                 midnight = next_utc_midnight(now)
                 used = ledger.requests_since(model, midnight - 86400)
                 if used >= limit:
-                    reason = f"free daily budget used: {used} of {limit} requests today; resets " + \
-                             datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    text = (f"free daily budget used: {used} of {limit} requests today; resets "
+                            + datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                    # Label before storing: the restart re-read hands this same text back through this
+                    # method, and deferral_reason is idempotent, so the model is named exactly once. The
+                    # "resets <ISO>Z" clause stays intact for reset_in_reason, so the reset window survives.
+                    reason = deferral_reason(model, text)
                     ledger.exhaust_model(model, midnight, reason)
                     spent = midnight, reason
                     activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
             if spent:
+                until = time.monotonic() + spent[0] - now
                 with self.lock:
-                    self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+                    # A reason the ledger already carries a prefix for is stored unchanged: no second label.
+                    self.unavailable[model] = (until, deferral_reason(model, spent[1]))
 
     def maybe_reconcile_cursors(self):
         """Self-heal delivery cursor drift on a slow timer.
@@ -894,6 +977,29 @@ class Controller:
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
 
+    def maybe_fire_scheduled_reviews(self, store, records=None):
+        """Create due interval-triggered review items (monthly file-memory/candidate scans) once per window."""
+        now = time.monotonic()
+        if now < getattr(self, "reviews_at", 0):
+            return
+        self.reviews_at = now + 60
+        try:
+            from .improvements import fire_due_reviews
+            from .profile import load_profile
+            from .project_config import load_workflow
+            _, template, _ = load_workflow(self.repo)
+            if "improvement-review" not in (template.get("processes") or []):
+                return
+            name = template.get("profile") or template.get("planner") or "mvp"
+            profile, _versions = load_profile(name=name)
+            revision = subprocess.check_output(
+                ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
+            created = fire_due_reviews(store, self.repo, profile, revision)
+            if created:
+                activity("review.scheduled", items=created)
+        except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
+            activity("review.schedule_failed", error=f"{type(exc).__name__}: {exc}")
+
     def maybe_tick_decisions(self):
         """Replay or expire waiting gate decisions on a slow timer.
 
@@ -906,8 +1012,14 @@ class Controller:
         if now < self.decisions_at:
             return
         self.decisions_at = now + DECISIONS_TICK_SECONDS
-        from .decisions import tick
-        resolved = tick(_store(self.repo))
+        try:
+            from .decisions import tick
+            resolved = tick(_store(self.repo))
+        except ERRORS as exc:
+            # A transient store failure is a wait, not a controller fault: the pace was set above, so the next
+            # due pass retries instead of the tick aborting dispatch for the whole controller.
+            activity("decisions.tick_failed", reason=str(exc))
+            return
         if resolved:
             activity("decisions.ticked", reason="replayed or expired waiting gates",
                      states=[d.get("state") for d in resolved])
@@ -968,6 +1080,73 @@ class Controller:
             activity("trigger.pull_failed", reason=str(exc))
             return
         self.ready_empty = True
+
+    def drain_trigger_requests(self, store):
+        """Evaluate accepted manual/event requests through the shared fire path.
+
+        serve_clients only queues the request and answers `accepted`; the fire
+        must happen on the controller thread so a status request never waits on
+        a Store write and a replayed caller key is idempotent (one item per key).
+        """
+        from .triggers import Trigger, enqueue_fire
+        with self.lock:
+            pending, self.trigger_requests = list(self.trigger_requests), []
+        for index, action in enumerate(pending):
+            request = trigger_request(action)
+            if request is None:
+                activity("trigger.request_refused", reason="invalid trigger request")
+                continue
+            try:
+                enqueue_fire(store, str(self.repo), Trigger(kind=request["trigger"]), 0.0,
+                             request["body"], key=request["key"])
+                # The swap above already emptied the in-memory queue, so the
+                # forget runs inside the same guard: a fault here must keep this
+                # request and every unprocessed one queued exactly like a fire
+                # fault, or an acknowledged trigger waits for a restart.
+                self.forget_trigger_request(request["key"])
+            except Refused as exc:
+                # A genuine caller-key conflict is the caller's error: one item
+                # already exists with a different body, so drop this request.
+                activity("trigger.fire_failed", kind=request["trigger"], reason=str(exc))
+                self.forget_trigger_request(request["key"])
+            except ERRORS as exc:
+                # The store failed before the fire landed. The client was already
+                # told `accepted`, so keep this request and every unprocessed one
+                # for the next tick instead of losing them.
+                self.requeue_trigger_requests(pending, index)
+                activity("trigger.drain_failed", kind=request["trigger"], reason=str(exc))
+                return
+            except BaseException:
+                # An out-of-contract fault (a store defect, a bug) must not
+                # withhold acknowledged work: keep this request and every
+                # unprocessed one queued, then let the fault surface.
+                self.requeue_trigger_requests(pending, index)
+                activity("trigger.drain_unexpected", kind=request["trigger"])
+                raise
+
+    def requeue_trigger_requests(self, pending, index):
+        """Put the faulting request and every unprocessed one back, under the lock.
+
+        One definition for both fault branches, so a transient store failure and
+        an out-of-contract fault withhold exactly the same set of requests.
+        """
+        with self.lock:
+            self.trigger_requests = pending[index:] + self.trigger_requests
+
+    def forget_trigger_request(self, key):
+        """Delete a fired request's durable record; a failed delete only costs a replay.
+
+        `ERRORS` already contains `Refused`; stating it here keeps the drain's
+        `except Refused` branch meaning only the fire's caller-key conflict, so a
+        corrupt-state refusal at the delete never drops the unprocessed suffix.
+        """
+        from .triggers import TriggersState
+        try:
+            TriggersState(self.repo).forget_request(key)
+        except (Refused, *ERRORS) as exc:
+            # The item exists already, so a failed delete costs one idempotent
+            # replay after the next restart, never a second item.
+            activity("trigger.request_forget_failed", key=key, reason=str(exc))
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -1066,14 +1245,19 @@ class Controller:
             return
         self.store_at = now + interval
         try:
-            if not store_commit.due(repo, time.time()):
+            if not store_commit.due(repo, time.time(), max_files=settings.get("max_files", 100),
+                                    max_minutes=settings.get("max_minutes", 60)):
                 return
         except ERRORS as exc:
             activity("store.due_failed", error=str(exc))
             return
         try:
             store_commit.save(repo)
-            store_commit.sync(repo)
+            reason = store_commit.sync(repo)
+            if reason:
+                activity("store.conflict" if "conflict" in reason.lower() else "store.push_deferred",
+                         reason=reason)
+                return
         except Refused as exc:
             reason = str(exc)
             if "conflict" in reason.lower():
@@ -1084,6 +1268,53 @@ class Controller:
             activity("store.failed", error=str(exc))
         else:
             activity("store.committed", repo=str(repo))
+
+    def check_deadline(self, records=None):
+        """Alarm once per stall window: runnable work waits and nothing was claimed or started in time.
+
+        A stall is a wait, not a fault, so it is an event rather than a controller error. The window is
+        `stall_timeout`; when it is null or absent both the stall and the deadline alarm are disabled, and the
+        event names that gap instead of guessing a window. `queue.idle` keeps its own meaning.
+        """
+        from .operator import duration
+        try:
+            cfg, _template, _shared = load_workflow(self.repo)
+            raw = cfg.get("stall_timeout")
+            if raw is None:
+                raw = (cfg.get("scheduling") or {}).get("stall_timeout")
+            seconds = None if raw is None else duration(raw)
+        except ERRORS:
+            # An unreadable workflow is diagnostics' to report; never pass it off as a disabled timeout.
+            self.deadline_alarmed = False
+            return
+        if seconds is None:
+            self.deadline_alarmed = False
+            if not self.deadline_gap_noted:
+                self.deadline_gap_noted = True
+                activity("alarm.disabled", kind="deadline", setting="stall_timeout",
+                         reason="stall_timeout is null or absent; stall and deadline alarms are disabled")
+            return
+        self.deadline_gap_noted = False
+        try:
+            store = _store(self.repo)
+            rows = store.records() if records is None else records
+            waiting = bool(store.ready_from(rows, labels=["sofa:q-ready-for-implementation"], type="task"))
+        except ERRORS:
+            # An unreadable queue is not evidence of a stall: drop the latch so a good read alarms again.
+            self.deadline_alarmed = False
+            return
+        if not waiting:
+            self.deadline_alarmed = False
+            return
+        last = max([self.last_progress_at] + [w.info.get("started_at") or 0 for w in self.workers.values()])
+        if time.time() - last < seconds:
+            # Work moved inside the window: re-arm, so the next stall raises a second alarm.
+            self.deadline_alarmed = False
+            return
+        if self.deadline_alarmed:
+            return
+        self.deadline_alarmed = True
+        activity("alarm.raised", kind="deadline", stall_seconds=seconds, last_progress_at=last)
 
     def advance(self, force=False):
         for worker in list(self.workers.values()):
@@ -1118,6 +1349,16 @@ class Controller:
                 self.store_tick()
             except Exception as exc:  # noqa: BLE001 - a Store cadence fault must never escape advance
                 activity("store.tick_failed", error=str(exc))
+        remediate_at = getattr(self, "remediate_at", None)
+        if remediate_at is not None and time.monotonic() >= remediate_at:
+            self.remediate_at = time.monotonic() + REMEDIATE_INTERVAL_SECONDS
+            try:
+                from .remediation import triage_parked
+                actions = triage_parked(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
+                if actions:
+                    activity("remediation.triaged", actions=actions)
+            except Exception as exc:  # noqa: BLE001 - a parked sweep fault must never stop dispatching
+                activity("remediation.failed", error=f"{type(exc).__name__}: {exc}")
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
@@ -1125,7 +1366,18 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         store = _store(self.repo)
         records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        try:
+            # Store work happens only when something is queued. The gate reads without the lock; the drain
+            # re-swaps under it, so an accept racing the gate is drained on the next tick and never lost.
+            # Drains before the ledger gate and the provider-budget stop: an accepted request is never
+            # withheld because dispatch is paused, so its recorded fire still lands on this tick. An
+            # unreadable store is surfaced by health; accepted requests stay queued for the next tick.
+            if getattr(self, "trigger_requests", None):
+                self.drain_trigger_requests(store)
+        except ERRORS as exc:
+            activity("trigger.drain_failed", reason=str(exc))
         self.pull_ready_edge(store, records)
+        self.maybe_fire_scheduled_reviews(store, records)
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
@@ -1220,6 +1472,7 @@ class Controller:
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
             with self.lock:
                 self.workers[issue["id"]] = worker
+            self.last_progress_at = max(self.last_progress_at, info["started_at"])
             activity("issue.claimed", **info, title=issue["title"])
             record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
                    skill=spec.get("skill"), skill_source=spec.get("skill_source"),
@@ -1251,9 +1504,50 @@ class Controller:
                 self.last_slot = model
             self.poll_at = 0  # Fill the remaining worker slots without waiting for this issue's completion.
             continue
+        self.check_deadline(records)
         if not self.idle and not self.workers:
             activity("queue.idle", reason="no eligible issue")
             self.idle = True
+
+
+def trigger_request(action):
+    """Normalize a manual/event trigger control request, or None when malformed.
+
+    The accepted kinds and the key/body shape have one definition, in
+    `triggers.trigger_request`: this transport gate and the persistence gate
+    that writes triggers.json cannot disagree about what a request is. Only the
+    declared kind, the caller idempotency key and the body cross into the
+    controller: nothing from a request builds a command or a path.
+    """
+    from .triggers import trigger_request as accepted
+    return accepted(action)
+
+
+def record_trigger_request(repo, request):
+    """Persist one accepted request before the caller is told `accepted`.
+
+    The fire runs later, on the controller thread, so this record is what makes
+    the acknowledgment survive a termination or a store failure in between.
+    """
+    from .triggers import TriggersState
+    TriggersState(repo).record_request(request)
+
+
+def pending_trigger_requests(repo):
+    """The accepted-but-unfired requests a restarted controller must replay.
+
+    An unreadable trigger state is not fatal here: the next accepted request is
+    refused with the same error, which is what surfaces the corruption.
+    """
+    from .triggers import TriggersState
+    try:
+        return TriggersState(repo).pending_requests()
+    except (Refused, *ERRORS) as exc:
+        # The replay queue is what makes an acknowledged request outlive the
+        # process: an unreadable state file drops it, so name the loss at the
+        # moment it happens instead of starting clean and silent.
+        activity("trigger.state_unreadable", reason=str(exc))
+        return []
 
 
 def serve_clients(c, stop):
@@ -1274,6 +1568,35 @@ def serve_clients(c, stop):
             our_peer(client)
             with client.makefile("rb") as stream:
                 action = message(stream)
+            if isinstance(action, dict) and "trigger" in action:
+                request = trigger_request(action)
+                if request is None:
+                    send(client, {"state": "refused",
+                                  "reason": "trigger request needs manual or event, a key and a body"})
+                    continue
+                try:
+                    # Recorded before the reply: `accepted` for a request only
+                    # this process remembers is lost with the process.
+                    record_trigger_request(c.repo, request)
+                except Refused as exc:
+                    # A fired caller key is spent, not a body conflict: name it so
+                    # a retrying operator stops instead of minting a second item.
+                    reason = ("trigger key already fired"
+                              if "trigger key already fired" in str(exc)
+                              else "could not record trigger request")
+                    activity("trigger.request_record_failed", reason=str(exc))
+                    send(client, {"state": "refused", "reason": reason})
+                    continue
+                except ERRORS as exc:
+                    # A state write fails as OSError; a corrupt file is refused.
+                    # Both answer refused, so neither kills the responder thread.
+                    activity("trigger.request_record_failed", reason=str(exc))
+                    send(client, {"state": "refused", "reason": "could not record trigger request"})
+                    continue
+                with c.lock:
+                    c.trigger_requests.append(request)
+                send(client, {"state": "accepted"})
+                continue
             if isinstance(action, dict):
                 if action.get("pid") != os.getpid():
                     send(client, {"state": "stopped", "reason": "original controller exited"})
@@ -1394,6 +1717,25 @@ def start_controller(repo, env, listener, log, rollback, progress):
         return response
 
 
+def reconcile_at_launch(repo, progress):
+    """Report the startup tracker sweep, and never let it abort the launch.
+
+    Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
+    every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
+    raise is reported the same way. The sweep's own damage handling is not exhaustive - front matter that parses
+    to a list raises AttributeError, a memory note with malformed YAML raises yaml.YAMLError, a state file that
+    is not UTF-8 raises UnicodeDecodeError - so the whole call is guarded and a single damaged file never
+    becomes a new abort path for launch.
+    """
+    try:
+        problems = _store(repo).tracker.reconcile()
+    except Exception as exc:  # noqa: BLE001 - the startup health report must never abort the launch
+        progress(f"Reconcile: failed: {exc}")
+        return
+    for problem in problems:
+        progress(f"Reconcile: {problem}")
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -1446,6 +1788,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    # The tracker sweep runs at startup, before anything snapshots the store: every foreign
+                    # edit it cannot resolve is a progress line, and parking stays inside reconcile.
+                    reconcile_at_launch(repo, progress)
                     progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
