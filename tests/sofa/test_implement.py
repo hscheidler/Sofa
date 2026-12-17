@@ -2398,6 +2398,52 @@ class NoopEvidenceGuards(unittest.TestCase):
             validate_model_output("implement", out, t, context)
         self.assertIn("src/absent.py", str(caught.exception))
 
+    def test_c3_the_refusal_names_the_base_revision_not_the_head(self):
+        # citation_gaps is a base-revision fact: the cited path may exist at the recorded implement_head, so a
+        # refusal claiming absence at head tells the next turn a fact the check never established.
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        out = {"edits": [],
+               "noop": [{"id": "c1", "path": "src/absent.py", "line": 1, "excerpt": "x"}]}
+        context = {"citation_gaps": {"src/absent.py": "cited but absent at base revision"}}
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, t, context)
+        message = str(caught.exception)
+        self.assertIn("src/absent.py", message)
+        self.assertIn("base revision", message)
+        self.assertNotIn("absent at head", message)
+
+    def test_head_of_degrades_to_empty_outside_version_control(self):
+        # head_of's documented fallback: a tree outside version control has no candidate revision to record, so
+        # a refused rev-parse degrades to the empty string instead of raising past its caller.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.head_of(Path(tmp)), "")
+
+    def test_head_of_reads_the_tree_head_inside_version_control(self):
+        # The other half of the same branch: on a real worktree head_of returns that tree's HEAD, so a fallback
+        # that widened to "always empty" would silently disable the implement_head requirement everywhere.
+        w = worker()
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            self.assertEqual(w.head_of(tree), self._head(tree))
+
+    def test_a_first_turn_noop_on_a_non_git_tree_advances_on_citations_alone(self):
+        # The documented consequence of the '' fallback: with no head a candidate revision cannot exist, so the
+        # noop block is judged by its file citations alone and the advance is allowed.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            out = {"edits": [],
+                   "noop": [{"id": "c1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+        self.assertEqual(m["impl"]["noop"], out["noop"])
+        self.assertIsNone(m["impl"].get("last_correction"))
+
 
 if __name__ == "__main__":
     unittest.main()
