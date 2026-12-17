@@ -7,7 +7,8 @@ from sofa.baseline import CRC_BLOB, CRC_CASE, CRC_PATH, CRC_REASON, allowed_crc_
 from sofa.candidate_checks import COMMANDS, checks_pass
 from unittest import mock
 
-from sofa.delivery import DELIVERY_CONTRACTS, Delivery, check_verification, review_result
+from sofa.delivery import (DELIVERY_CONTRACTS, Delivery, check_verification, review_result, sev_rank,
+                            worsened)
 from diwan import CorrectionLimit, Refused
 
 
@@ -301,3 +302,215 @@ class MergeConflictContract(unittest.TestCase):
         for word in ("outcome", "resolved", "unresolvable", "edits", "reason"):
             self.assertIn(word, contract)
         self.assertIn("edits is an array of {path,old,new}", contract)
+
+
+class WorseFindingsGate(unittest.TestCase):
+    """sofa-dde4e475: an unrated finding is a missing rating, never a worse severity.
+
+    The gate escalates a re-review only when a known severity outranks the previous round's worst known
+    severity, so an ``unknown`` finding cannot force the adversarial-review human gate.
+    """
+
+    @staticmethod
+    def _finding(severity):
+        return {"severity": severity}
+
+    def test_unknown_never_outranks_a_known_previous_finding(self):
+        self.assertEqual(sev_rank("unknown"), -1)
+        for previous in ("trivial", "minor", "major", "critical"):
+            with self.subTest(previous=previous):
+                self.assertFalse(worsened([self._finding(previous)],
+                                          {"a": self._finding("unknown")}))
+
+    def test_strictly_worse_known_finding_still_escalates(self):
+        self.assertTrue(worsened([self._finding("minor")], {"a": self._finding("major")}))
+        self.assertTrue(worsened([self._finding("unknown")], {"a": self._finding("critical")}))
+
+    def test_known_levels_keep_their_order(self):
+        ranks = [sev_rank(s) for s in ("trivial", "minor", "major", "critical")]
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertEqual(len(set(ranks)), 4)
+
+    def test_empty_round_never_escalates(self):
+        self.assertFalse(worsened([], {"a": self._finding("critical")}))
+        self.assertFalse(worsened([self._finding("minor")], {}))
+
+
+class ReviewResultSeverityMerge(unittest.TestCase):
+    """The merge keeps the rated severity when two reports share one signature.
+
+    review_result folds reports with the same attribution/location/scenario onto one digest key; an
+    unknown co-report is a missing rating and must never displace a known severity, and two known
+    levels merge to the higher one in either arrival order (defect sofa-dde4e475).
+    """
+
+    @staticmethod
+    def _report(severity):
+        finding = {"attribution": "introduced", "location": "src/sofa/delivery.py:252",
+                   "scenario": "two reports share one signature", "expected": "the rated severity is kept",
+                   "observed": "report rated " + severity, "evidence": "unit report",
+                   "impact": "indirect", "likelihood": "rare", "evidence-strength": "static-reasoning",
+                   "source-trust": "confirmed-in-code", "severity": severity,
+                   "disposition": "assessed", "owner": "implementer", "fix": "keep the known severity"}
+        return {"change_risk": "medium", "verdict": "reject", "evidence": "inspected the merge",
+                "findings": [finding]}
+
+    def _merged(self, first, second):
+        perspectives = ["review-behavior", "review-test-evidence"]
+        verdict, findings = review_result({"review-behavior": self._report(first),
+                                           "review-test-evidence": self._report(second)}, perspectives)
+        self.assertEqual(verdict, "reject")
+        self.assertEqual(len(findings), 1)
+        return next(iter(findings.values()))["severity"]
+
+    def test_known_severity_survives_an_unknown_co_report(self):
+        for first, second in (("unknown", "major"), ("major", "unknown"),
+                              ("unknown", "minor"), ("minor", "unknown")):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self._merged(first, second), second if first == "unknown" else first)
+
+    def test_known_severities_merge_to_the_higher_level(self):
+        for first, second in (("minor", "major"), ("major", "minor"),
+                              ("trivial", "critical"), ("critical", "trivial")):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(self._merged(first, second), max((first, second), key=sev_rank))
+
+
+class CauseRestatement(unittest.TestCase):
+    """Adversarial review dedupes by `cause`: a restated finding keeps its signature across rounds.
+
+    Round two gets round one's findings as `previous_findings`. A reviewer that echoes the previous
+    `cause` must land on the same signature; otherwise the rework round reads its own history as new
+    work and never converges.
+    """
+
+    @staticmethod
+    def _finding(**overrides):
+        finding = {"cause": "unpinned-edit-preimage", "attribution": "introduced",
+                   "location": "src/sofa/delivery.py base 10-20 head 10-20",
+                   "scenario": "implement returns an edit whose old text matches twice",
+                   "expected": "commit_edits refuses an ambiguous preimage",
+                   "observed": "the edit is applied to the first match", "evidence": "static reasoning",
+                   "impact": "wrong-result", "likelihood": "once", "severity": "major",
+                   "disposition": "fix", "owner": "sofa-b418262bed716c1050925149955d3ed2",
+                   "fix": "require data.count(old) == 1 before replacing",
+                   "evidence-strength": "static-reasoning", "source-trust": "confirmed-in-code"}
+        finding.update(overrides)
+        return finding
+
+    def test_restated_cause_keeps_signature_across_rounds(self):
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("cause", contract)
+        self.assertIn("previous_findings", contract)
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [self._finding()]}
+        verdict, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        self.assertEqual(verdict, "reject")
+        signature, prior = next(iter(previous.items()))
+        round2 = {"change_risk": "medium", "verdict": "reject", "evidence": "re-checked the diff",
+                  "findings": [self._finding(cause=prior["cause"])]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(list(again), [signature])
+        fresh = self._finding(cause="unchecked-protected-sensor")
+        self.assertNotIn(signature, review_result({"review-behavior": {**round2, "findings": [fresh]}},
+                                                  ["review-behavior"])[1])
+
+
+class ReviewRoundSignatureContract(unittest.TestCase):
+    """C2 and C6 stated in one place: a restated finding keeps its signature, a new cause does not.
+
+    Round two receives round one's findings as `previous_findings`. A reviewer that echoes the
+    previous `cause` must land on the same signature, a genuinely new cause must not be folded into
+    the old one, and the three surfaces that define the dedup key must say the same thing.
+    """
+
+    _finding = staticmethod(CauseRestatement._finding)
+
+    def test_restated_cause_keeps_signature_across_rounds(self):
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [self._finding()]}
+        verdict, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        self.assertEqual(verdict, "reject")
+        signature, prior = next(iter(previous.items()))
+        round2 = {"change_risk": "medium", "verdict": "reject", "evidence": "re-checked the diff",
+                  "findings": [self._finding(cause=prior["cause"])]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(list(again), [signature])
+
+    def test_reworded_scenario_with_echoed_cause_keeps_signature(self):
+        # The key is attribution + location + cause, so rewording the scenario of a restated finding must not
+        # move it to a new signature; otherwise a reviewer that rephrases an open finding restarts the loop.
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [self._finding()]}
+        verdict, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        self.assertEqual(verdict, "reject")
+        signature, prior = next(iter(previous.items()))
+        reworded = self._finding(cause=prior["cause"], scenario="a second caller reaches the same preimage")
+        self.assertNotEqual(reworded["scenario"], prior["scenario"])
+        round2 = {**round1, "evidence": "re-checked the diff", "findings": [reworded]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(list(again), [signature])
+
+    def test_cause_less_prior_finding_converges_when_restated_without_cause(self):
+        # A finding stored before `cause` existed is keyed by attribution + location + scenario. The contract
+        # tells the reviewer to restate it with no cause, so the fallback reproduces the stored signature
+        # instead of reading the restatement as a divergence that parks the task for a human.
+        self.assertIn("no `cause`", DELIVERY_CONTRACTS["adversarial-review"])
+        legacy = self._finding()
+        del legacy["cause"]
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [legacy]}
+        verdict, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        self.assertEqual(verdict, "reject")
+        signature, prior = next(iter(previous.items()))
+        self.assertNotIn("cause", prior)
+        restated = self._finding()
+        del restated["cause"]
+        round2 = {**round1, "evidence": "re-checked the diff", "findings": [restated]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(list(again), [signature])
+
+    def test_divergent_cause_is_not_collapsed(self):
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [self._finding()]}
+        _, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        signature, = previous
+        round2 = {"change_risk": "medium", "verdict": "reject", "evidence": "found another problem",
+                  "findings": [self._finding(cause="unchecked-protected-sensor")]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(len(again), 1)
+        self.assertNotIn(signature, again)
+
+    def test_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause(self):
+        for first_status, second_status in (("addressed", "open"), ("open", "addressed")):
+            with self.subTest(first_status=first_status, second_status=second_status):
+                reports = {
+                    "review-behavior": {"change_risk": "medium", "verdict": "reject", "evidence": "read",
+                                        "findings": [self._finding(status=first_status)]},
+                    "review-test-evidence": {"change_risk": "medium", "verdict": "reject", "evidence": "read",
+                                             "findings": [self._finding(status=second_status)]},
+                }
+                verdict, findings = review_result(reports, ["review-behavior", "review-test-evidence"])
+                self.assertEqual(verdict, "reject")
+                self.assertEqual(len(findings), 1)
+                self.assertEqual(next(iter(findings.values()))["status"], "open")
+
+    def test_contracts_and_docs_agree_on_cause_key(self):
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("records with cause,attribution,location,scenario,expected,observed,", contract)
+        self.assertIn("Copy the `cause` from previous_findings", contract)
+        self.assertIn("a new cause is only for a problem the previous round did not report", contract)
+        root = Path(__file__).resolve().parents[2]
+        skill = (root / "config" / "skills" / "review" /
+                 "review-change-coordinator" / "SKILL.md").read_text(encoding="utf8")
+        self.assertIn("Deduplicate by `cause`, not by", skill)
+        self.assertIn("copy the `cause` from the previous finding", skill)
+        self.assertIn("A new `cause` is only for a problem the previous round did not report", skill)
+        doc = (root / "docs" / "design" / "process-definition.md").read_text(encoding="utf8")
+        self.assertIn("`signature` | `attribution` + `location` + `cause`", doc)
+        self.assertIn("a restated finding copies the previous round's `cause` from `previous_findings`", doc)

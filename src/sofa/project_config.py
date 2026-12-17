@@ -1,4 +1,8 @@
-"""Project declarations select resources; only the operator binds executable commands and endpoints."""
+"""Project declarations select resources; only the operator binds executable commands and endpoints.
+
+The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one
+of them before it asks anything, so a half-configured pair is repaired rather than answered past.
+"""
 
 import getpass
 import hashlib
@@ -69,38 +73,146 @@ def gateway_rows():
     return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
 
 
-def openrouter_rates():
-    """{alias: (input_usd_per_token, output_usd_per_token)} for the installed OpenRouter deployments."""
-    rates = {}
+def route_parallel_caps():
+    """{alias: cap} from the installed catalog's `litellm_params.max_parallel_requests`.
+
+    The profile's per-provider key lumps every hosted alias together, so a burst on one
+    alias either blocks unrelated work or misses the verifier fan-out. LiteLLM's own
+    `max_parallel_requests` is the limit it enforces per deployment, so the admission
+    bound is read from the catalog row, never guessed from the route name. A row that
+    lists no cap, or no positive integer cap, sits at the floor 1: an alias the catalog
+    does not bound is never more permissive than the default. A row without a
+    `litellm_params.model_name` alias is skipped, because there is no alias to bound.
+    An unreadable catalog returns {} so the caller records route.cap_unavailable and its
+    `caps.get(alias, 1)` fallback admits one turn instead of failing the tick. Every catalog
+    state that cannot yield the alias->cap map degrades the same way: a read error, a parser
+    error outside the OSError/ValueError family, and a payload that parses but is not a list
+    (`model_list:` left null, or a scalar) all return {} instead of escaping and failing the
+    tick. The degrade promise is total, because the caller relies on the empty map rather than
+    on catching anything itself. Degrading totally and flooring per row are two layers, not
+    one: the total degrade covers a catalog that cannot be read or is not a list of rows, and
+    the per-row floor covers a cap the row cannot represent as a positive integer -- a
+    non-numeric cap raises ValueError or TypeError, `.inf`/`-.inf` raises OverflowError -- so a
+    single misconfigured row never discards the caps of the rest of the catalog.
+    """
+    try:
+        rows = gateway_rows()
+        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a
+        # raised read error; the loop below stays inside this same boundary.
+        if not isinstance(rows, list):
+            raise ValueError("catalog model_list is not a list of rows")
+        caps: dict[str, int] = {}
+        # The iteration stays inside the read boundary: a row shape that raises while being
+        # unwrapped returns {} like every other unusable catalog state, so the caller's
+        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.
+        for row in rows:
+            params = row.get("litellm_params") if isinstance(row, dict) else None
+            alias = params.get("model_name") if isinstance(params, dict) else None
+            if not isinstance(alias, str) or not alias:
+                continue
+            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves
+            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a
+            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for "unlimited")
+            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.
+            try:
+                cap = int(params.get("max_parallel_requests", 1))
+            except (TypeError, ValueError, OverflowError):
+                cap = 1
+            caps[alias] = max(1, cap)
+    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a
+    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an
+    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.
+    # gateway_binding() widens the same way for the same fail-soft reason.
+    except Exception:
+        return {}
+    return caps
+
+
+def model_entry(row: object) -> tuple[str, str]:
+    """The registry entry's (provider, kind): its own fields, else the route prefix.
+
+    A model entry declares the provider that bills it and whether it is served locally.
+    `litellm_params.model` is the gateway route, not the billing party (an `openai/…` route is the
+    local `strata` engine, an `openrouter/…` route the OpenRouter broker), so the prefix is only the
+    fallback a catalog written before the entries carried those fields still needs: reading the
+    prefix first is what mislabels a second hosted provider as OpenRouter.
+    """
+    provider = row.get("provider") if isinstance(row, dict) else None
+    kind = row.get("kind") if isinstance(row, dict) else None
+    params = row.get("litellm_params") if isinstance(row, dict) else None
+    model = params.get("model") if isinstance(params, dict) else None
+    prefix = model.partition("/")[0] if isinstance(model, str) else ""
+    if not (isinstance(provider, str) and provider):
+        provider = {"openai": "strata", "openrouter": "openrouter"}.get(prefix, prefix)
+    if not (isinstance(kind, str) and kind):
+        kind = "local" if provider == "strata" else "hosted"
+    return provider, kind
+
+
+def openrouter_rates() -> dict[str, tuple[float, float]]:
+    """{alias: (input_usd_per_token, output_usd_per_token)} for the priced OpenRouter entries.
+
+    Keyed by the registry alias, so a caller reserving a route reads the rate the entry declares.
+    The map stays OpenRouter-only on purpose: `sofa init` refuses an implementer or verifier that is
+    not in it (project_config.py:initialize_config), so the name is the contract every caller relies
+    on and a priced entry on another provider is left out. Who bills the entry comes from
+    `model_entry`, not from the route prefix, so a differently named route still counts.
+    """
+    rates: dict[str, tuple[float, float]] = {}
     for row in gateway_rows():
         params = row["litellm_params"]
-        if params["model"].startswith("openrouter/"):
-            rates[row["model_name"]] = (float(params.get("input_cost_per_token", 0)),
-                                        float(params.get("output_cost_per_token", 0)))
+        if model_entry(row)[0] != "openrouter":
+            continue
+        if "input_cost_per_token" not in params and "output_cost_per_token" not in params:
+            continue
+        rates[row["model_name"]] = (float(params.get("input_cost_per_token", 0)),
+                                    float(params.get("output_cost_per_token", 0)))
     return rates
 
 
-def gateway_providers():
+def gateway_providers() -> dict[str, list[str]]:
     """{provider: [model, ...]} from the installed catalog.
 
-    LiteLLM's `model_name` is an alias; the real provider and model are its `litellm_params.model`.
-    The local route (`openai/…`) is the `strata` provider, an `openrouter/…` route the `openrouter` one.
+    The provider is the entry's own (`model_entry`), so two entries sharing a route prefix but
+    billed by different parties stay apart. The name is the last segment of `litellm_params.model`:
+    `beta` for a single-segment route (`vertex/beta`), and `alpha` for a namespaced route
+    (`openrouter/lab/alpha`), where the vendor namespace is stripped with the broker prefix.
     """
-    providers = {}
+    routed: dict[str, list[tuple[str, str, str]]] = {}
     for row in gateway_rows():
-        prefix, _, model = row["litellm_params"]["model"].partition("/")
-        if prefix in ("openai", "openrouter"):
-            providers.setdefault("strata" if prefix == "openai" else "openrouter", []).append(model)
+        model = row["litellm_params"]["model"]
+        alias = row.get("model_name")
+        # The catalog's own alias is carried beside the route, so a name later found to repeat has a
+        # spelling the catalog already declares; nothing is invented out of the route string.
+        routed.setdefault(model_entry(row)[0], []).append(
+            (model.rsplit("/", 1)[-1], model, alias if isinstance(alias, str) and alias else model))
+    providers: dict[str, list[str]] = {}
+    for provider, entries in routed.items():
+        leaves = [leaf for leaf, _, _ in entries]
+        # Two aliases can route to the same leaf (`openrouter/lab/alpha`, `openrouter/z-ai/alpha`, or a
+        # namespaced `vertex/beta` beside a single-segment `beta`); the leaf alone would collapse them
+        # into one indistinguishable entry. The whole provider's names are decided after every row is
+        # read, so a colliding alias keeps its routed path regardless of which row came first, and the
+        # two billable routes stay tellable apart.
+        collided = {leaf for leaf in leaves if leaves.count(leaf) > 1}
+        names = [model if leaf in collided else leaf for leaf, model, _ in entries]
+        # Two distinct aliases can also route to one model (a second deployment of the same upstream
+        # model). The routed name then repeats and cannot tell them apart, so every occurrence of it is
+        # renamed to its catalog alias together: decided per provider, never per arriving row, so the
+        # answer cannot depend on which row came first (an order-dependent arm collapsed them).
+        repeated = {name for name in names if names.count(name) > 1}
+        providers[provider] = [alias if name in repeated else name
+                               for name, (_, _, alias) in zip(names, entries)]
     return providers
 
 
-def local_models():
-    """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
+def local_models() -> set[str]:
+    """Catalog aliases whose registry entry says they are served locally.
 
-    The gateway's /v1/models reports `owned_by: openai` for every alias regardless of the real provider
-    (BerriAI/litellm#5275), so the local route is identified from the catalog, which is authoritative.
+    The gateway's /v1/models reports `owned_by: openai` for every alias regardless of the real
+    provider (BerriAI/litellm#5275), so the kind comes from the catalog, which is authoritative.
     """
-    return {row["model_name"] for row in gateway_rows() if row["litellm_params"]["model"].startswith("openai/")}
+    return {row["model_name"] for row in gateway_rows() if model_entry(row)[1] == "local"}
 
 
 def _preferred(inventory, wanted, exclude=None):
@@ -142,7 +254,13 @@ def gateway_bearer(machine):
     return {"Authorization": "Bearer " + key} if key else {}
 
 
-def write_json(path, value):
+def write_json(path, value, *, mode=None):
+    """Write `value` atomically; `mode`, when given, is set on the temp file before the replace.
+
+    Setting the mode before the swap is what keeps a private file private for its whole life:
+    `os.replace` carries the temp file's mode, so a chmod after it leaves a permissive window and a
+    crash between the two leaves the file readable for good. Absent, the umask default is unchanged.
+    """
     if path.is_symlink():
         raise ValueError(f"refusing linked configuration: {path}")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
@@ -151,6 +269,8 @@ def write_json(path, value):
             json.dump(value, f, indent=None if path.suffix == ".jsonl" else 2)
             f.write("\n")
             f.close()
+            if mode is not None:
+                tmp.chmod(mode)
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
@@ -179,11 +299,49 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings()
+# cannot disagree about what project.json accepts.
+STORE_COMMIT_BOUNDS = {"max_files": (1, 1000000), "max_minutes": (1, 1440)}
+STORE_COMMIT_DEFAULTS = {"max_files": 100, "max_minutes": 60}
+
+
+def commit_settings(cfg):
+    """The normalized store.commit mapping from a project.json object.
+
+    Absent `store` keeps every existing project.json valid and yields the 100/60 defaults. Present, the
+    section admits only `commit`, and `commit` only the two bounded positive-integer knobs; `type(...) is int`
+    keeps a bool (a JSON true/false) from passing as a number. store_commit.settings delegates here so the
+    store and selection share one rule instead of two copies that drift.
+    """
+    store = cfg.get("store", {})
+    if not isinstance(store, dict) or set(store) - {"commit"}:
+        raise ValueError("expected only a commit section in project store")
+    commit = store.get("commit", {})
+    if not isinstance(commit, dict):
+        raise ValueError("expected a store commit object")
+    if set(commit) - set(STORE_COMMIT_BOUNDS):
+        raise ValueError("expected only " + ", ".join(STORE_COMMIT_BOUNDS) + " in store.commit")
+    values = dict(STORE_COMMIT_DEFAULTS)
+    for name, (low, high) in STORE_COMMIT_BOUNDS.items():
+        if name not in commit:
+            continue
+        value = commit[name]
+        # Two separate refusals, not one combined condition: a bool/str and an out-of-bounds int are distinct
+        # inputs, and each must be named so a caller reads which rule it broke.
+        if type(value) is not int:
+            raise ValueError(f"expected an integer {name} in store.commit")
+        if not low <= value <= high:
+            raise ValueError(f"expected {name} in {low}..{high} in store.commit")
+        values[name] = value
+    return values
+
+
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
+    commit_settings(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
@@ -317,30 +475,79 @@ def service_health(base, *, headers=None, timeout=10):
     return {"ok": True, "endpoint": endpoint}
 
 
+POOL_NAMES = ("implementation", "verification", "classification", "decision")
+MODELS_FILE = "config/models/models.yaml"
+
+
+def _pools_block(value: dict[str, object]) -> dict[str, list[str]] | None:
+    """The optional `pools` block, or None when the file declares no block at all.
+
+    A pool is one of the four roles the workflow fills from the catalog, so every pool lists distinct
+    registered aliases. A name outside `POOL_NAMES` is a typo in the file an operator edits, not a new
+    role, so it is refused by name instead of being carried along unnoticed. The None return keeps an
+    absent block apart from a declared-but-empty one, and the caller branches on that, not on
+    truthiness: an operator who scaffolds `pools: {}` is told the block is empty instead of being sent
+    to the legacy providers.openrouter rule for a block that lists no pool at all.
+    """
+    pools = value.get("pools")
+    if pools is None:
+        return None
+    if not isinstance(pools, dict):
+        raise ValueError(f"expected named model pools in {MODELS_FILE}")
+    if not pools:
+        raise ValueError(f"a declared pools block must list at least one pool in {MODELS_FILE}")
+    unknown = sorted(set(pools) - set(POOL_NAMES))
+    if unknown:
+        raise ValueError(f"unknown model pool {unknown[0]} in {MODELS_FILE}: expected " + ", ".join(POOL_NAMES))
+    registered = {row["model_name"] for row in gateway_rows()}
+    checked: dict[str, list[str]] = {}
+    for name, members in pools.items():
+        if (not isinstance(name, str) or not isinstance(members, list) or not members
+                or not all(isinstance(m, str) and m in registered for m in members)
+                or len(members) != len(set(members))):
+            raise ValueError(f"model pool {name} must be distinct registered gateway aliases in {MODELS_FILE}")
+        checked[name] = list(members)
+    return checked
+
+
 def project_models(repo, value):
     if isinstance(value, str):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests", "escalation"}):
-        raise ValueError("expected a planner and optional verifier, providers, classifiers, daily_requests and "
-                         "escalation in project models")
+            or set(value) - {"planner", "verifier", "providers", "pools", "classifiers", "daily_requests",
+                             "escalation"}):
+        raise ValueError("expected a planner and optional verifier, providers, pools, classifiers, "
+                         "daily_requests and escalation in project models")
+    pools = _pools_block(value)
     providers = value.get("providers", {})
-    if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
-        raise ValueError("expected registered provider openrouter in project models")
-    if "openrouter" in providers:
-        aliases = {r["model_name"] for r in gateway_rows()
-                   if r["litellm_params"]["model"].startswith("openrouter/")}
-        selected = providers["openrouter"]
-        if (not isinstance(selected, list) or not selected or not all(isinstance(m, str) and m in aliases for m in selected)
+    if not isinstance(providers, dict):
+        raise ValueError("expected provider alias lists in project models")
+    # The registry decides what a provider may name: any provider the installed catalog serves, not
+    # only OpenRouter, so a project on a second hosted or local provider is expressible.
+    registered = {row["model_name"] for row in gateway_rows()}
+    for name, selected in providers.items():
+        if (not isinstance(selected, list) or not selected
+                or not all(isinstance(m, str) and m in registered for m in selected)
                 or len(selected) != len(set(selected))):
-            raise ValueError("openrouter models must be distinct aliases from the installed gateway catalog")
-        if (verifier := value.get("verifier")) is not None and (
-                not isinstance(verifier, str) or verifier not in selected or verifier == value["planner"]):
+            raise ValueError(f"{name} models must be distinct aliases from the installed gateway catalog")
+    verifier = value.get("verifier")
+    # A present-but-null verifier is a half-finished edit, not an absent key: without this refusal the
+    # project runs planner-only while the file signals an independent verifier, so the file is named.
+    if verifier is None and "verifier" in value:
+        raise ValueError(f"a declared verifier must name a registered model alias in {MODELS_FILE}")
+    if verifier is not None:
+        if not isinstance(verifier, str) or verifier == value["planner"]:
+            raise ValueError("the verifier must be a registered model alias distinct from the planner")
+        if pools is not None:
+            if verifier not in pools.get("verification", []):
+                raise ValueError(f"the verifier must be a member of pools.verification in {MODELS_FILE}")
+            if verifier in pools.get("implementation", []):
+                raise ValueError("the verifier may not be an implementation model: the implementer and the "
+                                 "verifier must differ")
+        elif verifier not in providers.get("openrouter", []):
             raise ValueError("the verifier must be a registered OpenRouter alias in providers.openrouter, "
                              "distinct from the planner")
-    elif "verifier" in value:
-        raise ValueError("a verifier requires registered providers.openrouter aliases")
     escalation = value.get("escalation", [])
     if (not isinstance(escalation, list) or not all(isinstance(alias, str) for alias in escalation)
             or len(escalation) != len(set(escalation))):
@@ -360,7 +567,7 @@ def project_models(repo, value):
     return value
 
 
-def classifier_deployments(models):
+def classifier_deployments(models: dict) -> dict[str, str]:
     """Additional classification slots must be registered, price-pinned gateway deployments."""
     names = models.get("classifiers", [])
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
@@ -368,8 +575,13 @@ def classifier_deployments(models):
     if not names:
         return {}
     rows = gateway_rows()
+    # The entry's own provider decides who bills the slot (`model_entry`), not the route prefix: an
+    # `openrouter/…` route whose entry names another provider is not an OpenRouter deployment, and a
+    # zero-price deployment reached through a differently named route is one. Matching the route string
+    # against the alias (`"openrouter/"+model_name`) read the prefix instead of the registry and silently
+    # dropped any deployment whose upstream model is namespaced.
     allowed = {r["model_name"]: r["model_info"]["id"] for r in rows
-               if r["litellm_params"]["model"] == "openrouter/"+r["model_name"] and r["model_name"].endswith(":free")
+               if model_entry(r)[0] == "openrouter" and r["model_name"].endswith(":free")
                and r["litellm_params"].get("extra_body", {}).get("provider") ==
                {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0}}}
     if any(n not in models.get("providers", {}).get("openrouter", []) or n not in allowed
@@ -431,6 +643,16 @@ def limit(label, default):
     return value
 
 
+def _refuse_ledger_without_binding(db):
+    """Refuse a project whose ledger exists without the operator binding that approved it.
+
+    A pool with no binding still holds the operator's money, so init neither adopts nor re-sizes it, and no
+    binding is written to justify it. One message, one raising site: the hoisted check and the ledger block
+    both call this, so the two places cannot drift apart on the text an operator reads.
+    """
+    raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -448,6 +670,12 @@ def initialize_config(repo, choice=None):
         if "planner" not in read_json(source) or (private/"operator.json").is_file():
             return path
         choice = "chufu"
+    db = ledger_path(repo)
+    if db.exists() and not (private/"operator.json").exists():
+        # Hoisted above the interview: a ledger-without-binding project is not something the operator should be
+        # able to answer prompts past, so the refusal fires before the workflow and the gateway/model/owner/budget
+        # prompts, and nothing is written on the way out.
+        _refuse_ledger_without_binding(db)
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
@@ -557,7 +785,6 @@ def initialize_config(repo, choice=None):
         if missing := extra.keys() - inventory.keys():
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
-    db = ledger_path(repo)
     # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and
     # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402
     # carries the prior pair forward on a rerun).
@@ -572,9 +799,9 @@ def initialize_config(repo, choice=None):
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
     elif not (private/"operator.json").exists():
-        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
-        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
-        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+        # Mirror of the hoisted refusal, kept in the ledger block so the pair reads the same way at both ends of
+        # init; the message lives in one place so the two refusals cannot drift (project_config.py:524 text).
+        _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",

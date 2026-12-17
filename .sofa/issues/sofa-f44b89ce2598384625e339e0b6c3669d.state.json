@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "sofa-f44b89ce2598384625e339e0b6c3669d",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-f44b89ce2598384625e339e0b6c3669d",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:21:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "26d046dd7f0f47a9a534115acc340c94",
+      "parent": "sofa-mmei4pwrxkir22ea",
+      "base": "0403d9cbdf63c67b8dc50dbe59ff0ae5da2be99f",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Checked /source at item revision. `src/sofa/planning.py:418` def checked_output(pin,item,output,ctx) \u2014 no tree param, no citation call. grep 'citations' src/sofa/ empty \u2014 scanner dead in production. `src/sofa/citations.py:51-54` resolve returns \"\" when tree falsy, so unwired = inert. Callers pass 4 args, no snapshot: `src/sofa/runner.py:376`, `src/sofa/runner.py:726`. Store writes unvalidated: planning.py:831 m['done_criteria'], :842 m['plan']. Snapshot binding exists to reuse: runner.py:713 `with (snapshot(tree, pin[\"base\"], refs, checkout) if research else nullcontext()) as source`; define-done and plan-tasks are RESEARCH_STEPS (research.py:20-21). So gate wiring is the missing piece, not scanner. Class read: reporter filed as unwired defect; at this revision the whole gate is absent, so requested work is a capability \u2014 enhancement, ambiguity recorded (PR #238 code cited at planning.py:530-533/:545-549 is unmerged). Severity: no customer workflow blocked, no observed wrong output today; protection absent = prospective-benefit, regular occurrence (every planning step), localized blast radius = minor. Risk medium: two files, planning+runner, additive keyword, fail-closed behaviour breaks fixture callers, tests exist but must extend (test_citation_resolution.py drives resolve only, no wiring case). Cost m: >3 touchpoints, tests extended not rewritten. Priority normal: impact indirect/prospective, effort small, risk medium, no blocked workflow. Not a performance claim, backlog override not applied. Not checked: test_planning.py, test_define_done_surface.py bodies; no test executed.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of patch; no persisted schema, no config change (design \u00a7Interfaces); revert restores inert gate only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "citation gate active in production planning; bad citations refused before store"
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/runner.py:376; src/sofa/runner.py:726",
+          "check": "Read runner call sites to confirm tree snapshot binding through the with snapshot block at runner.py:713",
+          "expected": "Both production callers pass the snapshot as tree; new gate armed in both sites",
+          "id": "C10-source-callers",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/runner.py:713",
+          "check": "planned guard injected before tests are protected; runner step run with snapshot() mocked to a fixture tree; transport reply cites src/absent.py:1",
+          "expected": "tool-message body carries the refusal, then re-ask; item not advanced to store",
+          "id": "C5-runner-binding",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git show 0403d9c src/sofa/citations.py",
+          "check": "git diff origin/HEAD -- src/sofa/citations.py",
+          "expected": "No change to citations.py; resolve() contract untouched",
+          "id": "C11-scanner-unchanged",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:338-345",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full suite green, no new diagnostic",
+          "id": "C8-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-mmei4pwrxkir22ea",
+          "parent-child"
+        ],
+        [
+          "sofa-149376b75bc2f7eb9c27fd8a39b1671c",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py",
+        "tests/sofa/test_runner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "26d046dd7f0f47a9a534115acc340c94",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Read runner call sites to confirm tree snapshot binding through the with snapshot block at runner.py:713 -> Both production callers pass the snapshot as tree; new gate armed in both sites\nplanned guard injected before tests are protected; runner step run with snapshot() mocked to a fixture tree; transport reply cites src/absent.py:1 -> tool-message body carries the refusal, then re-ask; item not advanced to store\ngit diff origin/HEAD -- src/sofa/citations.py -> No change to citations.py; resolve() contract untouched\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full suite green, no new diagnostic",
+  "master_sha256": "6dc4a3cc6b278ecf4c623754613ba8ae32d43d67bfc37de1fbf0dd394edbd100"
+}

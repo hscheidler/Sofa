@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from diwan import Refused
-from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable
+from sofa.planning import assessment, checked_output, criteria, plan, plannable
 from sofa.profile import load_profile
 
 
@@ -131,25 +131,30 @@ class PlanningRules(unittest.TestCase):
         ordinary = answer_schema({"step": "classify", "policy": ranks})["properties"]["assessment"]
         self.assertGreater(len(ordinary["properties"]["impact"]["enum"]), 1)
 
-    def test_an_unreproducible_defect_always_gets_a_follow_up_diagnostic(self):
-        pin = {"policy": self.policy}
-        m = {"reproduction": {"diagnostic_gaps": ["no log field names the routed provider"], "diagnostics": []},
-             "diagnostics": []}
-        tasks = diagnostic_fallback(m, pin, [])
-        self.assertEqual(len(tasks), 1)
-        self.assertEqual(tasks[0]["gap"], "no log field names the routed provider")
-        self.assertEqual(criteria(tasks[0]["criteria"]).keys(), {"c1-observable"})
-        a = assessment(pin["policy"], "operations", tasks[0]["assessment"])
-        self.assertEqual((a["disposition"], a["impact"], a["priority"]), ("assessed", "indirect", "normal"))
-        # A gap the model already proposed is not duplicated.
-        self.assertEqual(diagnostic_fallback(m, pin, [{"gap": "no log field names the routed provider"}]), [])
-        # No recorded gap still leaves one task: an unreproducible item may not close empty-handed.
-        bare = {"reproduction": {"reason": "the new test passes"}, "diagnostics": []}
-        self.assertEqual(len(diagnostic_fallback(bare, pin, [])), 1)
-        self.assertTrue(bare["reproduction"]["diagnostic_gaps"])
-        # The limit is respected across runs and model proposals.
-        self.assertEqual(diagnostic_fallback(m, {"policy": dict(self.policy, diagnostic_limit=1)},
-                                             [{"gap": "uncovered"}]), [])
+    def test_an_unreproducible_defect_records_diagnostic_gaps_without_forcing_tasks(self):
+        # A diagnostic gap is a file-memory observation unless an obvious cheap fix was explicitly proposed;
+        # an unreproducible item may close with zero operations tasks.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "diagnostic-coverage",
+                                          "reproduction": {"diagnostic_gaps": ["no provider field in logs"],
+                                                           "reason": "the new test passes"}}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
+                   "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch.object(planning, "child_task") as create, patch("sofa.decisions.release_task"):
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"tasks": []})
+            self.assertEqual(create.call_count, 0)
+            self.assertEqual(item["metadata"]["sofa"]["diagnostics"], [])
+            store.memory_put.assert_called_once()
+            key, note = store.memory_put.call_args.args
+            self.assertTrue(key.startswith("source-file--"))
+            self.assertIn("no provider field in logs", note)
+            store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
     def test_the_answer_schema_declares_the_new_planning_step_keys(self):
         from sofa.runner import answer_schema
@@ -164,7 +169,7 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual({"decision", "evidence"}, set(blame) & {"decision", "evidence"})
 
     @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
-    def test_an_unreproducible_item_closes_with_a_fallback_diagnostic(self):
+    def test_an_unreproducible_item_closes_without_forcing_a_diagnostic_task(self):
         from sofa import planning
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / ".sofa").mkdir()
@@ -173,19 +178,38 @@ class PlanningRules(unittest.TestCase):
                                           "reproduction": {"diagnostic_gaps": ["no provider field"],
                                                            "reason": "the new test passes"}}}}
             store = Mock(workspace=Path(tmp))
-            store.issue.side_effect = lambda iid: (item if iid == "sofa-x"
-                                                   else {"metadata": {"sofa": {"origin_run": "run-1"}}})
+            store.issue.return_value = item
             pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
                    "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
                    "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
-            with patch.object(planning, "child_task", return_value="diag-1") as create, \
-                    patch("sofa.decisions.release_task"):
+            with patch.object(planning, "child_task") as create, patch("sofa.decisions.release_task"):
                 planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"tasks": []})
-            self.assertEqual(create.call_count, 1)
-            m = item["metadata"]["sofa"]
-            self.assertEqual(m["diagnostics"], ["diag-1"])
+            self.assertEqual(create.call_count, 0)
+            self.assertEqual(item["metadata"]["sofa"]["diagnostics"], [])
+            store.memory_put.assert_called_once()
             # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
             store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_class_other_closes_with_its_classification_reason_not_dedupe_evidence(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "dedupe", "work_class": "other", "disposition": "assessed",
+                                          "evidence": "metadata edit of a closed task, not code behavior"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "dedupe", "queue": "internal-issues", "next": "closed",
+                   "process": "internal-intake", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {"other": "closed-with-reason"}, "entry_steps": {}}}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                             {"decision": "unique", "evidence": "Candidates checked: sofa-a, sofa-b", "compared": ["a"]})
+            store.close.assert_called_once()
+            reason = store.close.call_args.args[1]
+            self.assertTrue(reason.startswith("Other work class: "), reason)
+            self.assertIn("metadata edit of a closed task", reason)
+            self.assertNotIn("Candidates checked", reason)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
@@ -223,6 +247,31 @@ class PlanningRules(unittest.TestCase):
         item = {"metadata": {"sofa": {"reproduction": {"diagnostic_gaps": []}, "diagnostics": []}}}
         out = checked_output(pin, item, {}, {})
         self.assertEqual(out["tasks"], [])
+
+    def test_an_assess_finding_result_is_accepted_and_preserves_fields(self):
+        # An imported-ktlo item starts at assess-finding: the planner must accept that planning step instead of
+        # refusing it as unknown, and keep the finding-record contract fields for the classify-indirect step.
+        pin = {"step": "assess-finding", "policy": self.policy}
+        raw = {"impact": "indirect", "likelihood": "rare", "evidence_strength": "confirmed-by-check",
+               "source-trust": "confirmed-in-code", "disposition": "assessed",
+               "check": {"command": "grep legacy_signature src", "where": "project suite"},
+               "risk": {"impact": "indirect", "likelihood": "rare"}}
+        out = checked_output(pin, {"metadata": {"sofa": {}}}, dict(raw), {})
+        self.assertEqual(out["impact"], "indirect")
+        self.assertEqual(out["evidence-strength"], "confirmed-by-check")
+        self.assertEqual(out["source-trust"], "confirmed-in-code")
+        self.assertEqual(out["check"], "command: grep legacy_signature src\nwhere: project suite")
+        self.assertEqual(out["risk"], "impact: indirect\nlikelihood: rare")
+        with self.assertRaisesRegex(Refused, "finding check"):
+            checked_output(pin, {"metadata": {"sofa": {}}},
+                           {k: v for k, v in raw.items() if k != "check"}, {})
+
+    def test_the_assess_finding_answer_schema_requires_the_finding_fields(self):
+        from sofa.runner import answer_schema
+        schema = answer_schema({"step": "assess-finding", "policy": {"ranks": {}}})
+        required = set(schema["required"])
+        self.assertGreaterEqual(required, {"impact", "likelihood", "evidence-strength", "source-trust",
+                                           "disposition", "check", "risk"})
 
     def test_every_model_step_has_a_contract(self):
         from sofa.delivery import DELIVERY_CONTRACTS
@@ -302,6 +351,44 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual(out["assessment"]["priority"], "high")
         self.assertNotIn("priority", out)          # the flattened keys are lifted off the root
         self.assertNotIn("impact", out)
+
+    def test_child_task_keeps_criteria_on_the_work_order_without_acceptance_chores(self):
+        # A task is one complete work order. Acceptance criteria stay in its done_criteria metadata instead of
+        # being duplicated into tracker chores and validates links.
+        from sofa.storage import Store
+        from sofa.planning import child_task, edges
+        with tempfile.TemporaryDirectory() as workspace:
+            store = Store(workspace)
+            criterion = {"id": "c1", "kind": "executable", "check": "run the sensor",
+                         "expected": "exit 0", "artifact": "tests/x.py"}
+            assessment = dict(self.base, priority="normal")
+            parent = store.create(
+                title="Parent work item", issue_type="chore",
+                metadata={"sofa": {"source": {"revision": "base-rev"},
+                                   "work_class": "defect", "assessment": assessment}})
+            pin = {"version": "v1", "policy": {"ranks": {"priority": {"normal": 2}}}}
+            t = {"key": "work", "title": "Complete work order", "description": "Implement it end to end",
+                 "criteria": ["c1"], "touchpoints": ["src/sofa/planning.py"], "depends_on": []}
+            tid = child_task(store, parent, "run-1", pin, t, criteria([criterion]), assessment,
+                             diagnostic=False)
+            records = store.list()
+            self.assertEqual([r["id"] for r in records
+                              if (r.get("external_ref") or "").startswith("sofa:criterion:")
+                              or str(r.get("title") or "").startswith("Acceptance:")], [])
+            task = store.issue(tid)
+            self.assertEqual(task["metadata"]["sofa"]["done_criteria"], [criterion])
+            links = edges(store, tid)
+            self.assertIn((parent["id"], "parent-child"), links)
+            self.assertFalse([k for _, k in links if k == "validates"])
+
+            # The task is valid without linked sensor chores: its criteria come straight from the issue definition.
+            store.update(parent["id"], metadata={"sofa": {
+                "source": {"revision": "base-rev"}, "work_class": "defect", "assessment": assessment,
+                "planned_tasks": [tid], "plan": [t], "done_criteria": [criterion]}})
+            m = dict(task["metadata"]["sofa"], released_by="run-1", approval_required=False)
+            store.update(tid, metadata={"sofa": m})
+            task = {**store.issue(tid), "issue_type": "task"}
+            validate_task(store, task)
 
     def test_refuse_unsupported_reproduction_unbounded_diagnostics_and_incomplete_plan(self):
         item = {"metadata": {"sofa": {}}}
