@@ -346,6 +346,25 @@ class DifferentialGuardProofTests(unittest.TestCase):
         self.assertEqual(proofs[0]["proof"], "weak")
         self.assertIn("not on the guard's own case", proofs[0]["detail"])
 
+    def test_weak_detail_says_check_the_guard_reaches_its_assertion(self):
+        m = self.state({"case": "tests.test_guard.GuardTests.test_always_green",
+                        "path": "tests/test_guard.py"})
+        proofs = self.w.prove_guards(self.repo, m)
+        self.assertEqual(proofs[0]["proof"], "weak")
+        self.assertIn("not on the guard's own case", proofs[0]["detail"])
+        self.assertIn("check the guard reaches its assertion", proofs[0]["detail"])
+        self.assertIn("the guard test itself may be broken", proofs[0]["detail"])
+
+    def test_green_on_revert_detail_stays_distinct_from_weak_guidance(self):
+        m = self.state({"case": "tests.test_guard.GuardTests.test_always_green",
+                        "path": "tests/test_guard.py"})
+        with mock.patch("sofa.checks.run",
+                        return_value={"passed": True, "checks": [{"name": "unit-tests"}]}):
+            proofs = self.w.prove_guards(self.repo, m)
+        self.assertEqual(proofs[0]["proof"], "fail")
+        self.assertIn("stayed green with the implementation reverted", proofs[0]["detail"])
+        self.assertNotIn("check the guard reaches its assertion", proofs[0]["detail"])
+
 
 class GuardOnlyRoutingTests(unittest.TestCase):
     def _worker(self):

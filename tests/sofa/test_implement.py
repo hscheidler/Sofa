@@ -310,6 +310,20 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertTrue(record["head_excerpt"].startswith("1: "))
         self.assertIn("def prove_guard", record["head_excerpt"])
 
+    def test_prove_guard_without_diff_or_mutation_names_wrong_change_repair(self):
+        # C5: with no boundary diff and no mutation, the refusal must still name the
+        # repair input: declare wrong_change for the criterion; the mutation fallback
+        # wording is gone.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        guard = {"criterion": "C5", "case": "tests.t.Guard.test_probe"}
+        proof = w.prove_guard(".", guard, w.p["project_checks"]["sofa"]["commands"])
+        self.assertEqual(proof["proof"], "fail")
+        self.assertIn("declare wrong_change for the criterion", proof["detail"])
+        self.assertIn("differential proof needs an implementation diff to revert",
+                      proof["detail"])
+        self.assertNotIn("{path,old,new} mutation fallback", proof["detail"])
 
     def test_a_stale_guard_stays_visible_on_the_production_two_arg_call(self):
         # advance() calls prove_guards(tree, m) with no list. A rejected record must not vanish there: the
