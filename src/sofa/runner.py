@@ -780,7 +780,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             raise Refused("insufficient host capacity; work remains queued")
     candidates = []
     for item in ready:
-        meta = item["metadata"]["sofa"]
+        meta = (item.get("metadata") or {}).get("sofa")
+        if not isinstance(meta, dict):
+            raise Refused("invalid trusted intake record: " + item["id"])
         source = meta.get("source") if isinstance(meta.get("source"), dict) else {}
         if owned and (item["status"] != "in_progress" or item.get("assignee") != owned[1]
                       or "sofa:q-" + queue not in item["labels"]):

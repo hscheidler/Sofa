@@ -1343,6 +1343,29 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "iteration limit"):
             self.ledger.begin_request(run, PRIMARY, 12, 8)
 
+    def test_dispatch_refuses_a_record_without_metadata_sofa_by_name(self):
+        from unittest.mock import Mock
+
+        from sofa.runner import dispatch
+
+        route = {"model": "fixture:free", "provider": "fixture", "input_usd_per_token": 0,
+                 "output_usd_per_token": 0, "max_input_tokens": 1000, "max_output_tokens": 1000}
+        bundle = {"step": "separate-defects", "process": "internal-intake", "queue": "internal-issues",
+                  "next": None, "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                  "tokens": 1000, "iterations": 1, "allowance": 1, "source_path": "internal",
+                  "reserve_usd": 0, "routes": [route], "timeout": 60, "policy": {},
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0,
+                                      workspace_bytes=0, min_free_disk_bytes=0)}
+        row = {"id": "intake-item", "status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Pull intake", "description": "body", "labels": ["sofa:q-internal-issues"],
+               "metadata": {}}
+        with patch("sofa.runner.subprocess.check_output",
+                   return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'):
+            with self.assertRaisesRegex(Refused, "invalid trusted intake record: intake-item"):
+                dispatch(self.ledger, FakeStore(row), Mock(), Mock(), bundle, routes=[route],
+                         output_cap=1000, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=lambda **kwargs: "", owned=("intake-item", PROJECT_ACTOR))
+
     def test_the_planning_contract_is_surfaced_for_a_reask(self):
         # A reply with the right JSON shape but a nested slip the step contract rejects (an empty design) must
         # come back as a ValueError so the research loop re-asks it, not as a hard failure of the step.
