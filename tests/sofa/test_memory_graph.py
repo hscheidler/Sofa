@@ -16,7 +16,16 @@ ROOT = Path(__file__).resolve().parents[2]
 MEMORY = ROOT / ".sofa" / "memory"
 # The nodes the general task instructions point an agent at; the roots of the graph.
 ENTRY = frozenset({"architecture", "project", "process", "inventory"})
+# File-memory observation notes are leaf records keyed by source path and consumed by the scanner
+# (src/sofa/improvements.py); they are read by key, not navigation nodes of this graph.
+LEAF_PREFIX = "source-file--"
 FRONT = "---"
+
+
+def unreachable(found):
+    inbound = {link for front in found.values() for link in (front.get("links") or [])}
+    return sorted(key for key in found
+                  if key not in inbound and key not in ENTRY and not key.startswith(LEAF_PREFIX))
 
 
 def notes():
@@ -49,10 +58,14 @@ class MemoryGraphTests(unittest.TestCase):
         self.assertEqual(sorted(ENTRY - set(found)), [], "missing memory entry node(s)")
 
     def test_no_note_is_unreachable(self):
-        found = notes()
-        inbound = {link for front in found.values() for link in (front.get("links") or [])}
-        orphans = sorted(key for key in found if key not in inbound and key not in ENTRY)
+        orphans = unreachable(notes())
         self.assertEqual(orphans, [], "unreachable memory notes (no inbound link): " + ", ".join(orphans))
+
+    def test_file_memory_leaf_notes_are_not_navigation_orphans(self):
+        self.assertEqual(unreachable({"architecture": {"links": []},
+                                      "source-file--src_a.py": {"links": []}}), [])
+        self.assertEqual(unreachable({"architecture": {"links": []},
+                                      "unlinked-navigation": {"links": []}}), ["unlinked-navigation"])
 
 
 if __name__ == "__main__":

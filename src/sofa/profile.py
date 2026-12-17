@@ -397,7 +397,7 @@ def validate_profile(p, voc):
             gate["on_denial"] == "park-with-reason" and gate["release_worker_while_waiting"] is True,
             "unsafe manual gate policy")
     for q in p["queues"]:
-        require(q["name"] in consumers or q.get("consumer") == "operator",
+        require(q["name"] in consumers or q.get("consumer") in ("operator", "scheduled-review"),
                 f"queue has no consumer: {q['name']}")
         require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
 
@@ -470,6 +470,25 @@ def validate_profile(p, voc):
         require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
         if "signals" in step:
             signal_outcomes(name, step["signals"])
+    # `approval_gates` is optional and belongs to a profile that extends a base. `spec` extends
+    # `sofa` (its merged `base` key says so) and must name both gates; a base-less profile (`mvp`,
+    # `sofa`) must not carry the key at all. Each gate must be a declared step of a declared graph.
+    # Kept last in the function so every earlier rule still reports its own message first.
+    if "approval_gates" in p:
+        gates = p["approval_gates"]
+        require(isinstance(gates, list) and gates
+                and all(isinstance(g, str) and g for g in gates),
+                "invalid approval_gates")
+        require(len(set(gates)) == len(gates), "duplicate approval gate")
+        declared = {s.strip() for proc in p["processes"] for s in proc["graph"].split("->")}
+        require(set(gates) <= set(steps) and set(gates) <= declared,
+                "approval gate names an undeclared step")
+    if p.get("base") == "sofa":
+        require("approval_gates" in p
+                and {"design", "incremental-design"} <= set(p["approval_gates"]),
+                "spec profile requires design and incremental-design approval gates")
+    else:
+        require("approval_gates" not in p, "profile without a base does not declare approval_gates")
 
 
 def resource(root, name):
@@ -542,6 +561,37 @@ def profile_name(template):
     return name
 
 
+def merge_overlay(p, overlay):
+    """Merge a spec overlay into its loaded base, before `validate_profile` runs.
+
+    The merge indexes the base structure, so a corrupted base (a process entry without a name or
+    graph, or no `steps` mapping) is refused by name here instead of escaping as a bare
+    `KeyError`/`TypeError` from a comprehension: every other malformed-config path in this module
+    raises this module's `ValueError`. The overlay's own shape is refused the same way, so a
+    malformed overlay cannot half-merge and report its fault far from the file that caused it.
+    """
+    require(isinstance(overlay, dict), "spec profile overlay must be a mapping")
+    require(isinstance(p, dict) and isinstance(p.get("processes"), list)
+            and p["processes"]
+            and isinstance(p.get("steps"), dict)
+            and all(isinstance(proc, dict) and isinstance(proc.get("name"), str) and proc["name"]
+                    and isinstance(proc.get("graph"), str) for proc in p["processes"]),
+            "spec base profile is malformed")
+    changes = overlay.get("processes", [])
+    require(isinstance(changes, list), "spec profile processes must be a list")
+    require(isinstance(overlay.get("steps"), dict), "spec profile steps must be a mapping")
+    for key, value in overlay.items():
+        if key not in ("processes", "steps"):
+            p[key] = value
+    by_name = {proc["name"]: proc for proc in p["processes"]}
+    for change in changes:
+        require(isinstance(change, dict) and change.get("name") in by_name,
+                "spec profile names an unknown process")
+        by_name[change["name"]].update({k: v for k, v in change.items() if k != "name"})
+    p["steps"].update(overlay["steps"])
+    return p
+
+
 def load_profile(root=ROOT, name="mvp"):
     """Load and validate the process profile `process.<name>.yaml`. `mvp` is the Chufu
     experiment; `sofa` is the Sofa-native self-hosting process."""
@@ -554,7 +604,19 @@ def load_profile(root=ROOT, name="mvp"):
         return data
 
     config = root / "Project Configuration"
+    overlay: dict = {}
+    if name == "spec":
+        # `spec` has no base file of its own: it extends `process.sofa.yaml`, so the sofa file is
+        # read under its own name and the overlay merged into it below, before validation. The
+        # overlay's `base` key is merged too, so validation can tell an extending profile from a
+        # base-less one (`mvp`, `sofa`) without the caller passing a second name.
+        name = "sofa"
+        overlay = load_yaml(read(config / "process.spec.yaml"))
+        require(isinstance(overlay, dict) and overlay.get("base") == "sofa",
+                "spec profile must extend sofa")
     p = load_yaml(read(config / ("process." + name + ".yaml")))
+    if overlay:
+        p = merge_overlay(p, overlay)
     voc = {}
     for name in ("estimate-bands", "risk", "severity", "priority"):
         v = load_yaml(read(config / (name + ".yaml")))

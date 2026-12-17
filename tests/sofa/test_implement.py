@@ -1,4 +1,5 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import ast
 import re
 import shutil
 import subprocess
@@ -9,7 +10,8 @@ from pathlib import Path
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
+                            validate_model_output, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
@@ -44,7 +46,9 @@ def task(next_step="worktree", labels=None):
 class EditTests(unittest.TestCase):
     def test_safe_path_rejects_traversal_and_absolute(self):
         self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
-        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+        self.assertEqual(safe_path(".sofa/memory/note.md"), ".sofa/memory/note.md")
+        self.assertEqual(safe_path(".github/workflows/ci.yml"), ".github/workflows/ci.yml")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
 
@@ -96,6 +100,23 @@ class EditTests(unittest.TestCase):
                     [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
             with self.assertRaises(Refused):
                 guard_edits(bad)
+        # Guards-mode protection (commit_edits guards=True) refuses an edit that touches an existing src path
+        # even when the task declares that path a touchpoint: protection may only add new tests (delivery.py).
+        from sofa.delivery import commit_edits
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=str(tree), check=True, capture_output=True)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "delivery.py").write_text("KEEP = 1\n", encoding="utf-8")
+            for args in (["add", "-A"],
+                         ["-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "base"]):
+                subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tree), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            with self.assertRaises(Refused):
+                commit_edits(tree, head, [{"path": "src/sofa/delivery.py", "old": "KEEP = 1", "new": "KEEP = 2"}],
+                             ["src/sofa/delivery.py"], guards=True)
 
 
 class GuardPendingTests(unittest.TestCase):
@@ -257,10 +278,9 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
         self.assertEqual(rejected[0]["reason"], "stale-old")
 
-    def test_stale_mutation_old_is_rejected_before_worktree(self):
-        # C1: a guard whose mutation.old is absent from the tree is rejected before any worktree is created
-        # and before any check runs. The record carries proof='rejected', reason='stale-old', the mutation's
-        # path and a head_excerpt hint; it reaches the caller's rejected list and stays out of the proofs.
+    def test_stale_mutation_without_implementation_diff_is_rejected_without_worktree(self):
+        # With no protection diff to fall back to, a stale preimage still reaches the caller's rejected list
+        # without creating a worktree; this is a proof refusal, not a declare-time correction loop.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
@@ -937,6 +957,9 @@ class StepTests(unittest.TestCase):
             self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
             spaced = {"Project Configuration/process.sofa.yaml"}
             self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
+            directory = {".sofa/memory", ".sofa/memory/conventions.md"}
+            self.assertTrue(edit_in_scope(".sofa/memory/build-and-check-commands.md", directory, tree))
+            self.assertFalse(edit_in_scope(".sofa/other.md", directory, tree))
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
@@ -956,9 +979,10 @@ class StepTests(unittest.TestCase):
         self.assertIn("sofa:next-related-tasks", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["add"])
         out = task("review-prepare", ["sofa:q-" + QUEUE, "sofa:next-review-prepare"])
-        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "adversarial-review")
+        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "risk-audit")
         args = store.calls[-1]
         self.assertIn("sofa:q-pull-request", args["add"])
+        self.assertIn("sofa:next-risk-audit", args["add"])
         self.assertTrue(args["remove"])
 
     def test_project_parks_on_a_failed_correction(self):
@@ -1060,9 +1084,10 @@ class DeliveryResultTests(unittest.TestCase):
         self.assertEqual(out["handover"]["next"], "none")
         self.assertEqual(out["retrospective"]["cheaper"], "unsure")
 
-    def test_planning_reply_still_requires_a_handover(self):
-        with self.assertRaises(ValueError):
-            result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+    def test_planning_reply_normalizes_a_missing_handover(self):
+        out = result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+        self.assertEqual(out["handover"]["next"], "none")
+        self.assertEqual(out["retrospective"]["cheaper"], "unsure")
 
 
 def reproduce_task():
@@ -1439,18 +1464,19 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         message = m["impl"]["last_correction"] or ""
         self.assertIn("C2", message)                        # the missing criterion is named
-        # The park half: with the correction budget spent, correct() cannot return protect-tests, so the
-        # branch parks with the same missing-criterion text instead of looping.
+        # A repeated no-progress guard state opens a human gate and preserves work instead of parking
+        # in failed-work or charging the candidate correction budget.
         m["impl"]["corrections"] = w.correction_limit(m)
-        w.request_referee = lambda task_, m_, request: False
-        self.assertIsNone(w.apply_model_step(t, m, "verify-done", out, None))
-        self.assertIn("C2", m["park_reason"])
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
+        self.assertEqual(m["decision"]["state"], "waiting")
 
 
 class BookTokensTests(unittest.TestCase):
     """c4-implement-books-tokens: one Worker.model_turn logs implement.request input_bound
-    as the raw byte sum and books the ledger request in tokens — max_input must equal
-    token_estimate(input_bound) and stay at most input_bound // 2. The pinned call is
+    as the raw byte sum and books the ledger request in tokens - max_input must equal
+    token_estimate(input_bound) and stay below input_bound. The pinned call is
     Worker.model_turn's `self.ledger.begin_request(run, route, token_estimate(bound), cap)`."""
 
     def test_worker_turn_logs_raw_bytes_and_books_tokens(self):
@@ -1458,7 +1484,7 @@ class BookTokensTests(unittest.TestCase):
         from unittest import mock
 
         import sofa.implement as impl
-        from diwan import token_estimate
+        from sofa.gateway import token_estimate
         w = worker()
         w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
         recorded, logged = {}, []
@@ -1510,21 +1536,26 @@ class BookTokensTests(unittest.TestCase):
         self.assertEqual(fields["input_bound"], raw)              # the log keeps raw bytes
         booked = recorded["max_input"]                            # what begin_request was handed
         self.assertEqual(booked, token_estimate(fields["input_bound"]))
-        self.assertLessEqual(booked, fields["input_bound"] // 2)  # tokens, not the raw byte sum
+        self.assertLess(booked, fields["input_bound"])            # tokens, not the raw byte sum
 
     def test_token_estimate_refuses_a_negative_or_non_int_byte_count(self):
         # The named refusal is pinned by its exact message, per the project convention: a future caller
         # misuse surfaces the same text instead of a drifted one.
-        from diwan import token_estimate
+        from sofa.gateway import token_estimate
+        import diwan
+        import sofa.implement as impl
+        self.assertIs(impl.token_estimate, token_estimate)
+        self.assertFalse(hasattr(diwan, "token_estimate"))
         for bad in (-1, 1.5, "12", True, None):
             with self.subTest(bad=bad):
                 with self.assertRaises(Refused) as caught:
                     token_estimate(bad)
                 self.assertEqual(str(caught.exception),
                                  "token estimate needs a non-negative byte count")
-        self.assertEqual(token_estimate(0), 1)   # never zero tokens for an empty prompt
-        self.assertEqual(token_estimate(4), 1)
-        self.assertEqual(token_estimate(5), 2)
+        self.assertEqual(token_estimate(0), 0)
+        self.assertEqual(token_estimate(3), 2)
+        self.assertEqual(token_estimate(4), 2)
+        self.assertEqual(token_estimate(5), 3)
 
 
 class CheckBuildGuardGateTests(unittest.TestCase):
@@ -1710,21 +1741,20 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         (tree / "src" / "sofa" / "implement.py").write_text(body, encoding="utf-8")
         return tree
 
-    def test_a_zero_occurrence_preimage_is_refused_with_the_head_excerpt(self):
+    def test_a_zero_occurrence_preimage_falls_back_to_differential_proof(self):
         tree = self._tree()
         t, m, out = self._case("STALE PREIMAGE")
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        message = m["impl"]["last_correction"]
-        self.assertIn("occurs 0 time(s)", message)
-        self.assertIn("2:     return 1", message)      # the next turn copies the head lines verbatim
-        self.assertNotIn("guards", m["impl"])           # the stale guard was never stored
+        m.setdefault("impl", {})["last_correction"] = "guard proof failed: A9"
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertIsNone(m["impl"].get("last_correction"))
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
 
-    def test_an_ambiguous_preimage_is_refused(self):
+    def test_an_ambiguous_preimage_falls_back_to_differential_proof(self):
         tree = self._tree("x = 1\nx = 1\n")
         t, m, out = self._case("x = 1")
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        self.assertIn("occurs 2 time(s)", m["impl"]["last_correction"])
-        self.assertNotIn("guards", m["impl"])
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertIsNone(m["impl"].get("last_correction"))
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
 
     def test_an_exactly_once_preimage_is_accepted(self):
         tree = self._tree()
@@ -1738,18 +1768,15 @@ class DeclareTimeFreshnessTests(unittest.TestCase):
         t, m, out = self._case("anything", path="src/sofa/new_module.py")
         self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
 
-    def test_the_refusal_names_every_stale_case_inside_the_correction_bound(self):
+    def test_every_stale_mutation_declaration_falls_back_without_a_correction_loop(self):
         tree = self._tree("x = 1\n")
         t, m, out = self._case("STALE PREIMAGE")
-        out["guards"] = [dict(out["guards"][0], case="tests.sofa.test_implement.Guard.test_%02d" % i,
+        out["guards"] = [dict(out["guards"][0],
                               mutation={"path": "src/sofa/implement.py", "old": "STALE %d" % i, "new": "x"})
-                         for i in range(6)]
-        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
-        message = m["impl"]["last_correction"]
-        self.assertLessEqual(len(message), 1500)
-        self.assertIn("test_00", message)
-        self.assertIn("and 4 more stale guard(s)", message)
-        self.assertIn("test_05", message)               # the tail still names what to re-declare
+                         for i in range(1)]
+        self.assertEqual(self._worker().apply_model_step(t, m, "protect-tests", out, tree), "implement")
+        self.assertEqual([g["case"] for g in m["impl"]["guards"]], [self.CASE])
+        self.assertIsNone(m["impl"].get("last_correction"))
 
 
 class StaleGuardMessageTests(unittest.TestCase):
@@ -1916,6 +1943,155 @@ class PushAndOpenArgvTests(unittest.TestCase):
                                     "ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
         self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+
+
+class WorkerConstructionTests(unittest.TestCase):
+    """The constructor keeps the step path strict and defaults only the step log."""
+
+    def test_a_missing_step_path_fails_and_the_log_defaults(self):
+        # The protected stamp sensor builds a Worker with ten arguments and an explicit step path ("x"),
+        # so no falsy-path branch is needed. Pin the strict path: a forgotten step path must fail at
+        # construction, never redirect step artifacts to the working directory. The defaulted log is the
+        # one relaxation a partial construction needs, and it is a no-op writer.
+        with self.assertRaises(TypeError):
+            Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", None)
+        partial = Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "x")
+        self.assertEqual(partial.path, Path("x"))
+        self.assertIsNone(partial.log("implement.request", run="run-1"))
+        self.assertEqual(Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "step.jsonl").path,
+                         Path("step.jsonl"))
+
+
+class BroadCatchSiteTests(unittest.TestCase):
+    """Review finding 17da7123: a broad catch is allowed only at the sites the module already carries.
+
+    ``tests/sofa/test_implement_git_catch_pin.py`` matches a caught type by its normalized text, so its
+    ``Exception`` entry cannot tell the module's existing broad handlers from a new one placed around a
+    Worker.git call. This pin closes that from the caller side: every broad handler is enumerated with the
+    scope that carries it, so a caller catch widened to ``except Exception:`` lands at a new site and fails
+    here until a maintainer adds that site deliberately.
+    """
+
+    # One entry per broad handler at head, sorted, so a removed handler is a deliberate edit too.
+    SITES = ["Worker.context -> Exception",
+             "Worker.finalize -> Exception",
+             "Worker.model_turn -> Exception",
+             "Worker.model_turn -> Exception",
+             "Worker.project_memory -> Exception",
+             "Worker.store_metadata -> Exception"]
+
+    @staticmethod
+    def broad_handlers(source):
+        """(scope path, caught type) for every handler that catches Exception, BaseException or nothing."""
+        found = []
+
+        def walk(node, path):
+            for child in ast.iter_child_nodes(node):
+                here = (path + [child.name]
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else path)
+                if isinstance(child, ast.ExceptHandler):
+                    caught = "bare" if child.type is None else " ".join(ast.unparse(child.type).split())
+                    if child.type is None or "Exception" in caught:
+                        found.append(".".join(here) + " -> " + caught)
+                walk(child, here)
+
+        walk(ast.parse(source), [])
+        return found
+
+    def test_a_broad_catch_stays_at_the_enumerated_sites(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        self.assertEqual(sorted(self.broad_handlers(source)), self.SITES,
+                         "a broad catch appeared or moved: an Exception-form caller catch would swallow the "
+                         "Refused channel exactly as a raw OSError catch would")
+
+    def test_no_broad_catch_wraps_a_git_call(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Try):
+                body = " ".join(ast.unparse(part) for part in node.body)
+                broad = [h for h in node.handlers
+                         if h.type is None or "Exception" in " ".join(ast.unparse(h.type).split())]
+                if broad and ".git(" in body:
+                    self.fail("a broad catch wraps a git call: Worker.git turns a spawn failure into Refused, "
+                              "so the refusal channel must be caught as Refused")
+
+
+class GitCatchPinSensingTests(unittest.TestCase):
+    """Review finding e5a1c3d7: the AST pin's own red path is exercised, not only reasoned about."""
+
+    def test_an_alias_spelled_widened_catch_is_not_a_pinned_form(self):
+        # The line-scan predecessor was blind to a tuple wrapped across lines naming an alias. Drive the pin's
+        # own normalization over that spelling: the widened form must fall outside PINNED (so the pin fails on
+        # it) while the refusal channel itself stays accepted. Formatting-independent, so a tuple spelled
+        # differently by ast.unparse still proves the mechanism.
+        from tests.sofa.test_implement_git_catch_pin import PINNED, spelled
+        source = ("try:\n    pass\nexcept (Refused,\n        _SPAWN_ERRORS):\n    pass\n"
+                  "try:\n    pass\nexcept Refused:\n    pass\n")
+        handlers = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ExceptHandler)]
+        self.assertEqual(len(handlers), 2)
+        widened = [spelled(h) for h in handlers if "_SPAWN_ERRORS" in spelled(h)]
+        self.assertEqual(len(widened), 1)
+        self.assertNotIn(widened[0], PINNED,
+                         "the alias-spelled widened catch must fall outside the pin's allowlist")
+        self.assertIn("Refused", PINNED)
+
+
+class NoOpAcknowledgementTests(unittest.TestCase):
+    """Implement may advance without edits only with concrete file evidence for every done criterion."""
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        return tree
+
+    def test_valid_acknowledgement_advances_without_edits(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [], "criteria": [
+                {"id": "c1", "evidence": "src/x.py:1 already carries the change"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
+            self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_no_edit_without_evidence_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, self._tree(tmp)), "implement")
+            self.assertIn("no edits", m["impl"]["last_correction"])
+            self.assertNotIn("acknowledgement", m["impl"])
+
+    def test_acknowledgement_citing_missing_file_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/missing.py:1 satisfies it"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("no existing file", m["impl"]["last_correction"])
+
+    def test_acknowledgement_must_name_every_done_criterion(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}, {"id": "c2"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1 is enough"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("missing done criteria: c2", m["impl"]["last_correction"])
+
+    def test_model_output_validator_accepts_shaped_acknowledgement_and_rejects_bare_empty(self):
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        good = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1"}]}
+        self.assertIsNone(validate_model_output("implement", good, t, {}))
+        with self.assertRaises(ValueError):
+            validate_model_output("implement", {"edits": []}, t, {})
 
 
 if __name__ == "__main__":
