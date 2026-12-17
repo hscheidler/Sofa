@@ -1,11 +1,13 @@
 """Guards for the optional project argument (task sofa-9b3a28c8).
 
-Added by protect-tests before the change exists. The required-site pins were
-updated protection-owned by this step (task sofa-54b8ee63, criterion C4, per
-the runner instruction "protect-tests must extend them"): required sites keep
-[project] but print no default sentence; optional sites file/report/dashboard
-keep it. The file belongs to the protected set the implementing step may not
-edit. Each case names the done criterion it carries in its comment.
+Added by protect-tests before the change exists. The required-site pins are
+updated protection-owned by this protect-tests step (task sofa-54b8ee63,
+criterion C4) under this run's referee authorization (restore blob
+52a3f3a4, then re-apply the required-site pins): required sites keep
+[project] but print no default sentence; optional sites
+file/report/dashboard keep it. The file belongs to the protected set the
+implementing step may not edit. Each case names the done criterion it
+carries in its comment.
 """
 import io
 import os
