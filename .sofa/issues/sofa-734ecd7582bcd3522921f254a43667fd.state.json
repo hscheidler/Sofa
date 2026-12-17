@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-734ecd7582bcd3522921f254a43667fd",
-  "rev": 30,
+  "rev": 34,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c69d0cd2e4b111f914e05582",
+    "expires": 1797546420.5320122
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-734ecd7582bcd3522921f254a43667fd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T11:03:41Z",
+  "updated": "2026-12-17T21:29:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +77,7 @@
         "src/sofa/runner.py:624-628",
         "src/sofa/research.py:266"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "2e291ab502cd449cb7d72d53a0fe33ca",
       "approval_required": false,
       "impl": {
@@ -1224,7 +1228,6 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
         "corrections": 1,
-        "last_correction": "criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof",
         "guard_failure": "lint: F401 [*] `diwan.Refused` imported but unused | --> tests/sofa/test_impl_branch_carry_guard.py:13:19 | |",
         "referee_rounds": 1,
         "referee_history": [
@@ -1241,7 +1244,35 @@
         ],
         "implement_head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
         "test_inventory_revision": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter",
+            "path": null,
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to d5609de3ca71"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": null,
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to d5609de3ca71"
+          },
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
+            "path": null,
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to d5609de3ca71"
+          }
+        ],
         "guard_rejections": [],
         "guards": [
           {
@@ -1265,7 +1296,30 @@
             "wrong_change": "dispatch (src/sofa/runner.py:624-628) reverts to an inline data[\"title\"] + \"\\n\" + data[\"description\"] concat as second arg of referenced_branches, dropping the carried metadata.impl.branch, so a reconciliation item's snapshot fetches nothing; also catches refs computed unconditionally off the research flag.",
             "evidence": "Case registered in inventory at head (DispatchCarriedRefGuard). Head green: unit-tests 934/934 include it. Case pins the exact wired helper call via assertIn and forbids the inline concat via assertNotIn, so the differential proof (reverted runner.py:624-628 call site) fails both assertions. Companion case test_referenced_branch_text_without_impl_branch_carries_nothing carries the helper's 'when present' boundary: bare title+description without impl.branch, no crash on missing or non-dict impl, no whole-metadata leak."
           }
-        ]
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "src/sofa/research.py:266 `referenced_branches(checkout, text)` unchanged in head: same two params, origin-only filter, returns only refs/remotes/origin/sofa/task-* that exist. Guards live in tests/sofa/test_runner.py:113-157 (SnapshotBranchTests: named branch carried, local-only branch dropped). No edit touches research.py."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Head adds no new source text: runner.py helper + call site already present at head, so ruff/mypy/unit results are those of head. Checks cited from config/process/process.sofa.yaml:338-341 (lint, types, full unfiltered discover). Not re-executed here; verify-done owns the run."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "src/sofa/runner.py:662-668: refs = (referenced_branches(checkout, referenced_branch_text(data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else []). Named helper, not inline concat; refs stay [] when research false. Helper src/sofa/runner.py:515-524 appends only metadata.impl.branch (str(carried or \"\")), tolerates None/non-dict impl. Guard tests/sofa/test_runner.py DispatchCarriedRefGuard pins both facts."
+            }
+          ]
+        },
+        "guard_repair_seen": [
+          "6a3dbe93e5f666c5bbbd1fa7796cff073188a2348edf96fe0101cfb2dec082af"
+        ],
+        "last_correction": "guard proof failed: c4 (tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter, None): the guard stayed green with the implementation reverted to d5609de3ca71 | and 2 more line(s)"
       },
       "remediation": {
         "actions": [

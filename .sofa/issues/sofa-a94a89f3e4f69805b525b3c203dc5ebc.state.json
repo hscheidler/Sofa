@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a94a89f3e4f69805b525b3c203dc5ebc",
-  "rev": 21,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 30,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "83ff47197929078ce748ee40",
-    "expires": 1797545409.9715333
+    "token": "978223759ea4dbe36a5eeb06",
+    "expires": 1797547558.2143326
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a94a89f3e4f69805b525b3c203dc5ebc",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T21:10:09Z",
+  "updated": "2026-12-17T21:48:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,7 @@
         "src/sofa/runner.py:376",
         "src/sofa/runner.py:574"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "4ee1666e1ad04c49933b433276af036d",
       "approval_required": true,
       "decision": {
@@ -2352,12 +2352,12 @@
             "criterion": "c5",
             "path": "tests/sofa/test_runner.py",
             "case": "AccountingTests.test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer",
-            "wrong_change": "collapsed final block routes the separate-defects answer through checked_output (validate_step gate runner.py:376 dropped or flipped), so dispatch refuses the classification with 'missing text: design' instead of completing; symmetric wrong change: final block stops checking planning answers, so the identical reply on step 'design' completes instead of raising",
-            "evidence": "differential proof by runner: case green at head (dispatch completes, ledger state done, output design '' untouched) and must stay green after t1 reverts to base; mutation fast path below reds it at base",
+            "wrong_change": "Gate src/sofa/runner.py:376 dropped (`if False:`): collapsed final block stops checking planning answers \u2014 identical blank-design reply on step 'design' completes dispatch instead of raising ValueError 'missing text: design'. Symmetric flip (`if True:`): separate-defects classification routed through checked_output, intake completion fails.",
+            "evidence": "Case already in test_inventory at head 8020bad \u2014 referenced, not duplicated; edits empty. Prior round failed proof: no declared mutation and no implementation diff to revert. Mutation below reds the case deterministically (part-2 assertRaisesRegex misses once gate dropped). Runner differential proof also applies: case green at head 8020bad (2044/2044, lint+types green), red when reverted to protection base dfa52c4.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "    if bundle[\"step\"] != \"separate-defects\":",
-              "new": "    if bundle[\"step\"] != \"separate-defects\" or True:"
+              "new": "    if False:"
             }
           }
         ],
@@ -2366,7 +2366,7 @@
             {
               "id": "c5",
               "verdict": "satisfied",
-              "evidence": "tests/sofa/test_runner.py:1371 test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer present at head; asserts dispatch completes separate-defects with blank design untouched; src/sofa/runner.py:376 gate bundle['step'] != 'separate-defects' keeps category-only answer out of checked_output; src/sofa/runner.py:574 is the single final validate_step call; design branch asserts ValueError 'missing text: design' and run row not done"
+              "evidence": "tests/sofa/test_runner.py:1371-1443 test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer: separate-defects bundle completes (ledger state done, output['design'] == '' untouched), design bundle raises ValueError 'missing text: design'. Gate src/sofa/runner.py:376 keeps category-only answers out of checked_output. Final dispatch call src/sofa/runner.py:574."
             }
           ]
         },
@@ -2389,11 +2389,9 @@
           {
             "criterion": "c5",
             "case": "AccountingTests.test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer",
-            "path": "src/sofa/runner.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "8020bad6346144d07a807c93667a0617c5c287b8"
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
           }
         ],
         "guard_rejections": [],
@@ -2426,13 +2424,22 @@
           }
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "verify-done failed: c5 unverifiable: criterion bound check `PYTHONPATH=src python -m unittest tests.sofa.planning_conformance` (tests/sofa/planning_conformance.py:85 artifact) was not executed by runner: not in checks block, and module excluded from full suite (discover -p 'test_*.py'; suite 2044 = baseline 2043 + new guard case only, no planning_conformance entries in collected inventory). Guard evidence is real but not the bound check: guard case AccountingTests.test_dispatch_completes_a_separate_defects_answer_but_still_checks_a",
-          "resume": "protect-tests",
-          "paths": [],
-          "round": 1
-        }
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c5 unverifiable, work itself sound. Declared bound check `PYTHONPATH=src python -m unittest tests.sofa.planning_conformance` never executed: absent from checks block (lint, types, unit-tests only). Module tests/sofa/planning_conformance.py outside discovery pattern 'test_*.py'; suite 2044 = 2043 baseline + 1 new guard case, zero planning_conformance entries in inventory. Guard proof pass (mutation `if bundle[\"step\"] != \"separate-defects\" or True:` reds case at base dfa52c4f; head 8020bad green) demonstrates gate at src/sofa/runner.py:376 and :574 but is not the declared check. Root cause: verification relied on full suite + guard proof instead of running the criterion's own command, which is executable as written.",
+            "instruction": "Execute the declared c5 bound check `PYTHONPATH=src python -m unittest tests.sofa.planning_conformance`, record its command, exit status and output in the c5 verification record, then re-run verify-done without editing tests/sofa/test_runner.py, src/sofa/runner.py, or tests/sofa/planning_conformance.py.",
+            "allowed_paths": [],
+            "request": "verify-done failed: c5 unverifiable: criterion bound check `PYTHONPATH=src python -m unittest tests.sofa.planning_conformance` (tests/sofa/planning_conformance.py:85 artifact) was not executed by runner: not in checks block, and module excluded from full suite (discover -p 'test_*.py'; suite 2044 = baseline 2043 + new guard case only, no planning_conformance entries in collected inventory). Guard evidence is real but not the bound check: guard case AccountingTests.test_dispatch_completes_a_separate_defects_answer_but_still_checks_a",
+            "at": "2026-12-17T21:10:09Z"
+          }
+        ],
+        "corrections": 3,
+        "guard_repair_seen": [
+          "dcae90a3922c5b1cf52f4b7e691d5158f386dc5a6e8d3418a742ec5c6e1699e8"
+        ]
       },
       "remediation": {
         "actions": [
