@@ -886,33 +886,52 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree, \
-                        bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=answer_tree, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree:
                     resumed = _prior_model_session(ledger, state, pin, run, index)
-                    if resumed:
-                        session, home_dir, prior = resumed
-                        if record:
-                            record("opencode.resumed", run=run, session=session, prior_run=prior)
+                    attempts = [resumed, None] if resumed else [None]
+                    context_error = None
+                    for candidate in attempts:
+                        try:
+                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                        memory=memory, schema=schema, validate=validate,
+                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                if candidate:
+                                    session, home_dir, prior = candidate
+                                    if record:
+                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                else:
+                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                text = transport(cwd=tree, home=home_dir,
+                                                 session=session, model=alias, base_url=url, prompt=prompt,
+                                                 max_output_tokens=cap, timeout=timeout)
+                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                # reply must be classified by its own refusal, never by a shape or contract slip it
+                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                # keeps base's error precedence.
+                                if not turn["charged"]:
+                                    raise Refused("assistant output without a settled request")
+                                # Resolve the answer while the snapshot is still mounted: the tree exists only
+                                # inside this block, so a check after the exit reads every cited path as absent.
+                                output = result(text, bundle)
+                                if planning:
+                                    from .planning import checked_output
+                                    output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
+                            context_error = None
+                            break
+                        except Refused as exc:
+                            # A resumed OpenCode session whose persisted conversation is already over the
+                            # route window cannot be compacted; discard that resume and start a fresh
+                            # session rather than deferring the item forever on the same oversized context.
+                            if candidate is not None and str(exc) == "context threshold reached":
+                                if record:
+                                    record("opencode.resume_dropped", run=run, session=candidate[0],
+                                           prior_run=candidate[2], reason=str(exc))
+                                context_error = exc
+                                continue
+                            raise
                     else:
-                        session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
-                    text = transport(cwd=tree, home=home_dir,
-                                     session=session, model=alias, base_url=url, prompt=prompt,
-                                     max_output_tokens=cap, timeout=timeout)
-                    # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
-                    # reply must be classified by its own refusal, never by a shape or contract slip it
-                    # happens to carry. The check reads no tree, so moving it inside the snapshot block
-                    # keeps base's error precedence.
-                    if not turn["charged"]:
-                        raise Refused("assistant output without a settled request")
-                    # Resolve the answer while the snapshot is still mounted: the tree exists only
-                    # inside this block, so a check after the exit reads every cited path as absent.
-                    output = result(text, bundle)
-                    if planning:
-                        from .planning import checked_output
-                        output = _tree_checked_output(checked_output, pin, item, output, context, answer_tree)
+                        raise context_error or Refused("context threshold reached")
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:

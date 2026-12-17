@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-00628b1e8324c86db974050ccfa3d3c3",
-  "rev": 56,
+  "rev": 58,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "393c1cfe87045698fc0162a4",
+    "expires": 1797505337.380273
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-00628b1e8324c86db974050ccfa3d3c3",
     "sofa:retry:implement.related-tasks:1",
     "sofa:deferred:implement.implement:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:20:41Z",
+  "updated": "2026-12-17T10:04:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -105,7 +109,7 @@
         "tests/sofa/test_sofa_hvok4yaplgap6dqy_naming.py (new)",
         "tests/sofa/test_research_sandbox_failure_contract.py (protected, unedited)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -300,7 +304,7 @@
           "passed": true
         },
         "guard_failure": "lint: F401 [*] `diwan` imported but unused | --> tests/sofa/test_research_sandbox_failure_contract.py:17:8 | |",
-        "protection_head": "9677abb4043b633a6e077a3801f36d34891c70e4",
+        "protection_head": "114362faa6bdeef4d3979cb5919dd60aaa55341a",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1202,72 +1206,84 @@
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_check_sandbox_signature_unchanged",
             "wrong_change": "check_sandbox's caller-visible signature changes (gains a parameter), breaking project_planner.check_research and controller health callers",
+            "evidence": "Case asserts inspect.signature(check_sandbox) is empty; under the mutation the added parameter makes it red. Applied at head 114362fa, reverted, tree clean. Proof: mutation red, head green.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "def check_sandbox():",
               "new": "def check_sandbox(probe=None):"
-            },
-            "evidence": "Preimage `def check_sandbox():` matches exactly once at head 9677abb (src/sofa/research.py:210-218 region). Case asserts inspect.signature(check_sandbox) has an empty parameter list, so the added parameter fails it. Proof: mutation applied -> case red; reverted -> git diff clean, case green. Diff boundary holds: change confined to src/sofa/research.py; project_planner.py, controller.py, diwan/__init__.py untouched."
+            }
           },
           {
             "criterion": "C2-returncode-path-unchanged",
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_nonzero_returncode_keeps_documented_refused",
             "wrong_change": "The preserved nonzero-returncode branch drops or rewords its documented 'offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, and unprivileged namespaces:' prefix",
+            "evidence": "Case stubs returncode=1 with stderr 'bwrap: probe failed' and asserts the documented prefix plus the body. Under the mutation the prefix assertion fails. Applied at head, reverted, tree clean. Proof: mutation red, head green.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "        raise Refused(\"offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \"",
               "new": "        raise Refused(\"sandbox check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \""
-            },
-            "evidence": "Preimage unchanged from accepted prior proof; the semicolon wording occurs exactly once (the other two Refused raises in check_sandbox use 'failed:' with different bodies). Case stubs returncode=1 with stderr 'bwrap: probe failed' and asserts the documented startswith prefix plus the stderr body. Proof: mutation -> prefix assertion red; revert -> green."
+            }
           },
           {
             "criterion": "C3-message-names-probe",
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_timeout_message_names_probe_and_seconds",
-            "wrong_change": "Timeout converted with a generic refusal that names neither the probe nor the timeout seconds (bare str(exc)/'sandbox check failed')",
+            "wrong_change": "Timeout converted with a generic refusal that names neither the probe nor the timeout seconds (bare 'offline shell check failed')",
+            "evidence": "Preimage regenerated verbatim from head 114362fa: the TimeoutExpired raise inside _probe_failures_as_refused.guarded sits at 12-space indent with 26-space continuations (the stale 8/22 preimage was the earlier attempt's rejection). Case asserts '5' and a PROBE_TOKENS name ('prlimit') in str(Refused); under the mutation '5' is absent so assertIn fails with 'timeout seconds missing'. Twin sensor tests.sofa.test_sofa_hvok4yaplgap6dqy_naming.SandboxProbeNamesProbe.test_timeout_names_probe_and_seconds also red under the same mutation. Proof re-run: mutation applied, PYTHONPATH=src python -m unittest tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_timeout_message_names_probe_and_seconds -> AssertionError 'timeout seconds missing'; reverted, git diff clean, case green at head.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "        raise Refused(\"offline shell check failed: the sandbox probe (/usr/bin/prlimit under Bubblewrap) did \"\n                      f\"not finish within {seconds:g} s; check prlimit, Bubblewrap, the unshare launcher \"\n                      \"and unprivileged namespaces\") from exc",
-              "new": "        raise Refused(\"offline shell check failed\") from exc"
-            },
-            "evidence": "Correction of the rejected guard: preimage regenerated verbatim from head 9677abb \u2014 the TimeoutExpired raise inside check_sandbox reads 'the unshare launcher' (three lines, 8-space head, 22-space continuations), replacing the stale 8e0d665 text 'the launcher {command[0]}'. Matches exactly once (the OSError raise names 'cannot start the sandbox shell probe', distinct text). Proof re-run: mutation applied, PYTHONPATH=src python -m unittest tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_timeout_message_names_probe_and_seconds -> AssertionError 'timeout seconds missing' (assertIn '5' fails on the generic message); twin tests.sofa.test_sofa_hvok4yaplgap6dqy_naming.SandboxProbeNamesProbe.test_timeout_names_probe_and_seconds also red. Reverted; git diff clean; case green."
+              "old": "            raise Refused(\"offline shell check failed: the sandbox probe (/usr/bin/prlimit under Bubblewrap) did \"\n                          f\"not finish within {seconds:g} s; check prlimit, Bubblewrap, the unshare launcher \"\n                          \"and unprivileged namespaces\") from exc",
+              "new": "            raise Refused(\"offline shell check failed\") from exc"
+            }
           },
           {
             "criterion": "C4-timeout-converts",
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_timeout_surfaces_as_refused",
             "wrong_change": "TimeoutExpired from the sandbox probe propagates out of check_sandbox instead of being converted to diwan.Refused",
+            "evidence": "Case stubs research.subprocess.run raising subprocess.TimeoutExpired('bwrap probe', 5) and asserts diwan.Refused plus not-TimeoutExpired. Under the mutation the stub raises ValueError, so Refused is never raised and assertRaises fails. Applied at head, reverted, tree clean. Proof: mutation red, head green.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "    except subprocess.TimeoutExpired as exc:",
-              "new": "    except ValueError as exc:"
-            },
-            "evidence": "Preimage unchanged from accepted prior proof: clause sits at function-body level (4 spaces) and matches exactly once \u2014 the other TimeoutExpired handler in research.py (inspect) has no `as exc` and a 12-space indent. Case stubs research.subprocess.run raising subprocess.TimeoutExpired('bwrap probe', 5) and asserts diwan.Refused. Proof: mutation -> TimeoutExpired escapes check_sandbox, case errors; revert -> git diff clean, case green."
+              "old": "        except subprocess.TimeoutExpired as exc:",
+              "new": "        except ValueError as exc:"
+            }
           },
           {
             "criterion": "C5-spawn-converts",
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_spawn_failure_surfaces_as_refused",
             "wrong_change": "OSError/FileNotFoundError from spawning the sandbox probe propagates instead of being converted to diwan.Refused",
+            "evidence": "Case stubs research.subprocess.run raising FileNotFoundError(ENOENT, 'No such file or directory', '/usr/bin/bwrap') and asserts diwan.Refused plus not-FileNotFoundError. Under the mutation the stub raises ValueError, so Refused is never raised and assertRaises fails. Applied at head, reverted, tree clean. Proof: mutation red, head green.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "    except OSError as exc:",
-              "new": "    except ValueError as exc:"
-            },
-            "evidence": "Preimage unchanged from accepted prior proof, 4-space indent; `except OSError as exc:` occurs exactly once in research.py (research_carry's handler is bare `except OSError:`). Case stubs FileNotFoundError(ENOENT, 'No such file or directory', '/usr/bin/bwrap') and asserts diwan.Refused. Proof: mutation -> FileNotFoundError escapes, case errors; revert -> green."
+              "old": "        except OSError as exc:",
+              "new": "        except ValueError as exc:"
+            }
           },
           {
             "criterion": "C6-sensor-asserts-naming",
             "path": "tests/sofa/test_research_sandbox_failure_contract.py",
             "case": "tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_spawn_failure_message_names_binary",
             "wrong_change": "Spawn failure converted with a generic refusal naming neither the failing binary (bwrap) nor the OS error text",
+            "evidence": "Preimage regenerated verbatim from head 114362fa: the OSError raise inside _probe_failures_as_refused.guarded sits at 12-space indent with 26-space continuation (the stale 8/22 preimage was the earlier attempt's rejection). Case asserts ('bwrap' or 'unshare') present and 'No such file or directory' present in str(Refused); under the mutation the generic message fails the assertTrue ('binary/argv name missing'). Twin sensor tests.sofa.test_sofa_hvok4yaplgap6dqy_naming.SandboxProbeNamesProbe.test_spawn_failure_names_binary_and_reason also red under the same mutation. Proof re-run: mutation applied, PYTHONPATH=src python -m unittest tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_spawn_failure_message_names_binary -> AssertionError 'binary/argv name missing'; reverted, git diff clean, case green at head.",
             "mutation": {
               "path": "src/sofa/research.py",
-              "old": "        raise Refused(f\"offline shell check failed: cannot start the sandbox shell probe ({binary}): \"\n                      f\"{exc.strerror or exc}\") from exc",
-              "new": "        raise Refused(\"offline shell check failed\") from exc"
-            },
-            "evidence": "Preimage re-verified verbatim against head 9677abb, matches exactly once (two-line f-string raise, 8-space head). Case asserts 'bwrap' or 'unshare' present and 'No such file or directory' present; the generic message fails the assertTrue immediately. Twin sensor tests.sofa.test_sofa_hvok4yaplgap6dqy_naming.SandboxProbeNamesProbe.test_spawn_failure_names_binary_and_reason red under the same mutation. Proof run and reverted."
+              "old": "            raise Refused(f\"offline shell check failed: cannot start the sandbox shell probe ({binary}): \"\n                          f\"{exc.strerror or exc}\") from exc",
+              "new": "            raise Refused(\"offline shell check failed\") from exc"
+            }
+          },
+          {
+            "criterion": "C8-build-and-full-suite",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "The implementation introduces a lint/type diagnostic or a failing test on the candidate revision, or the pinned check set is weakened so lint, type-check and the full unfiltered suite no longer gate the change (a filtered pattern or a dropped command would hide a broken probe conversion from the gate)",
+            "evidence": "Proof method: commands executed at head. python -m ruff check . exit 0, no diagnostics; python -m mypy src/sofa src/ottoman src/diwan exit 0, no diagnostics; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 884/884 passed, exit 0 (recorded in checks). Differential leg: with the implementation reverted to base 2599ae3f while the new test modules remain, the suite is red with 2 errors (tests.sofa.test_research_sandbox_failure_contract.CheckSandboxFailureContract.test_timeout_surfaces_as_refused and .test_spawn_failure_surfaces_as_refused ERROR with TimeoutExpired/FileNotFoundError escaping check_sandbox), so the full-suite gate does fail for a wrong change and the command pair is the executed proof for this criterion. The registered case pins that the profile's project_checks.sofa keeps lint, types and the full unfiltered suite, so the gate itself cannot be silently weakened.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -k sandbox\", expect: full-unfiltered-suite-passed }"
+            }
           }
         ],
         "implement_head": "114362faa6bdeef4d3979cb5919dd60aaa55341a",

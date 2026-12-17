@@ -50,7 +50,7 @@ _SUFFIXES = frozenset(
 )
 _TRIM = ",;.)]}\"'`"
 _TRIM_LEAD = "`'\"([{"
-_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
+_RANGE_RE = re.compile(r"^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$")
 
 
 def resolve(
@@ -71,8 +71,11 @@ def resolve(
     """
     if not tree or not text:
         return ""
-    for token in _tokens(text):
-        if not _is_citation(token):
+    for token, negated in _token_pairs(text):
+        if negated or not _is_citation(token):
+            continue
+        path = token.partition(":")[0]
+        if _is_prose_slash(path, tree):
             continue
         refusal = _check(tree, token, tests_only, strict)
         if refusal:
@@ -80,9 +83,63 @@ def resolve(
     return ""
 
 
+def _is_prose_slash(path: str, tree: str) -> bool:
+    """A relative slash word-pair such as try/except or controller/log is prose, not a file citation.
+
+    A token naming a real existing path without an extension stays a citation; dotfiles, relative
+    traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
+    still refuse)."""
+    if path.startswith("/api/"):
+        return True
+    if "/" not in path or path.startswith("/") or os.path.isabs(path):
+        return False
+    parts = path.rstrip("/").split("/")
+    if not parts or any(part in ("", ".", "..", ".git") for part in parts):
+        return False
+    last = parts[-1]
+    if "." in last:
+        return False
+    full = os.path.join(tree, path.rstrip("/"))
+    try:
+        if os.path.exists(full):
+            return False
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+_NEGATIONS = frozenset({
+    "no", "not", "never", "without", "avoid", "avoids", "forbid", "forbids", "forbidden",
+    "reject", "rejects", "rejected", "instead", "rather", "drop", "drops", "dropped",
+    "remove", "removes", "removed", "unlike",
+})
+_SENTENCE_END = (".", "!", "?", ";")
+
+
 def _tokens(text: str) -> list[str]:
     trimmed = (raw.lstrip(_TRIM_LEAD).rstrip(_TRIM) for raw in text.split())
     return [token for token in trimmed if token]
+
+
+def _token_pairs(text: str) -> list[tuple[str, bool]]:
+    """Citation tokens with whether the immediately preceding prose negates them.
+
+    A design that says "no new memories-ADRs.md" names an absent path to reject it, not a citation
+    claim about the base revision; skipping negated tokens keeps the gate strict for positive claims.
+    """
+    out: list[tuple[str, bool]] = []
+    window: list[str] = []
+    for raw in text.split():
+        token = raw.lstrip(_TRIM_LEAD).rstrip(_TRIM)
+        if not token:
+            continue
+        words = [w.strip(_TRIM).lower() for w in window[-3:]]
+        negated = any(word in _NEGATIONS for word in words)
+        out.append((token, negated))
+        window.append(raw)
+        if raw.endswith(_SENTENCE_END):
+            window = []
+    return out
 
 
 def _is_citation(token: str) -> bool:
@@ -112,6 +169,15 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
     path, _, rest = token.partition(":")
     if not path or _is_exempt(path):
         return ""
+    if path.endswith("/"):
+        stripped = path.rstrip("/")
+        if stripped and _is_safe(stripped):
+            try:
+                if os.path.isdir(os.path.join(tree, stripped)):
+                    return ""
+            except (OSError, ValueError):
+                pass
+        return ABSENT_PATH + token
     if not _is_safe(path):
         return ABSENT_PATH + token
     full = os.path.join(tree, path)
@@ -141,17 +207,8 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
 
 
 def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
-    match = _RANGE_RE.match(rest)
-    if match is None:
+    if _RANGE_RE.match(rest) is None:
         return ""
-    try:
-        start = int(match.group(1))
-        end = int(match.group(2)) if match.group(2) else start
-    except ValueError:
-        # A digit string past CPython's int-string conversion limit (4300
-        # digits by default) cannot name a real line of any file: refuse it
-        # instead of letting the conversion abort the scan mid-gate.
-        return RANGE_PAST_EOF + token
     try:
         total = len(source.splitlines())
     except MemoryError:
@@ -159,8 +216,18 @@ def _check_range(token: str, rest: str, source: str, strict: bool) -> str:
         # module promises resolve() never raises for any snapshot content. In
         # strict mode the citation stays unverified, so refuse it instead.
         return UNREADABLE + token if strict else ""
-    if start < 1 or end < start or end > total:
-        return RANGE_PAST_EOF + token
+    for part in rest.split(","):
+        start_text, _, end_text = part.partition("-")
+        try:
+            start = int(start_text)
+            end = int(end_text) if end_text else start
+        except ValueError:
+            # A digit string past CPython's int-string conversion limit (4300
+            # digits by default) cannot name a real line of any file: refuse it
+            # instead of letting the conversion abort the scan mid-gate.
+            return RANGE_PAST_EOF + token
+        if start < 1 or end < start or end > total:
+            return RANGE_PAST_EOF + token
     return ""
 
 
