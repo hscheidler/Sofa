@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -59,6 +60,31 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
+def declared_profile(template):
+    """The profile name a workflow template declares, or a refusal naming `profile`.
+
+    One normalization site for every caller in this module: a template that is not a mapping is handed to
+    profile_name as an empty mapping, so a malformed workflow reaches the named ValueError instead of raising
+    AttributeError from `.get` - the silent-default class these call sites remove. profile_name is imported
+    here, not at module scope, so a test that patches sofa.profile still sees its patch take effect.
+
+    The returned name is never compared with the loaded profile's project name: a workflow may declare
+    `mvp` while that profile's project is `chufu`, and that difference is legitimate. The only mismatch this
+    code base refuses is a declared name against the child env's recomputation of it.
+
+    controller.py's concurrency_limits and scheduled-review branch apply this same Mapping check before calling
+    their local profile_name copy, so a malformed workflow is refused by name at every call site instead of
+    raising AttributeError into a silent default (dc-7).
+    """
+    from .profile import profile_name
+    if not isinstance(template, Mapping):
+        # A list or a string template has no `.get`: normalizing here keeps the refusal named instead of
+        # letting the caller's first lookup raise AttributeError. A Mapping that is not a `dict` (a loader's
+        # node wrapper) keeps its declared name instead of being refused as if it declared none.
+        template = {}
+    return profile_name(template)
+
+
 def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=False):
     """File one trusted internal issue for intake. The runner trusts a record whose source path matches the
     profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest.
@@ -72,7 +98,10 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     if len(title) > 255:
         raise ValueError("issue title exceeds 255 characters")
     _, template, _ = load_workflow(repo)
-    name = template.get("profile") or template.get("planner") or "mvp"
+    # declared_profile refuses a template that declares neither `profile` nor `planner`, so the silent mvp
+    # default is gone: it ran an undeclared workflow under Chufu's bindings. A template that is
+    # not a mapping is refused the same way, instead of raising AttributeError from `.get`.
+    name = declared_profile(template)
     profile, _versions = load_profile(name=name)
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
@@ -161,7 +190,9 @@ def dashboard_context(repo):
     try:
         _cfg, template, _shared = load_workflow(repo)
         from .profile import load_profile
-        name = template.get("profile") or template.get("planner") or "mvp"
+        # A non-mapping template is refused the same way an undeclared one is, instead of raising
+        # AttributeError from `.get` inside the dashboard's read-only view.
+        name = declared_profile(template)
         project = load_profile(name=name)[0]["project"]
     except Exception:
         project = {"name": repo.name}
@@ -302,7 +333,7 @@ def main():
             try:
                 _cfg, template, _shared = load_workflow(repo)
                 from .profile import load_profile
-                project = load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0]["project"]
+                project = load_profile(name=declared_profile(template))[0]["project"]
             except Exception:
                 project = repo.name
             with serving(repo, env) as store:

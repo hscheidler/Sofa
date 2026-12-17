@@ -122,8 +122,8 @@ RUNNER_OWNED = frozenset({
     "step_runs", "last_step_run", "process_version", "next_step", "dedupe", "duplicate_of",
     "duplicate_sources", "released_by", "approval_required", "notification",
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
-    "done_criteria", "design", "assessment", "classification_observation", "reproduction",
-    "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
+    "done_criteria", "design", "design_revisions", "assessment", "classification_observation",
+    "reproduction", "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
 })
 
 
@@ -573,7 +573,9 @@ def refuse_unresolved(tree, texts):
     """
     from .citations import resolve
     for value in texts:
-        refusal = resolve(tree, value)
+        # Strict mode: a citation the snapshot cannot verify is refused, not degraded to a skip, so a
+        # gated step never passes an unchecked design or plan to a human gate.
+        refusal = resolve(tree, value, strict=True)
         need(not refusal, refusal)
 
 
@@ -1187,6 +1189,27 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
                                                  m["assessment"], diagnostic=False) for t in out["tasks"]]
                 nxt = "planned"
+            if (not park and step in ("design", "incremental-design")
+                    and step in (policy.get("approval_gates") or [])):
+                records = list(m.get("decisions") or [])
+                if isinstance(m.get("decision"), dict):
+                    records.append(m["decision"])
+                if not any(d.get("state") == "approved" and d.get("revisit") == step for d in records):
+                    raw = out.get("design") if out.get("design") is not None else m.get("design")
+                    try:
+                        design = structured_text(raw, "design") if raw is not None else ""
+                    except Refused:
+                        design = ""
+                    if not design:
+                        park = "gated design step settled without design text: " + step
+                    else:
+                        m["design"] = design
+                        revisions = m.get("design_revisions")
+                        m["design_revisions"] = {**(revisions if isinstance(revisions, dict) else {}),
+                                                 step: hashlib.sha256(design.encode()).hexdigest()}
+                        m["decision"] = {**(m.get("decision") if isinstance(m.get("decision"), dict) else {}),
+                                         "revisit": step}
+                        question, resume = design, nxt
             # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
             # be silently closed the same way again: the model must say why the reopen was wrong and the close
             # was right, so a person decides. Once that decision is answered (operator_answer set) the close

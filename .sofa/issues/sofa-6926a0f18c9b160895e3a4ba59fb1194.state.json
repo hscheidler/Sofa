@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-6926a0f18c9b160895e3a4ba59fb1194",
-  "rev": 133,
-  "status": "open",
+  "rev": 153,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-6926a0f18c9b160895e3a4ba59fb1194",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:task-sofa-6926a0f18c9b160895e3a4ba59fb1194"
   ],
-  "updated": "2026-12-17T09:23:14Z",
-  "closed": null,
+  "updated": "2026-12-17T10:19:19Z",
+  "closed": {
+    "at": "2026-12-17T10:19:19Z",
+    "reason": "Superseded: main adopted the declared scheduling.planning_order order with ordered() and shipped guards (test_runner.TestPlanning, test_quality_schedule); this task criterion C2 and branch guard forbid planning_order, directly contradicting current main. The process_steps refactor is no longer needed."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -72,14 +73,14 @@
         "tests/sofa/test_profile.py",
         "tests/sofa/test_quality_schedule.py"
       ],
-      "next_step": "implement",
+      "next_step": "parked",
       "released_by": "bccd01678fd64f28ba83be0cf44d92d2",
       "approval_required": false,
       "impl": {
         "base": "d5609de3ca714202127f32430040c0d5f4623e87",
         "branch": "sofa/task-sofa-6926a0f18c9b160895e3a4ba59fb1194",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6926a0f18c9b160895e3a4ba59fb1194",
-        "head": "7a803c72e6a021e1492333255d5b728ea3a4d522",
+        "head": "4b8c9e67fe3b22ce775b767e897bc20d5268df34",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -239,7 +240,7 @@
               "exit": 1,
               "diagnostics": [
                 "FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order)",
-                "AssertionError: Lists differ: ['internal-intake.separate-defects', 'internal-intake.dedupe'] != ['internal-intake.dedupe', 'internal-intake.separate-defects']",
+                "AssertionError: Lists differ: ['internal-intake.dedupe', 'internal-intake.separate-defects'] != ['internal-intake.separate-defects', 'internal-intake.dedupe']",
                 "FAILED (failures=1)",
                 "Traceback (most recent call last):"
               ],
@@ -2008,7 +2009,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "corrections": 0,
+        "corrections": 4,
         "guard_pending": "unit-tests: ERROR: test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order (tests.sofa.test_derived_step_order.DerivedStepOrderTest.test_synthetic_extra_validate_and_merge_step_is_emitted_in_graph_order) | AttributeError: module 'sofa.project_planner' has no attribute 'process_steps' | FAIL: test_no_planning_order_key_anywhere_in_src_config_tests (tests.sofa.test_derived_step_order.",
         "pending_guard_cases": [
           "test_no_planning_order_key_anywhere_in_src_config_tests",
@@ -2040,8 +2041,8 @@
             }
           }
         ],
-        "implement_head": "7a803c72e6a021e1492333255d5b728ea3a4d522",
-        "referee_rounds": 0,
+        "implement_head": "4b8c9e67fe3b22ce775b767e897bc20d5268df34",
+        "referee_rounds": 1,
         "referee_history": [
           {
             "round": 1,
@@ -2086,6 +2087,16 @@
             ],
             "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_planning_order_still_equals_the_served_reversal (tests.sofa.test_quality_schedule.QualityScheduleTests.test_planning_order_still_equals_the_served_reversal) | KeyError: 'planning_order' | FAILED (errors=1)",
             "at": "2026-12-17T08:43:23Z"
+          },
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Merge dropped the graph-derived served-order block from src/sofa/project_planner.py (steps() at src/sofa/project_planner.py:166-172, per the supplied diff), so tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order gets emission order ['internal-intake.dedupe', 'internal-intake.separate-defects'] instead of the pinned ['internal-intake.separate-defects', 'internal-intake.dedupe']. Direct conflict: operator_answer orders restoring ordered() and the planning_order read from origin/main, but criterion C2 (grep -rn planning_order src config tests, zero hits) and the shipped guard tests.sofa.test_derived_step_order.SchedulingSourceTextTests (mutation-proven at config/process/process.sofa.yaml:421) and RepoWideServedOrderScanTests forbid that text; re-adding ordered() re-introduces the drifted hand-maintained copy this task removes. Previous rounds resolved the same contradiction by operator-authorized removals (round-2 exception tests/sofa/test_quality_schedule.py, round-1 exception tests/sofa/test_profile.py); this directive reverses them, only the criteria owner can rewrite C2 or override the guards, and editing the test to match a wrong served order is forbidden.",
+            "instruction": "Operator: choose one \u2014 rewrite C2 and the guards in tests/sofa/test_derived_step_order.py to accept the restored ordered()/planning_order path, or re-affirm the derived-order design and instead direct restoring the deleted derived served-order block from the supplied diff \u2014 then resume implement at src/sofa/project_planner.py steps().",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order) | AssertionError: Lists differ: ['internal-intake.dedupe', 'internal-intake.separate-defects'] != ['internal-intake.separate-defects', 'internal-intake.dedupe'] | FAILED (failures=1)",
+            "at": "2026-12-17T10:11:15Z"
           }
         ],
         "test_inventory_revision": "156036b728e25c1f187038ee2d4ba2b4de4f05dd",
@@ -2546,8 +2557,8 @@
           }
         },
         "review_responses": {
-          "b90d913ff291e60c03f559045301936462b957f50b2c3dd58c6d140790faa9c4": "Already fixed in supplied head, no edit: tests/sofa/test_derived_step_order.py:84-117 (SchedulingSourceTextTests) takes names from the config/process glob, asserts ['mvp','sofa'], asserts zero needle occurrences per profile and asserts the key absent from each parsed scheduling mapping; RepoWideServedOrderScanTests repeats the same walk, so a re-added order key in config/process/process.mvp.yaml fails a merge.",
-          "ec795c897676fee3ea8f4e500d1a47c5b57fd13d745f69e6b9afc7a8f6c00652": "Already fixed in supplied head, no edit: tests/sofa/test_derived_step_order.py:143-172 (ProcessStepsRefusalTests) has three cases - zero match, empty process list, two same-named processes - each asserting Refused and that the message names the process."
+          "b90d913ff291e60c03f559045301936462b957f50b2c3dd58c6d140790faa9c4": "SchedulingSourceTextTests now loops the two shipped profiles explicitly, asserting zero occurrences and the absent parsed scheduling key for both process.sofa.yaml and process.mvp.yaml; mvp is covered permanently.",
+          "ec795c897676fee3ea8f4e500d1a47c5b57fd13d745f69e6b9afc7a8f6c00652": "ProcessStepsRefusalTests already in tests/sofa/test_derived_step_order.py executes zero-match, empty-process-list and two-match profiles, asserting Refused and the process name in each message."
         },
         "merge_conflict": {
           "paths": [
@@ -2607,7 +2618,7 @@
           ],
           "passed": false
         },
-        "last_correction": "check-build failed: unit-tests: FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order) | AssertionError: Lists differ: ['internal-intake.separate-defects', 'internal-intake.dedupe'] != ['internal-intake.dedupe', 'internal-intake.separate-defects'] | FAILED (failures=1)"
+        "last_correction": "check-build failed: unit-tests: FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order) | AssertionError: Lists differ: ['internal-intake.dedupe', 'internal-intake.separate-defects'] != ['internal-intake.separate-defects', 'internal-intake.dedupe'] | FAILED (failures=1)"
       },
       "remediation": {
         "actions": [
@@ -2628,7 +2639,7 @@
           "complete": false
         }
       },
-      "park_reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_planning_steps_follow_the_declared_order (tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order) | AssertionError: Lists differ: ['internal-intake.separate-defects', 'internal-intake.dedupe'] != ['internal-intake.dedupe', 'internal-intake.separate-defects'] | FAILED (failures=1)"
+      "park_reason": "referee: Merge dropped the graph-derived served-order block from src/sofa/project_planner.py (steps() at src/sofa/project_planner.py:166-172, per the supplied diff), so tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order gets emission order ['internal-intake.dedupe', 'internal-intake.separate-defects'] instead of the pinned ['internal-intake.separate-defects', 'internal-intake.dedupe']. Direct conflict: operator_answer orders restoring ordered() and the planning_order read from origin/main, but criterion C2 (grep -rn planning_order src config tests, zero hits) and the shipped guard tests.sofa.test_derived_step_order.SchedulingSourceTextTests (mutation-proven at config/process/process.sofa.yaml:421) and RepoWideServedOrderScanTests forbid that text; re-adding ordered() re-introduces the drifted hand-maintained copy this task removes. Previous rounds resolved the same contradiction by operator-authorized removals (round-2 exception tests/sofa/test_quality_schedule.py, round-1 exception tests/sofa/test_profile.py); this directive reverses them, only the criteria owner can rewrite C2 or override the guards, and editing the test to match a wrong served order is forbidden. | Operator: choose one \u2014 rewrite C2 and the guards in tests/sofa/test_derived_step_order.py to accept the restored ordered()/planning_order path, or re-affirm the derived-order design and instead direct restoring the deleted derived served-order block from the supplied diff \u2014 then resume implement at src/sofa/project_planner.py steps()."
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_derived_step_order -> synthetic profile with an extra validate-and-merge step: project_planner.steps() emits it and its default next follows the graph; no Python constant edited\ngrep exit status and hit count -> exit 1, zero hits; scheduling block config/process/process.sofa.yaml:415-421 has no planning_order",
