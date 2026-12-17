@@ -56,33 +56,54 @@ def _deploy_module():
     return importlib.import_module(".deploy", __package__)
 
 
+def _deploy_entry(name):
+    """One deploy entry point, or None when this host has no deploy support.
+
+    A module-level name wins, so a host that pins the entry points drives the
+    safe point without the deploy module; the lazily imported module is the
+    fallback, so controller import never depends on deploy being installed. A
+    missing entry point is None, never an attribute lookup that can escape as
+    AttributeError from a tick.
+    """
+    local = globals().get(name)
+    if callable(local):
+        return local
+    module = globals().get("deploy")
+    if module is None:
+        try:
+            module = _deploy_module()
+        except ERRORS:
+            return None
+    return getattr(module, name, None)
+
+
 def _self_deploy_status(repo):
     """The six-key self-deploy block for status, with None when nothing is known yet."""
     block = {"after_merges": None, "pending_merges": None, "installed_revision": None,
              "deployed_revision": None, "target_revision": None, "state": None}
     try:
-        deploy = _deploy_module()
-    except ERRORS:
-        return block
-    try:
-        settings = getattr(deploy, "settings", None)
+        settings = _deploy_entry("settings")
         if settings is not None:
             cfg, _template, _shared = load_workflow(repo)
             block["after_merges"] = settings(cfg)
-        pending = getattr(deploy, "pending", None)
+        pending = _deploy_entry("pending")
         if pending is not None:
             block["pending_merges"] = pending(repo)
-        read_state = getattr(deploy, "read_state", None)
+        read_state = _deploy_entry("read_state")
         recorded = (read_state(repo) if read_state is not None else {}) or {}
         if isinstance(recorded, dict):
             block["deployed_revision"] = recorded.get("revision", recorded.get("deployed_revision"))
             block["target_revision"] = recorded.get("target")
             block["state"] = recorded.get("state")
-        installed = getattr(deploy, "installed_revision", None)
+        installed = _deploy_entry("installed_revision")
         if installed is not None:
             block["installed_revision"] = installed()
-    except ERRORS:
-        pass
+    except Exception as exc:  # noqa: BLE001 - a status report must print even when the deploy probe faults
+        # Status is what an operator runs on a project that is already broken. A deploy entry point that
+        # raises - a config shape it does not expect (KeyError), a revision reader that faults - must leave
+        # the documented all-None block, never abort the report before stdout. The probe is optional, so its
+        # fault is not the project's to report as a traceback.
+        activity("deploy.status_unavailable", reason=str(exc))
     return block
 
 
@@ -315,7 +336,12 @@ def launching(repo):
         import fcntl
     except ImportError:  # A host without POSIX locks has no unix-socket controller to report on either.
         return False
-    lock = state_dir(repo)/"launch.lock"
+    try:
+        lock = state_dir(repo)/"launch.lock"
+    except ERRORS:
+        # An unresolvable per-project state path is not evidence of a launch in progress. Status reads this
+        # before it prints, so raising here left `sofa status` with a traceback and no JSON report at all.
+        return False
     if not lock.exists():
         return False
     with lock.open("a") as handle:
@@ -672,11 +698,16 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                             "running": None if result["state"] == "unresponsive" else bool(current)}
     if controller_error:
         health["controller"]["error"] = controller_error
-    private = state_dir(repo)
     logdir = repo/".sofa"/"logs"
     logs = {"log": str(logdir/"controller.log"), "step_logs": str(logdir/"steps")}
-    if not current and (private/"last-logs.json").exists():
-        logs = read_json(local_file(private, "last-logs.json"))
+    try:
+        private = state_dir(repo)
+        if not current and (private/"last-logs.json").exists():
+            logs = read_json(local_file(private, "last-logs.json"))
+    except ERRORS:
+        # The transcript paths are the last thing status assembles before it returns; an unresolvable state
+        # directory must degrade to the default log paths, never abort the report that names the fault.
+        pass
     if steps and count is not None:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
         # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
@@ -1322,16 +1353,17 @@ class Controller:
             # installed launcher without interrupting a step. Record the intent
             # before the request, so a crash between the two stays visible.
             try:
-                deploy = _deploy_module()
-                settings = getattr(deploy, "settings", None)
-                pending = getattr(deploy, "pending", None)
-                read_state = getattr(deploy, "read_state", None)
-                write_state = getattr(deploy, "write_state", None)
-                head = getattr(deploy, "head", None)
+                settings = _deploy_entry("settings")
+                pending = _deploy_entry("pending")
+                read_state = _deploy_entry("read_state")
+                write_state = _deploy_entry("write_state")
+                head = _deploy_entry("head")
                 if all((settings, pending, read_state, write_state, head)):
                     cfg, _template, _shared = load_workflow(self.repo)
                     threshold = settings(cfg)
                     recorded = read_state(self.repo) or {}
+                    if not isinstance(recorded, dict):
+                        recorded = {}
                     if (threshold and pending(self.repo) >= threshold
                             and recorded.get("state") != "deploying"):
                         target = head(self.repo)
@@ -1831,6 +1863,10 @@ def launch(repo, env, profile, step_logs, log, progress):
 
 def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=None, step_logs=None, log=None,
               progress=lambda msg: None):
+    # Status runs on a project that may already be broken, and a caller may hand the repo over as a string:
+    # an unnormalized path made the profile lookup a TypeError, so `sofa status` printed no JSON at all.
+    # An omitted project is the current directory, not a TypeError before the report is assembled.
+    repo = Path.cwd() if repo is None else Path(repo)
     profile = repo/".sofa/project.json"
     if action == "_controller":
         with os.fdopen(notify_fd, "w") as stream:
@@ -1860,12 +1896,25 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
     else:
         try:
             current = request(repo, "status")
-        except (TimeoutError, ConnectionError, ValueError) as exc:
+        except (OSError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
         if blocked := blocked_state(current):
             raise ValueError(blocked)
         if current is None and launching(repo):
             raise ValueError("launch in progress")
-        result = diagnostics(repo, env, profile, current)
-    print(json.dumps(result, indent=2))
+        try:
+            result = diagnostics(repo, env, profile, current)
+        except Exception as exc:  # noqa: BLE001 - status answers one JSON report even when diagnostics faults
+            # Status is the command an operator runs on a project that is already broken: a diagnostic
+            # fault still leaves one JSON document naming it on stdout instead of an empty stdout.
+            result = dict(current or {})
+            result.setdefault("state", "unresponsive")
+            result.setdefault("active_steps", [])
+            result.setdefault("uptime_seconds", 0)
+            result["project"], result["config"], result["error"] = str(repo), str(profile), str(exc)
+            result["health"] = {"diagnostics": {"ok": False, "error": str(exc)}}
+    # default=str keeps exactly one JSON document on stdout when a probe leaves a non-JSON value (a Path, a
+    # tuple of revisions) in the report: an operator reading a broken project needs the report, not a
+    # traceback on stderr and an empty stdout.
+    print(json.dumps(result, indent=2, default=str))
     return int(bool(result.get("error")) or any(not check["ok"] for check in result.get("health", {}).values()))
