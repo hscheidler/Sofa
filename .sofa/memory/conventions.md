@@ -9,6 +9,7 @@ links:
 - project
 - process
 - inventory
+- build-and-check-commands
 supersedes: []
 ---
 

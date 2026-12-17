@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
@@ -42,10 +43,56 @@ PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
 VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
                     "referee", "risk-audit"})
-ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
-         "verify-done", "verify-quality", "review-prepare")
-CURSORS = ORDER + ("referee",)
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+@lru_cache(maxsize=None)
+def _profile():
+    """The loaded project profile, read once on first use.
+
+    The local import keeps this module importable while the profile module is
+    initialising, and the cache makes each graph lookup the same read.
+    """
+    from .profile import load_profile
+    loaded, _versions = load_profile(ROOT, "sofa")
+    return loaded
+
+
+def _graph_steps(process_name: str) -> tuple[str, ...]:
+    """The ordered step names a profile process graph declares.
+
+    A profile that declares no such process (or two) is refused by name: the bare
+    unpack raised a ValueError that named neither the process nor the profile, so a
+    reader could not tell a renamed graph from a missing one.
+    """
+    profile = _profile()
+    matches = [p for p in profile["processes"] if p["name"] == process_name]
+    need(len(matches) == 1, "profile declares no single process named " + process_name)
+    return tuple(step.strip() for step in matches[0]["graph"].split("->"))
+
+
+def _model_steps(process_name: str) -> frozenset[str]:
+    """The steps of a process graph whose mechanism is a model turn.
+
+    A graph step the profile never defines is refused by name: the bare
+    ``profile["steps"][step]`` lookup raised KeyError carrying only the step name, which named
+    neither the process nor the missing definition, so a renamed step surfaced as an unreadable
+    import failure instead of a diagnosable profile defect (conventions: a bad input is named).
+
+    A defined step that carries no mechanism is refused the same way: the ``["mechanism"]`` index ran
+    unchecked, so a profile edit that dropped that key passed the undefined-step need and then raised
+    bare KeyError('mechanism') at import, naming neither the process nor the step.
+    """
+    profile = _profile()
+    graph = _graph_steps(process_name)
+    missing = [step for step in graph if step not in profile["steps"]]
+    need(not missing, "process " + process_name + " declares undefined step(s): " + ", ".join(missing))
+    untyped = [step for step in graph if "mechanism" not in profile["steps"][step]]
+    need(not untyped, "process " + process_name + " declares step(s) with no mechanism: " + ", ".join(untyped))
+    return frozenset(step for step in graph if profile["steps"][step]["mechanism"] == "model")
+
+
+_IMPLEMENT_STEPS = _graph_steps("implement")
+ORDER = _IMPLEMENT_STEPS[:-1]
+CURSORS = _IMPLEMENT_STEPS
+MODEL = _model_steps("implement")
 REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
@@ -61,11 +108,10 @@ STEP_KEYS = {
     "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
     "risk-audit": ["change_risk", "perspectives", "reviewers", "rationale", "evidence"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict", "risk-audit"})
-# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
-# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
-# validation step" even after the profile declares it.
-VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
+VALIDATE_MODEL = _model_steps("validate-and-merge")
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the complete graph, so a step the
+# profile declares is dispatchable instead of stranding with "unknown validation step".
+VALIDATE_STEPS = frozenset(_graph_steps("validate-and-merge"))
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -91,7 +137,8 @@ _READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
-    return ORDER[ORDER.index(step) + 1]
+    at = ORDER.index(step)
+    return ORDER[at + 1] if at + 1 < len(ORDER) else OUT_QUEUE
 
 
 def normalized_verdict(verdict, edits):
@@ -118,7 +165,8 @@ def safe_path(path):
     text(path, "edit path")
     parts = PurePosixPath(path).parts
     need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
-         and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) for p in parts), "unsafe edit path: " + path)
+         and all(p not in (".", "..", ".git") and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_. -]*", p)
+                 for p in parts), "unsafe edit path: " + path)
     return path
 
 
@@ -258,11 +306,15 @@ def merge_patch_removed(old, new):
 
 
 def edit_in_scope(path, allowed, tree):
-    """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
-    existing file is not, so an implementer cannot revert a main fix to make a check pass."""
+    """A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope.
+    Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass."""
     normalized = touchpoint_path(path)
     if not allowed or normalized in allowed:
         return True
+    for declared in allowed:
+        base = touchpoint_path(declared).rstrip("/")
+        if base and base != "." and normalized.startswith(base + "/"):
+            return True
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
 
 
@@ -544,6 +596,115 @@ def reproduction_verdict(new_cases, report, edited_paths=()):
     return "green", "the new test passes on the current revision"
 
 
+_ACK_PATH = re.compile(
+    r"(?<![\w/.-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+(?::[^\s,;]+)?"
+    r"|[A-Za-z0-9_.-]+\.(?:py|md|ya?ml|json|jsonl|toml|txt))")
+
+
+def _validate_noop_block(m, out, tree=None):
+    """A no-edit reply may advance only with a noop row for every linked criterion, cited at head."""
+    noop = out.get("noop")
+    if not isinstance(noop, list) or not noop:
+        return ("implement returned a noop block that is not a nonempty array; name each linked "
+                "criterion with id, path, line and excerpt")
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    seen = set()
+    for entry in noop:
+        if not isinstance(entry, dict):
+            return "each noop entry must be an object with id, path, line and excerpt"
+        ident = entry.get("id")
+        path = entry.get("path")
+        line = entry.get("line")
+        excerpt = entry.get("excerpt")
+        if not isinstance(ident, str) or not ident.strip():
+            return "each noop entry needs a done criterion id"
+        ident = ident.strip()
+        if ident not in defined:
+            return "noop names an unknown done criterion: " + ident
+        if not isinstance(path, str) or not path.strip():
+            return "each noop entry needs a nonempty path"
+        if type(line) is not int or line < 1:
+            return "each noop entry needs a positive integer line"
+        if not isinstance(excerpt, str) or not excerpt.strip():
+            return "each noop entry needs nonempty excerpt evidence"
+        path = path.strip()
+        parts = PurePosixPath(path).parts
+        if not parts or PurePosixPath(path).is_absolute() or ".." in parts or ".git" in parts:
+            return "noop entry cites an unsafe path: " + path
+        if tree is not None:
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                return "noop entry cites no existing file: " + path
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except _READ_ERRORS:
+                return "noop entry cites an unreadable file: " + path
+            lines = content.splitlines()
+            if line > len(lines):
+                return "noop entry cites no head line: %s:%d" % (path, line)
+            if excerpt.strip() not in lines[line - 1]:
+                return "noop entry excerpt does not match head line %s:%d" % (path, line)
+        seen.add(ident)
+    missing = sorted(defined - seen)
+    if missing:
+        return "noop acknowledgement is missing done criteria: " + ", ".join(missing)
+    return None
+
+
+def implement_acknowledgement_problem(m, out, tree=None):
+    """Validate a no-edit implement reply that says the candidate head already satisfies the criteria.
+
+    Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
+    """
+    edits = out.get("edits")
+    if not isinstance(edits, list):
+        return "edits must be an array"
+    if edits:
+        return None
+    if "noop" in out:
+        if "criteria" in out:
+            # Both forms in one reply stored whatever the criteria array held: the noop branch returned before the
+            # legacy citability checks, so the Worker wrote unverified rows beside the verified block. Refuse the
+            # combination instead of storing evidence nothing checked (fail closed, one re-ask).
+            return ("implement returned both a noop block and a criteria array; return the checked noop block "
+                    "alone, or the edits the criteria require")
+        return _validate_noop_block(m, out, tree)
+    rows = out.get("criteria")
+    if not isinstance(rows, list) or not rows:
+        return ("implement returned no edits and no criteria evidence; either return edits or a nonempty "
+                "criteria array naming each done criterion id with file/line evidence")
+    ids, texts = set(), []
+    for row in rows:
+        if not isinstance(row, dict):
+            return "each no-op criterion row must be an object with id and evidence"
+        ident, evidence = row.get("id"), row.get("evidence")
+        if isinstance(evidence, list):
+            evidence = " ".join(str(part) for part in evidence if isinstance(part, str))
+        if not isinstance(ident, str) or not ident.strip() or not isinstance(evidence, str) or not evidence.strip():
+            return "each no-op criterion row needs an id and nonempty evidence"
+        ids.add(ident.strip())
+        texts.append(evidence)
+    defined = {str(c.get("id")) for c in m.get("done_criteria") or []
+               if isinstance(c, dict) and c.get("id") is not None}
+    missing = sorted(defined - ids)
+    if missing:
+        return "no-op acknowledgement is missing done criteria: " + ", ".join(missing)
+    cited = []
+    for match in _ACK_PATH.finditer("\n".join(texts)):
+        path = match.group(1).rstrip(".,;:)]}\"'`").split(":", 1)[0]
+        if path and ".." not in path.split("/") and path not in cited:
+            cited.append(path)
+    if not cited:
+        return "no-op acknowledgement evidence cites no concrete file path"
+    if tree is not None:
+        root = Path(tree)
+        if not any((root / path).exists() for path in cited):
+            return ("no-op acknowledgement evidence cites no existing file: "
+                    + ", ".join(sorted(cited)[:5]))
+    return None
+
+
 def validate_model_output(step, out, task, context):
     """Semantic answer contract checked inside the same-session repair loop.
 
@@ -574,9 +735,14 @@ def validate_model_output(step, out, task, context):
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
     elif step == "implement":
         edits = out.get("edits")
-        if not isinstance(edits, list) or not edits:
-            raise ValueError("implement returned no edits; return the edits the criteria require")
-        _validate_edit_preimages(edits, context.get("sources") or {})
+        if not isinstance(edits, list):
+            raise ValueError("edits must be an array")
+        if not edits:
+            problem = implement_acknowledgement_problem(m, out)
+            if problem:
+                raise ValueError(problem)
+        else:
+            _validate_edit_preimages(edits, context.get("sources") or {})
         raw_drive = out.get("drive_by")
         if raw_drive is not None:
             offered = {o.get("id") for o in context.get("drive_by_observations") or [] if isinstance(o, dict)}
@@ -808,6 +974,11 @@ class Worker:
                                  "the implementation reverted to the protection base and pass at head. Do not spend "
                                  "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
                                  "fast path, and a stale one falls back to differential proof automatically.")
+        if step == "implement":
+            bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
+                                 "return edits as [] with a nonempty criteria array where each row names the "
+                                 "criterion id and cites the existing file and lines as evidence; the runner validates "
+                                 "the citations and check-build, verify-done and review still run.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
                                  "evidence the exact change that would make it pass. Use unverifiable only "
@@ -1452,6 +1623,13 @@ class Worker:
                 head = self.git(tree, "rev-parse", "HEAD")
             except Refused:
                 head = ""
+        if boundary and head and boundary == head:
+            # A protection commit recorded at the implementation head leaves no production diff to revert,
+            # so the differential proof would have nothing to run. Fall back to the task base: the guard
+            # then fails against the pre-change code instead of reporting no executable proof.
+            base = impl.get("base")
+            if base and base != head:
+                boundary = base
         if mutation_usable:
             proof = self._mutation_proof(tree, guard, unit, case, mutation, entry, head)
             if proof and proof.get("proof") == "pass":
@@ -2200,7 +2378,7 @@ class Worker:
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
-                       and not self.pending_guard(g, inventory)]
+                       and not self.pending_guard(g, inventory, tree)]
             if unknown:
                 permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
                              or "none declared")
@@ -2215,9 +2393,17 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             if not edits:
-                return self.correct(task, m, "implement returned no edits; make the change the criteria require "
-                                             "(a new test file counts) or say in the JSON why the criterion is "
-                                             "already satisfied and which file carries it")
+                problem = implement_acknowledgement_problem(m, out, tree)
+                if problem:
+                    return self.correct(task, m, problem)
+                impl["acknowledgement"] = {"criteria": out.get("criteria"), "noop": out.get("noop")}
+                if isinstance(out.get("resolved"), dict):
+                    impl["review_responses"] = out["resolved"]
+                impl["referee_directive"] = None
+                impl["last_correction"] = None
+                self.log("implement.acknowledged", issue=task.get("id"),
+                         criteria=[row.get("id") for row in out.get("criteria") or [] if isinstance(row, dict)])
+                return "check-build"
             from .improvements import (drive_by_candidates, drive_by_within_bounds,
                                        remove_file_observation_ids)
             drive_ids, drive_edits = [], []
@@ -2411,12 +2597,13 @@ class Worker:
         return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
 
     @staticmethod
-    def pending_guard(guard, inventory):
-        """A guard that names a case in a module which does not collect yet — its own new test imports production
-        code the implement step has not written. The case cannot be in the inventory until implement lands, so
-        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder).
-        Match by the case's module or the guard's own test path, so a guard naming the production path is still
-        recognised."""
+    def pending_guard(guard, inventory, tree=None):
+        """A guard that names a case in a module which does not collect yet - its own new test imports production
+        code the implement step has not written, or defines the case class conditionally on the new symbol. The
+        case cannot be in the inventory until implement lands, so the unknown-case check must not refuse it
+        (unittest reports an entirely unimportable module as a ``_FailedTest`` placeholder). A partially
+        collected module is still pending when the named class and method are literally defined in the test file.
+        """
         case = str((guard or {}).get("case") or "")
         module = case.rsplit(".", 2)[0] if case.count(".") >= 2 else ""
         path = str((guard or {}).get("path") or "")
@@ -2425,6 +2612,16 @@ class Worker:
             if not entry.startswith("unittest.loader._FailedTest."):
                 continue
             if (module and entry.endswith("." + module)) or (stem and entry.rsplit(".", 1)[-1] == stem):
+                return True
+        if tree is not None and path.endswith(".py") and case.count(".") >= 2:
+            fp = Path(tree) / touchpoint_path(path)
+            class_name, method_name = case.split(".")[-2:]
+            try:
+                source = fp.read_text(encoding="utf-8", errors="replace") if fp.is_file() else ""
+            except _READ_ERRORS:
+                source = ""
+            if (re.search(r"\bclass\s+" + re.escape(class_name) + r"\b", source)
+                    and re.search(r"\bdef\s+" + re.escape(method_name) + r"\b", source)):
                 return True
         return False
 

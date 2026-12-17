@@ -10,7 +10,8 @@ from pathlib import Path
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
                             guard_cases, guard_edits, guard_gaps, guard_only_failures, integrity_verdict,
                             line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path,
+                            validate_model_output, verdict_of)
 from diwan import Refused
 from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
@@ -45,7 +46,9 @@ def task(next_step="worktree", labels=None):
 class EditTests(unittest.TestCase):
     def test_safe_path_rejects_traversal_and_absolute(self):
         self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
-        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+        self.assertEqual(safe_path(".sofa/memory/note.md"), ".sofa/memory/note.md")
+        self.assertEqual(safe_path(".github/workflows/ci.yml"), ".github/workflows/ci.yml")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ".git/config", "a/.git/x", ""):
             with self.assertRaises(Refused):
                 safe_path(bad)
 
@@ -852,6 +855,20 @@ class StepTests(unittest.TestCase):
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_other.py"}, inventory))
         self.assertFalse(w.pending_guard({"path": ""}, inventory))
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, []))
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_cond.py").write_text(
+                "class ReuseCase:\n    def test_reuse(self):\n        pass\n\n"
+                "if _READY:\n    class CountDriftCase:\n        def test_quoted_count(self):\n            pass\n",
+                encoding="utf-8")
+            partial = ["tests.sofa.test_cond.ReuseCase.test_reuse"]
+            self.assertTrue(w.pending_guard(
+                {"path": "tests/sofa/test_cond.py",
+                 "case": "tests.sofa.test_cond.CountDriftCase.test_quoted_count"}, partial, tree))
+            self.assertFalse(w.pending_guard(
+                {"path": "tests/sofa/test_cond.py",
+                 "case": "tests.sofa.test_cond.CountDriftCase.test_typo"}, partial, tree))
 
     def test_a_protection_correction_returns_to_the_protection_step(self):
         w = worker()
@@ -954,6 +971,9 @@ class StepTests(unittest.TestCase):
             self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
             spaced = {"Project Configuration/process.sofa.yaml"}
             self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
+            directory = {".sofa/memory", ".sofa/memory/conventions.md"}
+            self.assertTrue(edit_in_scope(".sofa/memory/build-and-check-commands.md", directory, tree))
+            self.assertFalse(edit_in_scope(".sofa/other.md", directory, tree))
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
@@ -2089,6 +2109,274 @@ class GitCatchPinSensingTests(unittest.TestCase):
         self.assertNotIn(widened[0], PINNED,
                          "the alias-spelled widened catch must fall outside the pin's allowlist")
         self.assertIn("Refused", PINNED)
+
+
+class NoOpAcknowledgementTests(unittest.TestCase):
+    """Implement may advance without edits only with concrete file evidence for every done criterion."""
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        return tree
+
+    def test_valid_acknowledgement_advances_without_edits(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [], "criteria": [
+                {"id": "c1", "evidence": "src/x.py:1 already carries the change"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
+            self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_no_edit_without_evidence_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(w.apply_model_step(t, m, "implement", {"edits": []}, self._tree(tmp)), "implement")
+            self.assertIn("no edits", m["impl"]["last_correction"])
+            self.assertNotIn("acknowledgement", m["impl"])
+
+    def test_acknowledgement_citing_missing_file_is_rejected(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/missing.py:1 satisfies it"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("no existing file", m["impl"]["last_correction"])
+
+    def test_acknowledgement_must_name_every_done_criterion(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}, {"id": "c2"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1 is enough"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, self._tree(tmp)), "implement")
+            self.assertIn("missing done criteria: c2", m["impl"]["last_correction"])
+
+    def test_model_output_validator_accepts_shaped_acknowledgement_and_rejects_bare_empty(self):
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "c1"}]
+        good = {"edits": [], "criteria": [{"id": "c1", "evidence": "src/x.py:1"}]}
+        self.assertIsNone(validate_model_output("implement", good, t, {}))
+        with self.assertRaises(ValueError):
+            validate_model_output("implement", {"edits": []}, t, {})
+
+
+class NoopValidationTests(unittest.TestCase):
+    def _task(self):
+        t = task("implement")
+        t["metadata"]["sofa"]["done_criteria"] = [{"id": "C1"}, {"id": "C2"}]
+        return t
+
+    def _out(self, **update):
+        out = {"edits": [], "noop": [
+            {"id": "C1", "path": "src/sofa/implement.py", "line": 10, "excerpt": "def validate"},
+            {"id": "C2", "path": "tests/sofa/test_implement.py", "line": 20, "excerpt": "assert True"}]}
+        out.update(update)
+        return out
+
+    def test_accepts_a_noop_block_covering_every_linked_criterion(self):
+        self.assertIsNone(validate_model_output("implement", self._out(), self._task(), {}))
+
+    def test_accepts_a_noop_entry_that_matches_the_head_line(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}]},
+                self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"}]),
+                tree)
+        self.assertIsNone(problem)
+
+    def test_rejects_a_noop_entry_citing_a_missing_file(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}]},
+                self._out(noop=[{"id": "C1", "path": "src/missing.py", "line": 1, "excerpt": "x"}]),
+                tree)
+        self.assertIn("no existing file", problem)
+
+    def test_rejects_a_noop_entry_that_does_not_match_the_head_line(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}]},
+                self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "y = 2"}]),
+                tree)
+        self.assertIn("does not match", problem)
+
+    def test_apply_step_refuses_a_noop_entry_the_head_cannot_confirm(self):
+        # The tree-backed check is load-bearing only if the Worker hands the tree in: the other noop cases call
+        # implement_acknowledgement_problem directly, so without this case a production edit that dropped
+        # `tree` from apply_model_step's call would leave every noop sensor green while fabrication passed.
+        w, t = worker(), self._task()
+        m = t["metadata"]["sofa"]
+        for label, entry in (
+                ("missing file", {"id": "C1", "path": "src/missing.py", "line": 1, "excerpt": "x"}),
+                ("no head line", {"id": "C1", "path": "src/x.py", "line": 9, "excerpt": "x = 1"}),
+                ("excerpt not at head", {"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "z = 9"})):
+            with self.subTest(label=label):
+                m.pop("impl", None)
+                with tempfile.TemporaryDirectory() as tmp:
+                    tree = Path(tmp)
+                    (tree / "src").mkdir()
+                    (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+                    out = self._out(noop=[entry, {"id": "C2", "path": "src/x.py", "line": 1,
+                                                  "excerpt": "x = 1"}])
+                    self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+                self.assertIn("noop", m["impl"]["last_correction"])
+                self.assertNotIn("acknowledgement", m["impl"])
+
+    def test_apply_step_advances_on_a_noop_block_confirmed_at_head(self):
+        # The accept half of the same wiring: a noop block whose every row matches real head content advances
+        # the item without edits, and the recorded acknowledgement carries the noop block the runner checked.
+        w, t = worker(), self._task()
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "tests").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            (tree / "tests" / "t.py").write_text("y = 2\n", encoding="utf-8")
+            out = self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "x = 1"},
+                                  {"id": "C2", "path": "tests/t.py", "line": 1, "excerpt": "y = 2"}])
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+        self.assertEqual(m["impl"]["acknowledgement"]["noop"], out["noop"])
+        self.assertIsNone(m["impl"].get("last_correction"))
+
+    def test_rejects_edits_empty_without_a_noop_block(self):
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", {"edits": []}, self._task(), {})
+        self.assertIn("no edits", str(caught.exception))
+
+    def test_rejects_a_malformed_noop_block_with_its_own_message(self):
+        for noop in ("not a list", []):
+            with self.subTest(noop=noop):
+                with self.assertRaises(ValueError) as caught:
+                    validate_model_output("implement", self._out(noop=noop), self._task(), {})
+                self.assertIn("noop block that is not a nonempty array", str(caught.exception))
+                self.assertNotIn("return the edits the criteria require", str(caught.exception))
+
+    def test_rejects_a_noop_entry_that_is_not_an_object(self):
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", self._out(noop=["x"]), self._task(), {})
+        self.assertIn("noop entry must be an object", str(caught.exception))
+
+    def test_rejects_a_noop_entry_missing_a_required_field(self):
+        base = {"id": "C1", "path": "src/sofa/implement.py", "line": 10, "excerpt": "def validate"}
+        cases = []
+        for key in ("id", "path", "line", "excerpt"):
+            entry = dict(base)
+            entry.pop(key)
+            cases.append((key + " missing", entry))
+        for value in (0, True, "12", -1):
+            cases.append(("line %r" % (value,), dict(base, line=value)))
+        cases.append(("blank path", dict(base, path=" ")))
+        cases.append(("blank excerpt", dict(base, excerpt=" ")))
+        for label, entry in cases:
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    validate_model_output("implement", self._out(noop=[entry]), self._task(), {})
+
+    def test_rejects_an_unknown_criterion_id(self):
+        out = self._out(noop=[{"id": "C9", "path": "src/sofa/implement.py", "line": 1, "excerpt": "x"}])
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, self._task(), {})
+        self.assertIn("unknown done criterion", str(caught.exception))
+
+    def test_rejects_a_noop_block_that_misses_a_linked_criterion(self):
+        out = self._out(noop=[{"id": "C1", "path": "src/sofa/implement.py", "line": 1, "excerpt": "x"}])
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, self._task(), {})
+        self.assertIn("missing done criteria: C2", str(caught.exception))
+
+
+    def test_rejects_a_noop_entry_citing_an_unsafe_path(self):
+        # The unsafe-path refusal is fail-closed: a noop row may not cite a file outside the head tree, so a
+        # refactor that drops the clause must go red here instead of accepting fabricated citation evidence.
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+            for path in ("../secret.py", "/etc/passwd", "src/.git/config"):
+                with self.subTest(path=path):
+                    problem = implement_acknowledgement_problem(
+                        {"done_criteria": [{"id": "C1"}]},
+                        self._out(noop=[{"id": "C1", "path": path, "line": 1, "excerpt": "x"}]),
+                        tree)
+                    self.assertIn("cites an unsafe path", problem)
+
+    def test_rejects_a_noop_entry_citing_a_symlink(self):
+        # The link's target holds the excerpt, so following the link would accept it; the tree argument must
+        # refuse the symlink itself rather than read through it.
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "real.py").write_text("x = 1\n", encoding="utf-8")
+            (tree / "link.py").symlink_to(tree / "real.py")
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}]},
+                self._out(noop=[{"id": "C1", "path": "link.py", "line": 1, "excerpt": "x = 1"}]),
+                tree)
+        self.assertIn("no existing file", problem)
+
+    def test_rejects_a_noop_entry_citing_an_unreadable_file(self):
+        # An undecodable file is refused by the _READ_ERRORS branch, not raised past the validator.
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "bad.py").write_bytes(b"\xff\xfe\x00")
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}]},
+                self._out(noop=[{"id": "C1", "path": "bad.py", "line": 1, "excerpt": "x"}]),
+                tree)
+        self.assertIn("unreadable file", problem)
+
+    def test_rejects_a_reply_that_carries_both_a_noop_block_and_a_criteria_array(self):
+        # The noop block is the evidence the runner checks; a criteria array beside it was stored unchecked.
+        # The combination is refused, so nothing the validator never read reaches the acknowledgement record.
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "x.py").write_text("x = 1\n", encoding="utf-8")
+            noop = [{"id": "C1", "path": "x.py", "line": 1, "excerpt": "x = 1"},
+                    {"id": "C2", "path": "x.py", "line": 1, "excerpt": "x = 1"}]
+            out = self._out(noop=noop, criteria=[{"id": "C1", "evidence": "src/nowhere.py:1 fabricated"}])
+            problem = implement_acknowledgement_problem(
+                {"done_criteria": [{"id": "C1"}, {"id": "C2"}]}, out, tree)
+        self.assertIn("both a noop block and a criteria array", problem)
+        # The same refusal reaches the model through validate_model_output, so the reply is re-asked there too.
+        with self.assertRaises(ValueError) as caught:
+            validate_model_output("implement", out, self._task(), {})
+        self.assertIn("both a noop block and a criteria array", str(caught.exception))
+
+    def test_apply_step_corrects_a_reply_carrying_both_a_noop_block_and_criteria(self):
+        # The accept path must never record the unchecked array: a combined reply is a correction, and no
+        # acknowledgement is stored until a reply carries the noop block alone.
+        w, t = worker(), self._task()
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "x.py").write_text("x = 1\n", encoding="utf-8")
+            out = self._out(noop=[{"id": "C1", "path": "x.py", "line": 1, "excerpt": "x = 1"},
+                                  {"id": "C2", "path": "x.py", "line": 1, "excerpt": "x = 1"}],
+                            criteria=[{"id": "C1", "evidence": "src/nowhere.py:1 fabricated"}])
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        self.assertIn("both a noop block and a criteria array", m["impl"]["last_correction"])
+        self.assertNotIn("acknowledgement", m["impl"])
 
 
 if __name__ == "__main__":

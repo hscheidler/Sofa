@@ -9,6 +9,7 @@ import subprocess
 import sys
 import uuid
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
@@ -296,7 +297,11 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
                  and rows[-1].get("guard_probe", {}).get("counts") == {"total": 1, "failed": 1}
                  and rows[-1]["guard_probe"]["exit"] not in (0, 124, 137),
                  "mutation did not demonstrate a failing guard: " + str(log))
-            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant, report=proof["directory"]))
+            # The head the proof executed at rides its record: a later round reads which revision a guard
+            # was proven against instead of assuming the candidate it is reviewing now. Head is part of the
+            # construction itself, so no proof can be appended without the revision it executed at.
+            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant,
+                               report=proof["directory"], head=head))
         finally:
             git(tree.parent / "repo.git", "worktree", "remove", str(scratch))
     return proofs
@@ -319,6 +324,38 @@ def worsened(previous, findings):
     return bool(previous and findings
                 and max(sev_rank(f["severity"]) for f in findings.values())
                 > max(sev_rank(f["severity"]) for f in previous))
+
+
+# The label a stored entry with no usable head reads as. Never the current candidate head: a prior round's
+# revision is what tells rework whether the demand is already met, so a borrowed head would make an old
+# finding look new and the loop would never converge.
+UNKNOWN_HEAD = "unknown"
+
+
+def stored_head(row):
+    """The revision a stored entry recorded, or ``UNKNOWN_HEAD`` when it carries no usable label.
+
+    A blank or non-text label is not a revision: reading one as a head would let a malformed row claim a
+    candidate it never ran against, which is the exact confusion the label exists to prevent. A label is
+    returned stripped, so a whitespace-padded head still reads as the revision it names.
+    """
+    head = row.get("head") if isinstance(row, Mapping) else None
+    return head.strip() if isinstance(head, str) and head.strip() else UNKNOWN_HEAD
+
+
+def labelled(rows):
+    """Carry each stored entry's recorded head; an entry written before the label existed reads as unknown.
+
+    Never substitute the current head: a prior finding's revision is what tells a rework round whether the
+    demanded change is already in this candidate, and a borrowed head would make an old finding look new.
+    """
+    # A stored row that is not a mapping (a truncated or hand-edited record) reads as unknown head instead of
+    # crashing the delivery loop: the finding still reaches the reader, which is the point of the label. A
+    # stored container that is not a mapping is refused by name, never replaced with an empty label set, so a
+    # malformed persisted field cannot hide every prior finding from the next round.
+    need(isinstance(rows, Mapping), "stored findings are not a mapping")
+    return {key: (dict(row, head=stored_head(row)) if isinstance(row, Mapping)
+                   else dict(head=UNKNOWN_HEAD)) for key, row in rows.items()}
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -639,6 +676,14 @@ class Delivery:
         task = self.store.issue(iid)
         m = task["metadata"]["sofa"]
         step, d = m["next_step"], m["delivery"]
+        # Carry the recorded head on every stored finding before any prompt is built; a row written before
+        # the label existed reads as unknown, never as the candidate head this round is reviewing.
+        if d.get("open_findings"):
+            d["open_findings"] = labelled(d["open_findings"])
+        # The stored review snapshot carries the same labels; an entry written before the label existed
+        # reads as unknown here too, so a resumed blocked review never borrows the candidate head.
+        if d.get("review", {}).get("findings"):
+            d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":
@@ -746,6 +791,10 @@ class Delivery:
             nxt = "implement"
         elif step == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
+            # Label at the point of use too: the implementer reads each prior finding's own recorded
+            # revision, never the candidate head this round compares against. The packet line above stays
+            # byte-identical to the one the review guards pin; the label is applied to the built packet.
+            context["findings"] = labelled(context["findings"])
             out = invoke(step)
             edits = seq(out["edits"], "edits", empty=True)
             if edits:
@@ -797,6 +846,11 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # Same rule for the reviewers' previous_findings packet: an unlabelled or blank stored row reads
+            # as unknown head, so no reviewer is told a prior demand was made against this candidate. The
+            # packet line above stays byte-identical to the one the review-delta guards pin; the label is
+            # applied to the built packet, after it, never inline.
+            context["previous_findings"] = labelled(context["previous_findings"])
             # A rework review must see what changed since the last review, not only the cumulative base->head
             # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
             # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
@@ -823,6 +877,9 @@ class Delivery:
                 context["assigned_perspective"] = p
                 reports[p] = invoke(step, perspective=p, reviewer=i % d["reviewers"])
             verdict, findings = review_result(reports, d["perspectives"])
+            # Each stored finding carries the head its reviewer executed at; the aggregate signature is
+            # computed without the label, so a restated finding still lands on its original signature.
+            findings = {key: dict(f, head=head) for key, f in findings.items()}
             stats = git(tree, "diff", "--numstat", "--no-renames", d["base"], head).splitlines()
             size = sum(int(n) for line in stats for n in line.split("\t")[:2] if n.isdigit())
             required = d["gate"] or any(r["change_risk"] in ("high", "extreme") for r in reports.values())

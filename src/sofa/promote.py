@@ -685,6 +685,7 @@ class Promoter(Worker):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
+        from .project import declared_profile
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -694,8 +695,11 @@ class Promoter(Worker):
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
         _, template, _ = load_workflow(self.repo)
-        source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
-                  or {}).get("path") or "internal"
+        # A template that declares neither `profile` nor `planner` is refused here, before any profile is
+        # loaded; a non-mapping template is refused the same way, not left to raise AttributeError. The
+        # normalization is project.declared_profile's, so this call site and `sofa file` cannot drift apart.
+        name = declared_profile(template)
+        source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
         need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
              "review has no reviewed 40-character base commit: " + repr(base))
