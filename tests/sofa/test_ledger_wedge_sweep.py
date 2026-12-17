@@ -24,6 +24,10 @@ on the candidate.
   claim half: the sweep's release_orphaned_claim hands an ACTOR-owned
   in_progress item back to open/unassigned with the orphan note, and leaves a
   foreign or already-released item untouched. Red at base (release absent).
+- test_the_claim_release_success_branch_runs_on_a_real_store executes that same
+  success branch directly, with no sweep in the way, so a mutation skipping
+  store.update, dropping the assignee/status guard or omitting the orphan note
+  fails a case of its own.
 - test_a_failed_claim_release_is_named guards the review finding
   orphaned-claim-release-failure-silent: a store failure is named via
   issue.release_blocked, never swallowed silently.
@@ -119,6 +123,27 @@ class WedgeSweepTests(unittest.TestCase):
         self.assertIn("prior note", row["notes"])
         self.assertIn("Orphaned controller step", row["notes"])
         self.assertIn("issue.released", [event for event, _fields in events])
+
+    def test_the_claim_release_success_branch_runs_on_a_real_store(self):
+        # C9 claim half, executed directly instead of through the sweep: the
+        # helper's own success branch is the surface the review asked to prove.
+        # A mutation that skips store.update, drops the assignee/status guard or
+        # omits the orphan note fails this case on a real Store record.
+        store = Store(self.path.parent)
+        store.create(id="direct-item", title="direct item", issue_type="task")
+        store.update("direct-item", set={"assignee": PROJECT_ACTOR, "status": "in_progress",
+                                         "notes": "prior note"})
+        c = self.controller()
+        events = []
+        with patch.object(controller, "activity",
+                          lambda event, **fields: events.append((event, fields))):
+            c.release_orphaned_claim("direct-item")
+        row = store.issue("direct-item")
+        self.assertEqual((row["status"], row["assignee"]), ("open", None))
+        self.assertIn("prior note", row["notes"])
+        self.assertIn("Orphaned controller step", row["notes"])
+        released = [fields for event, fields in events if event == "issue.released"]
+        self.assertEqual([fields["issue"] for fields in released], ["direct-item"])
 
     def test_the_claim_release_leaves_foreign_and_released_items_untouched(self):
         for assignee, status, item in (("other-actor", "in_progress", "foreign-item"),
