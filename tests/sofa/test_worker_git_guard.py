@@ -25,6 +25,15 @@ class WorkerGitGuardTests(unittest.TestCase):
                 Worker.git(None, "/tmp")
         run.assert_not_called()
 
+    def test_rc_refusal_names_the_git_subcommand_before_exited(self):
+        # Criterion C5: the rc!=0 refusal must START with "git <subcommand> exited", so dropping
+        # args[0] from the format is caught even when the captured stderr repeats the subcommand.
+        with mock.patch("sofa.implement.subprocess.run",
+                        lambda argv, **kwargs: _completed(128, stderr="fatal: bad object")):
+            with self.assertRaises(Refused) as refused:
+                Worker.git(None, "/repo", "rev-parse", "HEAD")
+        self.assertTrue(str(refused.exception).startswith("git rev-parse exited 128"))
+
     def test_nonempty_args_keep_the_git_argv_and_rc_refusal_format(self):
         # Criterion C5: the git argv and the rc!=0 refusal format are unchanged.
         calls = []
