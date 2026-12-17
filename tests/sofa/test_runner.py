@@ -1541,6 +1541,33 @@ class AccountingTests(unittest.TestCase):
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 
+    def test_a_busy_delivery_model_does_not_starve_the_classifier_slot(self):
+        from sofa.controller import Controller
+        from sofa.controller import Worker
+        from sofa.storage import Store
+
+        folder = self.path.parent
+        store = Store(folder)
+        store.create(id="intake-1", title="unclassified", issue_type="task",
+                     labels=["sofa:q-intake"])
+        steps = {"internal-intake.separate-defects": dict(
+            type="task", queue="intake", cursor="separate-defects", first=True,
+            timeout_seconds=60, model="pool-model", slots=["pool-model"])}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"classifier.jsonl"),
+              patch("sofa.controller.activity"),
+              patch("sofa.controller.concurrency_limits", return_value=(12, 4)),
+              patch("sofa.project_planner.health", return_value=("pool-model", None, [], None)),
+              patch("sofa.controller.subprocess.Popen")):
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "3",
+                                             "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.workers["busy"] = Worker(
+                dict(step="implement.implement", issue="busy", started_at=time.time(),
+                     step_log=str(folder/"busy.jsonl"), model="pool-model"),
+                time.monotonic() + 60, [])
+            controller.decisions_at = controller.cursor_at = float("inf")
+            controller.advance()
+            self.assertIn("intake-1", controller.workers)
+
     def test_worker_count_comes_from_the_profile_per_project_limit(self):
         from sofa.controller import Controller, concurrency
         profile = {"scheduling": {"concurrency": {"per_project": 4}}}
