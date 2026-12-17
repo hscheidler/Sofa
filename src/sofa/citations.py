@@ -74,10 +74,36 @@ def resolve(
     for token in _tokens(text):
         if not _is_citation(token):
             continue
+        path = token.partition(":")[0]
+        if _is_prose_slash(path, tree):
+            continue
         refusal = _check(tree, token, tests_only, strict)
         if refusal:
             return refusal
     return ""
+
+
+def _is_prose_slash(path: str, tree: str) -> bool:
+    """A relative slash word-pair such as try/except or controller/log is prose, not a file citation.
+
+    A token naming a real existing path without an extension stays a citation; dotfiles, relative
+    traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
+    still refuse)."""
+    if "/" not in path or path.startswith("/") or os.path.isabs(path):
+        return False
+    parts = path.rstrip("/").split("/")
+    if not parts or any(part in ("", ".", "..", ".git") for part in parts):
+        return False
+    last = parts[-1]
+    if "." in last:
+        return False
+    full = os.path.join(tree, path.rstrip("/"))
+    try:
+        if os.path.exists(full):
+            return False
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def _tokens(text: str) -> list[str]:
@@ -112,6 +138,15 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
     path, _, rest = token.partition(":")
     if not path or _is_exempt(path):
         return ""
+    if path.endswith("/"):
+        stripped = path.rstrip("/")
+        if stripped and _is_safe(stripped):
+            try:
+                if os.path.isdir(os.path.join(tree, stripped)):
+                    return ""
+            except (OSError, ValueError):
+                pass
+        return ABSENT_PATH + token
     if not _is_safe(path):
         return ABSENT_PATH + token
     full = os.path.join(tree, path)

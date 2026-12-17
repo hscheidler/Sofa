@@ -1384,6 +1384,10 @@ class Worker:
             status, path = parts[0].strip(), parts[-1].strip()
             if path.startswith("tests/") or path.startswith("test/"):
                 continue
+            # Store snapshots carried in by a main merge are not production code: reverting thousands of
+            # .sofa history/issue files one by one made differential guard proofs take tens of minutes.
+            if path == ".sofa" or path.startswith(".sofa/"):
+                continue
             if status.startswith("A"):
                 fp = Path(scratch) / path
                 if fp.is_file() and not fp.is_symlink():
@@ -2041,7 +2045,16 @@ class Worker:
         try:
             self.git(tree, "merge", "--ff-only", "origin/main")
         except Refused:
-            return False
+            # A fresh branch can sit on a local store-only snapshot commit that origin/main does not
+            # contain, so ff-only refuses even though the branch has no task commits. The worktree is
+            # clean at head == base, so moving the branch to origin/main discards no work and replaces
+            # the stale base snapshot with the current one.
+            try:
+                if self.git(tree, "status", "--porcelain").strip():
+                    return False
+                self.git(tree, "reset", "--hard", "origin/main")
+            except Refused:
+                return False
         impl["base"] = latest
         impl["head"] = latest
         self.log("implement.baseline_rebased", issue=task["id"], old_base=base, new_base=latest)

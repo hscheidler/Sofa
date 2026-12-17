@@ -602,7 +602,7 @@ class Promoter(Worker):
             return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
-                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 30)
+                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
             return False
@@ -1565,7 +1565,7 @@ class Promoter(Worker):
         remote, token = self.remote(), self.forge_token()
         need(remote and token, "review and merge require a forge token")
         data, _ = local_json(self.api(remote) + f"/pulls/{number}",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
+                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 60)
         return data
 
     def merge_pull_request(self, task, number):
@@ -1580,7 +1580,7 @@ class Promoter(Worker):
         try:
             local_json(self.api(remote) + f"/pulls/{number}/merge",
                        {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 60, allow_empty=True)
+                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 120, allow_empty=True)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
