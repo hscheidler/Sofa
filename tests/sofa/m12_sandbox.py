@@ -32,10 +32,17 @@ def checked_review(record, pattern):
         raise SystemExit("review evidence for " + pattern + " has kind " + repr(record["kind"]))
     # The counters are what a consumer reconciles. A record whose totals do not cover exactly the
     # reviewed perspectives, or that replays one it never reviewed, is refused here rather than
-    # read later by a consumer that cannot tell a drifted record from a real one.
-    if not isinstance(record["totals"], dict) or set(record["totals"]) != set(record["perspectives"]):
+    # read later by a consumer that cannot tell a drifted record from a real one. Each field is
+    # shape-checked before set() runs, so an unhashable value is a named refusal here, not a
+    # TypeError the caller has to translate.
+    perspectives = record["perspectives"]
+    if not isinstance(perspectives, list) or not all(isinstance(p, str) for p in perspectives):
+        raise SystemExit("review evidence for " + pattern + " must list its perspectives as strings")
+    if len(set(perspectives)) != len(perspectives):
+        raise SystemExit("review evidence for " + pattern + " lists a perspective twice")
+    if not isinstance(record["totals"], dict) or set(record["totals"]) != set(perspectives):
         raise SystemExit("review evidence for " + pattern + " must total exactly the perspectives it lists")
-    if not isinstance(record["replayed"], dict) or not set(record["replayed"]) <= set(record["perspectives"]):
+    if not isinstance(record["replayed"], dict) or not set(record["replayed"]) <= set(perspectives):
         raise SystemExit("review evidence for " + pattern + " replays a perspective it did not review")
     return record
 
@@ -86,7 +93,9 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
         review = os.path.join(src, 'review-evidence.json')
         # delivery_conformance.py must always leave a review record behind; a silent skip would
         # let the record-retention guarantee regress without any signal.
-        if sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):
+        # A failed drill reports its own exit code and output; the record-retention guarantee only
+        # applies to a green drill, so the mandatory check never masks the failure that happened.
+        if not rc and sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):
             sys.exit('review-evidence.json missing for ' + sys.argv[1])
         if os.path.exists(review):
             with open(review) as f:
@@ -112,9 +121,21 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
             if not line.startswith(b"REVIEW_EVIDENCE="):
                 continue
             try:
-                reviews.append(checked_review(json.loads(line.removeprefix(b"REVIEW_EVIDENCE=")), pattern))
+                record = json.loads(line.removeprefix(b"REVIEW_EVIDENCE="))
             except ValueError as malformed:
                 raise SystemExit("review evidence for " + pattern + " is not JSON") from malformed
+            # A bare number, string, null or list is valid JSON but not a record; checked_review's
+            # set() would raise TypeError before any named refusal runs, so refuse it here instead.
+            if not isinstance(record, dict):
+                raise SystemExit("review evidence for " + pattern + " must be a JSON object, saw "
+                                 + type(record).__name__)
+            # checked_review validates its own field shapes, so this catch is a last-resort guard:
+            # any remaining TypeError still refuses on the named, pattern-citing path.
+            try:
+                reviews.append(checked_review(record, pattern))
+            except TypeError as malformed:
+                raise SystemExit("review evidence for " + pattern + " has an unreadable shape: "
+                                 + str(malformed)) from malformed
         # Two records mean the stage printed twice; keeping the first would persist a record the drill
         # no longer agrees with, so the host refuses instead of picking one silently.
         if len(reviews) > 1:
