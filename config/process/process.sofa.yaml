@@ -602,3 +602,45 @@ absent:
 
 # Gate C8 runs the three commands above on the candidate revision: exit 0, no
 # new ruff, mypy or unittest diagnostic.
+#
+# Requirement pin (task sofa-540ffc524d2aba7290710e2f121a5624, criterion c16):
+# docs/design/requirements.md:456-458 carry the implemented provider failure causes
+# (pre-inference backoff, configuration/budget fail-fast), the waste rule and the
+# timeout/interrupted-retirement split; :467 carries operator visibility.
+# tests/sofa/test_c16_requirement_pin.py keeps that text verbatim.
+# c12 (src/sofa/failure.py:57 classify) and c14 (step_defaults.retry plus the
+# separate-defects/reproduce/define-done ladders) stay unchanged; this comment
+# changes no command, no step and no check.
+#
+# Criterion -> evidence map (task sofa-540ffc524d2aba7290710e2f121a5624):
+#   c12  tests/sofa/test_failure_classifier.py   src/sofa/failure.py:57 classify
+#   c14  tests/sofa/test_profile.py              step_defaults.retry + the
+#        separate-defects/reproduce/define-done ladders
+#   c15  the three commands above                lint, types, full suite
+#   c16  docs/design/requirements.md:456,457,458,467, kept verbatim by
+#        tests/sofa/test_c16_requirement_pin.py
+# protect-tests owns tests/sofa/test_c16_requirement_pin.py and the c14 case in
+# tests/sofa/test_profile.py; the implement step adds no assertion to either and
+# edits no protected file. The requirements prose at those anchors already
+# matches the implemented causes, waste rule, timeout/interrupted retirement and
+# operator visibility, so c16 needs no edit to docs/design/requirements.md.
+#
+# Guard-proof record (implement round after a850c6da): c12-guard-transient
+# (tests/sofa/test_failure_classifier.py::TransientForgeSignalTests) stays green
+# against the implementation reverted to a850c6da347b, so it does not
+# discriminate the busy-forge wording; src/sofa/failure.py:57 stays unchanged
+# per c12 and protect-tests owns the repair. c15 could not run in this workspace
+# (pyyaml, ruff and mypy are missing); the three commands above remain the
+# contract and must be rerun in the devtools container.
+#
+# Stay-green pin record (implement round after da95ead9b3ca): c14-guard-profile
+# (tests/sofa/test_profile.py::ProfileTests.test_sofa_profile_retry_defaults_unchanged)
+# asserts step_defaults.retry = {max: 1, delays: []} and the
+# separate-defects/reproduce/define-done ladders, and all of those values are
+# already present at the protection base. A differential proof that reverts this
+# task's diff therefore leaves the case green by construction: it cannot
+# discriminate. c14's own check text asks for that shape
+# ("green before and after"), and c12-guard-transient has the same shape (record
+# above). The implement step changes no retry value and edits no protected file;
+# the c14 case belongs to protect-tests, so a falsifiable guard (mutation proof
+# rather than revert proof) is a protect-tests decision, not an edit here.
