@@ -39,6 +39,9 @@ MAX_DEFERRALS = 5
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+# How often one route re-reports that it sits at its catalogue cap. The gate can hold an item for many polls,
+# and a per-poll event would bury the log the incident is diagnosed from.
+ROUTE_SATURATED_SECONDS = 300
 
 
 def deferral_reason(model, reason):
@@ -224,6 +227,17 @@ def concurrency(repo):
     the dedicated classifier worker(s)."""
     delivery, classifier = concurrency_limits(repo)
     return delivery + classifier
+
+
+def route_caps(repo):
+    """Per-alias request caps from the model catalogue (the gateway's max_parallel_requests for an alias).
+
+    The controller bounds in-flight work per alias with it: a step pinned to a route already serving its cap
+    queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
+    lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
+    """
+    from .project_config import route_caps as catalogue_caps
+    return catalogue_caps(repo)
 
 
 def our_peer(sock):
@@ -948,6 +962,20 @@ class Controller:
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
+        # The catalogue's per-alias request cap (route_running/route_cap) is read on the first pinned route the
+        # admission gate considers, never here: a Controller is built to answer status, and by tests, far more
+        # often than it dispatches, so construction pays no catalogue I/O and cannot delay the instance claim
+        # that notify() observes at launch. An unreadable or non-mapping catalogue leaves this map empty, so
+        # route_cap answers the gateway's serial default of 1 and the factory keeps dispatching, throttled per
+        # route, instead of stopping; load_route_caps records why for the once-only route.cap_unavailable notice.
+        self.route_caps = {}
+        self.route_caps_loaded = False
+        self.route_caps_error = None
+        self.route_cap_reported = False
+        # Each value is the earliest monotonic time its route may next announce saturation - a due threshold,
+        # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
+        # route reports an episode rather than every poll it holds an item.
+        self.route_noted = {}
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
@@ -1530,6 +1558,48 @@ class Controller:
         return sum(1 for w in self.workers.values()
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
+    def load_route_caps(self):
+        """Read the catalogue's per-alias caps once, on the first pinned route the gate considers.
+
+        Lazy because a Controller build answers status and tests far more often than it dispatches, and a slow
+        or unreadable catalogue must not delay the instance claim serve() reports at launch. A catalogue that
+        raises, or answers in a shape that is not a mapping, leaves the empty cap map and records why, so
+        route_cap answers the gateway's serial default of 1 and no later poll re-reads the catalogue.
+        """
+        if getattr(self, "route_caps_loaded", False):
+            return
+        self.route_caps_loaded = True
+        caps: object
+        try:
+            caps = route_caps(self.repo)
+        except (*ERRORS, AttributeError) as exc:
+            # A guard case drives advance() on a partly built Controller with no repo, and a catalogue seam that
+            # answers in an unexpected shape is unreadable too: neither may abort dispatch, both take the
+            # serial-cap default route_cap already applies to an empty map.
+            self.route_caps_error = f"{type(exc).__name__}: {exc}"
+            return
+        if not isinstance(caps, dict):
+            self.route_caps_error = f"unexpected catalogue caps: {type(caps).__name__}"
+            return
+        self.route_caps = caps
+
+    def route_running(self, model):
+        """How many in-flight workers are pinned to one model alias - the count the admission gate compares
+        with route_cap. Counted per alias, not per provider: the contention this gate answers is on one gateway
+        alias, and a provider-level count would throttle unrelated routes."""
+        with self.lock:
+            return sum(1 for worker in self.workers.values() if worker.info.get("model") == model)
+
+    def route_cap(self, model):
+        """The catalogue cap for one alias, never below 1: an unknown alias, a non-integer value and a
+        non-positive one all fall back to the gateway's serial default of 1, so a bad catalogue entry throttles
+        its route instead of blocking it forever."""
+        caps = self.route_caps if isinstance(self.route_caps, dict) else {}
+        try:
+            return max(1, int(caps.get(model, 1)))
+        except (TypeError, ValueError):
+            return 1
+
     def keep_alive(self):
         """No heartbeat: reclaim is event-driven, not time-based. Launch releases every orphaned claim (no
         owner can still be running), and a killed step releases its own claim in finish(). Nothing keeps a
@@ -1725,6 +1795,9 @@ class Controller:
         self.budget_blocked = False
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
+        # CLASSIFIERS_SET is the set form of the same research.CLASSIFIERS vocabulary that classifiers_running
+        # reads by membership; both name one cursor set, so a new classifier cursor reaches the slot count and
+        # this gate's exemption together.
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
         # get their own budget inside it so delivery keeps its full per_project budget without the two being
@@ -1762,6 +1835,39 @@ class Controller:
             if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
+            # One predicate for both blocks below, so the outage report and the admission gate cannot drift apart.
+            # A classifier cursor is exempt: the local classifier is a pinned local route, not a gateway alias,
+            # and its concurrency is the profile's classifier slots counted above, so a catalogue cap must not
+            # throttle it to the serial default and undo the dedicated classifier slot.
+            pinned = bool(model) and spec.get("cursor") not in CLASSIFIERS_SET
+            if pinned:
+                # One read per launch, on the first pinned route: the gate below and the once-only outage
+                # report both consume that map, so neither re-reads the catalogue while it holds an item.
+                self.load_route_caps()
+            # getattr defaults: guard cases build a Controller via __new__ without __init__, so keep the gate
+            # from raising AttributeError there; __init__ sets all of them unconditionally, and load_route_caps
+            # returns at once after the single read.
+            if (pinned and getattr(self, "route_caps_error", None)
+                    and not getattr(self, "route_cap_reported", False)):
+                # The catalogue was unreadable at launch. Report that once, on the first pinned route the gate
+                # considers, so an unrelated construction (the trigger replay test) records no controller event.
+                self.route_cap_reported = True
+                activity("route.cap_unavailable", error=self.route_caps_error)
+            if pinned and (running := self.route_running(model)) >= self.route_cap(model):
+                # The pinned route already runs at its catalogue cap. Leave the item unclaimed: claiming it would
+                # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
+                # although nothing was generated. No claim, no step log, no worker, no deadline.
+                cap = self.route_cap(model)
+                windows = getattr(self, "route_noted", None)
+                if windows is None:
+                    windows = self.route_noted = {}
+                noted_at = time.monotonic()
+                if noted_at >= windows.get(model, 0):
+                    # One event per route per window: a saturated route gates its item on every poll, and a
+                    # per-poll event would bury the log this incident is diagnosed from.
+                    windows[model] = noted_at + ROUTE_SATURATED_SECONDS
+                    activity("route.saturated", step=name, model=model, cap=cap, running=running)
+                continue
             if "queue" in spec and not spec.get("delivery"):
                 # Planning steps are bound to the operator's planner inventory; a delivery step carries its own
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.
