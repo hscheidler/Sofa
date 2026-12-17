@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6hb6y7mfqkhnm4wq",
-  "rev": 2,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "93fddc44d077c19890acfad6",
+    "expires": 1797547110.699687
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-12T21:25:15Z",
+  "updated": "2026-12-17T21:39:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -18,7 +25,59 @@
         "path": "internal",
         "revision": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648",
         "entry_sha256": "67b8b2f2f7a242ecdf578e752c196b56453b85f74c233e41a0b59598506be5ea"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Reporter claims: stdin/stdout are cp1252 on host; UTF-8 body mangled or raises; printing raises UnicodeEncodeError.\nMy inspection at /source (rev 62ffdcc):\n- src/ottoman/store.py:353 and store.py:125 write/read masters with encoding=\"utf-8\"; store.py:360/366 read memory text same way. Persistence layer already UTF-8, matching reporter.\n- src/sofa/project.py:198 reads --body-file with encoding=\"utf-8\" (already explicit).\n- src/sofa/project.py:200 uses sys.stdin.read() with no encoding: default-platform-dependent, confirms reporter's gap.\n- src/sofa/project.py:203 prints JSON via print() with no stream reconfigure.\n- grep for 'unicodedata' / 'normalize(' over src returned no hits: no NFC normalization exists today, so that is a new behavior, not a fix of existing intent.\nClass = enhancement: requested NFC normalization plus explicit encoding everywhere adds behavior beyond the existing lossless store round-trip. Rejected defect: store round-trip is already correct per store.py:353; only CLI I/O and normalization remain.\nUnknown/not run here: actual cp1252 stdin mangling and UnicodeEncodeError on stdout (reporter's host observation, not reproduced); no existing unicode round-trip test found in tests/ (grep for utf/caf\u00e9 matched only incidental test files, none pinning non-ASCII round-trip). Filesystem-safety of memory/<key>.md (store.py memory path) not yet traced.",
+      "step_runs": [
+        "340df4892efa4e29a76b1335c7d8fc53",
+        "58d285bd5b3a4033bb1dd234d1c02258",
+        "137bf72f7c4342259702f19887a2e262",
+        "3005305a86944462a15c25c001c16ff5"
+      ],
+      "last_step_run": "9ab8b2d6b71347e58a3b2d8cc87d769c",
+      "process_version": "28d92ce3630a4a52c16bd7e0e594b9ff344b55c16d49ca0f57c2ab493915af9d",
+      "next_step": "design",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. Candidates all unrelated: encoding defects in delivery.py:109, store.py reconcile read, closed_at validation, expires type, park catch. Work item itself: CLI Unicode I/O and NFC normalization. Checked src/sofa/project.py:198-203: --body-file explicit utf-8, sys.stdin.read() unencoded, print() unconfigured. Checked src/ottoman/store.py:125,353: store already utf-8. grep unicodedata/normalize: no hits. grep non-ASCII tests: no hits. Related but distinct: sofa-phvjmx43d6wvt5j3 (delivery decode skip rule), sofa-3myw6zsxzpgq56zp (reconcile master read). Neither same component nor same fix.",
+        "compared": [
+          "sofa-3lc5k7n7j7gcvo3s",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6l2hmw5eg7nrp7vo",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-dopxpgtvmuawz5tw",
+          "sofa-ec5m3i2d55yszfhv",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-hacvhit4wxkt6wne",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jkrzb4cuzxakgqyo",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-kzrmf7xo33kdhryk",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-p5tvhau25kfnl2fg",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-rvblvfblqleheoyr",
+          "sofa-rwytkzpzqnxtteaj",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-vizn4k7mse2mshug",
+          "sofa-vqm2v3ranldffc37",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-y7vann6swcbyphg5",
+          "sofa-ypjzdfnochnuodgm",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "problem": "Observed: non-ASCII issue/memory text passes store today. store.py:55 dumps allow_unicode, store.py:353 writes memory UTF-8, store.py:125 reads master UTF-8. Expected: same text survives input and output paths. Gap: CLI stdin/stdout use platform default encoding. project.py:200 `sys.stdin.read()` no encoding. project.py:203 `print()` no stream reconfigure. Report text with a title prints at project.py:216 through report.py:299 \u2014 raises UnicodeEncodeError on a non-UTF-8 console.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Sofa owns CLI input/output. Gap in project.py stdin read and print. Store already UTF-8 at store.py:353. NFC normalization is new, small. Request serves sofa purpose."
       }
     }
-  }
+  },
+  "master_sha256": "bf8c2cb49e412947be60698c01cb91653d11d95a3ec4455c2c71053fe3144fbc",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

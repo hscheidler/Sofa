@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-cfbc7e288700b94ec15132c132279843",
-  "rev": 46,
+  "rev": 60,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,9 @@
     "sofa:task-sofa-cfbc7e288700b94ec15132c132279843",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T20:01:14Z",
+  "updated": "2026-12-17T11:33:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -118,46 +118,6 @@
         [
           "sofa-vooxgszba4eqsvb7",
           "parent-child"
-        ],
-        [
-          "sofa-8f17958d9f6d329814c41a94bf4a207b",
-          "validates"
-        ],
-        [
-          "sofa-8ef610103df2f21d954be34196361ae2",
-          "validates"
-        ],
-        [
-          "sofa-457b661ab84d58de9a78542299667b15",
-          "validates"
-        ],
-        [
-          "sofa-52ea16bc55f684c1297f0feddab69dc2",
-          "validates"
-        ],
-        [
-          "sofa-729f69baf0b24ddc74950f64045e82e6",
-          "validates"
-        ],
-        [
-          "sofa-822d1f787a6b31970d9722e2859e5d8e",
-          "validates"
-        ],
-        [
-          "sofa-c81c1cb79825d8d91e44acdbed3a6ce1",
-          "validates"
-        ],
-        [
-          "sofa-8e80af470934d4e58f29d442a0cb9a4d",
-          "validates"
-        ],
-        [
-          "sofa-5689c68be85355e02ff9ba17c4d9902b",
-          "validates"
-        ],
-        [
-          "sofa-d349765ded9f10d7e9aa1e39842388f2",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -169,7 +129,7 @@
         "tests/sofa/test_operator_json_directory_binding.py (repair filed sensor)",
         "tests/sofa/test_project_config_pair_guard.py (new directory case)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "7c0f8822bc004762ae6f6a8809b2a489",
       "approval_required": false,
       "impl": {
@@ -403,7 +363,7 @@
           "test_directory_operator_json_is_not_a_binding",
           "test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory"
         ],
-        "protection_head": "d880fc77ede674cebe5feac0e6e9cc7208226eba",
+        "protection_head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1452,88 +1412,112 @@
         ],
         "guards": [
           {
-            "criterion": "c0-repaired-sensor-directory-not-a-binding",
+            "criterion": "c0",
             "path": "tests/sofa/test_operator_json_directory_binding.py",
             "case": "tests.sofa.test_operator_json_directory_binding.OperatorJsonDirectoryIsNotABinding.test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
-            "wrong_change": "hoisted ledger-without-binding gate raises the binding-without-ledger text, so a directory operator.json no longer yields the reviewed ledger-naming refusal",
+            "wrong_change": "Directory named operator.json passes for a binding: hoisted gate drifts or drops ledger-naming refusal; operator gets IsADirectoryError / wrong text, not reviewed refusal.",
+            "evidence": "Proven at head a3a7d881. Mutation swapped hoisted refusal literal; case failed assertIn('ledger exists but operator binding is missing'). Differential: case red on base 53069474 (directory passed .exists() hoist, interview ran, local_file raised 'missing or linked configuration resource' at previous-binding read). Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "        # prompts, and nothing is written on the way out.\n        _refuse_ledger_without_binding(db)",
               "new": "        # prompts, and nothing is written on the way out.\n        raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")"
-            },
-            "evidence": "re-proven at head d880fc77: mutation swaps the hoisted refusal text, case fails on assertIn(\"ledger exists but operator binding is missing\", message); scratch checkout reverted, tree unchanged"
+            }
           },
           {
-            "criterion": "c1-directory-not-a-binding-pair-guard",
+            "criterion": "c1,kind-executable",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding",
-            "wrong_change": "hoisted predicate downgraded from the helper's file test to a bare .exists(), so a directory named operator.json passes the hoist and the interview runs before any refusal",
+            "wrong_change": "Hoisted predicate downgraded to bare .exists(): directory operator.json passes hoist, interview runs before any refusal.",
+            "evidence": "Proven at head a3a7d881. Mutation let directory pass hoist; mirror refusal fired after interview; case failed assertEqual([], self.seen_prompts). Differential: case red on base 53069474. Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "    if db.exists() and not _operator_binding(private).is_file():",
-              "new": "    if db.exists() and not (private/\"operator.json\").exists():"
-            },
-            "evidence": "re-proven this round: preimage read from the supplied head d880fc77 text itself (helper call at the hoisted check); prior rounds' preimages were stale, which caused both rejections; mutation applied in scratch checkout, case failed on assertEqual([], self.seen_prompts); reverted, tree byte-unchanged"
+              "old": "    if db.exists() and not binding_file.is_file():",
+              "new": "    if db.exists() and not binding_file.exists():"
+            }
           },
           {
-            "criterion": "c3-binding-without-ledger-refusal-text",
+            "criterion": "c3",
             "path": "tests/sofa/test_project_config_pair_guard.py",
-            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
-            "wrong_change": "binding-without-ledger refusal text drifts from the reviewed 'operator binding exists but ledger is missing; restore it before running'",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses",
+            "wrong_change": "Binding-without-ledger refusal text drifts from reviewed 'operator binding exists but ledger is missing; restore it before running' (ledger block raise).",
+            "evidence": "Proven at head a3a7d881. Case assertEqual on exact refusal text failed under drift. Companion sensor InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned fails identically. Behavior unchanged by diff, mutation is the proof; scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "            raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")",
               "new": "            raise ValueError(\"operator binding exists but ledger is missing; rerun sofa init\")"
-            },
-            "evidence": "re-proven: case asserts assertEqual on the full refusal text; mutated literal no longer equals it, case fails; reverted unchanged"
+            }
           },
           {
-            "criterion": "c4-ledger-without-binding-refund",
+            "criterion": "c4",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
-            "wrong_change": "ledger-without-binding refusal stops naming the ledger path and the rerun recovery (helper message drifts)",
+            "wrong_change": "Ledger-without-binding refusal stops naming ledger path and rerun recovery (_refuse_ledger_without_binding message drift).",
+            "evidence": "Proven at head a3a7d881. Case failed assertIn(str(self.db)) and assertIn('rerun sofa init') under mutation. GuardTests.test_ledger_present_without_binding_completes fails identically. Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "    raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")",
               "new": "    raise ValueError(\"ledger exists but operator binding is missing\")"
-            },
-            "evidence": "re-proven: case asserts assertIn(str(self.db), message) and assertIn(\"rerun sofa init\", message); mutated helper carries neither, case fails; reverted unchanged"
+            }
           },
           {
-            "criterion": "c6-fresh-init-ledger-sized-from-pair",
+            "criterion": "c5",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
+            "wrong_change": "Previous-binding read ignores real operator.json files: carried pair 77 / 10.0 / 99.0 never reaches prompt defaults on rerun.",
+            "evidence": "Proven at head a3a7d881. Case failed defaults assertions (Step timeout 77, soft 10.0, hard 99.0) under mutation; helper still supplies file carry at head. Scratch reverted, tree byte-unchanged.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    previous = read_json(local_file(private, \"operator.json\")) if binding_file.is_file() else {}",
+              "new": "    previous = {}"
+            }
+          },
+          {
+            "criterion": "c6",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
-            "wrong_change": "fresh pool no longer sized from the answered soft/hard pair (Ledger.create arguments swapped)",
+            "wrong_change": "Fresh pool not sized from answered pair: Ledger.create(db, soft, hard) arguments swapped.",
+            "evidence": "Proven at head a3a7d881. create.assert_called_once_with(self.db, 25.0, 50.0) failed under swap. Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "        Ledger.create(db, soft, hard)",
               "new": "        Ledger.create(db, hard, soft)"
-            },
-            "evidence": "re-proven: case asserts create.assert_called_once_with(self.db, SOFT, HARD); swapped arguments fail it; reverted unchanged"
+            }
           },
           {
-            "criterion": "c7-reuse-path-is-file-preserved",
+            "criterion": "c7",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding",
-            "wrong_change": "reuse branch's binding predicate downgraded to a bare .exists(), letting a directory operator.json short-circuit init into the reuse return before the pair refusal",
+            "wrong_change": "Reuse branch predicate downgraded to bare .exists(): directory operator.json short-circuits early reuse return before pair refusal.",
+            "evidence": "Proven at head a3a7d881. Mutation returned project.json path with no ValueError; case failed its own assertRaises. Differential: case red on base 53069474 (branch still tested existence). Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "        if \"planner\" not in read_json(source) or _operator_binding(private).is_file():",
-              "new": "        if \"planner\" not in read_json(source) or (private/\"operator.json\").exists():"
-            },
-            "evidence": "re-proven this round: preimage read from the supplied head d880fc77 text itself (helper call at the reuse branch); prior rounds' preimages were stale; mutation applied in scratch checkout, reuse branch returned the project.json path with no ValueError and the case failed on its own assertRaises; reverted, tree byte-unchanged"
+              "old": "        if \"planner\" not in read_json(source) or binding_file.is_file():",
+              "new": "        if \"planner\" not in read_json(source) or binding_file.exists():"
+            }
           },
           {
-            "criterion": "c8-lint-and-types-clean",
+            "criterion": "c8",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the change introduces an unused import that the pinned E4/E9/F ruff selection must flag",
+            "wrong_change": "Change introduces unused import on declared touchpoint; pinned E4/E9/F ruff selection must flag F401 and fail repository check.",
+            "evidence": "Proven at head a3a7d881. ruff check . exit 1 (F401 secrets) under mutation; case failed on returncode. Types half covered by MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, green at head. Scratch reverted, tree byte-unchanged.",
             "mutation": {
               "path": "src/sofa/project_config.py",
               "old": "import shutil\nimport tempfile",
               "new": "import secrets\nimport shutil\nimport tempfile"
-            },
-            "evidence": "re-proven with the mutation on the declared touchpoint: unused import flagged F401 under the pinned selection, pinned ruff case fails; reverted unchanged"
+            }
+          },
+          {
+            "criterion": "c9",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes",
+            "wrong_change": "Helper path drifts from path init writes/reads: four sites disagree; complete-pair rerun refused; full unfiltered suite red on candidate revision.",
+            "evidence": "Proven at head a3a7d881. Drift made helper path not a file while binding exists; rerun hit hoisted refusal; case errored on uncaught ValueError. Criterion's own discover run at head: exit 0, all green. Scratch reverted, tree byte-unchanged.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    return private / \"operator.json\"",
+              "new": "    return private / \" Operator.json\""
+            }
           }
         ],
         "implement_head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
@@ -1659,6 +1643,6 @@
     }
   },
   "acceptance_criteria": "Original reproduction sensor, as filed: tests/sofa/test_operator_json_directory_binding.py::OperatorJsonDirectoryIsNotABinding::test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory -> RED before fix, by the binding path: init raises IsADirectoryError at src/sofa/project_config.py:528 instead of the ledger-without-binding refusal. The sensor as written cannot reach green: it calls the missing attribute `init` (function is `initialize_config` at :434) and asserts the refusal fires before any prompt, but the ledger block at :569,:574 runs after the interview, so prompt-abort fires first. Repair sensor to call `initialize_config(repo, \"chufu\")` and drop the pre-prompt assertion; prompt-ordering belongs to sofa-k5f3cecz7tnmlgzh.\nNew unittest case test_directory_operator_json_is_not_a_binding: Ledger.create(self.db, SOFT, HARD); (self.private/'operator.json').mkdir(); assertRaises ValueError around self._run(); message contains 'ledger exists but operator binding is missing' and str(self.db); assert not IsADirectoryError -> RED now (IsADirectoryError at src/sofa/project_config.py:528), GREEN after fix\nSame new case asserts ledger bytes unchanged (read_bytes before/after), operator.json still a directory, project.json absent -> GREEN after fix; ledger byte-identical to pinned bytes\nRun unittest test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses and InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned -> GREEN before and after: exact text 'operator binding exists but ledger is missing; restore it before running'\nRun unittest for ledger-present, no binding at all -> GREEN before and after: refunds message, db bytes unchanged, no project.json\nRun unittest asserting carried defaults 77 / 10.0 / 99.0 from a real operator.json file -> GREEN: a real file still supplies carried timing and limits (helper must not make :528 ignore files)\nRun unittest: fresh init writes operator.json as a file, Ledger.create(db, 25.0, 50.0) -> GREEN before and after\ngrep/static read that the reuse path keeps its is_file() binding test (same shared helper if introduced) -> Reuse path with project.json containing planner plus real operator.json returns path without interview; behaviour unchanged\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Exit 0, no new diagnostic (ruff select E4,E9,F; mypy files src/sofa,src/ottoman,src/diwan)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All green on candidate revision; no failure outside a deliberately red pre-implementation sensor",
-  "master_sha256": "4578cf5cde16700f08dadde2056d6b4f9979f3c37a72ee41b2105a058d8f0b09",
+  "master_sha256": "eaa8aa3799a0aefd9563423061d6b27421117190e25b551a58a2c2608dc20740",
   "notes": "Planning paused: Refused: Your last reply is missing these required keys: evidence. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged"
 }
