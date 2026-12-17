@@ -813,7 +813,13 @@ class MergeConflictTests(unittest.TestCase):
                                        "theirs": "THEIRS0", "round": 2}
         p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
         self.assertEqual(p.merge(t, m), "parked")
-        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)   # capped, not incremented again
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        # c2: the cap spread copies the prior record, so the seeded three-way values survive the park.
+        # A mutant spread carrying "base": None fails on the base line below (None vs 'BASE0').
+        self.assertEqual(mc["base"], "BASE0")
+        self.assertEqual(mc["ours"], "OURS0")
+        self.assertEqual(mc["theirs"], "THEIRS0")
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
@@ -833,6 +839,11 @@ class MergeConflictTests(unittest.TestCase):
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
         self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        # c2: the park spread copies the prior record, so the seeded three-way values survive the cap.
+        # A mutant spread carrying "base": None fails on the base line below (None vs 'BASE0').
+        self.assertEqual(mc["base"], "BASE0")
+        self.assertEqual(mc["ours"], "OURS0")
+        self.assertEqual(mc["theirs"], "THEIRS0")
         self.assertEqual(mc["paths"], ["src/sofa/x.py"])
         self.assertIn("merge conflict", m["park_reason"])
 

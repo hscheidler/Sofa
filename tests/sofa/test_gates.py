@@ -15,12 +15,15 @@ boundary the conformance layer consumes.
   open_decision (src/sofa/decisions.py) as the single gate constructor.
 """
 
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from sofa import delivery as delivery_module
+from sofa import runner as runner_module
 from sofa.delivery import Delivery
 from sofa.planning import project
 
@@ -177,6 +180,107 @@ class ClassifyRestateParkTests(unittest.TestCase):
                 "classification repeated an answered question"))
             self.assertNotIn("sofa:waiting", item["labels"])
             self.assertIn("sofa:q-failed-work", item["labels"])
+
+
+# C11 / C12 regression guards for the whole-diff verification item. The
+# coordinator never builds a native gate: sofa.decisions.open_decision is
+# raised only by decisions.py's own constructors plus gates.raise_gate, and
+# runner.dispatch consumes an approved thread's operator_answer instead of
+# re-opening the gate that answered it.
+
+class OpenDecisionConstructionGuard(unittest.TestCase):
+    """C11: open_decision stays the single native-gate constructor.
+
+    The reviewed grep shows open_decision only in src/sofa/decisions.py's own
+    constructors plus the gates.raise_gate call. These cases pin that grep over
+    the coordinator modules, so a second construction or re-open path added to
+    runner.py or controller.py fails the suite instead of only the review.
+    """
+
+    def _source(self, name):
+        return (Path(__file__).resolve().parents[2] / "src" / "sofa" / name).read_text(encoding="utf-8")
+
+    def test_runner_and_controller_never_construct_a_gate(self):
+        for name in ("runner.py", "controller.py"):
+            self.assertNotIn("open_decision", self._source(name),
+                             "src/sofa/%s must not construct or re-open a native gate" % name)
+        self.assertEqual(self._source("decisions.py").count("def open_decision("), 1,
+                         "open_decision must remain the only gate constructor")
+
+
+class RunnerDoesNotReopenGateTests(unittest.TestCase):
+    """C12: dispatch consumes an approved decision; it never re-gates the thread.
+
+    decide() resumes an approved waiter with metadata.sofa.decision.state
+    'approved' and a binding operator_answer. runner.dispatch must hand that
+    answer to the step: calling sofa.decisions.open_decision again for the same
+    thread would re-ask an answered question behind a new waiting gate.
+    """
+
+    def test_runner_does_not_reopen_gate_for_answered_thread(self):
+        description = "Resumed thread already approved through its human gate"
+        digest = hashlib.sha256(description.encode()).hexdigest()
+        item = {
+            "id": "sofa-answered", "title": "Resumed thread",
+            "description": description, "status": "in_progress",
+            "assignee": "sofa-run-1", "priority": 2,
+            "labels": ["sofa:q-internal-issues", "sofa:next-separate-defects"],
+            "metadata": {"sofa": {
+                "schema_version": 1, "next_step": "separate-defects",
+                "source": {"path": "internal", "revision": "r0", "entry_sha256": digest},
+                "decision": {"id": "gate-1", "state": "approved",
+                             "actor": "owner", "answer": "Approved."},
+                "operator_answer": "Approved.",
+            }},
+        }
+        pin = {"item": "sofa-answered", "base": "r0", "workspace": "w" * 32,
+               "session": "ses_answered", "source_version": digest}
+        ledger = mock.MagicMock()
+        ledger.admit.return_value = "run-1"
+        ledger.get.return_value = {"pin": json.dumps(pin)}
+        store = mock.MagicMock()
+        store.issue.return_value = item
+        # A pinned route carries the identity fields diwan.identity reads (provider/model/version/options):
+        # without them runner.dispatch aborts in `alias = ... identity(route)` with KeyError 'version'
+        # before the transport runs, which is what the first attempt failed on.
+        route = {"provider": "strata", "model": "m", "version": "m", "options": {},
+                 "max_output_tokens": 10, "input_usd_per_token": 0, "output_usd_per_token": 0}
+        bundle = {"step": "separate-defects", "queue": "internal-issues",
+                  "process": "internal-intake", "next": None, "version": "v1",
+                  "skill": "s", "skill_version": "sv", "tokens": 1, "iterations": 1,
+                  "allowance": 2, "source_path": "internal", "source_file": "TODO.md",
+                  "routes": [route], "prompt": "p", "timeout": 600, "reserve_usd": 0,
+                  "host_limits": {"cpu": 0, "memory_bytes": 0, "min_free_memory_bytes": 0,
+                                  "workspace_bytes": 0, "min_free_disk_bytes": 0},
+                  "classes": ["defect"], "dispositions": ["evidence-needed"]}
+        seen = {}
+
+        def transport(**kwargs):
+            seen.update(kwargs)
+            return "{}"
+
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch("sofa.decisions.open_decision") as open_decision, \
+                mock.patch("sofa.runner.worktree", return_value=Path(root)), \
+                mock.patch("sofa.runner.publish"), \
+                mock.patch("sofa.runner.result",
+                           return_value={"work_class": "defect",
+                                         "disposition": "evidence-needed",
+                                         "evidence": "resumed"}), \
+                mock.patch("sofa.runner.bridge") as bridge, \
+                mock.patch("subprocess.check_output",
+                           return_value=b'{"cpu": 1, "memory": 1, "disk": 1}'):
+            bridge.return_value.__enter__.return_value = ("http://bridge", {"charged": True})
+            runner_module.dispatch(
+                ledger, store, mock.MagicMock(), mock.MagicMock(), bundle,
+                routes=[route], output_cap=10, checkout=Path(root), state=Path(root),
+                transport=transport,
+                owned=("sofa-answered", "sofa-run-1"))
+        open_decision.assert_not_called()
+        # C12: the resumed thread keeps its own recorded session and hands the work item to the step, so the
+        # approved thread runs on its answer instead of asking the same question behind a second gate.
+        self.assertEqual(seen["session"], "ses_answered")
+        self.assertIn("Resumed thread", seen["prompt"])
 
 
 if __name__ == "__main__":

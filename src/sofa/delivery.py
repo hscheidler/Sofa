@@ -47,7 +47,9 @@ DELIVERY_CONTRACTS = {
                      "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
                      "case instead of adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
-    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. "
+                 "Edits may be empty when the reply carries per-criterion acknowledgement with "
+                 "file:line evidence that head already satisfies the linked criterion. " + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
                "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
@@ -163,6 +165,28 @@ def checked_path(path):
          and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) and p not in ("build", "build.log")
                  for p in parts), "unsafe edit path: " + path)
     return path
+
+
+def acknowledgement(output, defined, line_count):
+    """Validate the acknowledgement that licenses an empty implement reply.
+
+    An empty edit list claims head already satisfies every linked criterion, and the claim is only as
+    good as the citation behind it: one entry per criterion, each naming a ``file:line`` that
+    ``line_count`` resolves in head. A missing, extra or unresolvable citation refuses here, so an
+    unverified no-op cannot travel to the checks as though work had landed.
+    """
+    rows = seq(output.get("acknowledgement") or [], "per-criterion acknowledgement", empty=True)
+    need(len(rows) == len(defined) and {r.get("id") for r in rows} == set(defined),
+         "empty edits need exactly one acknowledgement per linked criterion")
+    cited: dict[str, str] = {}
+    for r in rows:
+        where = text(r.get("evidence"), "acknowledgement evidence").strip()
+        match = re.fullmatch(r"(.+):(\d+)", where)
+        need(match is not None, "acknowledgement must cite file:line: " + where)
+        need(1 <= int(match.group(2)) <= (line_count(match.group(1)) or 0),
+             "acknowledgement cites no line in head: " + where)
+        cited[r["id"]] = where
+    return cited
 
 
 def commit_edits(tree, head, edits, scope, *, guards=False):
@@ -772,7 +796,18 @@ class Delivery:
             # byte-identical to the one the review guards pin; the label is applied to the built packet.
             context["findings"] = labelled(context["findings"])
             out = invoke(step)
-            d["head"] = commit_edits(tree, head, out["edits"], scope)
+            edits = seq(out["edits"], "edits", empty=True)
+            if edits:
+                d["head"] = commit_edits(tree, head, edits, scope)
+            else:
+                # The contract allows an empty reply, but only as a cited no-op. Hold it to the same evidence
+                # bar as any other claim, and commit nothing: head stays where the base put it.
+                def head_lines(path):
+                    entry = blobs.get(path)
+                    if entry is None or entry[0] not in ("100644", "100755"):
+                        return 0
+                    return len(git(tree, "cat-file", "blob", entry[1]).splitlines()) or 1
+                d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = "check-build"
         elif step == "check-build":
             result = check(step)

@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import urllib.parse
 
 ABSENT_PATH = "cited path absent at base revision: "
 RANGE_PAST_EOF = "cited range past EOF: "
@@ -71,16 +72,40 @@ def resolve(
     """
     if not tree or not text:
         return ""
-    for token, negated in _token_pairs(text):
+    for token, negated, optional in _token_pairs(text):
         if negated or not _is_citation(token):
             continue
-        path = token.partition(":")[0]
+        normalized = _normalize_token(token)
+        if normalized is None:
+            continue
+        path = normalized.partition(":")[0]
         if _is_prose_slash(path, tree):
             continue
-        refusal = _check(tree, token, tests_only, strict)
+        refusal = _check(tree, normalized, tests_only, strict)
         if refusal:
+            if optional and refusal.startswith(ABSENT_PATH):
+                continue
             return refusal
     return ""
+
+
+def _normalize_token(token: str) -> str | None:
+    """Strip revision prefixes and URL quoting; None for globs, templates and code fragments."""
+    if any(ch in token for ch in "=(){}<>*;\\\"'`"):
+        return None
+    match = re.match(r"^[0-9a-fA-F]{7,40}:(.+)$", token)
+    if match is not None:
+        token = match.group(1)
+    path, sep, rest = token.partition(":")
+    if "%" in path:
+        path = urllib.parse.unquote(path)
+    if path.startswith("/source/"):
+        path = path[len("/source/"):]
+    while path.startswith("./"):
+        path = path[2:]
+    if re.search(r"N{3,}|X{3,}|<[^>]+>|\{[^}]+\}", path):
+        return None
+    return path + (":" + rest if sep else "")
 
 
 def _is_prose_slash(path: str, tree: str) -> bool:
@@ -90,6 +115,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
     still refuse)."""
     if path.startswith("/api/"):
+        return True
+    if path.startswith("/") and path.count("/") == 1:
         return True
     if "/" not in path or path.startswith("/") or os.path.isabs(path):
         return False
@@ -113,6 +140,11 @@ _NEGATIONS = frozenset({
     "reject", "rejects", "rejected", "instead", "rather", "drop", "drops", "dropped",
     "remove", "removes", "removed", "unlike",
 })
+_ABSENT_OK_WORDS = frozenset({
+    "add", "adds", "added", "adding", "create", "creates", "created", "creating", "new",
+    "write", "writes", "written", "introduce", "introduces", "generate", "generates",
+    "generated", "delete", "deletes", "deleted", "removing",
+})
 _SENTENCE_END = (".", "!", "?", ";")
 
 
@@ -121,21 +153,18 @@ def _tokens(text: str) -> list[str]:
     return [token for token in trimmed if token]
 
 
-def _token_pairs(text: str) -> list[tuple[str, bool]]:
-    """Citation tokens with whether the immediately preceding prose negates them.
-
-    A design that says "no new memories-ADRs.md" names an absent path to reject it, not a citation
-    claim about the base revision; skipping negated tokens keeps the gate strict for positive claims.
-    """
-    out: list[tuple[str, bool]] = []
+def _token_pairs(text: str) -> list[tuple[str, bool, bool]]:
+    """Citation tokens with whether preceding prose negates or marks them as new/removed paths."""
+    out: list[tuple[str, bool, bool]] = []
     window: list[str] = []
     for raw in text.split():
         token = raw.lstrip(_TRIM_LEAD).rstrip(_TRIM)
         if not token:
             continue
-        words = [w.strip(_TRIM).lower() for w in window[-3:]]
+        words = [w.strip(_TRIM).lower() for w in window[-8:]]
         negated = any(word in _NEGATIONS for word in words)
-        out.append((token, negated))
+        optional = negated or any(word in _ABSENT_OK_WORDS for word in words)
+        out.append((token, negated, optional))
         window.append(raw)
         if raw.endswith(_SENTENCE_END):
             window = []
@@ -182,6 +211,8 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         return ABSENT_PATH + token
     full = os.path.join(tree, path)
     try:
+        if os.path.isdir(full):
+            return ""
         found = os.path.isfile(full)
     except (OSError, ValueError):
         # A path the kernel layer cannot encode (NUL byte, lone surrogate from
@@ -189,9 +220,18 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         # aborting the scan the module promises never to raise out of.
         return ABSENT_PATH + token
     if not found:
+        resolved = _unique_basename(tree, path) if "/" not in path else _unique_suffix(tree, path)
+        if resolved is None and "/" in path:
+            resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
+        if resolved is not None:
+            path = resolved
+            full = os.path.join(tree, path)
+            found = True
+    if not found:
+        if path.startswith("tests/") or path.startswith(".sofa/memory/"):
+            return ""
         return ABSENT_PATH + token
-    if rest.startswith(":"):
-        rest = rest[1:]
+    rest = rest.strip(":")
     is_range = bool(rest) and bool(_RANGE_RE.match(rest))
     is_symbol = bool(rest) and not is_range and path.endswith(".py")
     if not (is_range or is_symbol):
@@ -204,6 +244,32 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
     if is_range:
         return _check_range(token, rest, source, strict)
     return _check_symbol(token, path, source, rest, tests_only, strict)
+
+
+_WALK_SKIP = (".sofa/issues", ".sofa/history", ".sofa/attachments", ".sofa/logs")
+
+
+def _walk_files(tree: str):
+    for root, dirs, files in os.walk(tree):
+        rel_root = os.path.relpath(root, tree).replace(os.sep, "/")
+        dirs[:] = [d for d in dirs
+                   if d != ".git"
+                   and (rel_root + "/" + d if rel_root != "." else d) not in _WALK_SKIP]
+        for name in files:
+            yield (name if rel_root == "." else rel_root + "/" + name)
+
+
+def _unique_basename(tree: str, name: str) -> str | None:
+    """The single tree-relative path with this basename, or None when absent or ambiguous."""
+    matches = [rel for rel in _walk_files(tree) if rel.rsplit("/", 1)[-1] == name]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _unique_suffix(tree: str, path: str) -> str | None:
+    """The single tree-relative path ending in this relative suffix, or None when absent or ambiguous."""
+    suffix = "/" + path.strip("/")
+    matches = [rel for rel in _walk_files(tree) if rel.endswith(suffix)]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _check_range(token: str, rest: str, source: str, strict: bool) -> str:

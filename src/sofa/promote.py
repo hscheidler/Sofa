@@ -318,6 +318,14 @@ class Promoter(Worker):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
+        if isinstance(previous, dict):
+            # A stored open entry that is not a record (a legacy null or scalar) proves no approved
+            # severity. Drop such entries once here so the prompt, convergence and the operator-approval
+            # lapse check all treat that signature as unapproved instead of ranking against an empty dict.
+            for stale_key in ("open", "findings"):
+                if isinstance(previous.get(stale_key), dict):
+                    previous = {**previous, stale_key: {k: v for k, v in previous[stale_key].items()
+                                                       if isinstance(v, dict)}}
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         self._review_head = head
         names, _reviewers = self.perspectives(m)
@@ -364,17 +372,25 @@ class Promoter(Worker):
         review_key = carry.input_key(
             REVIEW, head=head, base=base, names=list(names),
             checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
-            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True))
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True),
+            # A same-head rework round has no new commit, so corrections is the input that tells this
+            # round apart from the one it corrects; without it the pre-rework verdicts are replayed.
+            corrections=json.dumps(impl.get("corrections", 0), sort_keys=True, default=str))
         carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
             raw = carried.get(name)
             if isinstance(raw, str):
                 try:
-                    reports[name] = json.loads(raw)
-                    continue
+                    saved = json.loads(raw)
                 except (TypeError, ValueError):
-                    pass
+                    saved = None
+                # Only a report that carries a verdict is a finished perspective. A verdict-less
+                # saved value would let the merged set look complete and a review write a verdicts
+                # map containing None, so it is re-run like a missing one.
+                if isinstance(saved, dict) and saved.get("verdict"):
+                    reports[name] = saved
+                    continue
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
@@ -422,7 +438,14 @@ class Promoter(Worker):
                                           base_probes=base_probes)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
-        self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
+        number = (impl.get("pull_request") or {}).get("number")
+        posted_key = impl.get("review_posted_key")
+        # Round identity is the carry key, not the head: a same-head rework round has a new key,
+        # so the prior round's posted marker cannot shield this round's crash window.
+        impl["review_pending_key"] = review_key
+        if number and posted_key != review_key:
+            if self.comment(number, self.review_report(m, decision)):
+                impl["review_posted_key"] = review_key
         if decision == "accept":
             # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates
             # are RFC 7386 merge patches, so dropping the key in Python would leave the stored stale value behind
@@ -567,16 +590,23 @@ class Promoter(Worker):
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
+        """Post a review comment and report whether the forge accepted it.
+
+        The caller records the round as announced only on True: a failed send must stay owed on the next
+        attempt instead of the marker suppressing the retry.
+        """
         if not number:
-            return
+            return False
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):
-            return
+            return False
         try:
             local_json(self.api(remote) + f"/issues/{number}/comments",
                        {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 60)
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
+            return False
+        return True
 
     def followup_title(self, finding, task):
         """A concise, human-understandable title: what the item asks for (the fix) or what is wrong (the
@@ -655,6 +685,7 @@ class Promoter(Worker):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
+        from .project import declared_profile
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
@@ -664,8 +695,11 @@ class Promoter(Worker):
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
         _, template, _ = load_workflow(self.repo)
-        source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
-                  or {}).get("path") or "internal"
+        # A template that declares neither `profile` nor `planner` is refused here, before any profile is
+        # loaded; a non-mapping template is refused the same way, not left to raise AttributeError. The
+        # normalization is project.declared_profile's, so this call site and `sofa file` cannot drift apart.
+        name = declared_profile(template)
+        source = (load_profile(name=name)[0].get("source") or {}).get("path") or "internal"
         base = (m.get("impl") or {}).get("base")
         need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
              "review has no reviewed 40-character base commit: " + repr(base))
