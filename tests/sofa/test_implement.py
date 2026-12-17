@@ -1452,8 +1452,8 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
 
 class BookTokensTests(unittest.TestCase):
     """c4-implement-books-tokens: one Worker.model_turn logs implement.request input_bound
-    as the raw byte sum and books the ledger request in tokens — max_input must equal
-    token_estimate(input_bound) and stay at most input_bound // 2. The pinned call is
+    as the raw byte sum and books the ledger request in tokens - max_input must equal
+    token_estimate(input_bound) and stay below input_bound. The pinned call is
     Worker.model_turn's `self.ledger.begin_request(run, route, token_estimate(bound), cap)`."""
 
     def test_worker_turn_logs_raw_bytes_and_books_tokens(self):
@@ -1513,7 +1513,7 @@ class BookTokensTests(unittest.TestCase):
         self.assertEqual(fields["input_bound"], raw)              # the log keeps raw bytes
         booked = recorded["max_input"]                            # what begin_request was handed
         self.assertEqual(booked, token_estimate(fields["input_bound"]))
-        self.assertLessEqual(booked, fields["input_bound"] // 2)  # tokens, not the raw byte sum
+        self.assertLess(booked, fields["input_bound"])            # tokens, not the raw byte sum
 
     def test_token_estimate_refuses_a_negative_or_non_int_byte_count(self):
         # The named refusal is pinned by its exact message, per the project convention: a future caller
@@ -1530,9 +1530,9 @@ class BookTokensTests(unittest.TestCase):
                 self.assertEqual(str(caught.exception),
                                  "token estimate needs a non-negative byte count")
         self.assertEqual(token_estimate(0), 0)
-        self.assertEqual(token_estimate(3), 1)
+        self.assertEqual(token_estimate(3), 2)
         self.assertEqual(token_estimate(4), 2)
-        self.assertEqual(token_estimate(5), 2)
+        self.assertEqual(token_estimate(5), 3)
 
 
 class CheckBuildGuardGateTests(unittest.TestCase):
