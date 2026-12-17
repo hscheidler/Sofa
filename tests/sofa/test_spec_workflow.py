@@ -489,6 +489,29 @@ class ReviseActionTests(unittest.TestCase):
         self.assertFalse([g for g in store.gates_for(waiter) if g.get("status") == "open"])
         self.assertEqual(store.issue(gate_id)["status"], "closed")
 
+    def test_revise_cap_parks_from_the_resolved_gate_policy(self):
+        """C7-revise-cap-parks, production transport: the cap frozen into the gate
+        policy is written onto the decision record by open_decision, so a real
+        design gate binds without hand-seeding either transport. Wrong change:
+        open_decision drops design_revision_limit from the record, leaving every
+        production revise uncapped and this case waiting instead of parked."""
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 1}
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify", policy,
+            extra={"design_revisions": 1})
+        record = store.issue(waiter)["metadata"]["sofa"]["decision"]
+        self.assertEqual(record["design_revision_limit"], 1)
+
+        decide(store, waiter, gate_id, "revise", "operator", "again")
+
+        m = store.issue(waiter)["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("design revision limit 1", m["park_reason"])
+        self.assertIn("sofa:q-failed-work", store.issue(waiter)["labels"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
     def test_revise_counter_survives_runner_design_write(self):
         """C7-revise-cap-parks follow-up: the spent count survives the runner's
         design_revisions write between two revises, so the next revise still
