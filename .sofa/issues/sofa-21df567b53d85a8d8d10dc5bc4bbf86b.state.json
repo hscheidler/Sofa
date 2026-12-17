@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-  "rev": 18,
+  "rev": 32,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "735129304d2eb2cccbb4b46e",
-    "expires": 1797548210.1483068
+    "token": "009d985695440d9756378797",
+    "expires": 1797552613.9114633
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-17T21:57:30Z",
+  "updated": "2026-12-17T23:11:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "tests/sofa/test_model_timing.py",
         "tests/sofa/test_report_protection.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -123,7 +123,7 @@
         "base": "9b4ff6e8f07259c70f98f583a9a1c74c01606d67",
         "branch": "sofa/task-sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
-        "head": "5656b6156bff5c1477029849812a857b48f4d5b0",
+        "head": "5ca2b2153c629e0714385ccd9ee9edd0f4839629",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -262,8 +262,6 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "ERROR: test_install_completes_and_copies_remain_when_gateway_degrades (tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades)",
-                "FileNotFoundError: [Errno 2] No such file or directory: '/fast/tmp/tmpa7s86l06/source/config/models/models.yaml'",
                 "ERROR: test_per_provider_stays_within_catalog_max_parallel_requests (tests.sofa.test_concurrency_limit_single_source.PerProviderSingleSourceTest.test_per_provider_stays_within_catalog_max_parallel_requests)",
                 "AttributeError: 'NoneType' object has no attribute 'get'",
                 "ERROR: test_registry_max_parallel_requests_match_catalog_and_profile (tests.sofa.test_concurrency_limit_single_source.RegistryCatalogParityTest.test_registry_max_parallel_requests_match_catalog_and_profile)",
@@ -380,8 +378,7 @@
                 "AssertionError: {'provider': 'recorded-gw', 'model': 'deepseek/deepseek[58 chars] 4.0} != {'provider': 'openrouter', 'model': 'deepseek/deepseek-[57 chars] 4.0}",
                 "FAIL: test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog (tests.sofa.test_report_protection.UpstreamProviderTests.test_upstream_providers_maps_openrouter_aliases_from_the_installed_catalog)",
                 "AssertionError: Items in the first set but not the second:",
-                "FAILED (failures=8, errors=51)",
-                "Traceback (most recent call last):",
+                "FAILED (failures=8, errors=50)",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):",
@@ -443,11 +440,10 @@
               ],
               "counts": {
                 "total": 2120,
-                "passed": 2061,
-                "failed": 59
+                "passed": 2062,
+                "failed": 58
               },
               "failures": [
-                "test_install_completes_and_copies_remain_when_gateway_degrades",
                 "test_per_provider_stays_within_catalog_max_parallel_requests",
                 "test_registry_max_parallel_requests_match_catalog_and_profile",
                 "test_a_drifted_registry_cap_fails_the_parity_leg",
@@ -2700,9 +2696,22 @@
             "evidence": "catalog exists and all three joins present at base -> red; file deleted and all three files clean at head"
           }
         ],
-        "implement_head": "5656b6156bff5c1477029849812a857b48f4d5b0",
-        "corrections": 1,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_install_completes_and_copies_remain_when_gateway_degrades (tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades) | FileNotFoundError: [Errno 2] No such file or directory: '/fast/tmp/tmpa7s86l06/source/config/models/models.yaml' | ERROR: test_per_provider_stays_within_catalog_max_parallel_reques"
+        "implement_head": "5ca2b2153c629e0714385ccd9ee9edd0f4839629",
+        "corrections": 4,
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C8",
+              "verdict": "satisfied-at-head",
+              "evidence": "src/install/install.py:149-158 puts config/models/models.yaml when present and no longer puts config/gateway/strata.yaml; config/gateway/strata.yaml is absent at head; tests/install/test_install.py:69 writes config/models/models.yaml and :117-120 pins models dir to models.yaml+planner-timing.json+static.json reading b\"registry\\n\" with no gateway read; tests/sofa/test_model_timing.py:19-27 catalog_aliases() reads config/models/models.yaml [\"models\"], :36-40 keeps the integer context_tokens assertion, :55-57 keeps the non-empty guard; tests/sofa/test_report_protection.py:87 asserts {('models','models.yaml')}, :22-24 maps strata to provider 'strata', :99-100 uses models/models.yaml for the unreadable-catalog case."
+            },
+            {
+              "id": "C9",
+              "verdict": "not-yet-met",
+              "evidence": "previous check-build error 'NoneType' object has no attribute 'get' in tests/sofa/test_concurrency_limit_single_source.py::PerProviderSingleSourceTest.test_per_provider_stays_within_catalog_max_parallel_requests and test_registry_max_parallel_requests_match_catalog_and_profile; that file still globs config/gateway, deleted by C8, so its catalog lookup is empty. File is outside the six permitted touchpoints and encodes another task's guard (protected sensor), so this step must not edit it."
+            }
+          ]
+        }
       }
     }
   },

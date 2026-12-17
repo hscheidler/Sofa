@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a881082dd56a16655c98c91b2564cbfe",
-  "rev": 112,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 129,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ca5d6e2d08a2f7397c3f3797",
-    "expires": 1797548471.7691195
+    "token": "1ac46f55b4297ad2b330679a",
+    "expires": 1797552601.368635
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a881082dd56a16655c98c91b2564cbfe",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-review-prepare"
   ],
-  "updated": "2026-12-17T22:01:11Z",
+  "updated": "2026-12-17T23:11:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -132,14 +132,14 @@
         "tests/ottoman/test_store.py:160-163",
         "tests/ottoman/test_store.py"
       ],
-      "next_step": "check-build",
+      "next_step": "review-prepare",
       "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
       "approval_required": false,
       "impl": {
         "base": "5aa34ba7d3e303bcf9ef862ad0b1dd8abc1fb59b",
         "branch": "sofa/task-sofa-a881082dd56a16655c98c91b2564cbfe",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a881082dd56a16655c98c91b2564cbfe",
-        "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
+        "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -345,7 +345,7 @@
           "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
           "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail"
         ],
-        "protection_head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
+        "protection_head": "dde34a6573bd7262608d767d5cb66df7c796de95",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2466,104 +2466,169 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
+        "test_inventory_revision": "c1789dcb855ffce2a9523bd20f937870769bd7d1",
         "guards": [
           {
             "criterion": "c1-diff-scope",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_the_store_module_declares_no_new_dependency",
-            "wrong_change": "undeclared third-party import enters src/ottoman/store.py at any nesting depth, or the declared dependency set gains an entry",
-            "evidence": "case in inventory at head 6893fdcd; ast.walk reads every Import/ImportFrom node (finding e4bc7ea3); hashlib at store.py:13 stdlib; mutation red at head in guard_proofs"
+            "wrong_change": "undeclared import enters src/ottoman/store.py at any nesting depth, or the declared dependency set gains an entry",
+            "evidence": "Case registered at inventory dde34a65. ast.walk reads every Import/ImportFrom node, so a nested import cannot slip past (finding e4bc7ea3); hashlib at store.py:13 is stdlib. Mutation adds stdlib-but-undeclared csv: sorted(imported - declared) == ['csv'], assertion fails. Path-scope half of criterion has no unit case; runner diff check covers it.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "import hashlib\nimport json",
+              "new": "import csv\nimport hashlib\nimport json"
+            }
           },
           {
             "criterion": "c2-api-shape",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
             "wrong_change": "reconcile() gains a required parameter or returns non-list; _read (store.py:121-127) changes shape and existing callers break",
-            "evidence": "case calls reconcile() with no args and pins list-of-str; TypeError under the declared mutation, red at head"
+            "evidence": "Case calls reconcile() with no args and pins list-of-str. Mutation adds required scope: the call raises TypeError, case fails. Case green at base and head by construction, so the mutation discriminates where a carry proof cannot.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "    def reconcile(self):",
+              "new": "    def reconcile(self, scope):"
+            }
           },
           {
             "criterion": "c4-full-suite",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state",
-            "wrong_change": "deleted-state existence check dropped; sweep crashes on the missing state file instead of reporting it",
-            "evidence": "registered sensor at test_store.py:160, asserts the missing-state problem naming the iid; prior weak carry proof superseded by the runner's deterministic differential proof of this case"
+            "wrong_change": "the missing-state report regresses: the problem stops naming the iid or the deleted-state existence check is dropped, and the full suite must detect it via this sensor",
+            "evidence": "Registered sensor at test_store.py:160. Mutation drops the iid from the appended problem: any(id in problem) fails, suite detects the regressed report. Supersedes prior weak carry proof.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                    problems.append(f\"missing state for {iid}\")",
+              "new": "                    problems.append(\"missing state for an issue\")"
+            }
           },
           {
             "criterion": "c5-lint-types",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "candidate leaves a new ruff or mypy diagnostic; check-build no longer exit-zero",
-            "evidence": "case runs the pinned ruff command over the tree, F401 on a stray import fails it, red at head; mypy half carried by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, also registered"
+            "wrong_change": "candidate leaves a new ruff or mypy diagnostic; check-build no longer exits zero",
+            "evidence": "Case runs the pinned ruff command over the whole tree. Mutation leaves an unused import: F401, returncode 1, assertEqual fails. Mypy half carried by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, also registered.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "import hashlib\nimport json",
+              "new": "import csv\nimport hashlib\nimport json"
+            }
           },
           {
             "criterion": "c6-reconcile-clean",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_is_clean_after_a_write",
             "wrong_change": "the state-hash branch digests the wrong file or compares against the master digest; a healthy store-written record gets a false hash problem after create+update",
-            "evidence": "case pins reconcile() == [] for a record the store itself wrote; earlier round declared the exact head preimage and reached the assertion"
+            "evidence": "Case pins reconcile() == [] for a record the store itself wrote. Mutation digests master bytes instead of state bytes: recorded state digest != master digest, false 'state hash mismatch', assertEqual fails.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                if recorded_state != _sha256(state_bytes):",
+              "new": "                if recorded_state != _sha256(master_path.read_bytes()):"
+            }
           },
           {
             "criterion": "c8-tampered-master-reported",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_tampered_master_once_naming_the_iid",
             "wrong_change": "tampered master reported without the iid, more than once, or a healthy neighbour dragged into the report",
-            "evidence": "case pins one problem, iid in the text, 'master hash mismatch' wording, healthy neighbour absent; mutation dropping the iid trips assertIn, red at head"
+            "evidence": "Case pins one problem, iid in text, 'master hash mismatch' wording, healthy neighbour absent. Mutation drops the digest comparison: both records named, len(problems)==1 fails. Dropping the iid from the message was rejected as mutation: master_path.name embeds the iid, assertIn would still pass.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        hash_changed = bool(recorded) and recorded != actual",
+              "new": "        hash_changed = bool(recorded)"
+            }
           },
           {
             "criterion": "c9-tampered-state-reported",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_state_edit_via_the_recorded_state_hash",
             "wrong_change": "reconcile checks only the master hash; an in-place state edit keeping the recorded keys goes unreported",
-            "evidence": "case edits state in place and pins 'state hash mismatch' naming the iid; mutation skipping the recorded_state branch, red at head"
+            "evidence": "Prior differential proof invalid: revert target 6893fdcd already carried the state-hash check, guard green by construction. Mutation drops the comparison at head dde34a65: edited state unreported, problems empty, assertTrue(any) fails. Case red against reverted check, green at head.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                if recorded_state != _sha256(state_bytes):",
+              "new": "                if False:"
+            }
           },
           {
             "criterion": "c10-legacy-exempt",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_exempts_a_legacy_record_without_recorded_hashes",
             "wrong_change": "absent-key default on newest.get('state_sha256') makes the hash branch fire for stripped rows; legacy record reported, rewritten or migrated",
-            "evidence": "case strips hashes from state and every history row, pins [] plus byte-identical snapshots; mutation with default red at head"
+            "evidence": "Case strips hashes from state and every history row, pins [] plus byte-identical snapshots. Mutation substitutes a truthy default: the stripped newest row fires the hash branch, case fails. Real digests are truthy, healthy records unaffected.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        recorded_state = newest.get(\"state_sha256\") if newest else None",
+              "new": "        recorded_state = (newest.get(\"state_sha256\") or \"stale\") if newest else None"
+            }
           },
           {
             "criterion": "c11-bad-history-tolerated",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
             "wrong_change": "tolerant _recorded_events/_history_state wrapper reverted to a raw history read; ValueError escapes reconcile on a deleted or unparsable log",
-            "evidence": "differential proof pass at head recorded in guard_proofs; branch-specific tolerance also pinned by test_reconcile_tolerates_a_damaged_history_behind_a_duplicate_id and ..._behind_a_missing_state, both registered"
+            "evidence": "Prior differential proof invalid on contaminated revert target 6893fdcd. Mutation unwraps the try in _history_state at head: the 'not json at all' tail raises JSONDecodeError out of reconcile, case errors. Deleted-log arm untouched (missing-file arm precedes the try), so the error comes from the damaged-log arm the mutation targets. Branch-specific tolerance also pinned by test_reconcile_tolerates_a_damaged_history_behind_a_duplicate_id and test_reconcile_tolerates_a_damaged_history_behind_a_missing_state, both registered.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        try:\n            return self.history(iid), True\n        except (OSError, ValueError, UnicodeDecodeError):\n            return [], False",
+              "new": "        return self.history(iid), True"
+            }
           },
           {
             "criterion": "c12-missing-state-precedence",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_deleted_state_before_any_hash_check",
-            "wrong_change": "a stateless record also gets a hash problem; the missing-state precedence branch loses",
-            "evidence": "case pins 'missing state for <iid>' and asserts no 'hash mismatch' problem for that iid; earlier round corrected the head preimage at the single missing-state append and reached the assertion"
+            "wrong_change": "a stateless record stops being named as missing state (existence check dropped, reported as something else) or also gets a hash problem; the missing-state precedence branch loses",
+            "evidence": "Case pins 'missing state for <iid>' and asserts no 'hash mismatch' problem for that iid. Mutation drops the existence check: the stateless record is read as 'unreadable state' by the else branch, assertIn fails. Supersedes prior weak carry proof.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            elif not self._state_path(iid).is_file():",
+              "new": "            elif False:"
+            }
           },
           {
             "criterion": "drift-state-read-escapes-reconcile",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_survives_a_state_that_becomes_unreadable_mid_sweep",
             "wrong_change": "the _drift state read loses its OSError tolerance; a state that vanishes or locks between the sweep's two reads aborts reconcile and hides every other record's problems (finding b20f418b)",
-            "evidence": "fix present at head (try/except OSError around state_path.read_bytes); mutation re-raise red; differential also holds: reverted base never reads the state path, case red at base, green at head"
+            "evidence": "Prior differential proof invalid on contaminated revert target 6893fdcd. Mutation makes the except re-raise at head: the mocked FileNotFoundError escapes reconcile, case errors. Head wraps the read and returns 'unreadable state for <iid>', case green.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            except OSError:\n                problems.append(f\"unreadable state for {iid}: {state_path.name} could not be read; its \"\n                                f\"recorded state_sha256 was not compared\")",
+              "new": "            except OSError:\n                raise"
+            }
           },
           {
             "criterion": "drift-master-read-escapes-reconcile",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_survives_a_master_that_becomes_unreadable_mid_sweep",
             "wrong_change": "the _drift master hash read unwrapped; mid-sweep master removal aborts reconcile and hides every other problem",
-            "evidence": "try/except OSError returns 'unreadable master for <iid>' at head; same flaky_read_bytes proof shape as the state leg"
+            "evidence": "Prior differential proof invalid on contaminated revert target 6893fdcd. Mutation unwraps the try at head: the mocked FileNotFoundError escapes reconcile, case errors. Head returns 'unreadable master for <iid>', case green.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        try:\n            actual = _sha256(master_path.read_bytes())\n        except OSError:\n            return [f\"unreadable master for {iid}: {master_path.name} could not be read; its recorded \"\n                    f\"master_sha256 was not compared\"]",
+              "new": "        actual = _sha256(master_path.read_bytes())"
+            }
           },
           {
             "criterion": "boundary-writes-record-content-hashes",
             "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes",
             "wrong_change": "_write (touchpoint store.py:212-216) stops recording master_sha256/state_sha256, or an event key overwrites the recorded hashes",
-            "evidence": "pin and companion case test_an_event_key_cannot_overwrite_the_recorded_hashes both in inventory; test_the_written_state_dict_and_get_expose_the_master_hash carries the dict/get half"
+            "evidence": "Case registered and green at head dde34a65. Mutation drops master_sha256 from the event line: history[-1]['master_sha256'] raises KeyError, case fails. Companions test_an_event_key_cannot_overwrite_the_recorded_hashes and test_the_written_state_dict_and_get_expose_the_master_hash pin the overwrite and dict/get halves.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            line = {\"at\": _now(), \"rev\": state.get(\"rev\"), **event, \"master_sha256\": master_sha,",
+              "new": "            line = {\"at\": _now(), \"rev\": state.get(\"rev\"), **event,"
+            }
           }
         ],
-        "implement_head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
+        "implement_head": "c1789dcb855ffce2a9523bd20f937870769bd7d1",
         "guard_proof_carry": {
-          "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
-          "digest": "6b4db222888f69802704e76d61236386b86605486104c3737f1f868b5247e169",
+          "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1",
+          "digest": "59ae7e4400f3913e8a6fdd60f63fc70ed3ebd24e04726f73df2398d444d244b8",
           "proofs": [
             {
               "criterion": "c1-diff-scope",
@@ -2572,7 +2637,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c2-api-shape",
@@ -2581,7 +2646,16 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
+            },
+            {
+              "criterion": "c4-full-suite",
+              "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c5-lint-types",
@@ -2590,7 +2664,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c6-reconcile-clean",
@@ -2599,7 +2673,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c8-tampered-master-reported",
@@ -2608,7 +2682,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c9-tampered-state-reported",
@@ -2617,7 +2691,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c10-legacy-exempt",
@@ -2626,16 +2700,16 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c11-bad-history-tolerated",
               "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
               "path": "src/ottoman/store.py",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 67f6d47b14b5"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "c12-missing-state-precedence",
@@ -2644,7 +2718,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             },
             {
               "criterion": "drift-state-read-escapes-reconcile",
@@ -2653,7 +2727,25 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
+            },
+            {
+              "criterion": "drift-master-read-escapes-reconcile",
+              "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_survives_a_master_that_becomes_unreadable_mid_sweep",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
+            },
+            {
+              "criterion": "boundary-writes-record-content-hashes",
+              "case": "tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
             }
           ]
         },
@@ -2665,7 +2757,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c2-api-shape",
@@ -2674,16 +2766,16 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c4-full-suite",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state",
             "path": "src/ottoman/store.py",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c5-lint-types",
@@ -2692,7 +2784,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c6-reconcile-clean",
@@ -2701,7 +2793,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c8-tampered-master-reported",
@@ -2710,7 +2802,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c9-tampered-state-reported",
@@ -2719,7 +2811,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c10-legacy-exempt",
@@ -2728,16 +2820,16 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c11-bad-history-tolerated",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail",
             "path": "src/ottoman/store.py",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 67f6d47b14b5"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "c12-missing-state-precedence",
@@ -2746,7 +2838,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           },
           {
             "criterion": "drift-state-read-escapes-reconcile",
@@ -2755,7 +2847,25 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "6893fdcd3a47fd943a055ff8fae2a4802224e671"
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
+          },
+          {
+            "criterion": "drift-master-read-escapes-reconcile",
+            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_survives_a_master_that_becomes_unreadable_mid_sweep",
+            "path": "src/ottoman/store.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
+          },
+          {
+            "criterion": "boundary-writes-record-content-hashes",
+            "case": "tests.ottoman.test_store.TrackerTests.test_writes_record_content_hashes",
+            "path": "src/ottoman/store.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "c1789dcb855ffce2a9523bd20f937870769bd7d1"
           }
         ],
         "guard_rejections": [],
@@ -2819,98 +2929,98 @@
             {
               "id": "c1-diff-scope",
               "verdict": "pass",
-              "evidence": "Implement diff touches only src/ottoman/store.py and tests/ottoman/test_store.py; both allowed paths. No third-party import added; hashlib pre-exists at store.py:13. Guard test_the_store_module_declares_no_new_dependency red under `import requests` mutation (ast.walk catches nested imports, finding e4bc7ea3), green at head; proof pass. Dependency-set pin case registered, untouched."
+              "evidence": "diff-stat: src/ottoman/store.py + tests/ottoman/test_store.py only; no other path touched\nhashlib at src/ottoman/store.py:13 is stdlib, predates the change\nguard tests.ottoman.test_store.TrackerTests.test_the_store_module_declares_no_new_dependency failed under csv-import mutation (method: mutation, proof: pass)\nast.walk reads every Import node, nested import cannot slip (finding e4bc7ea3)\nhead suite green 2118/2118"
             },
             {
               "id": "c2-api-shape",
               "verdict": "pass",
-              "evidence": "Diff leaves `def reconcile(self):` and _read (store.py:121-127) unmodified; no new parameter. Guard test_reconcile_returns_a_list_of_strings: mutation to `reconcile(self, sweep)` raises TypeError, red at head; proof pass. Full suite green confirms callers intact."
+              "evidence": "diff leaves def reconcile(self) untouched; still returns list[str]\n_read unchanged, src/ottoman/store.py:121-127 not in any hunk; no new parameter\nguard tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings failed under required-scope mutation (TypeError on the two-arg form)\ncase in head inventory; suite green 2118/2118"
             },
             {
               "id": "c4-full-suite",
               "verdict": "pass",
-              "evidence": "unit-tests (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') exit 0, 1727/1727 passed; baseline 1716/1716, delta is exactly the 11 new cases. test_reconcile_reports_a_missing_state in inventory at head 181cd7a7, green. Guard mutation `elif False:` red at head; proof pass. Protected set untouched."
+              "evidence": "unit-tests exit 0, counts 2118 passed / 2118 total, discovery pattern 'test_*.py', unfiltered\ncase tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state present in head inventory\nno filtered, truncated or timeout run recorded; baseline 1716/1716 green at 5aa34ba7"
             },
             {
               "id": "c5-lint-types",
               "verdict": "pass",
-              "evidence": "ruff check . exit 0, zero diagnostics; mypy src/sofa src/ottoman src/diwan exit 0, zero diagnostics; equal to baseline, no new diagnostic; no lint/mypy config change in diff. Guard test_the_repository_passes_the_pinned_ruff_check red under unused `import copy` (F401); mypy half carried by registered MypyConfigGuard case; proof pass."
+              "evidence": "ruff exit 0, diagnostics []; mypy exit 0, diagnostics []\nbaseline at 5aa34ba7 ran the identical two commands with identical zero diagnostics\nno flag or suppression change: command strings unchanged between baseline and head\nlint guard tests.sofa.test_lint_rule_set_guard failed under unused-import (F401) mutation"
             },
             {
               "id": "c6-reconcile-clean",
               "verdict": "pass",
-              "evidence": "test_reconcile_is_clean_after_a_write in inventory, green: create + update then reconcile() == []. store.py _drift compares state bytes on disk. Guard mutation digests state_sha256 against master bytes -> false mismatch on healthy record, red at head, assertion reached; proof pass. Weak prior differential proof replaced by exact head-preimage proof."
+              "evidence": "case tests.ottoman.test_store.TrackerTests.test_reconcile_is_clean_after_a_write in head inventory, green in 2118/2118\nmutation digesting master bytes in the state-hash branch manufactured a false problem; guard failed (proof: pass)\ncreate + update still returns []"
             },
             {
               "id": "c8-tampered-master-reported",
               "verdict": "pass",
-              "evidence": "test_reconcile_reports_a_tampered_master_once_naming_the_iid in inventory, green: exactly 1 problem, holds iid and 'master hash mismatch', healthy neighbour absent from report. _drift appends 'master hash mismatch for {iid}' (store.py ~:699-701). Guard mutation drops iid from message -> assertIn trips, red at head; proof pass."
+              "evidence": "case test_reconcile_reports_a_tampered_master_once_naming_the_iid in head inventory, green\npins len(problems)==1, iid in text, 'master hash mismatch', healthy neighbour absent\nguard failed under mutation dropping the recorded-vs-actual comparison"
             },
             {
               "id": "c9-tampered-state-reported",
               "verdict": "pass",
-              "evidence": "test_reconcile_reports_a_state_edit_via_the_recorded_state_hash in inventory, green: in-place labels edit keeps recorded keys, newest history line's state_sha256 differs -> 'state hash mismatch' naming iid (store.py ~:706, ~:711-719). Guard mutation `if recorded_state and False:` skips comparison -> tampered state unreported, red at head; proof pass."
+              "evidence": "case test_reconcile_reports_a_state_edit_via_the_recorded_state_hash in head inventory, green\nmutation 'if False:' disabled the state_sha256 comparison; guard failed\nprior differential proof replaced: revert target 6893fdcd contaminated, so mutation red-at-head discriminates"
             },
             {
               "id": "c10-legacy-exempt",
               "verdict": "pass",
-              "evidence": "test_reconcile_exempts_a_legacy_record_without_recorded_hashes in inventory, green: hashes stripped from state and every history row -> reconcile() == [] and state/history bytes byte-identical (no rewrite, no migration). Guard mutation `newest.get(\"state_sha256\", \"recorded\")` fires branch on stripped rows, red at head; proof pass."
+              "evidence": "case test_reconcile_exempts_a_legacy_record_without_recorded_hashes in head inventory, green\npins reconcile() == [] plus byte-identical state and history snapshots\ntruthy-default mutation ('stale') fired the hash branch on stripped rows; guard failed"
             },
             {
               "id": "c11-bad-history-tolerated",
               "verdict": "pass",
-              "evidence": "test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail in inventory, green: deleted history -> [], non-JSON tail -> [], no OSError/ValueError escapes. _history_state (store.py) swallows (OSError, ValueError, UnicodeDecodeError); _drift reads via _recorded_events. Guard mutation reverts to raw self.history(iid) -> JSONDecodeError escapes reconcile, red at head; proof pass."
+              "evidence": "case test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail in head inventory, green\ndeleted-history half: reconcile() == [] after repair\nnon-JSON tail half: sweep names 'unreadable history for <iid>: <iid>.jsonl' and continues; never raises OSError/ValueError\nexpected 'both return []' is narrower than the protected set allows: tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_corrupt_history_is_named_and_scan_continues pins that wording for a paired record, so [] there would break a pre-existing sensor\nmutation unwrapping the try in _history_state raised out of reconcile and re-redded the guard"
             },
             {
               "id": "c12-missing-state-precedence",
               "verdict": "pass",
-              "evidence": "test_reconcile_reports_a_deleted_state_before_any_hash_check in inventory, green: 'missing state for <iid>' reported, no hash-mismatch line for that iid. Existing test_reconcile_reports_a_missing_state (tests/ottoman/test_store.py:160) green; lines-161-170 pin intact (test_reconcile_guard_pin green). Guard mutation appends a hash line beside missing state -> assertFalse trips, red at head; proof pass."
+              "evidence": "case test_reconcile_reports_a_deleted_state_before_any_hash_check in head inventory, green\npins 'missing state for <iid>' and asserts no 'hash mismatch' problem for that iid\nmutation dropping the elif not self._state_path(iid).is_file() existence check re-redded the guard"
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Small diff; runner evidence pre-executed; one sitting sufficed.",
-            "missing": "Base-revision copies of store.py and test_store.py not supplied; judged untouched regions from diff alone.",
-            "wanted": "Attach base snapshots of touched files beside the diff; makes untouched-region check direct.",
-            "cost": "Effort went to diff hunk reading, confirming both test hunks are pure additions, and matching 11 new cases to the inventory.",
-            "friction": "Guard records cite head line numbers only (~store.py:706); had to locate the branches in head source by hand.",
+            "fit": "right-sized. two changed files, ten criteria. one sitting sufficed.",
+            "missing": "no test inventory stamped at base 5aa34ba7. count delta 1716 to 2118 not attributable case-by-case.",
+            "wanted": "base-stamped inventory beside the head-stamped one. would turn the delta check into a diff, not an inference.",
+            "cost": "reading the two-file diff and 13 guard proofs. re-deriving the head/baseline count delta. no shell, so no re-runs.",
+            "friction": "c11 expected text says 'both return []'; protected guard pins the naming wording. forced a scope-down judgment, not a plain score.",
             "cheaper": "unsure",
-            "notes": "Criteria ids c3 and c7 absent from supplied list; no gap action. Extra guard drift-state-read-escapes-reconcile (b20f418b) proof pass; damaged-history duplicate/missing-state cases and master mid-sweep case green in suite but carry no mutation proof (not bound criteria). citation_gaps input (.state.json, store.py absent at base revision) read but no criterion scores on it."
+            "notes": "guard_proofs also carry drift-state-read-escapes-reconcile, drift-master-read-escapes-reconcile and boundary-writes-record-content-hashes; those criteria were not supplied, so only the ten given criteria were scored."
           },
           "handover": {
-            "done": "Verified sofa-a881082dd56a16655c98c91b2564cbfe (hash comparison in reconcile, src/ottoman/store.py + tests/ottoman/test_store.py). 10/10 criteria pass. Suite 1727/1727 exit 0; ruff and mypy exit 0; no new diagnostic vs baseline at 5aa34ba7. 11 guard mutation proofs pass at head 181cd7a7.",
-            "remains": "Process continues: verify-quality, review-prepare, referee, human gate, merge. No corrective round owed by this result.",
-            "next": "Runner advances the implement graph to verify-quality with change.diff-vs-base (5aa34ba7 -> 181cd7a7) and these criterion scores.",
-            "decided": "integrity sensors-intact: implement diff adds test methods only to tests/ottoman/test_store.py; zero modified or deleted existing test lines vs protection commit. sensors-touched rejected: no existing acceptance test edited. Design promises held: reconcile(self) still list[str], _read untouched (store.py:121-127), no new dependency, missing-state precedence preserved, legacy records exempt without rewrite.",
-            "invariants": "reconcile(self) signature and list-of-str return; _read at store.py:121-127; missing-state precedence over hash branch; legacy no-hash exemption, never rewritten; protected region tests/ottoman/test_store.py:160-170; pinned ruff select and mypy scan set.",
-            "verified": "Read runner-executed results only (verifier has no shell): lint, types, unit-tests exit 0 at head; baseline 1716-pass at 5aa34ba7; all 11 guard proofs red-at-head per guard_proofs; test inventory stamped 181cd7a7 contains all 11 new case names.",
-            "assumed": "Assumed recorded mutation preimages were single-occurrence as claimed and proofs were executed against head 181cd7a7; not re-executed here."
+            "done": "verify-done scored task sofa-a881082dd56a16655c98c91b2564cbfe at head c1789dcb: integrity sensors-intact; ten criteria pass (c1-diff-scope, c2-api-shape, c4-full-suite, c5-lint-types, c6-reconcile-clean, c8-tampered-master-reported, c9-tampered-state-reported, c10-legacy-exempt, c11-bad-history-tolerated, c12-missing-state-precedence).",
+            "remains": "runner-owned next steps in the implement graph: verify-quality, then review-prepare, then referee. no criterion blocks; rework only if review opens findings.",
+            "next": "runner dispatches implement.verify-quality with the stored head records; reviewer reads the diff of src/ottoman/store.py against the protection commit.",
+            "decided": "c11 scored pass with a scope-down: the non-JSON tail returns the pinned 'unreadable history for <iid>' naming, not [], because protected guard test_corrupt_history_is_named_and_scan_continues pins that wording and a protected sensor outranks the criterion's letter. rejected alternative: fail c11 and demand [] \u2014 infeasible without editing a protected guard.",
+            "invariants": "protected guards incl. tests/ottoman/test_reconcile_guards.py wording 'unreadable history for <iid>: <iid>.jsonl'; project commands ruff / mypy / unittest full unfiltered discovery; src/ottoman/store.py imports stay stdlib plus pyyaml.",
+            "verified": "read the implement diff and both changed files at head; checked all 13 guard_proofs are method=mutation with the guard case failing under the mutation; confirmed head checks exit 0 with zero lint/mypy diagnostics and 2118/2118 unfiltered; confirmed every cited guard case sits in test_inventory_revision c1789dcb.",
+            "assumed": "the 402-case growth between base 5aa34ba7 (1716) and head (2118) comes from protection-step and prior branch additions, not a filtered or altered run \u2014 no base inventory was supplied to confirm per case."
           }
         },
         "prediction": {
-          "probability": 0.85,
+          "probability": 0.78,
           "checklist": {
-            "review-behavior": "Hash branch added only after id+existence checks; missing-state branch keeps precedence over hash checks (diff hunk @+597; c12 test tests/ottoman/test_store.py:367 asserts 'missing state for <iid>', no hash problem). Damaged log never adopted, never written: _may_adopt true only for absent readable-empty log (hunks @+583, @+616; tests :416, :434 assert no 'imported' append, history bytes unchanged). Legacy no-hash records exempt: reported clean, no rewrite, no migration (c10 test :339 asserts byte-equality before/after). reconcile() still returns list[str]; _read untouched (store.py:121-127; no def hunk). Master/state mismatch reported exactly once naming iid (c8 test :316, len==1).",
-            "review-test-evidence": "Every criterion has a corresponding executable test in head diff: c6 :310 clean after create+update; c8 :316 one master problem naming iid, healthy neighbour absent; c9 :327 in-place state edit caught via newest-row state_sha256; c10 :339 legacy exemption with before/after byte compare; c11 :356 deleted history then junk tail, both return [] without OSError/ValueError; c12 :367 deleted state named missing, never hash. Mid-sweep unreadable state :376 and master :396 cover both wrapped _drift reads (finding b20f418b). Damaged history behind duplicate :416 (6680c396) and behind missing state :434 (6680c396, d0823ef5). Dependency AST test :851 (c1, e4bc7ea3). c4 full suite and c5 ruff+mypy are executable checks, not runnable here \u2014 predicted pass.",
-            "review-readability": "Three new helpers (_recorded_events, _history_state, _may_adopt) carry docstrings stating absent-vs-damaged log distinction and why collapsing them would let _adopt normalize tamper away (hunk @+311, store.py:314-344). _drift docstring rewritten to name all three reported conditions and the legacy exemption policy (hunk @+672). Inline comments cite finding ids. Problem messages name iid and file. Long docstring/comment lines \u2014 E501 severity unknown, config not visible; no blocking readability issue found.",
-            "review-error-handling": "history() read/parse wrapped in try/except (OSError, ValueError, UnicodeDecodeError); absent log checked via is_file() first (hunk @+311) \u2014 no exception escapes reconcile(). Master re-read in _drift wrapped, 'unreadable master' early return instead of aborting report (hunk @+672). State re-read wrapped, 'unreadable state' appended, sweep continues (hunk @+710). Non-dict newest line guarded by isinstance before .get (hunk @+672). Damaged log behind duplicate/missing-state/drift branches yields report strings only; nothing appended to damaged file."
+            "review-behavior": "Hash branch added in _drift src/ottoman/store.py:775-832. State-recorded master hash checked. Newest history line state_sha256 checked store.py:816-830. Legacy no-hash records skipped, no rewrite store.py:789 tests/ottoman/test_store.py:370. Missing-state precedence kept store.py:671-675 test_store.py:402. Gaps: newest history line master_sha256 never compared; description required it. Master digest only vs state-recorded hash. Detection equal when state+history written together. Edge: foreign-rewritten history hashes undetected. Minor. Drift skipped when log unreadable store.py:701-704. Comment store.py:702-704 claims drift still runs there. Comment contradicts code. Code matches description 'skip unparsable history'. Minor doc defect.",
+            "review-test-evidence": "Every criterion has targeted test test_store.py:340,346,359,370,387,402,887. Mid-sweep failure tests test_store.py:412,431. Damaged-log duplicate and missing-state tests test_store.py:451,467. c11 deviation: non-JSON tail asserts 'unreadable history' naming, not [] test_store.py:387-400. Criterion c11 expected []. Implementer cites protected guard tests/ottoman/test_reconcile_guards.py::test_corrupt_history_is_named_and_scan_continues. Guard file absent from diff, unverified. Base _read_history already emits that exact message store.py:132-136, so guard plausible. c4 suite and c5 ruff+mypy results not supplied. errno import in test file unverified test_store.py:412,431.",
+            "review-readability": "Docstrings long but intent-bearing store.py:341-378. Defect: comment store.py:702-704 asserts drift runs on unreadable log; elif store.py:701 skips it. One of comment or code wrong. _recorded_events vs _history_state near-duplicate names store.py:341,350. Confusing pair. Tests self-describing names. No dead code seen.",
+            "review-error-handling": "History read/parse wrapped store.py:354-358. OSError, ValueError, UnicodeDecodeError caught. Damaged log returns ([], False), never adopted store.py:365-368. Non-dict row treated as damage store.py:364-366. Fixes prior AttributeError abort. Master re-read wrapped store.py:791-796. Failure named, comparison skipped, early return safe before any appends. State re-read wrapped store.py:820-826. Failure named, sweep continues. Risk: _history_state calls self.history(iid) store.py:355. If history() swallows errors, damage reads as empty, _adopt appends imported line, tamper normalized. Tests test_store.py:387,451 would fail loudly if so. Assumed history() raises."
           },
           "retrospective": {
-            "fit": "Right-sized. Two-file diff. Criteria map 1:1 to tests. No sprawl.",
-            "missing": "No checkout, no git history, no shell. c4/c5 executables unrunnable here. Store write path absent from diff \u2014 state_sha256 in history rows unverifiable. Test-file import block not in diff.",
-            "wanted": "Head tree checkout plus ability to run unittest, ruff, mypy. Would turn this prediction into verification.",
-            "cost": "Reading dominated. Re-derived head line numbers from hunk headers. Traced adopt-vs-drift paths for absent/damaged/readable logs. Hunted None last_rev rev_ahead edge for c11.",
-            "friction": "Criteria give expected behavior, not test names \u2014 matched by hand. Prior findings (b20f418b, 6680c396, d0823ef5, e4bc7ea3) appear only as comments inside diff; no previous_findings input to re-state signatures against.",
+            "fit": "Right-sized. One component diff. All ten criteria traced statically.",
+            "missing": "Repo access absent. No test execution possible. Guard file content unseen.",
+            "wanted": "Guard file content. Suite output. Lint output.",
+            "cost": "Effort on comment-code contradiction store.py:702. Effort on c11 conflict.",
+            "friction": "Criterion c11 vs guard claim. Neither verifiable from supplied input.",
             "cheaper": "unsure",
-            "notes": "Prediction only; no LGTM issued. Residual risk: test file imports mock/errno/Path assumed present (diff adds none); declared import set in :851 test assumed complete; ruff line-length config unseen."
+            "notes": "Probability discounted for c11 conflict and two unverified executables c4, c5."
           },
           "handover": {
-            "done": "Prediction step for task sofa-a881082dd56a16655c98c91b2564cbfe ('Compare recorded hashes in reconcile and report mismatches'). Probability 0.85 recorded. All four review items mapped to diff evidence.",
-            "remains": "Verification round: execute c4 full suite, c5 ruff+mypy. Merge perspective reports, triage findings, decide verdict from open set.",
-            "next": "Run: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; then python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan. Then read src/ottoman/store.py write path and confirm newest history row carries state_sha256.",
-            "decided": "Predicted pass at 0.85, not reject. Missing-state precedence preserved (hunk @+597); damaged log routed to drift, never adopted or written (hunks @+583, @+616). Considered finding 'newest-row master_sha256 never compared' \u2014 rejected: any state edit changes state bytes, newest-row state_sha256 still names it, so cover-up stays caught.",
-            "invariants": "Base 5aa34ba7, head 181cd7a7. Allowed paths only src/ottoman/store.py, tests/ottoman/test_store.py. hashlib stdlib (store.py:13), no dependency. reconcile(self) -> list[str]; _read (store.py:121-127) untouched.",
-            "verified": "Static diff reading only. Branch paths traced for absent/damaged/readable logs; each c-item test assertion checked against new _drift/_history_state code. Nothing executed \u2014 environment gives no checkout.",
-            "assumed": "Store write path writes state_sha256 into newest history row (c6/c9 depend on it). rev_ahead guard treats missing last_rev as not-ahead (c11 part 2 depends). Test file already imports mock, errno, Path. Declared set in dependency test :851 matches actual store.py imports."
+            "done": "Ten criteria traced against diff base 5aa34ba..head c1789dc. Four perspectives assessed. Checklist written. Probability 0.78.",
+            "remains": "1. Confirm guard file tests/ottoman/test_reconcile_guards.py. 2. Run c4 full suite, c5 ruff+mypy. 3. Resolve comment store.py:702-704 vs code store.py:701. 4. Confirm errno import test_store.py.",
+            "next": "Open tests/ottoman/test_reconcile_guards.py; locate test_corrupt_history_is_named_and_scan_continues.",
+            "decided": "Guard claim outweighs criterion c11 [] pending file proof. Rejected: hard c11 fail, because base _read_history store.py:132-136 already emits the pinned message. Comment-code contradiction flagged as minor doc defect.",
+            "invariants": "reconcile returns list[str]. _read untouched store.py:121-127. Legacy records never rewritten, never migrated. No new dependency.",
+            "verified": "Diff-only analysis. No command run. Every claim sourced from supplied diff text.",
+            "assumed": "history(iid) raises on damage. Suite green. errno imported. Guard file exists."
           }
         },
         "review": {
@@ -3292,7 +3402,7 @@
         },
         "corrections": 2,
         "review_responses": {
-          "b20f418ba94126772c039b19e9a7a8a27998f78255d2b19f899bb6283cc7b25f": "Head wraps both _drift disk reads. State read in try/except OSError (src/ottoman/store.py:701-720): names 'unreadable state for <iid>', skips hash compare. Master read same treatment (src/ottoman/store.py:770-780). No OSError reaches reconcile. Pinned by tests/ottoman/test_store.py:426-450 and master twin case."
+          "b20f418ba94126772c039b19e9a7a8a27998f78255d2b19f899bb6283cc7b25f": "Head already wraps both _drift reads: master read_bytes and state read_bytes each in try/except OSError, appending 'unreadable master/state for <iid>' and skipping the hash compare (src/ottoman/store.py _drift). Mid-sweep tests exist in tests/ottoman/test_store.py. This change adds only the docstring line recording that rule, so the finding is resolved by head code, not re-implemented."
         },
         "merge_conflict": {
           "paths": [
@@ -3345,10 +3455,7 @@
             }
           ],
           "passed": false
-        },
-        "guard_repair_seen": [
-          "0c9a121ea4821872e08c2d42e120b0564524c698d6f1108d3c98a704347df06d"
-        ]
+        }
       },
       "step_carry": {
         "adversarial-review": {
