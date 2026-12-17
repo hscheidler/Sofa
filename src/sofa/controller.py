@@ -183,8 +183,8 @@ def profile_name(template):
     # drift: the name resolved here sizes the workers while the spec stamp carries
     # declared_profile/resolved_profile into the child env, so a divergence runs a step under one
     # profile's bindings and another profile's worker caps. The earlier "module not readable" note
-    # is stale: src/sofa/profile.py does export this symbol, which src/sofa/project.py:77 and
-    # src/sofa/promote.py:225 already import, so a guessed-symbol ImportError is not the risk it
+    # is stale: src/sofa/profile.py does export this symbol, which project.file_issue and
+    # promote.Promoter.file_followup already import, so a guessed-symbol ImportError is not the risk it
     # was. The copy stays only because re-pointing this call site is its own change with its own
     # guard; it remains pinned on both sides while it stands: this call site by
     # tests/sofa/test_worker_env_profile_guard.py::CallSiteUsesTheRuleTests, the rule's contract by
