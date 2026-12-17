@@ -874,6 +874,328 @@ class AccountingTests(unittest.TestCase):
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
 
+    def test_a_near_done_planning_failure_routes_through_the_failure_policy(self):
+        # C9 sensor: a late-stage planning attempt that fails on work evidence is not held
+        # flat. recover_planning_attempt must compute the attempt's progress and hand the
+        # failure reason to the failure policy decide; the policy's near-done decision
+        # releases the item without sofa:needs-inspection and without a sofa:retry label,
+        # so the boosted rerun replaces the MAX_ATTEMPTS hold. The spy delegates to the
+        # real policy, so the case pins both the wiring (the reason reaching decide) and
+        # the not-held-flat outcome; disabling the call or re-failing the near-done
+        # attempt through failed_issue reds this case.
+        from sofa import failure, failure_policy
+        from sofa.controller import MAX_ATTEMPTS, recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="near-done", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        reason = "check-build failed: the merged sensor reported a gap"
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append((args, kwargs))
+            return {"action": "rerun", "progress": "near-done"}
+
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                          "labels": ["sofa:needs-inspection", "sofa:retry:" + name + ":1",
+                                     "sofa:deferred:" + name + ":1"]})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", spy)):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("near-done", name), reason=reason)
+        self.assertTrue(seen, "the planning failure reason never reached the failure policy")
+        args, kwargs = seen[0]
+        self.assertEqual(args, ())                     # keyword-only: no positional reason
+        self.assertEqual(kwargs["error_class"], failure.classify(reason))
+        self.assertEqual(kwargs["progress"], 1)        # near done, not a flat retry
+        # The row carries one prior deferral, so the policy sees attempt 2 of MAX_ATTEMPTS rather
+        # than a first attempt forever: a stateless decide() that always saw attempt 1 would answer
+        # the boosted rerun on every cycle and never reach the release bound.
+        self.assertAlmostEqual(kwargs["usage_fraction"], 1 / MAX_ATTEMPTS)
+        self.assertEqual(kwargs["attempt"], 2)
+        self.assertEqual(kwargs["retry"], {"reason": reason})
+        update, = fake.updates
+        self.assertEqual(update["set"]["status"], "open")
+        self.assertIsNone(update["set"]["assignee"])
+        self.assertIn("released for a fresh attempt", update["set"]["notes"])
+        for label in ("sofa:needs-inspection", "sofa:retry:" + name + ":1",
+                      "sofa:deferred:" + name + ":1"):
+            self.assertIn(label, update["remove"])
+        rerun = [label for label in update["add"] if label.startswith("sofa:planning-rerun:" + name + ":")]
+        self.assertEqual(len(rerun), 1)
+        self.assertFalse(any("sofa:needs-inspection" in update["add"] or
+                             any(label.startswith("sofa:retry:") for label in update["add"])
+                             for update in fake.updates),
+                         "a near-done planning attempt was held flat")
+
+    def test_a_not_started_planning_failure_defers_without_a_retry(self):
+        from sofa import failure, failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="not-started", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        reason = "NotDispatched: unreconciled provider request"
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append((args, kwargs))
+            return {"action": "retry", "delay": 30}
+
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", spy)):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("not-started", name), reason=reason)
+        self.assertTrue(seen, "the planning failure reason never reached the failure policy")
+        args, kwargs = seen[0]
+        self.assertEqual(args, ())
+        self.assertEqual(kwargs["error_class"], failure.classify(reason))
+        self.assertEqual(kwargs["progress"], 0)
+        self.assertIsNone(kwargs["usage_fraction"])
+        self.assertEqual(kwargs["retry"], {"reason": reason})
+        update, = fake.updates
+        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertFalse(any(label.startswith("sofa:retry:") for label in update["add"]))
+        self.assertIn("no retry charged", update["set"]["notes"])
+        # The policy's retry answer carries a delay; it reaches the row's note, so the pacing the
+        # answer names is not dropped into a decision object the next dispatch never reads.
+        self.assertIn("delay: 30", update["set"]["notes"])
+
+    def test_a_not_started_planning_failure_fails_when_the_policy_holds(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="not-started-hold", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", lambda **kwargs: {"action": "hold"})):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("not-started-hold", name),
+                                     reason="NotDispatched: unreconciled provider request")
+        update, = fake.updates
+        self.assertIn("sofa:retry:" + name + ":1", update["add"])
+        self.assertNotIn("sofa:needs-inspection", update["add"])
+
+    def test_a_near_done_release_parks_at_the_attempt_bound(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="near-done-bound", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                          "labels": ["sofa:planning-rerun:" + name + ":3"]})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", lambda **kwargs: {"action": "rerun"})):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("near-done-bound", name),
+                                     reason="check-build failed: the merged sensor reported a gap")
+        update, = fake.updates
+        self.assertIn("sofa:retry:" + name + ":1", update["add"])
+        self.assertFalse(any(label.startswith("sofa:planning-rerun:") for label in update["add"]))
+
+    def test_a_near_done_planning_failure_parks_when_the_policy_holds(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='near-done-hold', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide', lambda **kwargs: {'action': 'hold'})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('near-done-hold', name),
+                                     reason='check-build failed: the merged sensor reported a gap')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertNotIn('sofa:needs-inspection', update['add'])
+        note = update['set']['notes']
+        self.assertIn('cause: planning', note)
+        self.assertIn('last progress: near-done', note)
+
+    def test_a_not_started_planning_failure_reroute_carries_the_policy_delay(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='not-started-reroute', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'reroute', 'delay': 60})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('not-started-reroute', name),
+                                     reason='NotDispatched: unreconciled provider request')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        note = update['set']['notes']
+        self.assertIn('cause: planning reroute', note)
+        self.assertIn('last progress: not-started', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '60')
+
+    def test_a_sixth_planning_deferral_parks_at_the_deferral_bound(self):
+        from sofa import failure_policy
+        from sofa.controller import MAX_DEFERRALS, recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='deferral-bound', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR,
+                          'labels': ['sofa:deferred:' + name + ':5']})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'retry', 'delay': 30})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('deferral-bound', name),
+                                     reason='NotDispatched: unreconciled provider request')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertFalse(any(label.startswith('sofa:deferred:') for label in update['add']))
+        note = update['set']['notes']
+        self.assertIn('cause: planning deferred', note)
+        self.assertIn(f'limited by: MAX_DEFERRALS={MAX_DEFERRALS}', note)
+        self.assertIn('last progress: not-started', note)
+
+    def test_a_near_done_planning_failure_without_a_rerun_keeps_the_policy_delay(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='near-done-paced', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'retry', 'delay': 45})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('near-done-paced', name),
+                                     reason='check-build failed: the merged sensor reported a gap')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertFalse(any(label.startswith('sofa:planning-rerun:') for label in update['add']))
+        note = update['set']['notes']
+        self.assertIn('cause: planning', note)
+        self.assertIn('last progress: near-done', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '45')
+
+    def test_every_planning_dispatch_cell_pins_its_failure_facts(self):
+        # The four cells around the near-done boost: a hold answer at either progress, the
+        # not-started reroute answer, the near-done non-rerun answer, and the deferral bound.
+        # Each cell is driven through recover_planning_attempt and asserts the failed_issue
+        # note facts and the issue.disposition pacing, so a regression in branch order or in
+        # _policy_text token matching reds this case.
+        from sofa import failure_policy
+        from sofa.controller import MAX_DEFERRALS, recover_planning_attempt
+
+        name = "imported-refactoring.plan-tasks"
+        cases = (
+            ("near-done-hold", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "hold"}, {"cause: planning", "last progress: near-done"}, None, None),
+            ("not-started-reroute", [], "NotDispatched: unreconciled provider request",
+             {"action": "reroute", "delay": 60},
+             {"cause: planning reroute", "last progress: not-started"}, "60", "reroute"),
+            ("deferral-bound", ["sofa:deferred:" + name + ":5"],
+             "NotDispatched: unreconciled provider request", {"action": "retry", "delay": 30},
+             {"cause: planning deferred", f"limited by: MAX_DEFERRALS={MAX_DEFERRALS}",
+              "last progress: not-started"}, None, None),
+            ("near-done-paced", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "retry", "delay": 45},
+             {"cause: planning", "last progress: near-done"}, "45", None),
+        )
+        for item, labels, reason, answer, expected, delay, token in cases:
+            with self.subTest(cell=item):
+                folder = self.path.parent / item
+                folder.mkdir()
+                ledger = Ledger.create(folder / "ledger.db", 1, 1)
+                try:
+                    run = ledger.admit([{**pin("plan-tasks", item=item, ceiling=0, routes=[FREE]),
+                                         "claim_actor": PROJECT_ACTOR,
+                                         "process": "imported-refactoring", "version": "test"}])
+                    ledger.begin_request(run, FREE, 4, 4)
+                    fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                                      "labels": list(labels)})
+                    with (patch("sofa.controller.state_dir", return_value=folder),
+                          patch("sofa.controller.ledger_path", return_value=folder / "ledger.db"),
+                          patch("sofa.controller.activity") as events,
+                          patch("sofa.controller._store", lambda r: fake),
+                          patch.object(failure_policy, "decide", lambda **kwargs: answer)):
+                        recover_planning_attempt(folder, {}, {name: {"queue": "fixture"}},
+                                                 active=(item, name), reason=reason)
+                finally:
+                    ledger.close()
+                update, = fake.updates
+                self.assertIn("sofa:retry:" + name + ":1", update["add"])
+                note = update["set"]["notes"]
+                for fact in expected:
+                    self.assertIn(fact, note)
+                if token:
+                    self.assertIn(token, note)
+                event, = [c for c in events.call_args_list
+                          if c.args and c.args[0] == "issue.disposition"]
+                if delay is None:
+                    self.assertNotIn("delay", event.kwargs)
+                else:
+                    self.assertEqual(event.kwargs["delay"], delay)
+
     def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
         # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
         # deferral marker and the pause is usually already cleared by recovery time. The controller reads the

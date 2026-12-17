@@ -46,7 +46,9 @@ DELIVERY_CONTRACTS = {
                      "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
                      "case instead of adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
-    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. "
+                 "Edits may be empty when the reply carries per-criterion acknowledgement with "
+                 "file:line evidence that head already satisfies the linked criterion. " + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
                "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
@@ -162,6 +164,28 @@ def checked_path(path):
          and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) and p not in ("build", "build.log")
                  for p in parts), "unsafe edit path: " + path)
     return path
+
+
+def acknowledgement(output, defined, line_count):
+    """Validate the acknowledgement that licenses an empty implement reply.
+
+    An empty edit list claims head already satisfies every linked criterion, and the claim is only as
+    good as the citation behind it: one entry per criterion, each naming a ``file:line`` that
+    ``line_count`` resolves in head. A missing, extra or unresolvable citation refuses here, so an
+    unverified no-op cannot travel to the checks as though work had landed.
+    """
+    rows = seq(output.get("acknowledgement") or [], "per-criterion acknowledgement", empty=True)
+    need(len(rows) == len(defined) and {r.get("id") for r in rows} == set(defined),
+         "empty edits need exactly one acknowledgement per linked criterion")
+    cited: dict[str, str] = {}
+    for r in rows:
+        where = text(r.get("evidence"), "acknowledgement evidence").strip()
+        match = re.fullmatch(r"(.+):(\d+)", where)
+        need(match is not None, "acknowledgement must cite file:line: " + where)
+        need(1 <= int(match.group(2)) <= (line_count(match.group(1)) or 0),
+             "acknowledgement cites no line in head: " + where)
+        cited[r["id"]] = where
+    return cited
 
 
 def commit_edits(tree, head, edits, scope, *, guards=False):
@@ -723,7 +747,18 @@ class Delivery:
         elif step == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
             out = invoke(step)
-            d["head"] = commit_edits(tree, head, out["edits"], scope)
+            edits = seq(out["edits"], "edits", empty=True)
+            if edits:
+                d["head"] = commit_edits(tree, head, edits, scope)
+            else:
+                # The contract allows an empty reply, but only as a cited no-op. Hold it to the same evidence
+                # bar as any other claim, and commit nothing: head stays where the base put it.
+                def head_lines(path):
+                    entry = blobs.get(path)
+                    if entry is None or entry[0] not in ("100644", "100755"):
+                        return 0
+                    return len(git(tree, "cat-file", "blob", entry[1]).splitlines()) or 1
+                d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = "check-build"
         elif step == "check-build":
             result = check(step)
@@ -762,6 +797,27 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # A rework review must see what changed since the last review, not only the cumulative base->head
+            # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
+            # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
+            # The delta key stays absent, never an empty string, when there is no earlier reviewed head or the
+            # head did not move; ``diff``, ``previous`` and ``previous_findings`` keep their existing shape.
+            prior = d.get("review", {}).get("head")
+            if not prior:
+                reviewed = [h["head"] for h in d["history"]
+                            if h.get("step") == "adversarial-review" and h.get("head")]
+                prior = reviewed[-1] if reviewed else None
+            context["previous_reviewed_head"] = prior or None
+            if prior and prior != head:
+                # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
+                # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
+                # the cumulative base->head diff instead of the delivery step crashing on a git error.
+                reachable = subprocess.run(["git", "-C", str(tree), "cat-file", "-e", prior + "^{commit}"],
+                                           capture_output=True).returncode == 0
+                if reachable:
+                    context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
+                else:
+                    context["delta_unavailable"] = "previous reviewed head is missing here: " + prior
             previous = list(context["previous_findings"].values())
             for i, p in enumerate(d["perspectives"]):
                 context["assigned_perspective"] = p

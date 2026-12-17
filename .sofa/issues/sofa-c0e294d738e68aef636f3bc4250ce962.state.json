@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-c0e294d738e68aef636f3bc4250ce962",
-  "rev": 36,
+  "rev": 39,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-c0e294d738e68aef636f3bc4250ce962",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T02:21:28Z",
+  "updated": "2026-12-17T11:04:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,7 +81,7 @@
         "src/install/install.py",
         "tests/install/test_install_gateway_probe_timeout_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "d902d45da39545d59a6f03747a0f43cc",
       "approval_required": false,
       "impl": {
@@ -301,7 +301,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: ERROR: test_pip_repair_call_keeps_check_and_timeout (tests.install.test_gateway_probe_guard.ProbeTimeoutGuard.test_pip_repair_call_keeps_check_and_timeout) | subprocess.TimeoutExpired: Command '['/fast/tmp/tmp9mfpyp2p/prefix/lib/sofa/venvs/gateway/bin/python', '-c', 'import litellm.proxy.proxy_server']' timed out after 60 seconds | ERROR: test_probe_subprocess_run_is_time_bounded (test",
-        "protection_head": "b5cf351c10cce72ecf4ab569ac84bc864b15e513",
+        "protection_head": "b82d8334084b1fe90596087bc2ce178c235d5d83",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1321,49 +1321,49 @@
             "criterion": "C1-probe-time-bounded",
             "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
             "case": "test_probe_subprocess_run_is_time_bounded",
-            "wrong_change": "probe subprocess.run loses its explicit timeout (or passes timeout=None), so a hung `import litellm.proxy.proxy_server` blocks install_gateway forever",
+            "wrong_change": "probe subprocess.run loses its explicit timeout (or passes timeout=None): a hung `import litellm.proxy.proxy_server` blocks install_gateway forever",
+            "evidence": "case isolates the probe run call (the one importing litellm.proxy.proxy_server) from install_gateway source and asserts a non-None timeout kwarg. Base probe has no timeout: case fails at base, passes at head b82d833. Mutation removes timeout=60.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "capture_output=True, timeout=60)",
               "new": "capture_output=True)"
-            },
-            "evidence": "case parses the install_gateway source, isolates the probe subprocess.run call (the run importing litellm.proxy.proxy_server) and asserts it carries a non-None timeout kwarg; C1's own check regex 'timeout\\s*=' matches that call"
+            }
           },
           {
             "criterion": "C3-probe-except-timeout",
             "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
             "case": "test_probe_timeout_and_oserror_do_not_escape_install_gateway",
-            "wrong_change": "except clause drops OSError (or the try/except is removed entirely), so a probe failure other than TimeoutExpired, or any probe failure at head, escapes install_gateway to the caller",
+            "wrong_change": "except clause drops OSError, or try/except removed entirely: a probe failure other than TimeoutExpired \u2014 or any probe failure \u2014 escapes install_gateway to the caller",
+            "evidence": "case patches subprocess.run to raise TimeoutExpired, then PermissionError, against an existing gateway bin/python and asserts install_gateway returns None (fell through to pip repair, whose handler catches both). Base has no try/except: TimeoutExpired propagates, case fails at base, passes at head. Mutation narrows the except so the PermissionError scenario raises.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "except (subprocess.TimeoutExpired, OSError) as exc:",
               "new": "except subprocess.TimeoutExpired as exc:"
-            },
-            "evidence": "case builds a prefix whose gateway/bin/python exists (venv creation skipped), patches subprocess.run to raise TimeoutExpired then PermissionError, and asserts install_gateway returns None (fell through to the pip repair, whose handler catches both) instead of raising; under the mutation the PermissionError scenario propagates and the case fails"
+            }
           },
           {
             "criterion": "C4-pip-timeout-intact",
             "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
             "case": "test_pip_repair_call_keeps_check_and_timeout",
-            "wrong_change": "pip repair call loses check=True or timeout=1800, so a failed silent pip install is swallowed or the repair hangs unbounded",
+            "wrong_change": "pip repair call loses check=True or timeout=1800: a silent failed pip install is swallowed, or the unbounded repair hangs",
+            "evidence": "case anchors the pip repair run call ('-m', 'pip') in install_gateway source and asserts check=True and timeout=1800. Pip block identical at base and head, so base-revert cannot fail it: proof is the mutation, dropping timeout=1800 fails the case.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "check=True, timeout=1800)",
               "new": "check=True)"
-            },
-            "evidence": "case parses install_gateway source, anchors on the pip repair run call ('-m', 'pip') and asserts check=True and timeout=1800 stay on it; C4's grep 'check=True, timeout=1800' keeps matching install.py:146-147"
+            }
           },
           {
             "criterion": "C7-full-suite",
             "path": "tests/install/test_install_gateway_probe_timeout_guard.py",
             "case": "test_probe_success_path_returns_target_without_pip",
-            "wrong_change": "success path altered: a returncode-0 probe no longer returns target, or the pip repair runs even though the gateway is present",
+            "wrong_change": "success path altered: a returncode-0 probe no longer returns target immediately, so the pip repair runs even though the gateway is present",
+            "evidence": "case mocks a returncode-0 probe and asserts install_gateway returns the gateway target with exactly one subprocess call, pip never run. Success path identical at base and head, so proof is the mutation: success-path return swapped for a fall-through log makes run.call_count 2 and fails the case. Prior attempt failed this proof: its mutation set present=False inside the if-block, which still returned target with call_count 1; mutation replaced with exact head preimage.",
             "mutation": {
               "path": "src/install/install.py",
-              "old": "_log(f\"gateway present: {binary}\")",
-              "new": "present = False"
-            },
-            "evidence": "case patches subprocess.run to return returncode 0, asserts install_gateway returns the gateway target with exactly one subprocess call (probe only, pip never invoked); plus the guard module itself is collected by the discovery command, so the full unittest run is the sensor for the remaining criteria"
+              "old": "        _log(f\"gateway present: {binary}\")\n        return target",
+              "new": "        _log(f\"gateway present: {binary}\")\n        _log(f\"gateway present: {binary} (repairing anyway)\")"
+            }
           }
         ],
         "implement_head": "b82d8334084b1fe90596087bc2ce178c235d5d83",
