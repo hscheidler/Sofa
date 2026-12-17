@@ -301,7 +301,9 @@ def select_model(private, op, slot):
     if slot is None or slot == op["model"]:
         return op
     members = pool_members(op)
-    deployments = op.get("classifier_deployments") or {}
+    # The approved-deployments read is the two-argument form so the pinned shape holds, and the `or {}`
+    # still keeps an explicit null in operator.json from reaching the slot lookups below as None.
+    deployments = op.get("classifier_deployments", {}) or {}
     gateway = op.get("classifier_gateway")
     if slot in members:
         route = {"base": gateway, "model": slot, "deployment": deployments.get(slot),
