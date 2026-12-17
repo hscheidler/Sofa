@@ -17,8 +17,10 @@ from unittest.mock import DEFAULT, patch
 from diwan import Refused, encode
 from sofa.implement import plan as implement_plan
 from sofa.profile import digest, profile_name
+from sofa.project import file_issue
 from sofa.project_config import ledger_path, state_dir
 from sofa.project_planner import bindings, plan as planner_plan
+from sofa.promote import Promoter
 
 
 def _bindings_fixture(test):
@@ -252,6 +254,128 @@ class DeclaredProfileNameHelperTest(unittest.TestCase):
 
     def test_none_template_resolves_to_none(self):
         self.assertIsNone(self._declared(None))
+
+
+class FileIssueProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/project.py:77 (file_issue): no silent mvp default.
+
+    Wrong change caught: a template declaring neither `profile` nor `planner`
+    silently resolving to "mvp" instead of being refused. Pins the documented
+    contract -- ValueError naming `profile`, before any profile is loaded --
+    not the output the code happens to produce today.
+    """
+
+    def test_file_issue_refuses_a_profile_less_template_naming_profile(self):
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, {"processes": []}, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a profile-less workflow")
+                with self.assertRaises(ValueError) as raised:
+                    file_issue(Path("repo"), {}, "title", "body")
+        self.assertIn("profile", str(raised.exception))
+
+
+class FileFollowupProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/promote.py:225 (file_followup): no silent mvp default.
+
+    Wrong change caught: the follow-up's trusted source path resolved from
+    "mvp" when the workflow declares no profile. Pins the ValueError refusal
+    naming `profile`, raised before any profile is loaded.
+    """
+
+    def test_file_followup_refuses_a_profile_less_template_naming_profile(self):
+        finding = {"severity": "minor", "location": "a.py:1", "scenario": "s"}
+
+        class _Self:
+            repo = Path("repo")
+
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, {"processes": []}, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a profile-less workflow")
+                with self.assertRaises(ValueError) as raised:
+                    Promoter.file_followup(_Self(), {"id": "t"}, {"impl": {}}, "k", finding)
+        self.assertIn("profile", str(raised.exception))
+
+
+class NoSilentMvpDefaultTest(unittest.TestCase):
+    """dc-7: the silent `or "mvp"` default is gone from the touched modules.
+
+    Wrong change caught: re-adding the fallback in controller.py, project.py
+    or promote.py, so an undeclared profile resolves to "mvp" silently. This
+    is the executable form of the criterion's grep over the same three files;
+    the report branch at src/sofa/project.py:172 has no callable seam, so
+    this scan is its sensor.
+    """
+
+    _PACKAGES = Path(__file__).resolve().parents[2] / "src" / "sofa"
+
+    def test_no_silent_mvp_default_remains_in_the_touched_modules(self):
+        offenders = []
+        for name in ("controller.py", "project.py", "promote.py"):
+            text = (self._PACKAGES / name).read_text(encoding="utf-8")
+            if 'or "mvp"' in text:
+                offenders.append(name)
+        self.assertEqual(offenders, [],
+                         "silent mvp default remains in: " + ", ".join(offenders))
+
+
+class DeclaredNameIsNotTheProfileProjectTest(unittest.TestCase):
+    """dc-11: the only mismatch rule is declared-name vs env recomputation.
+
+    A workflow may declare `mvp` while that profile's project is `chufu`; that
+    divergence is legitimate and no call site refuses it (decision
+    sofa-jvxga37z2lmggg3e). Wrong change caught: project.declared_profile (or a
+    caller) loading the profile and comparing the declared name with
+    profile['project'], refusing the divergence.
+    """
+
+    def test_declared_name_is_returned_without_loading_a_profile(self):
+        # Imported inside the case, not at module scope: at the protection base the helper does not
+        # exist yet, so the case itself must fail (red) instead of the module failing to import and
+        # the differential reading as no sensor.
+        from sofa.project import declared_profile
+        with patch("sofa.profile.load_profile") as load_profile:
+            load_profile.side_effect = AssertionError(
+                "profile project must not decide the declared name")
+            self.assertEqual(declared_profile({"profile": "mvp"}), "mvp")
+            self.assertEqual(declared_profile({"planner": "sofa"}), "sofa")
+
+
+class ScheduledReviewProfileRefusalTest(unittest.TestCase):
+    """dc-7 at src/sofa/controller.py (scheduled-review branch): refused by name, never silently skipped.
+
+    Wrong change caught: normalizing a malformed or profile-less template to {} and returning before
+    profile_name, which disables scheduled reviews with no diagnostic - or firing the review under
+    Chufu's bindings from a silent mvp default. Pins the refusal reaching review.schedule_failed.
+    """
+
+    def _run_branch(self, template):
+        from sofa.controller import Controller
+        controller = object.__new__(Controller)
+        controller.repo = Path("repo")
+        events = []
+        with patch("sofa.project_config.load_workflow") as load_workflow:
+            load_workflow.return_value = (None, template, None)
+            with patch("sofa.profile.load_profile") as load_profile:
+                load_profile.side_effect = AssertionError(
+                    "load_profile ran for a template with no usable profile")
+                with patch("sofa.controller.activity",
+                           side_effect=lambda event, **fields: events.append((event, fields))):
+                    controller.maybe_fire_scheduled_reviews(None)
+        return events
+
+    def test_profile_less_template_is_logged_as_a_named_refusal(self):
+        events = self._run_branch({"processes": ["improvement-review"]})
+        self.assertEqual([event for event, _ in events], ["review.schedule_failed"])
+        self.assertIn("profile", events[0][1]["error"])
+
+    def test_non_mapping_template_is_logged_rather_than_skipped(self):
+        events = self._run_branch(["improvement-review"])
+        self.assertEqual([event for event, _ in events], ["review.schedule_failed"])
+        self.assertIn("profile", events[0][1]["error"])
 
 
 if __name__ == "__main__":
