@@ -1554,7 +1554,7 @@ class BookTokensTests(unittest.TestCase):
 
 class CheckBuildGuardGateTests(unittest.TestCase):
     """C4: check-build routes a stale guard rejection to protect-tests, keeps the rejected record out of
-    guard_proofs, and names criterion, case, path, HEAD sha and head excerpt in the correction."""
+    guard_proofs, and names criterion, case, path and HEAD sha while asking for a wrong_change re-declaration."""
 
     def _git_tree(self):
         tmp = tempfile.TemporaryDirectory()
@@ -1600,8 +1600,9 @@ class CheckBuildGuardGateTests(unittest.TestCase):
         self.assertIn("C4", message)
         self.assertIn(case, message)
         self.assertIn("src/sofa/implement.py", message)
-        self.assertIn(head, message)                             # the HEAD sha the preimage must match
-        self.assertIn("980: def advance", message)               # the head lines to copy
+        self.assertIn(head, message)                             # the HEAD sha the refusal was recorded at
+        self.assertIn("wrong_change", message)                   # the repair is a re-declaration, not a copy
+        self.assertNotIn("980: def advance", message)            # the stored excerpt is never echoed back
         self.assertIn("sofa:next-protect-tests", store.calls[0]["add"])
 
 
@@ -1655,13 +1656,16 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
                   "reason": "stale-old", "head_excerpt": "980: def advance"}
         message = w.stale_guard_failures(".", [record])
         self.assertIn("at head unknown", message)
-        self.assertIn("980: def advance", message)
+        self.assertIn("wrong_change", message)               # the repair is a re-declaration
+        self.assertNotIn("980: def advance", message)        # the stored excerpt is never echoed back
 
     def test_the_overflow_tail_keeps_whole_case_names_inside_the_bound(self):
         # The tail branch was established only by reading; a miscounted tail or an entry cut mid-name would
         # have shipped silently.
         w, _ = self._worker()
-        names = ["X.test_%02d" % i for i in range(6)]
+        # Ten records: the entries no longer carry an excerpt, so a realistic count has to be larger before the
+        # join overflows the limit and the whole-name tail runs.
+        names = ["X.test_%02d" % i for i in range(10)]
         message = w.stale_guard_failures(".", [
             {"criterion": "C%d" % i, "case": name, "path": "src/sofa/implement.py",
              "reason": "stale-old", "head_excerpt": "y" * 300} for i, name in enumerate(names)])
@@ -1670,8 +1674,9 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
         found = re.findall(r"X\.test_\d+", message)
         self.assertTrue(found)
         self.assertEqual(set(found) - set(names), set())      # never a truncated case id
-        self.assertIn(names[0], message)                     # the first entry keeps its excerpt
-        self.assertIn("copy the head lines exactly", message)
+        self.assertIn(names[0], message)                     # the first entry keeps its own case name
+        self.assertIn("wrong_change", message)               # the repair asks for a re-declaration
+        self.assertNotIn("copy the head lines exactly", message)
 
     def test_the_combined_correction_names_every_gap_once_inside_the_bound(self):
         # The joined proof, gap and stale sections share correct()'s 1500 store bound: the gap lines survive
@@ -1685,8 +1690,11 @@ class CheckBuildMessageBoundTests(unittest.TestCase):
         message = m["impl"]["last_correction"]
         self.assertLessEqual(len(message), 1500)
         self.assertIn("C4 has no executed guard proof", message)   # a whole gap line survives
-        self.assertIn("more stale guard(s)", message)              # the budget tail ran, no character cut
-        self.assertEqual(message.count("X.test_00"), 1)             # named once, not duplicated
+        # Every stale case is named whole and exactly once: the entries no longer carry an excerpt, so this
+        # budget names all five instead of dropping a tail, and no case id is cut or duplicated.
+        for record in records:
+            self.assertEqual(message.count(record["case"]), 1)
+        self.assertIn("wrong_change", message)
         self.assertNotIn(" is stale: ", message)                    # no bare duplicate rejection lines
         self.assertEqual([r["case"] for r in m["impl"]["guard_rejections"]],
                          [r["case"] for r in records])
