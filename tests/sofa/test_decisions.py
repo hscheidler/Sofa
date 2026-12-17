@@ -163,6 +163,36 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(self.store.issue(gate_id)["status"], "open")
         self.assertIn("sofa:waiting", self.store.issue(w["id"])["labels"])
 
+    def test_tick_keeps_a_live_gate_when_the_decision_record_is_damaged(self):
+        # Guard for C7, and the fix for the failed C7 proof: the healthy live waiter above is
+        # untouched identically by base and head (the change changes nothing there), so no case
+        # built on that fixture can fail under the reverted implementation. This variant damages
+        # the live waiter's record instead: base tick reads d["deadline"] straight off the
+        # truncated block and crashes the whole sweep (review findings 0dc654, 64148c2, 1aebeca,
+        # 0e366624), while head must leave the live waiter alone - gate open, label kept, no
+        # supersede - because a record may be restored and the question answered.
+        w = self.waiter(labels=["sofa:waiting"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        stale = self.store.issue(w["id"])
+        stale["metadata"]["sofa"]["decision"] = None
+        persist(self.store, stale, add=["sofa:waiting"])
+        stale = self.store.issue(w["id"])
+        stale["metadata"]["sofa"]["decision"] = {"state": "waiting"}
+        persist(self.store, stale)
+        self.assertEqual(self.store.issue(w["id"])["metadata"]["sofa"]["decision"],
+                         {"state": "waiting"})
+
+        results = tick(self.store)
+
+        self.assertEqual(results, [])
+        self.assertEqual(self.store.issue(gate_id)["status"], "open")
+        self.assertIn("sofa:waiting", self.store.issue(w["id"])["labels"])
+
     def test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting(self):
         # Guards for review findings 2f9b0c and f408c4 (and 0dc654): a `sofa:waiting` label can
         # outlive its decision block (a partial unwind, a hand edit), and no collected case drove
