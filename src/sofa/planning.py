@@ -569,7 +569,9 @@ def refuse_unresolved(tree, texts):
     """
     from .citations import resolve
     for value in texts:
-        refusal = resolve(tree, value)
+        # Strict mode: a citation the snapshot cannot verify is refused, not degraded to a skip, so a
+        # gated step never passes an unchecked design or plan to a human gate.
+        refusal = resolve(tree, value, strict=True)
         need(not refusal, refusal)
 
 
