@@ -288,50 +288,47 @@ class DeliveryGatePersonContract(unittest.TestCase):
                 git(src, "commit", "-qm", "gate person fixture")
                 base = git(src, "rev-parse", "HEAD")
                 initialize(state, src, base)
-                try:
-                    with serving(issues, token) as store:
-                        ledger = Ledger.create(state / "ledger.db", 1, 2)
-                        model = StepResults()
-                        model.traces = set()
-                        worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
-                                          transport=model.transport,
-                                          select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
-                        policy = bundles["implement"]["policy"]
-                        iid = plan_task(store, base, policy, "Gate person task", "medium")
-                        def meta():
-                            return store.issue(iid)["metadata"]["sofa"]
-                        def advance(output=None, **kw):
-                            if output is not None:
-                                model.output = {**answer(), **output}
-                            return worker.advance(iid, **kw)
-                        advance(dict(related=[], evidence="read the native links"))
-                        advance(dict(verdict="protected", guards=[dict(criterion="value",
-                            path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
-                            wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
-                        advance(dict(edits=[edit(0, 1)]))
-                        advance()
-                        advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
-                            evidence="nonnegative value ran in the checked binary")]))
-                        advance(dict(probability=.8, checklist=dict.fromkeys(
-                            bundles["verify-quality"]["checklist"], "inspected diff")))
-                        advance(open_review=True)
-                        finding = dict(attribution="introduced", location="value.h:1", scenario="positive value",
-                                       expected="additional guard", observed="test missing", evidence="diff",
-                                       impact="none-observed", likelihood="once", severity="minor",
-                                       disposition="fix", owner=iid, fix="add coverage",
-                                       **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
-                        advance(dict(verdict="blocked", change_risk="medium", evidence="missing evidence",
-                                     findings=[finding]))
-                        m = meta()
-                        self.assertEqual(m["next_step"], "human-gate")
-                        decision = m["decision"]
-                        self.assertEqual(decision["state"], "waiting")
-                        self.assertEqual(decision["resume"], "adversarial-review")
-                        self.assertEqual(decision["revision"], m["delivery"]["head"])
-                        self.assertEqual(len(store.gates_for(iid)), 1)
-                        self.assertIn("Resolve missing review evidence", decision["question"])
-                finally:
-                    pass
+                with serving(issues, token) as store:
+                    ledger = Ledger.create(state / "ledger.db", 1, 2)
+                    model = StepResults()
+                    model.traces = set()
+                    worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                      transport=model.transport,
+                                      select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                    policy = bundles["implement"]["policy"]
+                    iid = plan_task(store, base, policy, "Gate person task", "medium")
+                    def meta():
+                        return store.issue(iid)["metadata"]["sofa"]
+                    def advance(output=None, **kw):
+                        if output is not None:
+                            model.output = {**answer(), **output}
+                        return worker.advance(iid, **kw)
+                    advance(dict(related=[], evidence="read the native links"))
+                    advance(dict(verdict="protected", guards=[dict(criterion="value",
+                        path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                        wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                    advance(dict(edits=[edit(0, 1)]))
+                    advance()
+                    advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                        evidence="nonnegative value ran in the checked binary")]))
+                    advance(dict(probability=.8, checklist=dict.fromkeys(
+                        bundles["verify-quality"]["checklist"], "inspected diff")))
+                    advance(open_review=True)
+                    finding = dict(attribution="introduced", location="value.h:1", scenario="positive value",
+                                   expected="additional guard", observed="test missing", evidence="diff",
+                                   impact="none-observed", likelihood="once", severity="minor",
+                                   disposition="fix", owner=iid, fix="add coverage",
+                                   **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
+                    advance(dict(verdict="blocked", change_risk="medium", evidence="missing evidence",
+                                 findings=[finding]))
+                    m = meta()
+                    self.assertEqual(m["next_step"], "human-gate")
+                    decision = m["decision"]
+                    self.assertEqual(decision["state"], "waiting")
+                    self.assertEqual(decision["resume"], "adversarial-review")
+                    self.assertEqual(decision["revision"], m["delivery"]["head"])
+                    self.assertEqual(len(store.gates_for(iid)), 1)
+                    self.assertIn("Resolve missing review evidence", decision["question"])
 
 
 class MergeApprovalRouting(unittest.TestCase):
@@ -363,50 +360,47 @@ class MergeApprovalRouting(unittest.TestCase):
                 git(src, "commit", "-qm", "merge approval fixture")
                 base = git(src, "rev-parse", "HEAD")
                 initialize(state, src, base)
-                try:
-                    with serving(issues, token) as store:
-                        ledger = Ledger.create(state / "ledger.db", 1, 2)
-                        model = StepResults()
-                        model.traces = set()
-                        worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
-                                          transport=model.transport, approval_paths=["value.h"],
-                                          select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
-                        policy = bundles["implement"]["policy"]
-                        iid = plan_task(store, base, policy, "Merge approval task", "low")
-                        def meta():
-                            return store.issue(iid)["metadata"]["sofa"]
-                        def advance(output=None, **kw):
-                            if output is not None:
-                                model.output = {**answer(), **output}
-                            return worker.advance(iid, **kw)
-                        advance(dict(related=[], evidence="read the native links"))
-                        advance(dict(verdict="protected", guards=[dict(criterion="value",
-                            path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
-                            wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
-                        advance(dict(edits=[edit(0, 1)]))
-                        advance()
-                        advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
-                            evidence="nonnegative value ran in the checked binary")]))
-                        advance(dict(probability=.8, checklist=dict.fromkeys(
-                            bundles["verify-quality"]["checklist"], "inspected diff")))
-                        advance(open_review=True)
-                        advance(dict(verdict="LGTM", change_risk="low", evidence="checked assigned scope",
-                                     findings=[]))
-                        m = meta()
-                        self.assertEqual(m["next_step"], "human-gate")
-                        decision = m["decision"]
-                        self.assertEqual(decision["resume"], "merge")
-                        self.assertEqual(decision["revision"], m["delivery"]["head"])
-                        self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
-                        # C11: exactly one approval key in the delivery record, so a second recording or a
-                        # moved key fails here instead of passing silently.
-                        self.assertEqual(sorted(k for k in m["delivery"] if "approval" in k), ["approval_gate"])
-                        decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
-                        m = meta()
-                        self.assertEqual(m["decision"]["state"], "approved")
-                        self.assertEqual(store.issue(decision["id"])["status"], "closed")
-                finally:
-                    pass
+                with serving(issues, token) as store:
+                    ledger = Ledger.create(state / "ledger.db", 1, 2)
+                    model = StepResults()
+                    model.traces = set()
+                    worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                      transport=model.transport, approval_paths=["value.h"],
+                                      select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                    policy = bundles["implement"]["policy"]
+                    iid = plan_task(store, base, policy, "Merge approval task", "low")
+                    def meta():
+                        return store.issue(iid)["metadata"]["sofa"]
+                    def advance(output=None, **kw):
+                        if output is not None:
+                            model.output = {**answer(), **output}
+                        return worker.advance(iid, **kw)
+                    advance(dict(related=[], evidence="read the native links"))
+                    advance(dict(verdict="protected", guards=[dict(criterion="value",
+                        path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                        wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                    advance(dict(edits=[edit(0, 1)]))
+                    advance()
+                    advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                        evidence="nonnegative value ran in the checked binary")]))
+                    advance(dict(probability=.8, checklist=dict.fromkeys(
+                        bundles["verify-quality"]["checklist"], "inspected diff")))
+                    advance(open_review=True)
+                    advance(dict(verdict="LGTM", change_risk="low", evidence="checked assigned scope",
+                                 findings=[]))
+                    m = meta()
+                    self.assertEqual(m["next_step"], "human-gate")
+                    decision = m["decision"]
+                    self.assertEqual(decision["resume"], "merge")
+                    self.assertEqual(decision["revision"], m["delivery"]["head"])
+                    self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
+                    # C11: exactly one approval key in the delivery record, so a second recording or a
+                    # moved key fails here instead of passing silently.
+                    self.assertEqual(sorted(k for k in m["delivery"] if "approval" in k), ["approval_gate"])
+                    decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
+                    m = meta()
+                    self.assertEqual(m["decision"]["state"], "approved")
+                    self.assertEqual(store.issue(decision["id"])["status"], "closed")
 
 
 class ReviewResumeAfterKill(unittest.TestCase):

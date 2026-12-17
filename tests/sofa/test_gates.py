@@ -91,6 +91,8 @@ class MergeApprovalOpenDecisionGuard(unittest.TestCase):
         self.assertEqual(m["decision"]["revision"], "h1")
         self.assertIn("Approve reviewed candidate", m["decision"]["question"])
         self.assertEqual(m["delivery"]["approval_gate"], "gate-2")
+        # C11: no second approval-like key, so a duplicate recording fails here.
+        self.assertEqual(sorted(k for k in m["delivery"] if "approval" in k), ["approval_gate"])
 
 
 # C2: the classify restate-park path in sofa.planning. When a classification
