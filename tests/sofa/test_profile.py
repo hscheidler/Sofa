@@ -120,6 +120,7 @@ class ProfileTests(unittest.TestCase):
                 "implement.protect-tests",
                 "implement.related-tasks",
                 "implement.worktree",
+                "self-improvement.scan-retrospectives",
                 "imported-ktlo.plan-tasks",
                 "imported-ktlo.define-done",
                 "imported-ktlo.classify-indirect",
