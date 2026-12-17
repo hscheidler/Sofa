@@ -407,14 +407,14 @@ class SafePointTests(unittest.TestCase):
                 return None
             return record
 
-        patchers = [mock.patch.object(controller_mod, "deploy", stub, creating=True)]
+        patchers = [mock.patch.object(controller_mod, "deploy", stub, create=True)]
         for name, fn in plain.items():
-            patchers.append(mock.patch.object(controller_mod, name, fn, creating=True))
-            patchers.append(mock.patch.object(deploy_mod, name, fn, creating=True))
+            patchers.append(mock.patch.object(controller_mod, name, fn, create=True))
+            patchers.append(mock.patch.object(deploy_mod, name, fn, create=True))
         for name in ("request_deploy", "request", "trigger_deploy", "deploy_now"):
-            patchers.append(mock.patch.object(controller_mod, name, recorder(name), creating=True))
-            patchers.append(mock.patch.object(deploy_mod, name, recorder(name), creating=True))
-        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore(), creating=True))
+            patchers.append(mock.patch.object(controller_mod, name, recorder(name), create=True))
+            patchers.append(mock.patch.object(deploy_mod, name, recorder(name), create=True))
+        patchers.append(mock.patch.object(controller_mod, "_store", lambda repo: _StubStore(), create=True))
         return patchers, calls
 
     def _advance(self, workers, read_state_value):
