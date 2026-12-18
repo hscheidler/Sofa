@@ -47,6 +47,28 @@ def _tables(text):
     return tables
 
 
+def _suppressions_in(text):
+    """Return every suppression header/key a textual table walk can see."""
+    hits = []
+    for header, lines in _tables(text).items():
+        name = header.strip("[]")
+        if name.startswith("tool.ruff"):
+            keys = RUFF_SUPPRESSION_KEYS
+        elif name.startswith("tool.mypy"):
+            keys = MYPY_SUPPRESSION_KEYS
+        else:
+            continue
+        leaf = name.rsplit(".", 1)[-1].strip('"')
+        if leaf in keys:
+            hits.append((header, leaf))
+        for line in lines:
+            stripped = line.strip()
+            for key in keys:
+                if stripped.startswith(key + "="):
+                    hits.append((header, key))
+    return hits
+
+
 class GreenBuildProtection(unittest.TestCase):
     def test_ruff_and_mypy_tables_gain_no_suppression_keys(self):
         # c9: the pinned gate stays full strength. Silencing t1-t4 diagnostics
@@ -54,25 +76,27 @@ class GreenBuildProtection(unittest.TestCase):
         # a mypy ignore_errors/disable_error_code key or per-module table,
         # or a stray root/subdirectory ruff.toml fails here.
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        for header, lines in _tables(text).items():
-            name = header.strip("[]")
-            if name.startswith("tool.ruff"):
-                self.assertNotIn(name.rsplit(".", 1)[-1], RUFF_SUPPRESSION_KEYS,
-                                 f"suppression table {header} in pyproject.toml")
-                for line in lines:
-                    for key in RUFF_SUPPRESSION_KEYS:
-                        self.assertFalse(line.startswith(key + "="),
-                                         f"{header}: {key!r} added: {line!r}")
-            if name.startswith("tool.mypy"):
-                self.assertNotIn(name.rsplit(".", 1)[-1], MYPY_SUPPRESSION_KEYS,
-                                 f"suppression table {header} in pyproject.toml")
-                for line in lines:
-                    for key in MYPY_SUPPRESSION_KEYS:
-                        self.assertFalse(line.startswith(key + "="),
-                                         f"{header}: {key!r} added: {line!r}")
+        self.assertEqual(_suppressions_in(text), [],
+                         "suppression key or nested table in pyproject.toml")
         strays = sorted(str(p.relative_to(ROOT)) for p in
                         list(ROOT.rglob("ruff.toml")) + list(ROOT.rglob(".ruff.toml")))
         self.assertEqual(strays, [], f"stray ruff config narrows the pinned set: {strays}")
+
+    def test_a_nested_suppression_table_is_detected_by_the_sensor(self):
+        # A nested table spelling must red the c9 guard. TOML parses
+        # [tool.ruff.lint.per-file-ignores] as a nested table, not a flat key;
+        # the textual walk must keep that form visible so a silenced diagnostic
+        # cannot ship with the pinned select set looking intact.
+        nested = ("[tool.ruff]\nselect = [\"E4\"]\n"
+                  "[tool.ruff.lint.per-file-ignores]\n"
+                  "\"tests/sofa/*\" = [\"F401\"]\n")
+        self.assertEqual(_suppressions_in(nested),
+                         [("[tool.ruff.lint.per-file-ignores]", "per-file-ignores")])
+        mypy = ('[tool.mypy]\nfiles = ["src"]\n'
+                '[tool.mypy."tests.sofa.test_self_improvement"]\n'
+                'ignore_errors = true\n')
+        self.assertEqual(_suppressions_in(mypy),
+                         [('[tool.mypy."tests.sofa.test_self_improvement"]', "ignore_errors")])
 
     def test_self_improvement_fixture_bodies_and_guard_cases_stay_intact(self):
         # c10: the fixture bodies are the differential oracle. Blanking a
