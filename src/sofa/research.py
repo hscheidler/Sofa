@@ -22,7 +22,8 @@ _SEARCH_ARGS = "invalid search_issues arguments"
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
 # claims to describe.
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
-                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
+                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding",
+                                "review-file-memory", "review-low-value-candidates"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
 # that branch against the revision, so the snapshot carries it when the item names one that still exists. The
@@ -50,7 +51,7 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+    "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. "
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
@@ -67,7 +68,7 @@ SEARCH = {"type": "function", "function": {
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
                    "closed": {"type": "string", "enum": ["only", "exclude"]},
-                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "closed_within_seconds": {"type": "integer"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 
@@ -183,6 +184,137 @@ def memory_call(reader, function):
             or any(not isinstance(args[k], str) or not args[k].strip() for k in ("key", "link") if k in args)):
         raise Refused("invalid read_memory arguments")
     return reader(key=args.get("key"), link=args.get("link")), args["then_answer"]
+
+
+READ_ISSUE = {"type": "function", "function": {
+    "name": "read_issue",
+    "description": "Read one issue in full: title, status, labels, type and links, its gates with the decision "
+                   "each gate recorded, and the step runs recorded on the issue (run id, step and state). "
+                   "Ask with id=<issue id>: its step runs are served only for the issue this step works on. "
+                   "Ask with step_log=<run id> for the tail of that run's transcript, which is served only "
+                   "when this step owns that run. Supply exactly one of id or step_log. "
+                   "A result that was cut says truncated=true. Set then_answer when you have what you need; "
+                   "otherwise read again.",
+    "parameters": {"type": "object", "properties": {"id": {"type": "string"},
+                                                    "step_log": {"type": "string"},
+                                                    "then_answer": {"type": "boolean"}},
+                   "required": ["then_answer"], "additionalProperties": False}}}
+_READ_ARGS = "invalid read_issue arguments"
+# One read_issue result is bounded the way one search row is: many labels, links, gates or step runs must not
+# inflate a single tool result. Every capped list feeds the truncated flag, and the step-log bound lives here
+# alone: the runner supplier reads that many bytes and hands its own cut flag back, so a record whose head was
+# dropped is reported (truncated=true) instead of passing off a partial one as the whole one.
+READ_ISSUE_CAP = 50
+READ_STEP_LOG_CAP = 8000
+
+
+def _rows(reader, issue_id):
+    """The list one read-only supplier returns for an id; a missing supplier or a bad return reads as none."""
+    found = reader(issue_id) if reader else None
+    return found if isinstance(found, list) else []
+
+
+def _gate_row(gate):
+    """One gate as the model needs it: identity, status and the decision the gate's metadata records.
+
+    A store may hand metadata back as decoded JSON or as the stored JSON text; a string is parsed here, so a gate
+    that did record a decision never reads as a gate without one.
+    """
+    metadata = gate.get("metadata")
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except ValueError:
+            metadata = None
+    if not isinstance(metadata, dict):
+        metadata = {}
+    row = {"id": gate.get("id"), "status": gate.get("status"), "metadata": {}}
+    if "decision" in metadata:
+        row["metadata"] = {"decision": metadata["decision"]}
+    return row
+
+
+def _exactly_one(args, names):
+    """True when exactly one of `names` is present: neither absent nor both."""
+    return sum(1 for name in names if name in args) == 1
+
+
+def _bad_read_arg(args):
+    """The one place read_issue's argument rules live, so a rule added here is enforced for every call."""
+    if not isinstance(args, dict) or type(args.get("then_answer")) is not bool:
+        return True
+    if set(args) - {"id", "step_log", "then_answer"}:
+        return True
+    if not _exactly_one(args, ("id", "step_log")):
+        return True
+    return any(not isinstance(args[name], str) or not args[name].strip() or "\0" in args[name]
+               or len(args[name]) > 512 for name in ("id", "step_log") if name in args)
+
+
+def _step_log_tail(suppliers, run, text_cap):
+    """(served text, cut) for one step_log read, or None when there is no such log.
+
+    A supplier that bounded its own read hands back (text, cut); a plain string is bounded here and its cut read
+    off the length. One owner decides the bound, so a cut text is never served with truncated=false.
+    """
+    found = (suppliers.get("step_log") or (lambda run_id: None))(run)
+    if isinstance(found, tuple) and len(found) == 2:
+        text, cut = found
+        if not isinstance(text, str):
+            return None
+        return text[-text_cap:], bool(cut) or len(text) > text_cap
+    if not isinstance(found, str):
+        return None
+    return found[-text_cap:], len(found) > text_cap
+
+
+def read_issue(suppliers, function, *, cap=READ_ISSUE_CAP, text_cap=READ_STEP_LOG_CAP):
+    """One read_issue call, served only through the runner's read-only suppliers.
+
+    The model names ids and gets plain data back, never a store, a ledger row or a path it could re-read: every
+    field is copied out here, which is what keeps the tool read-only. A malformed call is a Refused the gateway
+    hands back as the tool result, and an id the tracker does not hold answers "no such issue" rather than an
+    empty record that reads like a real one. A supplier that faults answers "issue read failed": a store fault
+    must not read as a missing issue, which would tell the model an existing issue does not exist.
+    """
+    if function.get("name") != "read_issue":
+        raise Refused("unapproved classification tool")
+    try:
+        args = json.loads(function["arguments"])
+    except (TypeError, ValueError) as exc:
+        raise Refused(_READ_ARGS) from exc
+    if _bad_read_arg(args):
+        raise Refused(_READ_ARGS)
+    if "step_log" in args:
+        try:
+            tail = _step_log_tail(suppliers, args["step_log"], text_cap)
+        except Exception:
+            return {"error": "step log read failed"}, args["then_answer"]
+        if tail is None:
+            return {"error": "no such step log"}, args["then_answer"]
+        text, cut = tail
+        return ({"step_log": {"run": args["step_log"], "text": text, "truncated": cut}},
+                args["then_answer"])
+    try:
+        reader = suppliers.get("issue")
+        issue = reader(args["id"]) if reader else None
+        if isinstance(issue, dict) and issue.get("id"):
+            links = [link for link in _rows(suppliers.get("links"), args["id"]) if isinstance(link, dict)]
+            gates = [gate for gate in _rows(suppliers.get("gates"), args["id"]) if isinstance(gate, dict)]
+            steps = [step for step in _rows(suppliers.get("steps"), args["id"]) if isinstance(step, dict)]
+    except Exception:
+        return {"error": "issue read failed"}, args["then_answer"]
+    if not isinstance(issue, dict) or not issue.get("id"):
+        return {"error": "no such issue"}, args["then_answer"]
+    raw = issue.get("labels")
+    labels = list(raw) if isinstance(raw, list) else []
+    value = {"issue": {"id": issue.get("id"), "title": issue.get("title"), "status": issue.get("status"),
+                       "labels": labels[:cap], "type": issue.get("type"), "links": links[:cap]},
+             "gates": [_gate_row(gate) for gate in gates[:cap]],
+             "steps": [{"run": step.get("run"), "step": step.get("step"), "state": step.get("state")}
+                       for step in steps[:cap]],
+             "truncated": (len(labels) > cap or len(links) > cap or len(gates) > cap or len(steps) > cap)}
+    return value, args["then_answer"]
 
 
 def sandbox_command(source=None, *, tmp=None, python=None):

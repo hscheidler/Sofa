@@ -20,7 +20,7 @@ class Capture:
         self.calls = []
 
     def __call__(self, url, headers=None, body=None, *args, **kwargs):
-        self.calls.append({"url": url, "body": body})
+        self.calls.append({"url": url, "body": body, "method": kwargs.get("method")})
         return {}, 200
 
     def comments(self):
@@ -198,6 +198,7 @@ class CloseWireContractGuard(unittest.TestCase):
                  if isinstance(c["body"], dict) and "state" in c["body"]]
         self.assertEqual(len(state), 1, "close must send exactly one state change")
         self.assertEqual(state[0]["url"], API + "/pulls/7")
+        self.assertEqual(state[0]["method"], "PATCH")
         self.assertEqual(state[0]["body"]["state"], "closed")
         self.assertFalse(any("/merge" in c["url"] for c in capture.calls))
         again = Capture()
