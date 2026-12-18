@@ -723,10 +723,14 @@ def _project_finish(store, iid, m, pin, run, reason):
     # Finish interrupted projections before acknowledging the ledger's publishing state.
     if m.get("next_step") == "closed" and store.issue(iid)["status"] != "closed":
         store.close(iid, reason or "closed by the planning pipeline")
-    if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
+    fast_tracked = (pin["step"].startswith("classify")
+                    and (m.get("fast_track") or {}).get("kind") == "evidence"
+                    and m.get("planned_tasks"))
+    if pin["step"] in ("plan-tasks", "diagnostic-coverage") or fast_tracked:
         from .decisions import release_task
         diag = pin["step"] == "diagnostic-coverage"
-        for tid in m.get("diagnostics" if diag else "planned_tasks", []):
+        tasks = m.get("diagnostics", []) if diag else m.get("planned_tasks", [])
+        for tid in tasks:
             task = store.issue(tid)
             if task["metadata"]["sofa"]["origin_run"] == run:
                 release_task(store, task, run, pin["policy"], "operations" if diag
@@ -882,6 +886,12 @@ def project(store, iid, run, actor, trace, pin, out):
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
+            # A close-variant cursor from the step's own route carries no reason: spell the close reason out and
+            # normalize the cursor before the labels are chosen. Guarded on question/park/reason so a gate or a
+            # park still wins, exactly as the inline block did before the dispatch extraction.
+            if not question and not park and not reason and isinstance(nxt, str) and nxt.startswith("closed"):
+                reason = "Completed: " + step
+                nxt = "closed"
             nxt, q, labels = _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park,
                                                nxt)
             m["next_step"] = nxt
