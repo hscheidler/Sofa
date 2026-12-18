@@ -128,6 +128,34 @@ class RequiredMemoryNoteGuards(unittest.TestCase):
         self.assertEqual(hits, [],
                          "stale memory key names survive in: " + "; ".join(hits))
 
+    def test_each_required_note_file_exists_with_nonempty_recall_text(self):
+        """c1 guard: every required key has a note file with nonempty text.
+
+        Walks project_memory.required from the shipped profile and asserts
+        `.sofa/memory/<key>.md` exists and its body - the text Store.recall
+        returns (src/sofa/storage.py:399-402) - is nonempty. Per-key
+        assertions only, no list equality, so the red reason is the
+        missing-note failure itself. Red at the pinned revision a1dea1aa:
+        three of four required keys MISSING, only conventions PRESENT.
+        """
+        from sofa.profile import load_profile
+
+        p, _ = load_profile(name="sofa")
+        found = notes()
+        for key in p["project_memory"]["required"]:
+            with self.subTest(key=key):
+                self.assertIn(key, found,
+                              "required memory key with no note: " + key)
+                lines = (MEMORY / (key + ".md")).read_text(
+                    encoding="utf-8").splitlines()
+                end = next((i for i in range(1, len(lines))
+                            if lines[i].strip() == FRONT), None)
+                body = ("\n".join(lines[end + 1:]) if end is not None
+                        else "\n".join(lines))
+                self.assertTrue(
+                    body.strip(),
+                    "required note with empty recall text: " + key)
+
 
 if __name__ == "__main__":
     unittest.main()
