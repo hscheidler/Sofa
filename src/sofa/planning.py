@@ -984,8 +984,11 @@ def park_failed(store, pin, actor, run, reason):
 def _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park, nxt):
     """Turn a settled step's outcome into the cursor, gate, park and labels the projection persists.
 
-    Lives outside ``project``'s writer flock: the gate branch opens a decision, the decision module takes its
-    own lock, and a block one level deeper under the flock is where a second lock order could deadlock.
+    A module-level helper, so the C4 guard can pin the gate block's shape and no lexical ``with writer``
+    scope encloses the block. The call still runs under ``project``'s writer flock, exactly as the inline
+    block did: the extraction moved the code lexically, not out of the lock. The lock order is unchanged
+    (writer flock first, then the decision module's own lock, which the gate branch takes while the flock is
+    held); that order is what a reader changing either lock must keep.
     ``nxt`` is the cursor the step's own route selected; a gate, a terminal close or a park replaces it.
     It is a parameter, not a local: the route that picked it lives in ``project`` above this branch.
     ``q`` comes back unchanged so the caller keeps one binding, and ``labels`` replaces the item's cursor labels.
