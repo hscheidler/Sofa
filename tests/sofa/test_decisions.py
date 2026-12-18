@@ -1354,6 +1354,65 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual([r["item"] for r in out["skipped"]], [waiter])
         self.assertNotIn("pr_reconcile", self.store.issue(waiter)["metadata"]["sofa"])
 
+    def test_reconcile_prs_names_the_reread_stage_when_the_internal_recheck_fails(self):
+        # The pre-close re-read's own failure is contained and named 'reread'. The sweep's first live
+        # read passed and nothing was commented or closed, so the marker stays retryable.
+        waiter = self.parked_pending(42)
+        self.store.update(waiter, metadata={"sofa": {"pr_reconcile": "commented"}})
+        real_issue = Store.issue
+        calls = {"n": 0}
+
+        def flaky(store_self, *args, **kwargs):
+            if args and args[0] == waiter:
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    raise StoreError("state file is unreadable")
+            return real_issue(store_self, *args, **kwargs)
+
+        forge = self.recorder_forge()
+        with mock.patch.object(Store, "issue", flaky):
+            out = reconcile_prs(self.repo, {}, forge=forge)
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(forge.calls, [])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("reread", 42)])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
+    def test_reconcile_prs_names_the_clear_stage_when_the_internal_clear_write_fails(self):
+        # The pre-close re-read sees the waiter resumed while the comment was in flight, so the marker
+        # the sweep just wrote is cleared, not the pull request closed. A refused internal clearing write
+        # is named 'clear', the item is not swept, and the marker stays as the sweep wrote it.
+        waiter = self.parked_pending(42)
+        store = self.store
+        real_update = Store.update
+
+        def flaky(store_self, *args, **kwargs):
+            marker = (kwargs.get("metadata") or {}).get("sofa") or {}
+            if "pr_reconcile" in marker and marker["pr_reconcile"] is None:
+                raise StoreError("store refused the clearing write")
+            return real_update(store_self, *args, **kwargs)
+
+        calls = []
+
+        class Forge:
+            def comment(self, number, body):
+                calls.append(("comment", number))
+                # The operator reopens and approves the gate while the comment is in flight.
+                store.update(waiter, metadata={"sofa": {"next_step": "merge"}})
+
+            def close(self, number):
+                calls.append(("close", number))
+
+        with mock.patch.object(Store, "update", flaky):
+            out = reconcile_prs(self.repo, {}, forge=Forge())
+        self.assertEqual(calls, [("comment", 42)])
+        self.assertEqual([(f["stage"], f["pr"]) for f in out["failed"]], [("clear", 42)])
+        self.assertEqual(out["skipped"], [])
+        self.assertEqual(out["swept"], [])
+        self.assertEqual(self.store.issue(waiter)["metadata"]["sofa"]["pr_reconcile"], "commented")
+
 
 if __name__ == "__main__":
+    unittest.main()
+
     unittest.main()
