@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "sofa-c323c7e469196bb6392e8ac923bf80d8",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-c323c7e469196bb6392e8ac923bf80d8",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:21:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "2e291ab502cd449cb7d72d53a0fe33ca",
+      "parent": "sofa-jtkwv4ss5fmo6x62",
+      "base": "21d8a1502ddea36cb10ef6c04807b44c424b8d1b",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- runner.py:628 refs built title+description only.\n- No `impl` ref carry in runner.py at revision 21d8a150 (grep: impl hits unrelated).\n- test_runner.py:142-143 calls helper `referenced_branches` direct. Helper-level pin only.\n- Zero hits `referenced_branch_text` in src/tests: symbol belongs to unmerged PR #157.\n- `git rev-parse --verify --quiet origin/sofa/task-sofa-d43bcd064cec07d8de2ebf13ca81ee5a` -> rc=1, ref absent.\n- Reporter claim matches code: no dispatch call-site sensor.\n- Class: new coverage asked, behavior unchanged -> enhancement.\n- Severity: test/dead-coverage gap, no customer workflow broken -> minor per criteria; likelihood n/a, not a defect.\n- Risk low: tests-only, no public API, existing helper test pins behavior.\n- Cost s: two touchpoints, runner.py helper or AST guard + test_runner.py case, no test rewrite.\n- Priority: prospective value, no blocked workflow, cheap -> low.\n- Missing check: PR #157 diff unreadable here, so exact landed wiring unknown.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "low",
+        "question": "If PR #157 lands differently, should sensor pin `carried_ref_text(data)` or any metadata-carrying wiring?",
+        "reversibility": "readily-reversible",
+        "rollback": "Test-only change. Revert commit restores state. No data, no consumers.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Future wiring regression turns a case red. Today invisible. No behavior change shipped."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py (new DispatchRefWiringTests)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.DispatchRefWiringTests.test_dispatch_passes_metadata_branch -v",
+          "expected": "Case red when the call site drops the metadata-carrying text; green once dispatch's second arg to referenced_branches resolves to a runner helper that appends metadata.sofa.impl.branch. At HEAD (21d8a150, no branch carry) the case fails: extracted second arg is BinOp data['title']+'\\n'+data['description'] (runner.py:628), helper unresolvable.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py (new DispatchRefWiringTests)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.DispatchRefWiringTests.test_the_carrier_keeps_the_impl_branch -v",
+          "expected": "carrier(item with metadata.sofa.impl.branch='sofa/task-sofa-'+'a'*32) text contains that branch; text also still contains title and description. Absent->green now (no carrier exists).",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "mutation probe: patch dispatch's ref expression to data['title']+'\\n'+data['description'], rerun c1/c2",
+          "expected": "c1 red on that mutation; guard fails on call-site wiring regressions, not only helper body.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:338-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.",
+          "id": "c5",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jtkwv4ss5fmo6x62",
+          "parent-child"
+        ],
+        [
+          "sofa-734ecd7582bcd3522921f254a43667fd",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_runner.py:113-197"
+      ],
+      "next_step": "worktree",
+      "released_by": "2e291ab502cd449cb7d72d53a0fe33ca",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.DispatchRefWiringTests.test_dispatch_passes_metadata_branch -v -> Case red when the call site drops the metadata-carrying text; green once dispatch's second arg to referenced_branches resolves to a runner helper that appends metadata.sofa.impl.branch. At HEAD (21d8a150, no branch carry) the case fails: extracted second arg is BinOp data['title']+'\\n'+data['description'] (runner.py:628), helper unresolvable.\nPYTHONPATH=src python -m unittest tests.sofa.test_runner.DispatchRefWiringTests.test_the_carrier_keeps_the_impl_branch -v -> carrier(item with metadata.sofa.impl.branch='sofa/task-sofa-'+'a'*32) text contains that branch; text also still contains title and description. Absent->green now (no carrier exists).\nmutation probe: patch dispatch's ref expression to data['title']+'\\n'+data['description'], rerun c1/c2 -> c1 red on that mutation; guard fails on call-site wiring regressions, not only helper body.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.",
+  "master_sha256": "59091805dc702fdd7de21d224bea5ca04db28021f2b6977cb3bce7a56737f20d"
+}

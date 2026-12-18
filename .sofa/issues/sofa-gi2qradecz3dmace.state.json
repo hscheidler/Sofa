@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-gi2qradecz3dmace",
-  "rev": 25,
-  "status": "open",
+  "rev": 32,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 1,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:deferred:internal-defect.reproduce:1",
-    "sofa:next-define-done"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T14:16:23Z",
-  "closed": null,
+  "updated": "2026-12-17T11:07:18Z",
+  "closed": {
+    "at": "2026-12-17T11:07:18Z",
+    "reason": "All 2 planned tasks completed (last sofa-22533bdf0277f92df7664c76b794bae2)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -30,11 +33,13 @@
         "3eeabe1ef56048888008e6d43322d8fc",
         "a244f5a24c6944f18f79b7c9f36862a9",
         "c738d82be62648e2b4a24419ae01c310",
-        "6f4599b16ac847358ce7313f5c3a4833"
+        "6f4599b16ac847358ce7313f5c3a4833",
+        "047c01440e4a40aeaa1f0375f76c3a0e",
+        "cbcb01f19b7a4c3fb39ca580e37d7c4f"
       ],
-      "last_step_run": "97b57ecd61594fedace453e016670cb9",
-      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
-      "next_step": "define-done",
+      "last_step_run": "f9593bd395074540ac1c12bf4436be5c",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched open+recent issues by ledger/run/reconcile wording: two sweeps returned 10 matches each, none about a reserved ledger run left behind by a killed delivery step. Closest candidates rejected: sofa-z3jmvabws5to4qsi (failure class on failed-run writers \u2014 same writers, different defect), sofa-54lguil6sz54jkaz (step-failure policy: retries/backoff \u2014 adjacent, not the unreconciled reservation), sofa-riyfvxvfcxb5gjkw / sofa-jepavbh3xeqw4vg3 (kill-and-resume of long steps \u2014 resumability, not ledger reconciliation), sofa-4hfm7td35koicl3l / sofa-l27wmg7otilrauas / sofa-xqsytvemgepdw4wm (pause/cancel label for route refusal \u2014 different pause cause). Source confirms reported mechanism: controller.py:655 `planner = \"queue\" in self.steps[name]`; only planner failure calls recover_planning_attempt (controller.py:657), non-planner calls failed_issue (controller.py:664, def at :244) with no ledger run retirement; workers deleted at controller.py:690, and controller.py:837 finish() wearer try/except keeps going without retiring. ledger_gate (controller.py:777) only calls clear_reconciled_pause (:779) and ledger.recovered (:784); no sweep of reserved runs with dead workers. clear_unreconciled_pause requires no pending request AND no run not done/failed/cancelled (diwan/__init__.py:273-287), so it cannot clear the reported state; retire_local_attempt (:371) is the only actor. No candidate has same component (controller finish/ledger_gate) and same fix (sweep-reserved-runs).",
@@ -244,7 +249,128 @@
           "at": "2026-12-13T13:27:21.644455+00:00"
         }
       ],
-      "operator_answer": "The controller sweep (reconcile_orphaned_reservations) retires a reserved run whose pending request has no live worker \u2014 i.e. worker-less ones; a run with a live worker is left alone. The tests/sofa/test_ledger_wedge_repro.py module is not part of this change and its import failure (Gateway missing) is unrelated; ignore it. Classify as assessed."
+      "operator_answer": "The controller sweep (reconcile_orphaned_reservations) retires a reserved run whose pending request has no live worker \u2014 i.e. worker-less ones; a run with a live worker is left alone. The tests/sofa/test_ledger_wedge_repro.py module is not part of this change and its import failure (Gateway missing) is unrelated; ignore it. Classify as assessed.",
+      "design": "Sweep in Controller.ledger_gate (src/sofa/controller.py:777) named reconcile_orphaned_reservations: when ledger.paused_reason()=='unreconciled provider request', list reserved runs holding a pending request (diwan runs/requests tables) and retire each whose run id is NOT in self.workers and whose pin is project-owned (pin.claim_actor == PROJECT_ACTOR via project_flat_rate_pin). Retirement reuses retire_local_attempt (diwan/__init__.py:371), which already interrupts pending requests, records unknown-usage and clears the pause in-transaction (diwan/__init__.py:435). Bounded time = ledger_gate cadence, controller.py:856 (poll_at +2s). Emit step.reservation_retired + ledger.recovered. Ownership check needs delivery pins to carry claim_actor: src/sofa/delivery.py:303 pin lacks claim_actor, so project_flat_rate_pin (diwan/__init__.py:67) refuses every delivery run today. Fix: add claim_actor=PROJECT_ACTOR to the delivery pin. Also retire in finish() for non-planner steps is NOT the fix (rejected: finish may raise, controller may be dead, and an already-orphaned run has no finish). Rejected alternative: retire any reserved+pending run regardless of owner (rejected: retires another actor's priced attempt and invents unknown usage outside ownership). Rejected alternative: relax clear_unreconciled_pause to drop its pending/active guards (rejected: it would drop a pause while a live worker's request is in flight). Boundaries: no schema migration; retire_local_attempt contract unchanged; clear_reconciled_pause/clear_unreconciled_pause unchanged; tests/sofa/test_controller_ledger_gate.py events unchanged; reproduction module out of scope per operator answer. Item retry (C9) depends on the retiring side freeing the delivery slot (delivery.py:266 slot guard reads runs not done/failed/cancelled) \u2014 not independently proven here.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "pre-implementation acceptance test, currently absent: Controller.ledger_gate on a real Ledger with paused='unreconciled provider request', one reserved project-owned run with one pending request, self.workers empty -> paused_reason() is None and run state 'failed' after at most N ledger_gate calls",
+          "expected": "pause clears and run retired with no operator call",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "same fixture but run id present in controller.workers -> paused stays 'unreconciled provider request', run stays 'reserved', request stays 'pending' across repeated ledger_gate calls",
+          "expected": "live-worker run untouched",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "reserved run with pending request whose pin has no claim_actor (or a different claim_actor) and no worker -> sweep leaves it reserved and records ledger.blocked; operator retire still required",
+          "expected": "retirement stays ownership-scoped; controller refuses to retire foreign/owned-by-other attempts",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "run with no pending request and no active run -> existing clear_reconciled_pause still clears pause, and no duplicate sweep retirement or extra ledger.recovered event",
+          "expected": "existing reconciled path unchanged",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_ledger_gate.py",
+          "check": "no-pause and budget-exhausted fixtures -> ledger_gate returns True/False as before, ledger.blocked logged once per change, c.error stays None",
+          "expected": "IDENTICAL events and return values to tests/sofa/test_controller_ledger_gate.py today",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:999,1008",
+          "check": "unit suite: retire_local_attempt still requires project_flat_rate_pin and stored error/error_class; begin_request/settle/complete guards unchanged",
+          "expected": "all green",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "project_checks.sofa in config/process/process.sofa.yaml:322-326",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full unfiltered suite passed, no new diagnostic",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:303",
+          "check": "delivery run pin (currently step/item/family/base/head/round/version/perspective/context/routes/tokens/iterations/allowance/reserve_usd/skill_version/delivery_key/recovery_event) carries claim_actor=PROJECT_ACTOR so the sweep's ownership check admits it",
+          "expected": "project_flat_rate_pin(pin) true for delivery pins",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:777-793",
+          "check": "sweep retires worker-less reserved runs and frees the ledger slot so a later delivery claim no longer reads 'Chufu slot occupied' (delivery.py:266) and the item is offered/retried",
+          "expected": "item re-claimable after sweep, no operator action",
+          "id": "C9",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_repro.py",
+          "check": "report reproduction module tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro (dead delivery run, reserved+1 pending, 10 advance() ticks) -> clears",
+          "expected": "pass, or exit criterion unmet",
+          "id": "C10",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C8"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/delivery.py. Import PROJECT_ACTOR from diwan (:17 import line). At :303 the pin dict lacks claim_actor. At :308 admit gets dict(pin, delivery_key=key, recovery_event=...). Add claim_actor=PROJECT_ACTOR to the ADMITTED dict only, after key=digest(pin) at :304. Invariant: delivery_key stays byte-identical for existing publishing/done runs (:305 replay lookup). Invariant: project_flat_rate_pin true for delivery pins (diwan/__init__.py:62-75 needs claim_actor+routes; delivery routes are strata zero-rate). Test: capture the admitted candidate and assert project_flat_rate_pin(candidate) true and delivery_key unchanged; add to tests/sofa/test_delivery.py. Full unfiltered suite green.",
+          "key": "T1",
+          "title": "Delivery pin carries claim_actor without changing delivery_key",
+          "touchpoints": [
+            "src/sofa/delivery.py:17",
+            "src/sofa/delivery.py:303-308",
+            "tests/sofa/test_delivery.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Two edits plus tests. (a) src/diwan/__init__.py: add read-only Ledger.reserved_with_pending() returning runs with state='reserved' and at least one pending request (columns id,pin,item). No schema change; retire_local_attempt (:371-438) untouched. (b) src/sofa/controller.py ledger_gate (:777-793): when paused_reason()=='unreconciled provider request', call reconcile_orphaned_reservations(ledger) BEFORE clear_reconciled_pause. For each candidate parse pin; treat run live when run id in self.workers OR pin item/family in self.workers (worker map keys issues, :931); skip live runs untouched. Else retire_local_attempt(run,'reserved run has no live worker', error=...). Catch diwan.Refused per run: log ledger.blocked with the run id, keep paused, continue. Emit step.reservation_retired per retirement. (c) C9: if the orphan's issue is still in_progress/ACTOR, release the claim the way launch does (controller.py:1154-1160); extract one helper if both sites need it. Tests: new tests/sofa/test_ledger_wedge_sweep.py using real Ledger.create (see tests/sofa/test_runner.py:300) covering C1-C4; C2 fixture keys workers by run id AND a second case keys by issue id. Existing fixture tests/sofa/test_controller_ledger_gate.py:16-22 new_controller() lacks workers: add c.workers = {} there; assertions and events unchanged (C5). C10: module absent from /source, origin branch ref absent; report unverifiable citing operator decision sofa-a6op3rhrvr2fi2nu, C1 is its sensor.",
+          "key": "T2",
+          "title": "Sweep retires worker-less reserved runs in ledger_gate",
+          "touchpoints": [
+            "src/diwan/__init__.py:294-310",
+            "src/diwan/__init__.py:371-438",
+            "src/diwan/__init__.py:new reserved_with_pending",
+            "src/sofa/controller.py:777-793",
+            "src/sofa/controller.py:1152-1160",
+            "tests/sofa/test_ledger_wedge_sweep.py",
+            "tests/sofa/test_controller_ledger_gate.py:5-23"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f513c3b47017ecf6e7a5d855e95a4294",
+        "sofa-22533bdf0277f92df7664c76b794bae2"
+      ]
     }
   },
   "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged",

@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "id": "sofa-numu4qby5k3t5yvi",
+  "rev": 31,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-16T13:23:40Z",
+  "closed": {
+    "at": "2026-12-16T13:23:40Z",
+    "reason": "All 2 planned tasks completed (last sofa-5af2bed60f72af9ba33f9ab9333df227)"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+        "entry_sha256": "0e5b977618d91573f0d972af858b6c87e2525a71785847e3841789e50fd2c5a1"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-6f542f2d0113e4974ec34de5585da7b0",
+        "pull_request": 228,
+        "signature": "941d23af4b3f770c789139be1582b7029bc8af39ffad958dabc0f929acfd5aa8",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/implement.py, push_and_open (call site not shown in supplied diff; line numbers unavailable)"
+      },
+      "duplicate_sources": {
+        "sofa-ubmpdh6el5dqowhw": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py push_and_open (per verify handover; not in this diff \u2014 must be read to confirm)\nscenario: The same task-worktree context this change documents for push_branch (ad-hoc open never created a remote-tracking ref, and where one exists it can sit behind the remote's true head) applies to push_and_open's bare --force-with-lease push.\nexpected: Every publication of a task branch under Worker carries an explicit lease bound to the sha ls-remote reports, or no lease when the remote branch is absent \u2014 the contract publish_branch now implements.\nobserved: The verify step's handover reports push_and_open still issues a bare --force-with-lease and flags it as pre-existing and outside this task's criteria; the supplied diff does not contain that call site, so this rests on the prior step's statement, not on code read here. It is not caused by this change and must not hold this pull request.\nevidence: verify handover 'next' field names push_and_open with bare --force-with-lease; diff shows no modification to it; no test or source text supplied to confirm or refute.\nsuggested fix: File an item: read push_and_open in src/sofa/implement.py, confirm whether it publishes a task branch with a bare lease, and route it through Worker.publish_branch with a guard case in the same style as tests/sofa/test_promote_publish_divergence_guard.py if so.",
+        "sofa-bppdslnq4ow5icpo": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py (Worker.push_and_open)\nscenario: A worker uses the pre-existing push_and_open path (push plus PR open) from a task worktree that has no remote-tracking ref for the target branch, or where the tracking ref is behind the remote's true head.\nexpected: Every publication path from the task worktree binds its lease to the sha the remote actually holds (the contract this change establishes for push_branch); a bare lease that cannot resolve a remote-tracking ref must fail closed rather than trust a stale ref.\nobserved: push_and_open was not wired through the new helper and still passes a bare --force-with-lease without an expect clause; whether its worktree context ever hits the absent-tracking-ref refusal or a stale-tracking-ref wrong-head authorisation was not established from code in this review.\nevidence: Verifier handover (verified.verdict for this head) states push_and_open in src/sofa/implement.py still uses bare --force-with-lease; I did not read that function's body myself, so source-trust is reported-only and evidence-strength is hypothesis. The mechanism is corroborated in-code by this change's own publish_branch docstring, which documents that a bare lease is judged against a remote-tracking ref the task worktree never created.\nsuggested fix: File a follow-up work item: rewire push_and_open through Worker.publish_branch (or give it the same explicit-lease treatment), with a guard case mirroring test_stale_lease_push_refused_raises_and_keeps_rejected_head. Not part of this pull request.",
+        "sofa-wep3jtucri6ugmcp": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py push_and_open (exact lines not in the supplied diff; reported by the verify handover)\nscenario: A worktree-opening or other publication push made by push_and_open in a task worktree where no remote-tracking ref exists for the target branch (the same condition Worker.publish_branch's docstring documents), or where a fetch in the same flow refreshes the tracking ref before the push.\nexpected: Every publication push in Worker binds its lease to the sha the remote actually holds, as Worker.publish_branch now specifies, so a concurrent remote move refuses loudly instead of being judged against absent or refreshed tracking-ref knowledge.\nobserved: push_and_open reportedly still passes a bare --force-with-lease with no expect clause, leaving it on the tracking-ref contract this change's docstring documents as unreliable in the task worktree.\nevidence: Verify handover statement naming push_and_open in src/sofa/implement.py with a bare --force-with-lease; its body is not in the supplied diff, so the failure mode (refusal vs unprotected overwrite) is not yet confirmed in code.\nsuggested fix: Read push_and_open to confirm the failure mode, then route it through Worker.publish_branch or give its push an explicit --force-with-lease=<ref>:<sha> expect from ls-remote; file as its own work item - it must not hold this pull request.",
+        "sofa-x7mrrf4ajev3iy36": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: major\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py, push_and_open (reported by the verify handover; body not among this review's supplied sources)\nscenario: Two writers touch the PR branch: this worktree holds a remote-tracking ref for the branch that is stale relative to the remote's true head, and another writer moves the remote head before this push lands.\nexpected: The publish is authorised against the sha the remote actually holds (explicit --force-with-lease=refs/heads/<branch>:<sha>), so a concurrent move refuses loudly; a worktree with no tracking ref fails loudly rather than silently.\nobserved: A bare --force-with-lease trusts the remote-tracking ref: where it is stale it authorises overwriting the moved head silently; where it is absent git refuses the push with a misleading lease diagnostic. These are exactly the failure modes this change's own publish_branch docstring documents as the reason the helper exists.\nevidence: Verify-done handover for task sofa-6f542f2d0113e4974ec34de5585da7b0 states push_and_open still uses a bare --force-with-lease; the code was not visible to this step, so the call site itself is unread.\nsuggested fix: Recorded check: read push_and_open in src/sofa/implement.py and confirm the push argv lacks an explicit expect. Then route its branch publish through Worker.publish_branch (or add an explicit --force-with-lease=refs/heads/<branch>:<ls-remote-sha> expect) so a concurrent remote move refuses loudly. File as its own work item; it must not hold this pull request.",
+        "sofa-x3pqwlzan5zwac6x": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py push_and_open (exact lines unconfirmed; site reported by the verify-step handover for sofa-6f542f2d0113e4974ec34de5585da7b0)\nscenario: A worker publishes a task branch through push_and_open while the remote head has moved since the local remote-tracking ref was last written: the bare --force-with-lease judges against that possibly stale tracking ref, or refuses outright where no tracking ref exists \u2014 exactly the hazard publish_branch's docstring names \u2014 instead of binding the lease to the sha ls-remote reports at publish time.\nexpected: Every publication site on Worker follows the one documented publication policy: query the remote head for refs/heads/<branch>, push --force-with-lease=refs/heads/<branch>:<expect>, and fail loudly via Refused without moving a ref or repairing recorded state.\nobserved: This change created that canonical policy on Worker.publish_branch and wired Promoter.push_branch through it, but a second ad-hoc publication site on the bare lease remains; two publication policies now coexist on the same class and will drift. The site predates this change and was already reachable and wrong on main, so it is filed as its own item and does not hold this pull request.\nevidence: Verify-step handover: 'push_and_open in src/sofa/implement.py still uses bare --force-with-lease \u2014 pre-existing, outside this task's criteria, flag as follow-up if it conflicts with the helper's rationale'; it conflicts with the helper's rationale verbatim. Not confirmed in this step: the full implement.py was not supplied, only the diff.\nsuggested fix: Read push_and_open's current argv to confirm the bare lease; if confirmed, route it through Worker.publish_branch or give it an explicit --force-with-lease=refs/heads/<branch>:<ls-remote sha>, pinned by guard cases alongside the C2/C5 guards in tests/sofa/test_promote_publish_divergence_guard.py.",
+        "sofa-hme7ue4gvpc2f2ju": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: major\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open (its own branch push still issued with a bare --force-with-lease); untouched by the 8c9be06..677ef00 diff\nscenario: An implement/task flow publishes its branch through Worker.push_and_open from a fresh task worktree that has no remote-tracking ref for the branch - the same condition the new publish_branch docstring documents for task worktrees.\nexpected: Publishing asks the remote which commit it holds and leases exactly that sha (the behavior this change gives push_branch), so the push is accepted over a stale local view and refused if the branch moves between the two calls; a branch the remote does not have yet pushes without an expect clause.\nobserved: push_and_open still pushes with a bare --force-with-lease and no expect clause, so in a fresh worktree the push refuses with 'cannot force-with-lease without a remote-tracking ref' - the same failure mode this change fixes for Promoter.push_branch. This is pre-existing code the change did not cause or touch, so it is filed as its own work item and does not hold this pull request.\nevidence: The verify step's retrospective at head 677ef00 reports: 'push_and_open in implement.py still pushes bare --force-with-lease for its own branch push. Same defect class, untouched by diff, pre-existing.' I could not read the push_and_open body directly (only the diff was supplied, and it contains no push_and_open hunk), so this rests on that report plus the diff's silence.\nsuggested fix: File a separate work item: wire Worker.push_and_open through the new Worker.publish_branch helper (ls-remote the held sha, push --force-with-lease=<ref>:<held>, no expect when absent) and add a guard case pinning the explicit expect clause, mirroring C2/C4/C5 from tests/sofa/test_promote_publish_divergence_guard.py.",
+        "sofa-vtlvhjmjyc7rxiix": "Independently found by the review of sofa-6f542f2d0113e4974ec34de5585da7b0 (pull request #228) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: src/sofa/implement.py Worker.push_and_open (at head 677ef00; the function is outside this diff and was not read in source by this review)\nscenario: A task publish that goes through push_and_open runs from a fresh task worktree with no remote-tracking ref for its branch, and the push is attempted with a bare --force-with-lease.\nexpected: The publish leases the commit the remote actually holds (as Worker.publish_branch now does) or refuses with a clear named reason instead of a bare lease that cannot resolve.\nobserved: Per the supplied verification record at head 677ef00, push_and_open still pushes a bare --force-with-lease for its own branch push \u2014 the same fresh-worktree refusal class this change fixes in Promoter.push_branch. Reported-only: the body was not supplied, so this review could not confirm it in code. Not caused by this change and not part of this pull request.\nevidence: Verification record retrospective note at head 677ef00: push_and_open in implement.py still pushes bare --force-with-lease for its own branch push, same defect class, untouched by diff, pre-existing.\nsuggested fix: File as its own work item: read Worker.push_and_open at the filed revision; if it pushes a bare --force-with-lease, route it through Worker.publish_branch (or an explicit lease) and pin the argv with a guard case in that task."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified at rev 69981d8 in /source: src/sofa/implement.py:1322 calls self.push_and_open from prepare_review; implement.py:1324 defines push_and_open; implement.py:1330 pushes with bare --force-with-lease (no expect clause) plus -u origin <branch>. Confirmed the reporter's observation of the bare lease. However the cited contract is absent at this revision: grep for publish_branch, ls-remote, and tests/sofa/test_promote_publish_divergence_guard.py return nothing in src/ or tests/; src/sofa/promote.py:702 has a second bare-lease push_branch (Worker class there, not implement.py). PR #228's publish_branch explicit-lease contract and its docstring are not in this checkout, so the expected-vs-observed gap cannot be checked against source here. Missing check: obtain the revision containing PR #228's Worker.publish_branch and confirm whether push_and_open still issues the bare lease and whether its task worktree lacks remote-tracking refs.",
+      "step_runs": [
+        "f3a2e13c0a0c4e4fa2cf853cd6f8d815",
+        "23a97a9387e042aca2544d95894500de",
+        "fdfa4f62ae0040488d118c85588143f1",
+        "e9b49e5aff994f7c8fdc39eb67104c75",
+        "b221ac1806e34d87a0dfb8585cc381b3",
+        "a9d70726a4e44bf19aae18c6d77f5471",
+        "4d272ca48dd64907bc5f118a7c0a01c1",
+        "c72e0390d95c44c39f1b6f4ef9ba3f90"
+      ],
+      "last_step_run": "6ca59aeaecad49d1b28517c609f24f04",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "> /source rev 69981d8. implement.py:1322 prepare_review calls push_and_open; implement.py:1324 defines it; implement.py:1330 pushes bare --force-with-lease, no expect clause. Confirmed reporter observation.\n> push_and_open defined on Worker; promote.py:404 calls self.push_and_open, so Promoter reuses it.\n> Second bare lease: promote.py:702 push_branch. Same defect class, two sites.\n> PR #228 contract absent here: grep publish_branch and ls-remote in src/ and tests/ -> 0 hits. test_promote_publish_divergence_guard.py absent. Expected-vs-observed gap unchecked against source.\n> No tracker candidate is same work.",
+        "compared": [
+          "sofa-3hkeqgpie6afulid",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-im7ymlhzfrqb2pzs",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-mlzbts3ak35nyz2v",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-ryb333yz22or23mn",
+          "sofa-s77tibyevllszmib",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-zbnzckz7lkqg6d4r"
+        ]
+      },
+      "impl": {
+        "base": "4162429d73628313765913ebdf84e4f4cd435976",
+        "branch": "sofa/task-sofa-numu4qby5k3t5yvi",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-numu4qby5k3t5yvi",
+        "head": "4162429d73628313765913ebdf84e4f4cd435976",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_push_and_open_has_no_bare_force_with_lease (tests.sofa.test_push_and_open_lease.PushAndOpenLeaseGuard.test_push_and_open_has_no_bare_force_with_lease)",
+                "AssertionError: unexpectedly None : sofa.implement.push_and_open missing; retarget this guard",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1101,
+                "passed": 1100,
+                "failed": 1
+              },
+              "failures": [
+                "test_push_and_open_has_no_bare_force_with_lease"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_push_and_open_lease.py",
+        "observation": "the added test module fails: test_push_and_open_has_no_bare_force_with_lease",
+        "scenario": "tests/sofa/test_push_and_open_lease.py::PushAndOpenLeaseGuard::test_push_and_open_has_no_bare_force_with_lease \u2014 guard pins sofa.implement.push_and_open source: every --force-with-lease occurrence must carry an expect clause (--force-with-lease=<ref>:<expect>) or be absent entirely",
+        "expected": "Every publication push binds lease to sha remote actually holds (contract Worker.publish_branch establishes), or carries no lease when remote branch absent.",
+        "observed": "push_and_open runs git push --force-with-lease with no expect clause. Remote-tracking ref missing in worktree: git refuses push outright, fail-closed liveness failure. Tracking ref stale: lease judged against stale tracking ref, not remote true head. Guard red on unchanged HEAD 4162429d.",
+        "diagnostic_gaps": [
+          "No system output distinguished publish refusal cause; git stderr stale-info error not surfaced as distinct failure class or log field recording push command and lease form.",
+          "No contract assertion bound the two publication paths (implement.push_and_open, Worker.publish_branch) to one lease rule; duplicate git push construction went unguarded until review.",
+          "Guard tests pinned git command shapes for Worker but none scanned other push call sites; same-class bare-lease drift elsewhere would also go undetected.",
+          "Reproduction needed no reporter artifact; found by code reading only, so detection relied on review, not on any runtime signal the system emits."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Bisect run from /source at rev 69981d8. Oracle: reproduction guard `tests/sofa/test_push_and_open_lease.py::PushAndOpenLeaseGuard::test_push_and_open_has_no_bare_force_with_lease`. Graded equivalent: `push_and_open` body carries no `--force-with-lease` without `=` expect. Revisions bisected: a3162cc pass, 06ccfa7 pass, 382fd11 pass, 9dff63c pass, 352198d fail, 0f34f70 fail, ae166df fail, f3a4b74 fail, b349403 fail, HEAD 69981d8 fail. 11 revisions tested; failure introduced at d25bcbaa, parent 382fd11 passes.",
+        "handover": {
+          "assumed": "Guard judged from `push_and_open` body text; the branch's test file itself absent here (tests/sofa has no match) and origin/sofa/task-sofa-numu4qby5k3t5yvi absent, so guard not run.",
+          "decided": "Bisect over large tree changes by body text \u2014 rejected searching history with grep only, since path moved twice; rejected running guard, not present at base.",
+          "done": "Bisected 11 revs toward HEAD 69981d8; found first failing rev d25bcbaa; parent 382fd11 passes. Tested revs listed in evidence.",
+          "invariants": "Oracle is bare-lease in `push_and_open` body only; sibling `push_branch` sites out of scope; /source read-only; each result is from `git show <rev>:<path>` of that tree.",
+          "next": "In /source run `git show d25bcbaa` to see the 4-line change replacing blind push with bare `--force-with-lease`, then run the reproduction guard on this base revision; note that the item's fix target must be reestablished.",
+          "remains": "Mark d25bcbaa defective in store (store tree /home/vscode/devtools/.../work/sofa-numu4qby5k3t5yvi absent, /source/.sofa/tracker.json stub only; store write not performed). Also decide whether separate work items cover `push_branch` at src/sofa/promote.py:702 and the missing `tests/sofa/test_push_and_open_lease.py`.",
+          "verified": "Ran bisect script: guard(a3162cc)=pass, guard(HEAD)=fail, first fail d25bcbaa, parent 382fd11 pass; also `git show d25bcbaa` diff inspected."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Most effort in locating moved file paths across history and in finding store/test absent.",
+          "fit": "Right-sized; bisect finished in one pass.",
+          "friction": "No path constant across history; used `ls-tree` per rev instead of plain grep.",
+          "missing": "Store/tracker not mounted; repro test file not present.",
+          "notes": "Bisect script is reusable; cite /source read-only limits for store marker.",
+          "wanted": "Base revision containing the new guard test, so oracle can run directly."
+        }
+      },
+      "diagnostics": [
+        "sofa-44058ccc22b640c0f9e726bca0ef9223",
+        "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+        "sofa-f966d386ad3c4d17e894dff8f2377e90"
+      ],
+      "assessment": {
+        "basis": "- Read /source rev 69981d8. Bare lease confirmed. src/sofa/implement.py:1329-1331 `push --quiet --force-with-lease -u origin <branch>`, no expect clause.\n- Comment src/sofa/implement.py:1326-1327 promises \"never a blind force: it refuses if someone else moved the branch\". Bare lease does not check remote head. Contract text mismatch confirmed in code.\n- Callers: src/sofa/implement.py:1322 prepare_review; src/sofa/promote.py:404 calls self.push_and_open. Fix is one method body, no caller signature change.\n- Operator answer sofa-7irav3fz5vbvy7le binding: scope push_and_open only. promote.py:702 push_branch out of scope, fixed by PR #228 / sofa-6f542f2d0113e4974ec34de5585da7b0. Wider scope dropped, cost unchanged by it.\n- Severity match: delivery push on primary path every task (implement.py:1322, promote.py:404); condition regular not always, refusal-or-stale depends on worktree tracking-ref state, not measured. wrong-result + regular = major.\n- Risk: one file, one function, internal behavior correction, tests extended not rewritten (tests/sofa/test_push_and_open_lease.py guard exists in item run). Medium, no public API change.\n- Cost: src/sofa/implement.py push_and_open + explicit expect lease via ls-remote or Worker.publish_branch + guard extension. Tests extended beyond local coverage -> m.\n- Priority: impact high (delivery push blocked or wrongly authorised) raises; effort m lowers slightly; risk medium lowers slightly. Balance = high.\n- Missing check: Worker.publish_branch and PR #228 contract absent at /source rev 69981d8 (grep publish_branch, ls-remote in src/ and tests/ = 0 hits). Guard file tests/sofa/test_push_and_open_lease.py absent here; item run tree work/sofa-numu4qby5k3t5yvi shows it failing (1100 pass / 1 fail). Helper body not re-read.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "tests/sofa/test_push_and_open_lease.py::PushAndOpenLeaseGuard::test_push_and_open_has_no_bare_force_with_lease (fails on item head 4162429d; red guard is the sensor)",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit restores bare `--force-with-lease` argv at src/sofa/implement.py:1330. Code-only, no migration, no data. Residual: refs already pushed stay pushed; restore remote head by explicit `git push --force-with-lease=<ref>:<sha>`.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Delivery push lease binds to real remote head. Stale-lease silent overwrite of moved branch head refused loudly. Fail-closed refusal from absent tracking ref removed."
+      },
+      "decision": {
+        "id": "sofa-7irav3fz5vbvy7le",
+        "run": "cf0c563a9856470eb38490a9fb6284d6",
+        "owner": "vscode",
+        "question": "Does fix cover both bare-lease sites (implement.py:1330 and promote.py:702) or only push_and_open? Second site not named in this item.",
+        "deadline": "2026-12-22T16:46:59+00:00",
+        "state": "approved",
+        "queue": "internal-defects",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Scope is push_and_open only. The other bare-lease site, promote.py push_branch (around :702 at the reviewed base), is already fixed by PR #228 / active task sofa-6f542f2d0113e4974ec34de5585da7b0, whose branch d7d62035 adds Worker.publish_branch with explicit --force-with-lease=<ref>:<expect> and routes push_branch through it. This item therefore fixes the remaining bare lease in Worker.push_and_open (implement.py:1519 on current main) by routing it through Worker.publish_branch or giving it the same explicit expect lease from ls-remote; do not duplicate the promote.py fix.",
+        "at": "2026-12-15T16:47:42.430623+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-7irav3fz5vbvy7le",
+          "run": "cf0c563a9856470eb38490a9fb6284d6",
+          "owner": "vscode",
+          "question": "Does fix cover both bare-lease sites (implement.py:1330 and promote.py:702) or only push_and_open? Second site not named in this item.",
+          "deadline": "2026-12-22T16:46:59+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Scope is push_and_open only. The other bare-lease site, promote.py push_branch (around :702 at the reviewed base), is already fixed by PR #228 / active task sofa-6f542f2d0113e4974ec34de5585da7b0, whose branch d7d62035 adds Worker.publish_branch with explicit --force-with-lease=<ref>:<expect> and routes push_branch through it. This item therefore fixes the remaining bare lease in Worker.push_and_open (implement.py:1519 on current main) by routing it through Worker.publish_branch or giving it the same explicit expect lease from ls-remote; do not duplicate the promote.py fix.",
+          "at": "2026-12-15T16:47:42.430623+00:00"
+        }
+      ],
+      "operator_answer": "Scope is push_and_open only. The other bare-lease site, promote.py push_branch (around :702 at the reviewed base), is already fixed by PR #228 / active task sofa-6f542f2d0113e4974ec34de5585da7b0, whose branch d7d62035 adds Worker.publish_branch with explicit --force-with-lease=<ref>:<expect> and routes push_branch through it. This item therefore fixes the remaining bare lease in Worker.push_and_open (implement.py:1519 on current main) by routing it through Worker.publish_branch or giving it the same explicit expect lease from ls-remote; do not duplicate the promote.py fix.",
+      "design": "Fix in one method body: Worker.push_and_open (src/sofa/implement.py:1324). Preferred: route its push through Worker.publish_branch when that helper exists at the item's base revision (operator answer sofa-7irav3fz5vbvy7le; the helper is added by PR #228 / sofa-6f542f2d0113e4974ec34de5585da7b0). The helper is ABSENT at /source rev 69981d8: `grep -rn publish_branch src tests` = 0 hits, no `ls-remote` anywhere in src/ or tests/, and origin/sofa/task-sofa-numu4qby5k3t5yvi plus base 4162429d are not in this sandbox. So the design is conditional and UNRESOLVED on one point: which call form the fix uses at its actual base. Fallback that always works: inside push_and_open, run `git ls-remote --heads origin refs/heads/<branch>` (through self.git, src/sofa/implement.py:605), and (a) when it prints a sha, push with `--force-with-lease=refs/heads/<branch>:<sha>`; (b) when it prints nothing, push with no lease (creating the branch), keeping `-u origin <branch>` and the `-c core.sshCommand=ssh -F /dev/null` args from src/sofa/implement.py:1330-1331. Also correct the inline comment at src/sofa/implement.py:1326-1327, which currently promises 'never a blind force: it refuses if someone else moved the branch' while the argv at :1330 passes a bare lease; the claim is false as written. Rejected alternative: reword only the comment and keep the bare lease (truthful-contract resolution). Rejected because the reproduction guard C1 pins an expect clause in the argv, and the bare lease is the defect the blame step located at d25bcbaa (parent 382fd11 passes). Rejected alternative 2: file the same fix in src/sofa/promote.py:702 push_branch. Rejected by operator answer: that site is owned by PR #228 / sofa-6f542f2d0113e4974ec34de5585da7b0; touching it duplicates work. Boundaries: no signature change to push_and_open (implement.py:1324) or its callers (implement.py:1322 prepare_review, promote.py:404); return dict keys branch/head/base/opened and the 409 pull-request fallback path stay unchanged (implement.py:1352 onward); a Refused from the push still propagates as today (implement.py:605-611); forge/PR side and promote.py push_branch untouched. Risk: medium (one file, one function body, internal behavior correction, no public API change; tests extended not rewritten), readily reversible by reverting the commit. Cost band m (implement.py push_and_open body + one guard module extension). No pre-implementation tests written: acceptance_tests_pre_implementation is false at medium, and the failing guard C1 from the reproduce step is already the sensor (observed red at item head, recorded as 1100 pass / 1 fail). Build rule for every task: python -m ruff check ., python -m mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 all must pass with no new diagnostic. Coverage: read src/sofa/implement.py:1313-1352, src/sofa/promote.py:690-704, tests/sofa/test_promote.py:700-725 and :755-780, tests/sofa/test_implement.py:20-40; ran only read-only greps and git rev-parse/log (both revs absent). Not reached and not run: the reproduction guard module (absent at /source), the item worktree check output beyond the recorded last_check, and the full suite at this revision. Filed nothing new; the second bare-lease site is already owned, and no unrelated defect was found.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_push_and_open_lease.py::PushAndOpenLeaseGuard::test_push_and_open_has_no_bare_force_with_lease",
+          "check": "run the reproduction guard: every --force-with-lease in sofa.implement.push_and_open carries an expect clause or is absent",
+          "expected": "guard red at item head 4162429d (recorded: 1100 pass / 1 fail); green after fix",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:1324-1350 argv captured by a Worker() git fake (tests/sofa/test_implement.py:33 worker())",
+          "check": "call Worker.push_and_open with a fake git; inspect recorded argv",
+          "expected": "ls-remote queried for refs/heads/<branch>; push carries --force-with-lease=refs/heads/<branch>:<that sha>; when ls-remote returns empty, push argv carries no --force-with-lease; second element is -u origin <branch>, unchanged from src/sofa/implement.py:1330-1331",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:1326-1327 comment vs src/sofa/implement.py:1330 argv",
+          "check": "diff property: the inline comment's claim about the lease matches the push argv it describes",
+          "expected": "no comment claims the push 'refuses if someone else moved the branch' unless the argv binds the lease to the remote head; correct or remove the stale claim",
+          "id": "C3",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/implement.py:1322 prepare_review; src/sofa/promote.py:404; tests/sofa/test_promote.py:719-723",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote",
+          "expected": "push_and_open keeps signature (task, m, tree, head) and return dict keys branch/head/base/opened; callers at implement.py:1322 and promote.py:404 unchanged; suite green",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "command: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "check": "full unfiltered unit suite",
+          "expected": "0 failures; baseline at item head 1100 pass / 1 fail (the C1 guard only), so after fix 1101 pass / 0 fail",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "command: python -m ruff check .",
+          "check": "lint exit status and diagnostics",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "command: python -m mypy src/sofa src/ottoman src/diwan",
+          "check": "type check exit status and diagnostics",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7"
+          ],
+          "depends_on": [],
+          "description": "Rewrite Worker.push_and_open body in src/sofa/implement.py:1324 so the publish push binds its lease to the real remote head. Before pushing, run self.git(tree, \"ls-remote\", \"--heads\", \"origin\", \"refs/heads/\" + branch) (src/sofa/implement.py:605 wraps git and raises Refused). If it prints a sha, push with `-c core.sshCommand=ssh -F /dev/null push --quiet --force-with-lease=refs/heads/<branch>:<sha> -u origin <branch>`; if empty, same argv without any --force-with-lease. Keep argv position of `-u origin <branch>` and the ssh -c args (src/sofa/implement.py:1330-1331). Replace the inline comment at src/sofa/implement.py:1326-1327 so its claim matches the argv (lease bound to ls-remote sha; branch created when remote absent). Do not change the signature (task, m, tree, head), the return dict keys branch/head/base/opened (src/sofa/implement.py:1332), the 409 pull-request fallback, or src/sofa/promote.py:702. If the guard module's lookup of sofa.implement.push_and_open reports it missing (recorded failure text 'sofa.implement.push_and_open missing; retarget this guard'), fix only the guard's function lookup so it resolves push_and_open in src/sofa/implement.py; the bare-lease assertion stays byte-identical and protected. Invariant after: no bare --force-with-lease anywhere in push_and_open; a Refused from git still propagates.",
+          "key": "T1",
+          "title": "Explicit expect lease in push_and_open",
+          "touchpoints": [
+            "src/sofa/implement.py:1324-1350",
+            "src/sofa/implement.py:1326-1327",
+            "src/sofa/implement.py:605",
+            "tests/sofa/test_push_and_open_lease.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C2"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Add a Worker.push_and_open argv test to tests/sofa/test_implement.py using worker() (tests/sofa/test_implement.py:32); a recording fake replaces w.git (pattern: tests/sofa/test_implement.py:767) that answers the ls-remote call with a 40-char sha or with '' and records every argv. Assert: ls-remote queried for refs/heads/<branch>; push argv carries --force-with-lease=refs/heads/<branch>:<that sha>; with empty ls-remote no --force-with-lease appears; `-u origin <branch>` still present. Drive it through prepare_review-shaped metadata (impl.branch) or directly with a dict m. Stub remote()/forge_token() to return falsy so the forge path exits early on info['note'] (src/sofa/implement.py:1334-1337). Invariant after: new test green, full suite green, no edit to the protected guard file.",
+          "key": "T2",
+          "title": "Pin push_and_open lease argv with fake git",
+          "touchpoints": [
+            "tests/sofa/test_implement.py:32",
+            "tests/sofa/test_implement.py:767",
+            "src/sofa/implement.py:1324-1337"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-af3d241a0db26f289860150d62e19542",
+        "sofa-5af2bed60f72af9ba33f9ab9333df227"
+      ]
+    }
+  },
+  "master_sha256": "fe416dacf9fcc895522fa537460f63e7957c5bbe619a5d4a02a7a4ab2d46a7ec",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

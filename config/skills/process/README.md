@@ -66,6 +66,24 @@ overlap the same file without a dependency, and criteria no verifier can
 check as defects in the skill. Cost, context size, and wall-clock time belong
 to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requirements.md).
 
+## Clarity of prompts, blurbs and skills
+
+Every step skill, contract and blurb tells the model three things plainly:
+
+1. **What to produce**: the required result, evidence and scope of the step.
+2. **What is allowed**: the actions, files, inputs and tools available, and how
+   to declare an exception such as `scope_expansion`.
+3. **What is forbidden**: only where a safety, integrity or ownership boundary
+   needs stating, or where the model has a demonstrated tendency toward the act;
+   pair each with the positive alternative. Elsewhere state the product instead
+   of its absence.
+
+Treat line numbers and line ranges in metadata, criteria, descriptions and
+prior findings as hints, not durable identifiers: parallel tasks change the
+same files. State that current sources, the supplied diff and runner-executed
+results are authoritative, and tell the model to locate code by path, symbol or
+quoted content instead of re-deriving or rejecting moved lines.
+
 ## Negative direction
 
 A skill should state the behaviour to produce, not the behaviour to avoid. An
@@ -161,10 +179,11 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
 - **The anti-cheating rule is written as sensor integrity**, since "a different model verifies the
   change" cannot be enforced by a model alone: `protect-tests` proves a guard is a guard by
   introducing the wrong change in a scratch copy, checking that a test fails, and reverting it, so
-  protection is never a claim; `implement-chufu` refuses to pass a check by editing the check and
-  names protected tests as untouchable; `verify-done` checks the sensors before it judges the change
-  at all, and reports a sensor that changed as a hard failure with the offending line rather than
-  running the change under altered tests.
+  protection is never a claim; `implement-chufu` and `implement-sofa` refuse to pass a check by
+  weakening or deleting assertions, and protected tests/pins may only be updated under a documented
+  `scope_expansion` with a reason; `verify-done` checks the sensors before it judges the change at
+  all, accepts documented expansions as enlarged scope, and reports an undeclared or weakened sensor
+  change as a hard failure with the offending line rather than running the change under altered tests.
 
 ## Still open
 
