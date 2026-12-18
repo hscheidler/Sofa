@@ -177,7 +177,9 @@ def run(repo, env=None):
     on, so an ordinary shutdown never merges or reinstalls. The sync is a fast-forward merge of
     ``origin/main`` and never resets the tree or touches ``.sofa``: project state is not program.
     Any fault leaves ``state=failed`` with the recorded target kept, logs ``deploy.failed`` and
-    re-raises without an exec, so the next launch retries the install.
+    re-raises without an exec, so the next launch retries the install. ``env`` is accepted for the
+    controller's call contract and is not consumed: the re-exec inherits this process's ``os.environ``,
+    so a caller must not read the argument as environment isolation or injection.
     """
     repo = Path(repo)
     recorded = read_state(repo)
@@ -191,9 +193,22 @@ def run(repo, env=None):
     except Exception as exc:  # noqa: BLE001 - recorded and logged here, then surfaced to the caller
         _failed(repo, recorded, target, exc)
         raise
-    revision = target or _head_or_none(repo)
+    # The record names the revision actually installed: HEAD after the ff-only merge. The intent
+    # target stays in `target` and is only the fallback for a checkout whose HEAD cannot be read, so a
+    # deploy that merged newer commits never reports the older target as the deployed revision
+    # (deployed-revision-records-intent-target-not-synced-head).
+    revision = _head_or_none(repo) or target
     write_state(repo, {**recorded, "state": "deployed", "target": target,
                        "deployed_revision": revision, "revision": revision})
-    activity("deploy.completed", target=target, revision=revision)
     launcher = _launcher(installed)
-    os.execv(launcher, [launcher, "launch", str(repo)])
+    # The handoff window belongs to the same failure contract as the sync and the install: an activity
+    # or execv fault after the deployed write left the record reading deployed with no pending retry and
+    # a contradicting log (handoff-window-fault-leaves-deployed-no-retry,
+    # failed-reexec-after-deployed-write-has-no-retry). A fault here rewrites state=failed with the
+    # target kept, so the next launch retries the handoff instead of leaving the contradiction.
+    try:
+        activity("deploy.completed", target=target, revision=revision)
+        os.execv(launcher, [launcher, "launch", str(repo)])
+    except (OSError, ValueError) as exc:
+        _failed(repo, recorded, target, exc)
+        raise

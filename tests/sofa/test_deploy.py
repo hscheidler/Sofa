@@ -1483,5 +1483,92 @@ class InstallerSeamTests(unittest.TestCase):
                          "the refusal must name the tried entry points exactly")
 
 
+class DeployedRecordTests(unittest.TestCase):
+    """Record-fidelity guards the review named: the deployed revision is the
+    synced HEAD (not the intent target), and a handoff fault after the deployed
+    write leaves state=failed with the target kept so the next launch retries."""
+
+    def _run(self, execv_behavior=None, head=b""):
+        """Call the real deploy.run once under fakes; a re-raise is captured."""
+        import shutil
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        events = []
+        target = "t" * 40
+
+        def record_git(*args, **kwargs):
+            # The real _git decodes to str, so a fake that answers a CompletedProcess would make
+            # _head_or_none read as unreadable and hide the very preference this case pins.
+            events.append(("git", [str(part) for part in args]))
+            return head.decode("utf-8", "replace")
+
+        def record_install(*args, **kwargs):
+            events.append(("install", args))
+            return str(Path(tmp) / "libexec" / "sofa")
+
+        def record_execv(path, argv):
+            events.append(("execv", path, argv))
+            if execv_behavior is not None:
+                execv_behavior(path, argv)
+
+        def record_state(a_repo, state):
+            events.append(("state", dict(state)))
+
+        def record_activity(name, *args, **kwargs):
+            events.append(("activity", name))
+
+        patchers = [
+            mock.patch.object(deploy_module, "_git", record_git, create=True),
+            mock.patch.object(deploy_module, "install", record_install, create=True),
+            mock.patch.object(deploy_module, "read_state",
+                              lambda a_repo: {"state": "deploying", "target": target}),
+            mock.patch.object(deploy_module, "write_state", record_state),
+            mock.patch.object(deploy_module, "activity", record_activity, create=True),
+            mock.patch("os.execv", record_execv),
+        ]
+        error = None
+        for patcher in patchers:
+            patcher.start()
+        try:
+            deploy_module.run(Path(tmp), {})
+        except Exception as exc:  # a re-raise after the failed-state record is allowed
+            error = exc
+        finally:
+            for patcher in patchers:
+                patcher.stop()
+        return events, error, target
+
+    def test_the_deployed_record_names_the_synced_head_not_the_intent_target(self):
+        """C6: after the ff-only merge the record carries the synced HEAD; the
+        intent target stays recorded in `target`."""
+        synced = "y" * 40
+        events, error, target = self._run(head=(synced + "\n").encode())
+        self.assertIsNone(error, "the completed deploy must not raise: %r" % (error,))
+        states = [event[1] for event in events if event[0] == "state"]
+        deployed = [state for state in states if state.get("state") == "deployed"]
+        self.assertTrue(deployed, "the completed deploy must record state=deployed")
+        self.assertEqual(deployed[-1].get("deployed_revision"), synced,
+                         "the record must name the synced revision, not the older intent target")
+        self.assertEqual(deployed[-1].get("revision"), synced)
+        self.assertEqual(deployed[-1].get("target"), target,
+                         "the intent target must stay recorded beside the deployed revision")
+
+    def test_a_failed_reexec_leaves_failed_with_the_target_kept(self):
+        """C8: a launcher exec fault after the deployed write rewrites state=failed
+        with the target kept, so the next launch retries the handoff."""
+        def failing_execv(path, argv):
+            raise OSError("launcher missing")
+
+        events, error, target = self._run(execv_behavior=failing_execv)
+        self.assertIsInstance(error, OSError, "the handoff fault must surface to the caller")
+        states = [event[1] for event in events if event[0] == "state"]
+        self.assertEqual(states[-1].get("state"), "failed",
+                         "a handoff fault must not leave the record reading deployed")
+        self.assertEqual(states[-1].get("target"), target,
+                         "the failed record must keep the intent target for the retry")
+
+
 if __name__ == "__main__":
     unittest.main()

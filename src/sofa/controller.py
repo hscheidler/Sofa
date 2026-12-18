@@ -2365,7 +2365,10 @@ def serve(repo, env, profile, notify, listener_fd):
             try:
                 _deploy_module().run(repo, env)
             except Exception as exc:  # noqa: BLE001 - a failed deploy must not hide the shutdown
-                activity("deploy.failed", reason=str(exc))
+                # deploy.run already records deploy.failed with the target kept; this names the handoff
+                # layer's own fault under a distinct event so one failure is not logged twice with the
+                # second copy dropping the target (double-deploy-failed-event).
+                activity("deploy.handoff_failed", reason=str(exc))
 
 
 def start_controller(repo, env, listener, log, rollback, progress):
