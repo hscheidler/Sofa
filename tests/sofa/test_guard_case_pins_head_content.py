@@ -6,8 +6,9 @@ of the merged head (or a new-file edit), that the permitted set is the task's
 declared touchpoints plus the new-test allowance, and that a stale preimage
 returns as a correction, not a skip. The needles pin the documented
 requirement, not the current output, so this case is red until implement lands
-the sentence. The implement contract and the shared EDIT text are a promised
-boundary: they stay unchanged, and the declared mutation edits them to prove it.
+the sentence. The shared EDIT text stays a promised boundary; the implement
+contract is pinned to the documented editless-acknowledgement and scope_expansion
+wording.
 """
 import unittest
 
@@ -34,7 +35,8 @@ class ProtectContractHeadContentGuard(unittest.TestCase):
         for needle in CONTRACT_NEEDLES:
             with self.subTest(needle=needle):
                 self.assertIn(needle, sentence)
-        # Promised boundary: implement contract and EDIT text stay byte-identical.
+        # Promised boundary: the shared EDIT text stays byte-identical; the implement contract
+        # pins the documented editless-acknowledgement and scope_expansion guidance.
         self.assertEqual(EDIT, UNCHANGED_EDIT)
         self.assertEqual(
             DELIVERY_CONTRACTS["implement"],
