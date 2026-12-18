@@ -108,8 +108,12 @@ def route_parallel_caps():
         # unwrapped returns {} like every other unusable catalog state, so the caller's
         # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.
         for row in rows:
+            # LiteLLM's catalog names the alias at the row top level; older fixtures put it inside
+            # litellm_params, so accept that spelling as a fallback but never ignore the real one.
+            alias = row.get("model_name") if isinstance(row, dict) else None
             params = row.get("litellm_params") if isinstance(row, dict) else None
-            alias = params.get("model_name") if isinstance(params, dict) else None
+            if not isinstance(alias, str) or not alias:
+                alias = params.get("model_name") if isinstance(params, dict) else None
             if not isinstance(alias, str) or not alias:
                 continue
             # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves

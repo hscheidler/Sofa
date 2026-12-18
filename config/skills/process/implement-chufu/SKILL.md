@@ -55,15 +55,17 @@ decides what the project is built with and how it is checked.
    A format or on-disk change is a design decision at the top of the risk
    scale, not an improvement you may make in passing.
 
-6. Tests are sensors, never the thing you change to make work pass.
-   - never edit an assertion, delete a test, add a skip, widen a tolerance,
-     relax an input, or change a fixture to make a check pass
-   - a protected test — one that encodes a done criterion or a regression
-     guard — may not be touched at all, no matter what the plan says
-   - where the plan or the cost band says a test must change, change it, and
-     record every edit with the reason it needed and whether it is protected
-   - if the only way to make a check pass is changing the check, stop and
-     report that the change is wrong: do not report the change as done
+6. Tests are sensors. Do not weaken or delete assertions, add a `skip`/`xfail`,
+   widen a tolerance, relax an input, change a fixture to hide a failure, or
+   otherwise make a check pass without fixing the behavior. Protected tests and
+   pins are protected by default, but a task may update an existing protected
+   test or pin when the intended behavior change makes the old expectation
+   wrong: declare it in the reply's `scope_expansion` array as
+   `[{path, reason}]`, explain why, and keep the assertion strength (never
+   remove coverage). The runner records the expansion on the task, commit and
+   review context; review sees the larger scope. Unrelated cleanup of tests
+   becomes a new item. If the only way to make a check pass is weakening the
+   check, stop and report that the change is wrong.
 
 7. Build and run with the project's own commands with the checks enabled, and
    treat a diagnostic as a defect, not as noise. Fix it; do not silence it, do
