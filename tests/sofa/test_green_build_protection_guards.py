@@ -70,6 +70,52 @@ def _suppressions_in(text):
     return hits
 
 
+def _parsed(text):
+    """Parse the TOML text, or None on a Python without tomllib.
+
+    The textual walk above reads spelling, so an inline key, a nested table
+    and a dotted key all look different to it. This one reads meaning: every
+    suppression key under tool.ruff or tool.mypy is found wherever the file
+    spells it, so a nested form cannot hide behind the pinned select set.
+    """
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10 ships no tomllib; the textual walk still covers it.
+        return None
+    return tomllib.loads(text)
+
+
+def _walk_parsed(doc):
+    """Every suppression key a parsed pyproject.toml holds, as dotted paths."""
+    roots = (("tool.ruff", RUFF_SUPPRESSION_KEYS), ("tool.mypy", MYPY_SUPPRESSION_KEYS))
+    hits = []
+
+    def check(path):
+        for root, keys in roots:
+            head = tuple(root.split("."))
+            if path[:len(head)] == head and str(path[-1]) in keys:
+                hits.append(".".join(str(part) for part in path))
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                child = path + (key,)
+                check(child)
+                walk(value, child)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, path)
+
+    walk(doc, ())
+    return sorted(hits)
+
+
+def _sibling_ruff_configs(root):
+    """Root and subdirectory ruff configs, each of which narrows the pinned set."""
+    return sorted(str(path.relative_to(root)) for path in
+                  list(root.rglob("ruff.toml")) + list(root.rglob(".ruff.toml")))
+
+
 class GreenBuildProtection(unittest.TestCase):
     def test_ruff_and_mypy_tables_gain_no_suppression_keys(self):
         # c9: the pinned gate stays full strength. Silencing t1-t4 diagnostics
@@ -79,9 +125,12 @@ class GreenBuildProtection(unittest.TestCase):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertEqual(_suppressions_in(text), [],
                          "suppression key or nested table in pyproject.toml")
-        strays = sorted(str(p.relative_to(ROOT)) for p in
-                        list(ROOT.rglob("ruff.toml")) + list(ROOT.rglob(".ruff.toml")))
-        self.assertEqual(strays, [], f"stray ruff config narrows the pinned set: {strays}")
+        parsed = _parsed(text)
+        if parsed is not None:
+            self.assertEqual(_walk_parsed(parsed), [],
+                             "parsed suppression key under tool.ruff / tool.mypy")
+        self.assertEqual(_sibling_ruff_configs(ROOT), [],
+                         "stray ruff config narrows the pinned set")
 
     def test_a_nested_suppression_table_is_detected_by_the_sensor(self):
         # A nested table spelling must red the c9 guard. TOML parses
@@ -98,6 +147,18 @@ class GreenBuildProtection(unittest.TestCase):
                 'ignore_errors = true\n')
         self.assertEqual(_suppressions_in(mypy),
                          [('[tool.mypy."tests.sofa.test_self_improvement"]', "ignore_errors")])
+        # The same two wrong changes spelled as the other TOML forms: the parsed
+        # walk must red them, so the nested table and the per-module mypy table
+        # are proven by an executed case here, not only by the textual scan above.
+        first, second = _parsed(nested), _parsed(mypy)
+        if first is not None:
+            ruff_hits = _walk_parsed(first)
+            self.assertEqual(len(ruff_hits), 1, ruff_hits)
+            self.assertIn("per-file-ignores", ruff_hits[0])
+        if second is not None:
+            mypy_hits = _walk_parsed(second)
+            self.assertEqual(len(mypy_hits), 1, mypy_hits)
+            self.assertIn("ignore_errors", mypy_hits[0])
 
     def test_self_improvement_fixture_bodies_and_guard_cases_stay_intact(self):
         # c10: the fixture bodies are the differential oracle. Blanking a
