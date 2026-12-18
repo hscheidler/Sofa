@@ -19,8 +19,9 @@ values. If the block is missing, stop and report a configuration error.
    band), its design and acceptance criteria, its links, and the tasks it
    already has. Record what is already decided rather than deciding it again.
 2. Read what a fix would touch: files, components, callers, public API, and
-   the tests around them. Record touchpoints by name. A plan built from the
-   report instead of the code prices the wrong work.
+   the tests around them. Record touchpoints by path plus symbol or content;
+   line numbers are hints only because parallel tasks move them. A plan built
+   from the report instead of the code prices the wrong work.
 3. Write the plan as the sequence of changes in the order they must happen,
    at the granularity one agent can finish in a single sitting. State the
    invariants that must hold after each change.
@@ -50,7 +51,10 @@ values. If the block is missing, stop and report a configuration error.
    tracker chores or todo items.
    - Write criteria a verifier can check, not "the code looks right".
    - The reproduction test stays a criterion and is marked protected: the
-     implementing task may not change or delete it.
+     implementer does not edit or delete it directly; a later `protect-tests`
+     turn may update an existing protected test or pin only through a
+     documented `scope_expansion` with a reason and preserved assertion
+     strength.
    - Name what would falsify each criterion, so the verification step has an
      observable to fail against.
 7. `define-done` runs before this step: the task's criteria derive from the issue's

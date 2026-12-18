@@ -219,6 +219,43 @@ class BindingsDeclaredResolvedTest(unittest.TestCase):
         self.assertEqual(stamp, expected)
 
 
+class DeclaredProfileNameHelperTest(unittest.TestCase):
+    """dc-2: the shared declared-name resolver keeps the documented contract.
+
+    Guard added by protect-tests for the new `declared_profile_name` helper
+    the change adds beside `profile_name`. Pins the requirement, never the
+    current output: `profile` wins, `planner` is the fallback, and a missing
+    or empty declaration resolves to None -- no 'mvp' default, no ValueError.
+    The helper symbol is imported inside the test body, so the runner's
+    differential proof fails at the protection base -- the helper does not
+    exist there yet and every case here is a pending red -- and passes at
+    head, where each case pins the contract directly.
+    """
+
+    def _declared(self, template):
+        from sofa.profile import declared_profile_name
+
+        return declared_profile_name(template)
+
+    def test_profile_key_wins(self):
+        self.assertEqual(self._declared({"profile": "x"}), "x")
+
+    def test_planner_key_is_the_fallback(self):
+        self.assertEqual(self._declared({"planner": "y"}), "y")
+
+    def test_profile_key_wins_over_planner(self):
+        self.assertEqual(self._declared({"profile": "x", "planner": "y"}), "x")
+
+    def test_empty_mapping_resolves_to_none(self):
+        self.assertIsNone(self._declared({}))
+
+    def test_empty_profile_key_resolves_to_none(self):
+        self.assertIsNone(self._declared({"profile": ""}))
+
+    def test_none_template_resolves_to_none(self):
+        self.assertIsNone(self._declared(None))
+
+
 class FileIssueProfileRefusalTest(unittest.TestCase):
     """dc-7 at src/sofa/project.py:77 (file_issue): no silent mvp default.
 
@@ -339,6 +376,94 @@ class ScheduledReviewProfileRefusalTest(unittest.TestCase):
         events = self._run_branch(["improvement-review"])
         self.assertEqual([event for event, _ in events], ["review.schedule_failed"])
         self.assertIn("profile", events[0][1]["error"])
+
+
+class InlineDeclaredNameScan(unittest.TestCase):
+    """dc-3 executable form: no inline declared-name expression survives in src.
+
+    Guard added by protect-tests. Wrong change caught: a declared-name call
+    site keeping or reintroducing its own inline
+    `template.get("profile") or template.get("planner")` rule instead of
+    importing profile.py's declared_profile_name -- a second declared-name
+    rule that can drift from the shared resolver. The shared helper spells the
+    same reads through `declared.get(...)`, so only a second inline rule
+    matches this literal.
+    """
+
+    _PACKAGES = Path(__file__).resolve().parents[2] / "src" / "sofa"
+
+    def test_no_inline_declared_name_expression_survives_in_src(self):
+        offenders = []
+        for path in sorted(self._PACKAGES.glob("*.py")):
+            if 'template.get("profile") or template.get("planner")' in path.read_text(encoding="utf-8"):
+                offenders.append(path.name)
+        self.assertEqual(offenders, [],
+                         "inline declared-name expression survives in: " + ", ".join(offenders))
+
+
+class KeylessTemplateResolutionTest(unittest.TestCase):
+    """dc-6: a keyless workflow template resolves through the shared resolver
+    at the declared-name call sites, keeping each site's documented absence
+    handling.
+
+    Guard added by protect-tests before the change exists. Wrong change caught:
+    a declared-name call site that keeps (or reintroduces) its own inline
+    declared-name rule, so the site's keyless-template handling stops following
+    declared_profile_name's contract -- `profile` wins, `planner` falls back,
+    a keyless template resolves to None -- and can drift from it.
+
+    Every leg keeps the absence handling the refactor must preserve: the
+    controller degrades dispatch to (1, 1), `sofa file` refuses naming
+    `profile` (the refusal itself stays pinned by FileIssueProfileRefusalTest;
+    this leg adds the routing claim, not a duplicate), the read-only dashboard
+    view degrades to the directory name, and the follow-up filing refuses
+    naming `profile` (ditto FileFollowupProfileRefusalTest). The report branch
+    has no callable seam; the inline scan above is its sensor.
+
+    At the protection base the controller's own copy answers the controller
+    leg and never consults the helper, so this case reads red; at head every
+    leg consults sofa.profile.declared_profile_name and reads green.
+    """
+
+    def test_keyless_template_routes_every_call_site_through_the_helper(self):
+        import sofa.profile as profile_module
+        from sofa.controller import concurrency_limits
+        from sofa.project import dashboard_context, file_issue
+        from sofa.promote import Promoter
+
+        original = profile_module.declared_profile_name
+        seen = []
+
+        def spying_helper(template):
+            seen.append(template)
+            return original(template)
+
+        repo = Path("keyless-sites")
+        finding = {"severity": "minor", "location": "a.py:1", "scenario": "s"}
+
+        class _Self:
+            repo = Path("keyless-sites")
+
+        with (
+            patch("sofa.profile.declared_profile_name", side_effect=spying_helper),
+            patch("sofa.controller.declared_profile_name", side_effect=spying_helper, create=True),
+            patch("sofa.project_config.load_workflow", return_value=({}, {}, {})),
+        ):
+            before = len(seen)
+            self.assertEqual(concurrency_limits(repo), (1, 1))
+            self.assertGreaterEqual(
+                len(seen), before + 1,
+                "concurrency_limits resolved the declared name without the shared "
+                "declared_profile_name resolver")
+            with self.assertRaises(ValueError) as raised:
+                file_issue(repo, {}, "title", "body")
+            self.assertIn("profile", str(raised.exception))
+            view = dashboard_context(repo)
+            self.assertEqual(view[0], {"name": "keyless-sites"})
+            with self.assertRaises(ValueError) as followup:
+                Promoter.file_followup(_Self(), {"id": "t"}, {"impl": {}}, "k", finding)
+            self.assertIn("profile", str(followup.exception))
+        self.assertGreaterEqual(len(seen), 4)
 
 
 if __name__ == "__main__":

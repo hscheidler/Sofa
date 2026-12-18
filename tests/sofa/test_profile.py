@@ -120,6 +120,8 @@ class ProfileTests(unittest.TestCase):
                 "implement.protect-tests",
                 "implement.related-tasks",
                 "implement.worktree",
+                "self-improvement.compare-actual-to-estimate",
+                "self-improvement.scan-retrospectives",
                 "imported-ktlo.plan-tasks",
                 "imported-ktlo.define-done",
                 "imported-ktlo.classify-indirect",
@@ -236,9 +238,15 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(cfg["models"]["verifier"], DEFAULT_VERIFIER)
             operator, = (home / "state").glob("sofa/projects/*/operator.json")
             op = json.loads(operator.read_text())
-            self.assertEqual((op["base"], op["model"]), (gateway, DEFAULT_IMPLEMENTER))
-            self.assertEqual(op["verifier_model"], DEFAULT_VERIFIER)
-            self.assertEqual(op["classifier_model"], DEFAULT_CLASSIFIER)
+            # The binding names pools and carries no model/verifier_model/classifier_model mirror
+            # (c10-pools-written); the role alias is derived from pools, never from a kept copy.
+            self.assertEqual(op["base"], gateway)
+            self.assertEqual(op["pools"]["implementation"], [DEFAULT_IMPLEMENTER])
+            self.assertEqual(op["pools"]["verification"], [DEFAULT_VERIFIER])
+            self.assertEqual(op["pools"]["classification"], [DEFAULT_CLASSIFIER])
+            self.assertEqual(op["pools"]["decision"], [DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER])
+            for alias_key in ("model", "verifier_model", "classifier_model"):
+                self.assertNotIn(alias_key, op)
             self.assertEqual((op["classifier_input_usd_per_token"], op["classifier_output_usd_per_token"]), (0, 0))
             self.assertTrue(op["verifier_input_usd_per_token"] > 0)
 
@@ -684,7 +692,7 @@ class ProfileTests(unittest.TestCase):
                                if proc["name"] == "internal-intake"), None)
                 self.assertIsNotNone(intake, f"{project}: profile has no internal-intake process")
                 entry = {proc["in"] for proc in p["processes"]
-                         if proc["name"] in PLANNING_PROCESSES}
+                         if proc["name"] in PLANNING_PROCESSES and isinstance(proc.get("in"), str)}
                 self.assertTrue(entry, f"{project}: no planning entry queues")
                 for work_class, queue in intake["out_by_class"].items():
                     if queue.startswith("closed-"):
@@ -692,6 +700,14 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(queue, entry, f"{project}: internal-intake routes "
                                                 f"{work_class!r} to {queue!r} with no "
                                                 "planning entry step")
+
+    def test_planning_entry_queues_ignore_list_valued_compute_producers(self):
+        from sofa.profile import entry_queues
+
+        processes = [{"name": "self-improvement", "in": []},
+                     {"name": "internal-defect", "in": "internal-defects"}]
+        self.assertEqual(entry_queues(processes, {"self-improvement", "internal-defect"}),
+                         {"internal-defects"})
 
     def test_project_check_commands_copies_every_command_mapping(self):
         """The read path returns copies: neither the list nor the command
@@ -1030,6 +1046,57 @@ class ProfileTests(unittest.TestCase):
                   'after %d round(s): %s"')
         source = (ROOT / "src" / "sofa" / "promote.py").read_text(encoding="utf-8")
         self.assertIn(needle, source)
+
+    def test_sofa_profile_declares_self_improvement_truthfully(self):
+        """c4-profile-graph: the self-improvement producer is truthful at
+        load. scan-retrospectives keeps mechanism compute with a runnable
+        command and its sensor contract (role sensor, requires
+        step_run_traces, writes_to internal-issues); the process graph
+        names both sensor steps, scan-retrospectives ->
+        compare-actual-to-estimate; generate-retrospectives stays declared
+        as a model step. Guards the wrong change of shipping a commandless
+        or model-flipped compute step, keeping the stale
+        generate-retrospectives graph, dropping compare-actual-to-estimate,
+        or deleting the declared generate-retrospectives step."""
+        p, _ = load_profile(name="sofa")
+        step = p["steps"]["scan-retrospectives"]
+        self.assertEqual(step["mechanism"], "compute")
+        self.assertEqual(step["role"], "sensor")
+        self.assertIn("step_run_traces", step["requires"])
+        self.assertEqual(step["writes_to"], "internal-issues")
+        command = step.get("command")
+        self.assertIn(type(command), (str, list))
+        self.assertTrue(command)
+        tokens = command.split() if isinstance(command, str) else list(command)
+        self.assertIn("sofa.self_improvement", tokens)
+        self.assertIn("scan-retrospectives", tokens)
+        proc = next(item for item in p["processes"]
+                    if item["name"] == "self-improvement")
+        self.assertEqual([s.strip() for s in proc["graph"].split("->")],
+                         ["scan-retrospectives", "compare-actual-to-estimate"])
+        self.assertEqual(p["steps"]["generate-retrospectives"]["mechanism"],
+                         "model")
+
+    def test_sofa_profile_self_improvement_config_is_truthful(self):
+        """c7-config-truthful: the profile text matches the realised system.
+        The grants block carries network deny and no credentials for
+        scan-retrospectives and compare-actual-to-estimate; the absent
+        block no longer names scan-retrospectives among the unimplemented
+        compute steps, while the still-unimplemented scan-toolchain and
+        gather-statistics keep their truthful claim. Guards the wrong
+        change of dispatching a self-improvement compute step without a
+        grants entry, keeping the stale unimplemented claim, or erasing the
+        other producers' absence."""
+        p, _ = load_profile(name="sofa")
+        grants = p["grants"]
+        self.assertEqual(grants["scan-retrospectives"],
+                         {"network": "deny", "credentials": "none"})
+        self.assertEqual(grants["compare-actual-to-estimate"],
+                         {"network": "deny", "credentials": "none"})
+        absent = "\n".join(p["absent"])
+        self.assertNotIn("scan-retrospectives", absent)
+        self.assertIn("scan-toolchain", absent)
+        self.assertIn("gather-statistics", absent)
 
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):

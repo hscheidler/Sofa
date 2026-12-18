@@ -623,7 +623,7 @@ class MergeConflictTests(unittest.TestCase):
             if "--abort" in a:
                 return ""
             if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                if log.get("committed_resolution"):
+                if log.get("committed_resolution") or ("-X" in a and "ours" in a):
                     return ""                                # main merges cleanly after the resolution commit
                 raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
             if a[0].startswith("diff"):
@@ -733,6 +733,44 @@ class MergeConflictTests(unittest.TestCase):
         labels = store.calls[-1]["add"]
         self.assertIn("sofa:next-risk-audit", labels)
         self.assertIn("sofa:q-pull-request", labels)
+
+    def test_resolution_merge_retries_with_ours_and_never_drops_main_changes(self):
+        # A remaining conflict on a recorded path must be resolved with `-X ours`, which keeps main's
+        # non-conflicting changes in that same file. Replacing the whole file with our version dropped them
+        # (observed: main's lru_cache decorator/forge body vanished while their imports stayed, failing lint).
+        log = {}
+        p = promoter(FakeStore())
+        p.log = lambda event, **kw: log.setdefault("logs", []).append(event)
+        p.git = self.fake_git(log)
+        head = p.merge_main_after_resolution("/wt", ["src/sofa/x.py"])
+        self.assertEqual(head, "OURS0")
+        origin_merges = [a for a in log["git"] if "origin/main" in a]
+        self.assertEqual(len(origin_merges), 2)
+        self.assertIn("-X", origin_merges[1])
+        self.assertIn("ours", origin_merges[1])
+        self.assertTrue(any(a[:2] == ["merge", "--abort"] for a in log["git"]))
+        self.assertFalse(any(a[:2] == ["checkout", "HEAD"] for a in log["git"]))
+
+    def test_resolution_checks_failure_routes_to_implement_without_charging_corrections(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["corrections"] = 1
+        p.model_turn = lambda task, step, context, **kw: (
+            {"outcome": "resolved", "edits": [{"path": "src/sofa/x.py", "old": "ours", "new": "theirs"}]},
+            "run-1")
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.run_checks = lambda tree: {"passed": False, "checks": [
+            {"name": "lint", "passed": False, "diagnostics": ["F401 unused import"]}]}
+        p.cleanup = lambda *a, **kw: self.fail("conflict check failure must not discard the worktree")
+        p.push_branch = lambda *a, **kw: self.fail("failing resolution must not push")
+        self.assertEqual(p.validate(t), "implement")
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(m["impl"]["corrections"], 1)
+        self.assertIn("checks failed after resolving the conflict", m["impl"]["last_correction"])
+        self.assertNotIn("park_reason", m)
+        self.assertIn("implement.merge_conflict_checks_failed", log["logs"])
+        self.assertIn("sofa:q-ready-for-implementation", store.calls[-1]["add"])
 
     def test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only(self):
         # c5: the resolver context carries one base/ours/theirs diff per recorded conflicted path — the
@@ -945,12 +983,10 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
         self.assertEqual(m["impl"]["merge_conflict"]["theirs"], "THEIRS1")
 
-    def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
-        # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
-        # reset to origin/main (reset --hard covers both while the tree exists; a missing tree re-creates
-        # it), the conflict record carries outcome 'rejected' with the rejected head and the hunk names,
-        # and send_to_rework projects implement with priority 0 and corrections+1. Other tasks and main
-        # refs are never touched: nothing is pushed anywhere.
+    def test_unresolvable_conflict_preserves_branch_and_retries_without_correction(self):
+        # An unresolvable turn is integration mechanics, not a bad implementation: the branch is kept (no
+        # reset, no push), no implementation correction is charged, and the same task returns to merge for
+        # the next conflict round with this attempt recorded in history for the next resolver turn.
         store, log = FakeStore(), {}
         p, t, m = self.conflicted(store, log)
         turns = []
@@ -958,7 +994,7 @@ class MergeConflictTests(unittest.TestCase):
         def model_turn(task, step, context, **kw):
             turns.append((step, context))
             return {"outcome": "unresolvable",
-                    "note": "conflicting hunks in src/sofa/x.py cannot be reconciled here"}, "run-2"
+                    "reason": "conflicting hunks in src/sofa/x.py cannot be reconciled here"}, "run-2"
 
         p.model_turn = model_turn
         p.finalize = lambda run, out: None
@@ -967,73 +1003,145 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
         p.close_item = lambda *a, **kw: None
         p.merge_pull_request = lambda *a, **kw: True
-        self.assertEqual(p.validate(t), "implement")
-        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(p.validate(t), "merge")
+        self.assertEqual(m["next_step"], "merge")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(turns[0][0], "merge-conflict")
-        # The resolver is actually offered the new outcome: without it the reject branch is unreachable
-        # dead code and every unresolvable conflict falls back into paid rework cycling.
         self.assertEqual(turns[0][1]["outcomes"], ["resolved", "rework", "unresolvable"])
         self.assertIn("unresolvable", turns[0][1]["contract"])
-        # The two give-up outcomes must be distinguishable from the contract text alone: 'rework' keeps the
-        # change and retries it after corrections, 'unresolvable' abandons it and reschedules from origin/main.
         self.assertIn("kept and retried after corrections", turns[0][1]["contract"])
-        self.assertIn("abandoned", turns[0][1]["contract"])
+        self.assertIn("branch is kept", turns[0][1]["contract"])
+        self.assertIn("never reset", turns[0][1]["contract"])
+        self.assertIn("contents", turns[0][1])
+        self.assertEqual(turns[0][1]["previous_attempts"], [])
         mc = m["impl"]["merge_conflict"]
-        self.assertEqual(mc.get("outcome"), "rejected")
-        self.assertEqual(mc["rejected_head"], "OURS0")                # a dropped key fails here
-        self.assertEqual(mc["paths"], ["src/sofa/x.py"])             # the hunk names stay recorded
-        resets = [a for a in log["git"] if "--hard" in a]
-        self.assertTrue(any("THEIRS0" in a or "origin/main" in a for a in resets),
-                        "worktree and branch must be reset to origin/main")
-        self.assertEqual(m["impl"]["corrections"], 1)                # send_to_rework counted the round
-        self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
-        self.assertEqual(pushed, [])                                 # the rejected head is not pushed
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])
+        self.assertEqual(mc["round"], 1)
+        self.assertNotIn("outcome", mc)
+        self.assertFalse(any("--hard" in a for a in log["git"]))
+        self.assertEqual(m["impl"].get("corrections", 0), 0)        # no implementation correction charged
+        self.assertEqual(pushed, [])                                 # nothing pushed
         self.assertFalse(any("push" in a for a in log["git"]))       # never touches main refs
+        history = m["impl"]["merge_conflict_history"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["outcome"], "unresolvable")
+        self.assertEqual(history[0]["reason"],
+                         "conflicting hunks in src/sofa/x.py cannot be reconciled here")
+        self.assertEqual(history[0]["head"], "OURS0")
+        self.assertEqual(history[0]["theirs"], "THEIRS0")
+        self.assertEqual(history[0]["paths"], ["src/sofa/x.py"])
         # The isolation promise covers the whole flow, not the last call: no other item is ever written.
         self.assertTrue(store.calls)
         self.assertTrue(all(c.get("item") == "sofa-1" for c in store.calls), store.calls)
         args = store.calls[-1]
-        self.assertEqual(args["priority"], 0)                        # urgent rework
-        self.assertIn("sofa:q-ready-for-implementation", args["add"])
-        self.assertIn("sofa:next-implement", args["add"])
+        self.assertIn("sofa:q-pull-request", args["add"])
+        self.assertIn("sofa:next-merge", args["add"])
 
-    def test_the_reject_record_is_persisted_before_the_worktree_reset(self):
-        # c3 ordering: the durable reject record and the rework transition are written BEFORE the destructive
-        # reset. A crash between them must leave a rescheduled task that still names the rejected head, never a
-        # branch already discarded with no durable record of what was discarded.
+    def test_repeated_unresolvable_parks_after_round_two_with_history_but_no_correction(self):
+        # Round 2 sees the prior attempt's reason/head/paths; an identical unresolvable answer repeats the
+        # same failure and escalates immediately to a park with the branch and exact conflict record kept.
         store, log = FakeStore(), {}
         p, t, m = self.conflicted(store, log)
-        trace = []
-        update = store.update
-
-        def recording_update(*a, **kw):
-            trace.append("store")
-            return update(*a, **kw)
-
-        store.update = recording_update
-        fake = p.git
-
-        def recording_git(tree, *a):
-            if "--hard" in [str(x) for x in a]:
-                trace.append("reset")
-            return fake(tree, *a)
-
-        p.git = recording_git
+        seen = []
 
         def model_turn(task, step, context, **kw):
-            return {"outcome": "unresolvable", "note": "cannot reconcile the hunks"}, "run-2"
+            seen.append(context)
+            return {"outcome": "unresolvable", "reason": "same conflicting hunks"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        self.assertEqual(p.validate(t), "merge")
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)
+        self.assertEqual(p.validate(t), "parked")
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("unresolvable merge conflict with main after 2 round(s)", m["park_reason"])
+        self.assertIn("src/sofa/x.py", m["park_reason"])
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[1]["previous_attempts"][0]["reason"], "same conflicting hunks")
+        self.assertEqual(seen[1]["previous_attempts"][0]["paths"], ["src/sofa/x.py"])
+        self.assertEqual(seen[1]["previous_attempts"][0]["head"], "OURS0")
+        self.assertEqual(m["impl"].get("corrections", 0), 0)
+        self.assertEqual(len(m["impl"]["merge_conflict_history"]), 2)
+        self.assertEqual(set(m["impl"]["merge_conflict"]), CONFLICT_RECORD_KEYS)
+        self.assertFalse(any("--hard" in a for a in log["git"]))
+        self.assertFalse(any("push" in a for a in log["git"]))
+
+    def test_resolver_context_carries_real_source_and_previous_attempts(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        ours_text = "line1\nline2 old\nline3 new\nline4\n"
+        theirs_text = "line1\nline2 main\nline3\nline4\n"
+        turns = []
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "diff":
+                return "@@ -1,2 +1,3 @@\n-old\n+new\n"
+            if a[0] == "show":
+                ref = a[1].split(":", 1)[0]
+                return {"OURS0": ours_text, "THEIRS0": theirs_text}.get(ref, "")
+            if a[0] == "rev-parse" and a[-1] == "HEAD":
+                return "OURS0"
+            return "SHA0"
+
+        p.git = git
+        m["impl"]["merge_conflict_history"] = [{
+            "round": 1, "head": "OLDHEAD", "theirs": "THEIRS0", "paths": ["src/sofa/x.py"],
+            "outcome": "rework", "reason": "prior reason",
+            "edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}]}]
+
+        def model_turn(task, step, context, **kw):
+            turns.append(context)
+            return {"outcome": "resolved", "edits": [], "reason": "already ok"}, "run-1"
 
         p.model_turn = model_turn
         p.finalize = lambda run, out: None
         p.run_checks = lambda tree: {"passed": True}
-        p.merge_pull_request = lambda *a, **kw: True
-        p.close_item = lambda *a, **kw: None
-        self.assertEqual(p.validate(t), "implement")
-        self.assertIn("store", trace)                                # the transition was persisted
-        self.assertIn("reset", trace)                                # and the branch was reset
-        self.assertLess(trace.index("store"), trace.index("reset"))  # write-ahead, not reset-first
-        self.assertEqual(m["impl"]["merge_conflict"]["rejected_head"], "OURS0")
+        p.test_inventory = lambda tree: ["tests.sofa.test_x.FreshCase"]
+        p.test_inventory_revision = lambda tree: "OURS0"
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "risk-audit")
+        ctx = turns[0]
+        self.assertIn("contents", ctx)
+        ours_slices = ctx["contents"]["src/sofa/x.py"]["ours"]
+        theirs_slices = ctx["contents"]["src/sofa/x.py"]["theirs"]
+        self.assertEqual(ours_slices[0]["text"], ours_text)
+        self.assertTrue(ours_slices[0]["complete"])
+        self.assertEqual(theirs_slices[0]["text"], theirs_text)
+        self.assertEqual(ctx["previous_attempts"][0]["reason"], "prior reason")
+        self.assertEqual(ctx["previous_attempts"][0]["edits"][0]["path"], "src/sofa/x.py")
+        self.assertIn("whole-method", ctx["contract"])
+        self.assertIn("whole-file", ctx["contract"])
+
+    def test_whole_file_resolution_edit_is_applied(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "src" / "sofa" / "x.py"
+            target.parent.mkdir(parents=True)
+            ours = "one\ntwo\nthree\n"
+            target.write_text(ours, encoding="utf-8")
+            p.apply_resolution(root, ["src/sofa/x.py"], [
+                {"path": "src/sofa/x.py", "old": ours, "new": "merged\n"}])
+            self.assertEqual(target.read_text(encoding="utf-8"), "merged\n")
+            self.assertIn(["add", "--", "src/sofa/x.py"], log["git"])
+
+    def test_large_file_source_is_windowed_around_conflict_hunks(self):
+        text = "".join("line %d\n" % n for n in range(1, 301))
+        whole = Promoter._content_excerpts(text, [(150, 150)], limit=10000)
+        self.assertEqual(len(whole), 1)
+        self.assertTrue(whole[0]["complete"])
+        windowed = Promoter._content_excerpts(text, [(150, 150)], radius=3, limit=1000)
+        self.assertEqual(len(windowed), 1)
+        self.assertFalse(windowed[0]["complete"])
+        self.assertLessEqual(windowed[0]["start"], 147)
+        self.assertGreaterEqual(windowed[0]["end"], 153)
+        self.assertIn("line 150\n", windowed[0]["text"])
+        self.assertIn(windowed[0]["text"], text)
 
     def test_a_plain_rework_outcome_keeps_the_ordinary_rework_route(self):
         # Boundary of the reject path: only outcome 'unresolvable' resets the worktree to origin/main and
@@ -1205,7 +1313,7 @@ class MergeConflictTests(unittest.TestCase):
                 if "fetch" in a:
                     return ""
                 if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                    if conflicting:
+                    if conflicting and not ("-X" in a and "ours" in a):
                         raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
                     state["merged"] = True
                     return "MERGED0"
@@ -1365,74 +1473,32 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual((mc["base"], mc["ours"], mc["theirs"]), ("BASE0", "OURS0", "THEIRS0"))
         self.assertEqual(mc["round"], 2)
 
-    def test_an_unresolvable_resolution_rejects_and_resets_without_pushing(self):
-        # The resolver's 'unresolvable' outcome is the change's own destructive route: the rejected record
-        # (outcome + rejected_head + paths + round) is written before the rework transition, the task returns
-        # to implement with the named reason, the tree is reset --hard onto the main tip that was tried, and
-        # nothing is pushed - no other task branch and no main ref moves.
+    def test_unresolvable_resolution_does_not_call_rework_or_reset(self):
+        # The unresolvable path is separate from implementation correction budget: it never calls the rework
+        # transition, never resets or discards the branch, and never pushes anything.
         store, log = FakeStore(), {}
         p, t, m = self.conflicted(store, log)
         turns = []
 
         def model_turn(task, step, context, **kw):
             turns.append((step, context))
-            return {"outcome": "unresolvable", "note": "hunks disagree on the API shape"}, "run-1"
+            return {"outcome": "unresolvable", "reason": "hunks disagree on the API shape"}, "run-1"
 
         p.model_turn = model_turn
         p.finalize = lambda run, out: None
-        self.assertEqual(p.validate(t), "implement")
-        self.assertEqual(len(turns), 1)                                  # exactly one resolver turn
+        p.send_to_rework = lambda *a, **kw: self.fail("unresolvable conflict must not spend implementation rework")
+        self.assertEqual(p.validate(t), "merge")
+        self.assertEqual(len(turns), 1)
         self.assertEqual(turns[0][1]["outcomes"], ["resolved", "rework", "unresolvable"])
         self.assertIn("unresolvable", turns[0][1]["contract"])
-        mc = m["impl"]["merge_conflict"]
-        self.assertEqual(mc["outcome"], "rejected")
-        self.assertEqual(mc["rejected_head"], "OURS0")                 # the head the record named
-        self.assertEqual(mc["paths"], ["src/sofa/x.py"])
-        self.assertEqual(mc["round"], 1)                                # preserved, not incremented
-        self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
-        self.assertIn("hunks disagree", m["impl"]["last_correction"])
-        self.assertIn("implement.merge_conflict_rejected", log["logs"])
-        self.assertEqual([a for a in log["git"] if a[:2] == ["reset", "--hard"]],
-                         [["reset", "--hard", "THEIRS0"]])              # the main tip tried, never a stray ref
-        self.assertFalse([a for a in log["git"] if "push" in a])        # nothing pushed: main never moves
-
-    def test_an_unresolvable_resolution_that_parks_skips_the_reset(self):
-        # When the rework transition parks the task its worktree is already gone, so the reset must be skipped;
-        # the durable rejected record is still written, which is what a resumed run reads.
-        store, log = FakeStore(), {}
-        p, t, m = self.conflicted(store, log)
-        p.model_turn = lambda *a, **kw: ({"outcome": "unresolvable", "note": "cannot reconcile"}, "run-1")
-        p.finalize = lambda run, out: None
-        p.send_to_rework = lambda *a, **kw: "parked"
-        self.assertEqual(p.validate(t), "parked")
-        self.assertEqual(m["impl"]["merge_conflict"]["outcome"], "rejected")
-        self.assertEqual(m["impl"]["merge_conflict"]["rejected_head"], "OURS0")
-        self.assertFalse([a for a in log["git"] if a and a[0] == "reset"])
-
-    def test_an_unresolvable_resolution_with_a_refused_reset_still_returns_to_implement(self):
-        # The last failure path of the destructive route: the reset --hard onto the main tip is itself refused
-        # (locked worktree, dirty checkout). The refusal is logged, the turn still returns 'implement', and the
-        # durable rejected record with rejected_head is what a resumed run reads.
-        store, log = FakeStore(), {}
-        p, t, m = self.conflicted(store, log)
-        p.model_turn = lambda *a, **kw: ({"outcome": "unresolvable", "note": "cannot reconcile"}, "run-1")
-        p.finalize = lambda run, out: None
-        fake = p.git
-
-        def git(tree, *args):
-            a = [str(x) for x in args]
-            if a[:2] == ["reset", "--hard"]:
-                log.setdefault("git", []).append(a)
-                raise Refused("reset --hard refused: worktree locked")
-            return fake(tree, *a)
-
-        p.git = git
-        self.assertEqual(p.validate(t), "implement")           # re-entry is driven by the durable record
-        self.assertIn("implement.merge_conflict_reset_failed", log["logs"])
-        mc = m["impl"]["merge_conflict"]
-        self.assertEqual(mc["outcome"], "rejected")
-        self.assertEqual(mc["rejected_head"], "OURS0")
-        self.assertFalse([a for a in log["git"] if "push" in a])   # still nothing pushed
+        self.assertNotIn("run", m["impl"].get("merge_conflict", {}))
+        self.assertEqual(set(m["impl"]["merge_conflict"]), CONFLICT_RECORD_KEYS)
+        self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
+        self.assertEqual(m["impl"]["merge_conflict_history"][0]["reason"], "hunks disagree on the API shape")
+        self.assertEqual(m["impl"].get("corrections", 0), 0)
+        self.assertFalse([a for a in log["git"] if a[:2] == ["reset", "--hard"]])
+        self.assertFalse([a for a in log["git"] if "push" in a])
 
     def test_a_clean_trial_merge_on_a_forge_refusal_keeps_the_rework_route(self):
         # The probe's tri-state on the refusal route: [] means the scratch merge of origin/main ran and was
@@ -1748,14 +1814,19 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertNotIn("abandoned", pr, "a refused close must not store the marker")
-        self.assertEqual(len(calls), 1)
+        # The mandated abandon order posts the park-reason comment before the close, so one fully
+        # refusing abandon reaches the forge twice: the swallowed comment, then the close refusal.
+        self.assertEqual(len(calls), 2)
+        refused_calls = len(calls)
         with patch.object(forge_module, "local_json", side_effect=record):
             w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
-        # forge.close makes two local_json round-trips (state, then reason comment), so one close is not one
-        # call: count only calls that target the pull request after the refused attempt.
-        self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
-                        "the retry reached the forge again")
+        # Only calls after the refused attempt belong to the retry; slicing from index 1 included the refused
+        # attempt's own close PATCH and could never fail. A retry that stops reaching the forge is red here.
+        retry = calls[refused_calls:]
+        self.assertTrue(any("/pulls/9" in str(c[0]) and len(c) > 2 and c[2] == {"state": "closed"}
+                            for c in retry),
+                        "the retry closes the pull request on the forge")
 
     def test_resume_reopens_once_and_clears_the_marker(self):
         import sofa.forge as forge_module
@@ -1833,6 +1904,94 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.resume_pull_request(m)
         self.assertTrue(pr.get("abandoned"), "a refused reopen must keep the marker")
+
+    def test_a_refused_park_comment_does_not_block_the_close(self):
+        # The park comment is best effort: a refused comment POST never blocks the authoritative
+        # close, so an abandoned pull request is closed even when the forge refuses the reason.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, failed = [], []
+
+        def comment_refuses_close_lands(*args, **kwargs):
+            urls.append(str(args[0]))
+            if "/comments" in urls[-1]:
+                raise HTTPError("u", 403, "forbidden", {}, io.BytesIO(b"no"))
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_refuses_close_lands):
+            try:
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            except Exception as exc:                       # a wrong change lets the refusal escape
+                failed.append(exc)
+        self.assertEqual(failed, [], "a refused park comment must not escape abandon_pull_request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the authoritative close still ran after the refused comment")
+        self.assertTrue(pr.get("abandoned"), "a refused comment never blocks the close")
+        self.assertNotIn("park_comment", pr, "a refused comment records no posted body")
+
+    def test_a_retried_abandon_does_not_stack_a_second_identical_comment(self):
+        # Within one metadata tree a retried abandon (marker absent because the close was refused)
+        # must not post the same park-reason comment again: the posted body is remembered on the
+        # pull-request record, so a retry during an outage stacks no duplicate on the forge.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        comments = []
+
+        def comment_lands_close_refuses(*args, **kwargs):
+            if "/comments" in str(args[0]):
+                comments.append(args[2]["body"])
+                return {}, None
+            raise Refused("forge refused the close")
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_lands_close_refuses):
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(comments), 1)
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertEqual(len(comments), 1,
+                         "a retried abandon must not stack a second identical park-reason comment")
+
+    def test_the_park_reason_reaches_the_forge_escaped_not_rendered(self):
+        # The park comment carries the close path's c14 reason-rendering contract: markup in the
+        # reason is shown literally on the forge, never rendered. Abandon no longer delegates to
+        # forge.close, so this case pins the escape on the park path itself.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, bodies = [], []
+
+        def record(*args, **kwargs):
+            urls.append(str(args[0]))
+            if len(args) > 2 and isinstance(args[2], dict) and "body" in args[2]:
+                bodies.append(args[2]["body"])
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr},
+             "park_reason": "cannot park: <note> and *emphasis*\n# heading\n- item\n+ item"}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertTrue(any("/issues/9/comments" in u for u in urls),
+                        "the park reason is commented on the pull request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the close PATCH follows the comment")
+        self.assertEqual([b for b in bodies if "<note>" in b], [],
+                         "a raw reason renders as markup on the forge")
+        # The block-structure characters are covered too: a line opening with '#' or '-'/'+' renders as a
+        # heading or a list item unless the marker itself is escaped, so the escape class must carry them.
+        self.assertEqual([b for b in bodies if "\n# heading" in b or "\n- item" in b or "\n+ item" in b], [],
+                         "an unescaped block marker renders structure instead of the reason text")
+        self.assertTrue(any("\\<note\\>" in b and "\\*emphasis\\*" in b for b in bodies),
+                        "the reason is posted with escaped, literal markup")
+        self.assertTrue(any("\\# heading" in b and "\\- item" in b and "\\+ item" in b for b in bodies),
+                        "line-initial heading and list markers are escaped to their literal characters")
 
 
 class FollowupRevisionAnchorTests(unittest.TestCase):
@@ -3186,6 +3345,114 @@ class StricterOutcomeTests(unittest.TestCase):
         self.assertEqual(w.stricter("accept", "rework"), "rework")
         self.assertEqual(w.stricter("polish", "accept"), "polish")
         self.assertEqual(w.stricter("polish", "polish"), "polish")
+
+
+class ParkAbandonTests(unittest.TestCase):
+    """Done criteria c4/c5: the shared park points abandon the task's open pull request
+    with the park reason before the store update, and never touch the forge when nothing
+    was opened. Written from the documented contract, red until implement lands."""
+
+    @staticmethod
+    def with_forge(store):
+        p = promoter(store)
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        return p
+
+    def test_parking_closes_the_open_pull_request_and_comments_the_reason(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        reason = "review needs a human decision"
+        events = []
+
+        class ParkStore(FakeStore):
+            def __init__(self, tag):
+                super().__init__()
+                self.tag = tag
+
+            def update(self, *args, **kwargs):
+                events.append(("store", self.tag))
+                return super().update(*args, **kwargs)
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0], args[2] if len(args) > 2 else None))
+            return {}, None
+
+        p = self.with_forge(ParkStore("promoter"))
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = reason
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"},
+                     "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}}
+        # The worker path's fixture is built before w, so each side reads in the order it is used.
+        task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                "metadata": {"sofa": {"next_step": "implement", "park_reason": reason,
+                                      "impl": {"pr_reconcile": {"head": "OLD1"},
+                                               "pull_request": {"number": 8, "opened": True}}}}}
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        w.store = ParkStore("worker")
+        w.log = lambda *a, **k: None
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        comment = next((e for e in events if e[0] == "forge" and str(e[1]).endswith("/issues/9/comments")
+                        and isinstance(e[2], dict) and reason in str(e[2].get("body"))), None)
+        close = next((e for e in events if e[0] == "forge" and "/pulls/9" in str(e[1])
+                      and isinstance(e[2], dict) and e[2] == {"state": "closed"}), None)
+        self.assertIsNotNone(comment, "the park must comment the park_reason on the pull request")
+        self.assertIsNotNone(close, "the park must close the pull request with state=closed")
+        self.assertLess(events.index(comment), events.index(close),
+                        "the reason comment goes first, then the close PATCH")
+        self.assertTrue(m["impl"]["pull_request"].get("abandoned"),
+                        "the park must record impl.pull_request.abandoned")
+        self.assertTrue(task["metadata"]["sofa"]["impl"]["pull_request"].get("abandoned"),
+                        "the worker park records the same abandoned marker")
+        self.assertNotIn("pr_reconcile", m["impl"],
+                         "a parked task drops the seeded pr_reconcile marker")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park drops the seeded pr_reconcile marker too")
+        for number, tag in ((9, "promoter"), (8, "worker")):
+            pr_forges = [i for i, e in enumerate(events)
+                         if e[0] == "forge" and ("/pulls/%d" % number in str(e[1])
+                                                 or "/issues/%d" % number in str(e[1]))]
+            self.assertTrue(pr_forges, "park with pull request #%d must reach the forge" % number)
+            self.assertLess(max(pr_forges), events.index(("store", tag)),
+                            "pull request #%d is abandoned before the %s store update" % (number, tag))
+
+    def test_park_without_a_pull_request_is_a_noop(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        events = []
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0]))
+            return {}, None
+
+        store = FakeStore()
+        p = self.with_forge(store)
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = "planning parked"
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                    "metadata": {"sofa": {"next_step": "implement", "park_reason": "planning parked",
+                                          "impl": {"pr_reconcile": {"head": "OLD1"}}}}}
+            w = Worker.__new__(Worker)
+            w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+            w.forge_token = lambda: "t"
+            w.store = FakeStore()
+            w.log = lambda *a, **k: None
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        self.assertEqual(events, [], "a park without an opened pull request must make no forge call")
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+        self.assertNotIn("pr_reconcile", m["impl"], "the seeded reconcile marker is removed on the park")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park removes the seeded reconcile marker too")
 
 
 class RefreshMainTests(unittest.TestCase):
