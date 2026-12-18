@@ -64,7 +64,8 @@ def _suppressions_in(text):
         for line in lines:
             stripped = line.strip()
             for key in keys:
-                if stripped.startswith(key + "="):
+                lhs, sep, _ = stripped.partition("=")
+                if sep and lhs.strip() == key:
                     hits.append((header, key))
     return hits
 
