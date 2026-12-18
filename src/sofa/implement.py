@@ -2432,6 +2432,9 @@ class Worker:
             m["next_step"] = "parked"
             add = {"sofa:q-failed-work"}
             self.abandon_pull_request(task, m)
+        elif nxt == "human-gate":
+            m["next_step"] = "human-gate"
+            add = {"sofa:waiting"}
         elif nxt == OUT_QUEUE:
             if m.get("impl", {}).get("polish"):
                 # A polish rework fixes minor findings and merges without another review.
