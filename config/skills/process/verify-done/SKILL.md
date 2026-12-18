@@ -19,7 +19,10 @@ stop with a configuration error if the block is missing.
 
 1. Take the change from the workspace itself: diff it against the task's base
    and record the files, the functions, and the size of the change. The
-   implementer's summary is a claim to check against the workspace.
+   implementer's summary is a claim to check against the workspace. Line
+   numbers and ranges in criteria, metadata and prior findings are hints only;
+   locate code by path, symbol or quoted content, and judge the current diff
+   rather than rejecting a claim because a cited line moved.
 
 2. Check the sensors before the change, because a change that moved a sensor
    is not a change. Compare the protected set - the tests that encode the

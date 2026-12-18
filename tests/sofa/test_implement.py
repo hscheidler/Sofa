@@ -2238,7 +2238,7 @@ class NoopValidationTests(unittest.TestCase):
                 {"done_criteria": [{"id": "C1"}]},
                 self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "y = 2"}]),
                 tree)
-        self.assertIn("does not match", problem)
+        self.assertIn("does not match head content", problem)
 
     def test_apply_step_refuses_a_noop_entry_the_head_cannot_confirm(self):
         # The tree-backed check is load-bearing only if the Worker hands the tree in: the other noop cases call
@@ -2248,7 +2248,6 @@ class NoopValidationTests(unittest.TestCase):
         m = t["metadata"]["sofa"]
         for label, entry in (
                 ("missing file", {"id": "C1", "path": "src/missing.py", "line": 1, "excerpt": "x"}),
-                ("no head line", {"id": "C1", "path": "src/x.py", "line": 9, "excerpt": "x = 1"}),
                 ("excerpt not at head", {"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "z = 9"})):
             with self.subTest(label=label):
                 m.pop("impl", None)
@@ -2300,7 +2299,7 @@ class NoopValidationTests(unittest.TestCase):
     def test_rejects_a_noop_entry_missing_a_required_field(self):
         base = {"id": "C1", "path": "src/sofa/implement.py", "line": 10, "excerpt": "def validate"}
         cases = []
-        for key in ("id", "path", "line", "excerpt"):
+        for key in ("id", "path", "excerpt"):
             entry = dict(base)
             entry.pop(key)
             cases.append((key + " missing", entry))
@@ -2312,6 +2311,19 @@ class NoopValidationTests(unittest.TestCase):
             with self.subTest(label=label):
                 with self.assertRaises(ValueError):
                     validate_model_output("implement", self._out(noop=[entry]), self._task(), {})
+
+    def test_accepts_noop_by_content_when_line_is_missing_or_stale(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("first\nsecond x = 1\nthird\n", encoding="utf-8")
+            for entry in ({"id": "C1", "path": "src/x.py", "excerpt": "x = 1"},
+                          {"id": "C1", "path": "src/x.py", "line": 99, "excerpt": "x = 1"}):
+                with self.subTest(entry=entry):
+                    problem = implement_acknowledgement_problem(
+                        {"done_criteria": [{"id": "C1"}]}, self._out(noop=[entry]), tree)
+                    self.assertIsNone(problem)
 
     def test_rejects_an_unknown_criterion_id(self):
         out = self._out(noop=[{"id": "C9", "path": "src/sofa/implement.py", "line": 1, "excerpt": "x"}])

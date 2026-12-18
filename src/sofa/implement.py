@@ -701,13 +701,13 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
     noop = out.get("noop")
     if not isinstance(noop, list) or not noop:
         return ("implement returned a noop block that is not a nonempty array; name each linked "
-                "criterion with id, path, line and excerpt")
+                "criterion with id, path and excerpt")
     defined = {str(c.get("id")) for c in m.get("done_criteria") or []
                if isinstance(c, dict) and c.get("id") is not None}
     seen = set()
     for entry in noop:
         if not isinstance(entry, dict):
-            return "each noop entry must be an object with id, path, line and excerpt"
+            return "each noop entry must be an object with id, path and excerpt"
         ident = entry.get("id")
         path = entry.get("path")
         line = entry.get("line")
@@ -719,8 +719,8 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
             return "noop names an unknown done criterion: " + ident
         if not isinstance(path, str) or not path.strip():
             return "each noop entry needs a nonempty path"
-        if type(line) is not int or line < 1:
-            return "each noop entry needs a positive integer line"
+        if line is not None and (type(line) is not int or line < 1):
+            return "each noop entry's optional line hint must be a positive integer"
         if not isinstance(excerpt, str) or not excerpt.strip():
             return "each noop entry needs nonempty excerpt evidence"
         path = path.strip()
@@ -741,11 +741,9 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
                 content = fp.read_text(encoding="utf-8")
             except _READ_ERRORS:
                 return "noop entry cites an unreadable file: " + path
-            lines = content.splitlines()
-            if line > len(lines):
-                return "noop entry cites no head line: %s:%d" % (path, line)
-            if excerpt.strip() not in lines[line - 1]:
-                return "noop entry excerpt does not match head line %s:%d" % (path, line)
+            # Locate by content: parallel changes move line numbers, so line is only a hint.
+            if excerpt.strip() not in content:
+                return "noop entry excerpt does not match head content: " + path
         seen.add(ident)
     missing = sorted(defined - seen)
     if missing:
@@ -774,7 +772,7 @@ def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
     rows = out.get("criteria")
     if not isinstance(rows, list) or not rows:
         return ("implement returned no edits and no noop block; either return edits or a nonempty noop "
-                "list naming each linked criterion id with its path, line and excerpt at head")
+                "list naming each linked criterion id with its path and an excerpt from head")
     ids, texts = set(), []
     for row in rows:
         if not isinstance(row, dict):
@@ -1086,10 +1084,12 @@ class Worker:
         if step == "implement":
             bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
                                  "return edits as [] (or omit edits) with a criteria array where each row names the "
-                                 "criterion id and cites the existing file and lines as evidence, or a noop block "
-                                 "naming each done criterion at its head line; the runner validates the citations "
-                                 "and check-build, verify-done and review still run. Do not invent edits just to "
-                                 "fill a required field.")
+                                 "criterion id and cites an existing path plus a symbol, content excerpt or line "
+                                 "hint as evidence, or a noop block naming each done criterion with id, path and a "
+                                 "verbatim excerpt from head (line is an optional hint); the runner verifies the "
+                                 "evidence content and check-build, verify-done and review still run. Do not invent "
+                                 "edits just to fill a required field, and do not reject or spend time re-deriving "
+                                 "a cited line that moved: the current source/diff is authoritative.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
                                  "evidence the exact change that would make it pass. Use unverifiable only "

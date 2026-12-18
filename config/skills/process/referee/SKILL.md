@@ -7,7 +7,9 @@ description: Adjudicate a blocked implementation by diagnosing why a correction 
 
 You are an independent referee for one task that the normal implement loop cannot continue without a decision.
 The runner supplies the task, its criteria, touchpoints, recent diff, last failure or review findings, guard
-proofs, verification record, checks, and the exact referee request.
+proofs, verification record, checks, and the exact referee request. The supplied diff and current sources are
+authoritative; line numbers in metadata, criteria and prior findings are hints only and may have moved. Locate
+code by path, symbol or quoted content, and judge whether the task's own evidence still fails.
 
 1. Read the referee request and the recorded failure. Identify the concrete root cause of the loop rather than
    restating the last error message. Examples: a missing declared touchpoint, an existing protected test that

@@ -16,6 +16,16 @@ criteria and effects, and the project's configured build and test commands.
 Protect against those; if the block is missing, stop and report a
 configuration error.
 
+Inputs: the current workspace sources and the supplied diff are authoritative.
+Line numbers or ranges in task metadata, criteria, descriptions and prior
+findings are hints only because other tasks change the same files; locate code
+by symbol or quoted content and do not re-derive moved lines. You may add test
+files and new cases inside existing test files. Editing an existing test file
+(including adding a new case to it) is an existing-test edit, so if that path
+is not already one of the task's touchpoints declare it in the reply's
+`scope_expansion` array (`[{path, reason}]`) and explain why; new test files
+need no declaration.
+
 1. Read what must hold after the change: the plan's touchpoints by name, the
    design's promised boundaries (behaviour that stays unchanged, API that
    stays compatible), the done criteria and their checks from `define-done`,

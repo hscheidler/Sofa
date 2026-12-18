@@ -51,9 +51,11 @@ DELIVERY_CONTRACTS = {
                      "weaken or delete an assertion. " + EDIT,
     "implement": "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
                  "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
-                 "file:line evidence that head already satisfies the linked criteria; do not invent edits "
-                 "to fill the response. Declare any needed path outside the permitted files in "
-                 "scope_expansion: an array of {path, reason} objects. " + EDIT,
+                 "head evidence (path plus symbol or content excerpt, or file:line as a hint) that head "
+                 "already satisfies the linked criteria; do not invent edits to fill the response. Declare "
+                 "any needed path outside the permitted files in scope_expansion: an array of {path, reason} "
+                 "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
+                 + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
                "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
@@ -239,9 +241,10 @@ def acknowledgement(output, defined, line_count):
     """Validate the acknowledgement that licenses an empty implement reply.
 
     An empty edit list claims head already satisfies every linked criterion, and the claim is only as
-    good as the citation behind it: one entry per criterion, each naming a ``file:line`` that
-    ``line_count`` resolves in head. A missing, extra or unresolvable citation refuses here, so an
-    unverified no-op cannot travel to the checks as though work had landed.
+    good as the citation behind it: one entry per criterion, each naming an existing path in head,
+    optionally with a ``:line`` hint. Parallel changes move line numbers, so the line hint is never
+    required to be in range; the path must resolve. A missing, extra or unresolvable citation refuses
+    here, so an unverified no-op cannot travel to the checks as though work had landed.
     """
     rows = seq(output.get("acknowledgement") or [], "per-criterion acknowledgement", empty=True)
     need(len(rows) == len(defined) and {r.get("id") for r in rows} == set(defined),
@@ -249,10 +252,10 @@ def acknowledgement(output, defined, line_count):
     cited: dict[str, str] = {}
     for r in rows:
         where = text(r.get("evidence"), "acknowledgement evidence").strip()
-        match = re.fullmatch(r"(.+):(\d+)", where)
-        need(match is not None, "acknowledgement must cite file:line: " + where)
-        need(1 <= int(match.group(2)) <= (line_count(match.group(1)) or 0),
-             "acknowledgement cites no line in head: " + where)
+        match = re.fullmatch(r"(.+?)(?::(\d+))?", where)
+        path = match.group(1) if match else ""
+        need(bool(path) and (line_count(path) or 0) > 0,
+             "acknowledgement cites no existing file in head: " + where)
         cited[r["id"]] = where
     return cited
 
