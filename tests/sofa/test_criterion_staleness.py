@@ -164,5 +164,68 @@ class SkippedCase(unittest.TestCase):
         self.assertEqual(result["notes"], [])
 
 
+class ReuseContractCase(unittest.TestCase):
+    """Design boundary: staleness sits beside resolve and reuses the helpers."""
+
+    def test_staleness_reuses_the_scanner_helpers(self):
+        import sofa.citations as citations_module
+
+        for helper in (
+            "_tokens",
+            "_is_citation",
+            "_is_safe",
+            "_RANGE_RE",
+            "_check_range",
+            "_read_text",
+        ):
+            self.assertTrue(hasattr(citations_module, helper), helper)
+        self.assertTrue(callable(citations_module.staleness))
+
+
+class ScannerReuseCase(unittest.TestCase):
+    """The reuse promise is call-level: helpers are called, not copied."""
+
+    def test_staleness_section_references_the_scanner_helpers(self):
+        import inspect
+
+        import sofa.citations as citations_module
+
+        source = inspect.getsource(citations_module.staleness)
+        source += inspect.getsource(citations_module._staleness_tokens)
+        source += inspect.getsource(citations_module._inspect)
+        source += inspect.getsource(citations_module._range_note)
+        source += inspect.getsource(citations_module._literal_note)
+        source += inspect.getsource(citations_module._count_note)
+        needles = (
+            "_tokens(",
+            "_is_citation(",
+            "_is_safe(",
+            "_RANGE_RE",
+            "_read_text(",
+        )
+        for needle in needles:
+            self.assertIn(needle, source, needle)
+
+
+class CapCase(unittest.TestCase):
+    """Design boundary: cited paths cap at CITATION_MAX and 200KB per file."""
+
+    def test_paths_past_the_cap_and_oversized_files_skip_not_checked(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations.CITATION_MAX", 1):
+            result = staleness(
+                tree, [_criterion("c40a", "mod.py:1 and absent.py:1 own the value")]
+            )
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("citation cap reached", reasons["absent.py"])
+        with mock.patch("sofa.citations._CITATION_MAX_BYTES", 4):
+            over = staleness(tree, [_criterion("c40b", "mod.py:1 owns the value")])
+        over_reasons = {entry["path"]: entry["reason"] for entry in over["skipped"]}
+        self.assertIn("over size cap", over_reasons["mod.py"])
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(over["notes"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
