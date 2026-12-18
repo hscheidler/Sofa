@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-55680c43020c501544c7089178260c5f",
-  "rev": 14,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "058dca84fa1d78a7e2de68c7",
-    "expires": 1797556355.8945117
+    "token": "6a56145fc17bcc70df25e432",
+    "expires": 1797561223.3474958
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-55680c43020c501544c7089178260c5f",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-18T00:12:35Z",
+  "updated": "2026-12-18T01:34:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -98,7 +98,7 @@
         "tests/sofa/test_process_readme_planning_order_guard.py:1-40",
         "README.md:1-302"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "369f908654554db9ab9a1a5494816d4c",
       "approval_required": false,
       "impl": {
@@ -2366,58 +2366,115 @@
           {
             "criterion": "C1",
             "path": "tests/sofa/test_readme_root_content_guard.py",
-            "case": "RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order",
-            "wrong_change": "A visitor heading renamed, dropped or reordered: README.md no longer opens What this project does \u2192 Why it is useful \u2192 Getting started \u2192 Contributing \u2192 Support as ## headings",
-            "evidence": "README.md:6,19,35,62,81 pin five ## headings in order. Guard absent at base (citation gap) \u2192 C1 red; green at head 25f26dae. Asserts documented criterion, not current output."
+            "case": "tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order",
+            "wrong_change": "README.md drops, renames or reorders a leading visitor heading: What this project does, Why it is useful, Getting started, Contributing, Support no longer appear in that order as markdown headings before operator content",
+            "evidence": "Case added by the supplied diff; registered in head inventory, suite green 2057/2057. Module-qualified name so the runner resolves the path (prior attempt used an unqualified name, path resolved null). Sibling registered case RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block pins the five operator headings below the visitor block.",
+            "mutation": {
+              "path": "README.md",
+              "old": "## What this project does",
+              "new": "## What Sofa does"
+            }
           },
           {
-            "criterion": "C1",
-            "path": "tests/sofa/test_readme_root_content_guard.py",
-            "case": "RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block",
-            "wrong_change": "README.md reordered so an operator section (Use it in Chufu / Where files live / Pool models for initial classification / Daily free budgets / Install from source) is promoted above the visitor topics, or an operator heading deleted",
-            "evidence": "README.md:102 first operator heading ## Use it in Chufu sits below README.md:81 last visitor heading ## Support. Guard asserts ordering contract plus operator-heading presence, so deletion fails too. Head suite green (2055/2055)."
+            "criterion": "C2",
+            "path": "tests/sofa/test_readme_visitor_guards.py",
+            "case": "tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme",
+            "wrong_change": "An operator section (Use it in Chufu, Where files live, Pool models, Daily free budgets, Install from source) is promoted above the five visitor topics, or a visitor topic is demoted from a markdown heading, so README.md no longer leads with visitor content",
+            "evidence": "Registered case already in the inventory; referenced, not duplicated (duplicate acceptance tests forbidden). Green in head suite 2057/2057. Mutation demotes the first visitor heading to prose so the VISITOR regex misses it and the topics assertEqual fails.",
+            "mutation": {
+              "path": "README.md",
+              "old": "## What this project does",
+              "new": "What this project does"
+            }
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_process_readme_planning_order_guard.py",
+            "case": "tests.sofa.test_process_readme_planning_order_guard.ProcessReadmePlanningOrderGuard.test_the_planning_order_section_names_the_key_and_read_path_after_the_concurrency_paragraph",
+            "wrong_change": "The scheduling.planning_order section is removed from config/process/README.md, its key renamed, the concurrency or layering paragraph it anchors to deleted, or the guard retargeted at the root README instead of config/process/README.md",
+            "evidence": "All five ProcessReadmePlanningOrderGuard cases registered and green before and after; module subject is config/process/README.md, not the root README. Mutation renames the key so the leading assertIn fails.",
+            "mutation": {
+              "path": "config/process/README.md",
+              "old": "scheduling.planning_order",
+              "new": "scheduling.planning"
+            }
+          },
+          {
+            "criterion": "C6",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "A check command narrows the full unfiltered suite: the unit discover pattern 'test_*.py' is replaced by a filtered subset or a command is dropped, hiding C1's red-to-green behind a filtered run",
+            "evidence": "Registered and green at head; pins lint, types and the full unfiltered discover command together in project_checks.sofa. Behavioral backstop registered: tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass rejects a filtered or empty suite at the checked-output layer. No exact mutation copied: config/process/process.sofa.yaml was not supplied to this step, fast path omitted, runner proves differentially."
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "A new ruff or mypy diagnostic no longer fails the gate: the pinned select E4/E9/F is narrowed, an ignore or shadow config appears, or the mypy files list shrinks",
+            "evidence": "Registered and green at head (ruff exit 0, mypy exit 0). Pin backstops registered: TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors and tests.sofa.test_gate_scope_guard.FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap fail loudly on narrowing; mypy half covered by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check. Mutation fast path introduces an F401 unused import so the pinned ruff check exits non-zero and this case fails, proving the gate leg is wired.",
+            "mutation": {
+              "path": "tests/sofa/test_readme_visitor_guards.py",
+              "old": "import re\nimport unittest",
+              "new": "import re\nimport os\nimport unittest"
+            }
           }
         ],
         "acknowledgement": {
           "criteria": [
             {
               "id": "C1",
-              "verdict": "satisfied",
-              "evidence": "tests/sofa/test_readme_root_content_guard.py:1-79 exists at head; class RootReadmeVisitorContent at tests/sofa/test_readme_root_content_guard.py:53; five visitor headings at tests/sofa/test_readme_root_content_guard.py:19-25; operator headings at tests/sofa/test_readme_root_content_guard.py:27-33; ordering assertion tests/sofa/test_readme_root_content_guard.py:54-64; below-block assertion tests/sofa/test_readme_root_content_guard.py:65-76"
+              "evidence": "tests/sofa/test_readme_root_content_guard.py exists at head with class RootReadmeVisitorContent; contains \"def test_the_five_visitor_headings_are_present_and_in_order\" and \"def test_every_operator_heading_stays_below_the_visitor_block\". The stated check PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v targets this module."
             },
             {
               "id": "C2",
-              "verdict": "satisfied",
-              "evidence": "README.md:6 '## What this project does'; README.md:19 '## Why it is useful'; README.md:33 '## Getting started'; later '## Contributing' and '## Support'; operator headings '## Use it in Chufu', '## Where files live', '### Pool models for initial classification', '### Daily free budgets', '## Install from source' below them; pinned by tests/sofa/test_readme_root_content_guard.py:54-76"
+              "evidence": "README.md heading order read from sources: \"## What this project does\", \"## Why it is useful\", \"## Getting started\", \"## Contributing\", \"## Support\", then \"## Use it in Chufu\", \"## Where files live\", \"### Pool models for initial classification\", \"### Daily free budgets\", \"## Install from source\"."
             },
             {
               "id": "C5",
-              "verdict": "unchanged",
-              "evidence": "config/process/README.md not edited; tests/sofa/test_process_readme_planning_order_guard.py:1-79 not touched"
+              "evidence": "tests/sofa/test_process_readme_planning_order_guard.py line: README = Path(__file__).resolve().parents[2] / \"config\" / \"process\" / \"README.md\" \u2014 guards config/process/README.md, untouched by this change."
             },
             {
               "id": "C6",
-              "verdict": "unchanged",
-              "evidence": "no source or test edits this step; suite composition unchanged; only module tests/sofa/test_readme_root_content_guard.py already present at head"
+              "evidence": "pyproject.toml unchanged; new module adds two collected cases and alters no existing case; [tool.ruff] select = [\"E4\", \"E9\", \"F\"] and [tool.mypy] files list untouched."
             },
             {
               "id": "C7",
-              "verdict": "unchanged",
-              "evidence": "pyproject.toml:1-52 untouched; no lint or type surface changed"
+              "evidence": "tests/sofa/test_readme_root_content_guard.py imports only unittest and pathlib.Path (both used) and uses builtin-generic annotation under target-version = \"py310\"; tests/ is outside mypy files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]."
             }
           ]
         },
         "guard_proofs": [
           {
             "criterion": "C1",
-            "case": "RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order",
+            "case": "tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order",
             "path": null,
             "proof": "fail",
             "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
           },
           {
-            "criterion": "C1",
-            "case": "RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block",
+            "criterion": "C2",
+            "case": "tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_process_readme_planning_order_guard.ProcessReadmePlanningOrderGuard.test_the_planning_order_section_names_the_key_and_read_path_after_the_concurrency_paragraph",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "C6",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          },
+          {
+            "criterion": "C7",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "path": null,
             "proof": "fail",
             "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
@@ -2425,9 +2482,9 @@
         ],
         "guard_rejections": [],
         "guard_repair_seen": [
-          "fead0ed267a6a3d85f824500e2d190c338b1f21aec8ba0953ab068290342d8ef"
-        ],
-        "last_correction": "guard proof failed: C1 (RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s) | criterion C2 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof | criterion C7 has no executed guard proof"
+          "fead0ed267a6a3d85f824500e2d190c338b1f21aec8ba0953ab068290342d8ef",
+          "66ba357474e133a71e5a2ca425e9d178e876c931884dc5f92eca0dfa34a35531"
+        ]
       }
     }
   },
