@@ -2002,10 +2002,18 @@ class ResumeOnEntryTests(unittest.TestCase):
     """
 
     @staticmethod
-    def forger(calls, refuse=False):
-        """A forged adapter that records (url, payload) per call and can refuse the reopen."""
+    def forger(calls, comments=None, refuse=False):
+        """A forged adapter that records (url, payload) per call and can refuse the reopen.
+
+        A comment POST is also appended to `comments` when one is supplied, so the "reason comment survives
+        the reopen" assertion reads what the forge actually received instead of a literal nothing touches: a
+        reopen that re-posted or edited the park comment would grow that list and fail the case.
+        """
         def call(*args, **kwargs):
             calls.append((str(args[0]), args[2] if len(args) > 2 else None))
+            if comments is not None and "/comments" in str(args[0]) and len(args) > 2 \
+                    and isinstance(args[2], dict) and "body" in args[2]:
+                comments.append(args[2]["body"])
             if refuse:
                 raise Refused("forge refused the reopen")
             return {}, None
@@ -2053,7 +2061,7 @@ class ResumeOnEntryTests(unittest.TestCase):
         calls, comments, events = [], ["parked: waiting for a human"], []
         p = self.staged(events)
         t, m = self.abandoned_task("adversarial-review")
-        with patch.object(forge_module, "local_json", side_effect=self.forger(calls)):
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls, comments)):
             self.assertEqual(p.review(t, m), "merge")          # the review step still completes
         self.assertTrue(any("/pulls/9" in url and payload == {"state": "open"} for url, payload in calls),
                         "entering review must PATCH state=open on the abandoned pull request")
@@ -2068,7 +2076,7 @@ class ResumeOnEntryTests(unittest.TestCase):
         calls, comments, events = [], ["parked: waiting for a human"], []
         p = self.staged(events)
         t, m = self.abandoned_task("merge")
-        with patch.object(forge_module, "local_json", side_effect=self.forger(calls)):
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls, comments)):
             self.assertEqual(p.merge(t, m), "closed-successful")
         self.assertTrue(any("/pulls/9" in url and payload == {"state": "open"} for url, payload in calls),
                         "entering merge must PATCH state=open on the abandoned pull request")
