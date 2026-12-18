@@ -1,18 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-87d17101756640027e244e9abfaccc82",
-  "rev": 64,
+  "rev": 65,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-87d17101756640027e244e9abfaccc82",
-    "sofa:deferred:implement.protect-tests:1",
-    "sofa:deferred:implement.implement:8",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T19:05:40Z",
+  "updated": "2026-12-17T22:12:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,9 +95,12 @@
         "tests/sofa/test_delivery_rework_runtime.py (new)",
         "tests/sofa/delivery_conformance.py:77-79",
         "src/sofa/runner.py:110",
-        "config/process/process.sofa.yaml:341"
+        "config/process/process.sofa.yaml:341",
+        "src/sofa/storage.py",
+        "src/sofa/decisions.py",
+        "src/sofa/delivery.py"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "e2634eeb3ce74d768054cc0d0bad597f",
       "approval_required": false,
       "impl": {
@@ -294,15 +296,6 @@
           ],
           "passed": false
         },
-        "guard_failure": "unit-tests: ERROR: test_real_claim_checks_review_rework_and_idempotent_merge (tests.sofa.delivery_conformance.CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge) | FileNotFoundError: [Errno 2] No such file or directory: 'fixture.json' | ERROR: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntim",
-        "guard_repair_seen": [
-          "2676181d79fe288599c2cdbd7ad779b2d12275dccb82a6b1f91df27fd35dce3a"
-        ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | KeyError: 'item'",
-        "guard_pending": "unit-tests: ERROR: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | diwan.Refused: missing operator.hard_limit_usd; missing operator.recovery_limits; missing operator.soft_limit_usd; missing operator.stall_timeout; unknown operator.planner_rates; in",
-        "pending_guard_cases": [
-          "test_real_claim_rework_case_runs_through_the_discovered_module"
-        ],
         "protection_head": "6ee8ce70502c497802f52d40bedcbec4393546a5",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
@@ -2048,8 +2041,7 @@
             "evidence": "existing inventory case runs the pinned ruff check over the repository; mypy scan of src/sofa src/ottoman src/diwan untouched because the driver lives under tests/"
           }
         ],
-        "implement_head": "58f6cb67e8d6d717e43c9c88930c0b6404f25ebe",
-        "corrections": 3,
+        "corrections": 0,
         "referee_rounds": 2,
         "referee_history": [
           {
@@ -2072,12 +2064,22 @@
             "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | KeyError: 'item'",
             "at": "2026-12-17T17:48:36Z"
           }
-        ]
-      },
-      "park_reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_real_claim_rework_case_runs_through_the_discovered_module (tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module) | AssertionError: Lists differ: [(<tests.sofa.delivery_conformance.Compile[742 chars]\\n')] != [] | KeyError: 'item'"
+        ],
+        "referee_directive": {
+          "root_cause": "CompiledDelivery fails on two production bugs exposed by the new driver: Store._shape omits issue_type alias (offers returns blocked KeyError issue_type/item), and Delivery.correct pops cleared delivery keys without explicit None in the RFC 7386 metadata merge patch, leaving stale merge_check and parking the second merge.",
+          "instruction": "The parked check-build failure is caused by two production bugs, not the driver. Fix src/sofa/storage.py _shape to alias tracker type -> issue_type (preserve existing issue_type) so decisions.validate_task and offers work on real Store records; alternatively also make decisions.validate_task accept type when issue_type is absent. Fix src/sofa/delivery.py Delivery.correct so the six removed delivery fields are sent as explicit None in the metadata merge patch before persist, then removed from the local d dict; RFC 7386 merge_metadata retains absent keys, which leaves a stale failed merge_check and parks round 3. Add focused regression tests in a NEW tests/sofa/test_*.py module (do not edit existing test modules or tests/sofa/test_delivery_rework_runtime.py). Leave tests/sofa/delivery_conformance.py and tests/sofa/m14_sandbox.py byte-identical. Run: PYTHONPATH=src python -m unittest tests.sofa.test_delivery_rework_runtime -v; PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/storage.py",
+            "src/sofa/decisions.py",
+            "src/sofa/delivery.py"
+          ]
+        }
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_rework_runtime -v; exit 0 and testsRun>=1 -> Runner-executed module imports tests/sofa/delivery_conformance.py, builds delivery bundles in-process and runs CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge: q-rework label (delivery_conformance.py:154,176), round 2 then 3 (:161,176), stale-head merge refusal (:189)\nApply controlled mutation dropping the sofa:q-rework label on reject, run c1 command, expect nonzero; revert -> Mutation makes tests.sofa.test_delivery_rework_runtime fail; unmutated revision passes\nTest file name matches test_*.py; python -m unittest discover -s tests -t . -p 'test_*.py' collects it -> New module is inside configured discovery; no HELPERS entry needed; tests/sofa/test_suite_integrity.py DiscoveryGuardTests stays green\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full unfiltered unit suite passes on candidate revision, no new failure\nPYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards tests.sofa.test_delivery -v -> Existing static pins and delivery unit module still pass unchanged\npython -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan exit 0 -> No new ruff or mypy diagnostic from the new module",
   "master_sha256": "8a6fd9a40c15dbf40fa650938ac910957ebd4009099f5e9ee1665c1d6e75e220",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged",
+  "description": "Add tests/sofa/test_delivery_rework_runtime.py. Name matches test_*.py at config/process/process.sofa.yaml:341.\nImport CompiledDelivery from tests.sofa.delivery_conformance (class at tests/sofa/delivery_conformance.py:77). Import raises path setup: tests/sofa/__init__.py:11 adds tests/sofa to sys.path.\nBuild six bundles via sofa.runner.freeze (src/sofa/runner.py:110): related-tasks, protect-tests, implement, verify-done, verify-quality with process=implement; adversarial-review with process=validate-and-merge.\nWrite fixture.json into tempdir; chdir there; run CompiledDelivery('test_real_claim_checks_review_rework_and_idempotent_merge') via unittest loader.\nDo not copy fixture setup: delivery_conformance.py:79 reads Path('fixture.json').\n/var/tmp absent in this sandbox (ls fails). delivery_conformance.py:80 hardcodes dir='/var/tmp'. Driver must shim tempfile.TemporaryDirectory to drop dir= when /var/tmp missing; patch scoped to the case, reverted after.\nProduction untouched: src/sofa/delivery.py, tests/sofa/delivery_conformance.py, tests/sofa/m14_sandbox.py byte-identical. No HELPERS edit needed (tests/sofa/test_suite_integrity.py:104).\nMust hold after: full suite green, no new ruff/mypy.\nMutation proof for c2: drop sofa:q-rework label on reject, driver fails; revert before commit.\n\nOperator scope amendment (2026-12-17): the discoverable driver is correct; production fixes are authorized for this task. Permitted production files: src/sofa/storage.py, src/sofa/decisions.py, src/sofa/delivery.py. Keep tests/sofa/delivery_conformance.py and tests/sofa/m14_sandbox.py byte-identical. Fix (1) Store._shape exposes workflow issue_type from ottoman type so validate_task no longer returns a blocked claim (KeyError issue_type/item); Fix (2) Delivery.correct clears removed delivery keys (verification, prediction, review, precheck, merge_check, approval_gate) with explicit None in the persisted RFC 7386 metadata patch so stale merge_check does not park the next merge. Add focused regression tests in a new test module; keep existing test modules and guard cases unchanged. Re-run c1/c2/c4/c5/c6."
 }

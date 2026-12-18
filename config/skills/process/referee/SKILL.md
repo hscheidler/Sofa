@@ -16,9 +16,10 @@ proofs, verification record, checks, and the exact referee request.
 
 2. Choose exactly one decision:
    - `allow_exception`: grant a narrow, specific exception. Name only the path(s) genuinely required and put
-     them in `allowed_paths`; never grant a broad directory or an unrelated file. An exception for an existing
-     test may be granted only when the task requires updating that test for a legitimate behavior change; it
-     must not weaken or delete a regression guard.
+     them in `allowed_paths`; never grant a broad directory or an unrelated file. A task may also expand its
+     own touchpoints through a documented `scope_expansion`; the referee is for cases the task cannot resolve
+     itself. An exception for an existing test may be granted only when the task requires updating that test
+     for a legitimate behavior change; it must not weaken or delete a regression guard.
    - `retry`: reset the correction budget once and send the task back to the requested cursor with a concrete
      `instruction` that changes what the next attempt does. Use this only when the root cause is fixable
      without widening permissions and the previous loop failed to act on the real cause.

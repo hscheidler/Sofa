@@ -161,10 +161,11 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
 - **The anti-cheating rule is written as sensor integrity**, since "a different model verifies the
   change" cannot be enforced by a model alone: `protect-tests` proves a guard is a guard by
   introducing the wrong change in a scratch copy, checking that a test fails, and reverting it, so
-  protection is never a claim; `implement-chufu` refuses to pass a check by editing the check and
-  names protected tests as untouchable; `verify-done` checks the sensors before it judges the change
-  at all, and reports a sensor that changed as a hard failure with the offending line rather than
-  running the change under altered tests.
+  protection is never a claim; `implement-chufu` and `implement-sofa` refuse to pass a check by
+  weakening or deleting assertions, and protected tests/pins may only be updated under a documented
+  `scope_expansion` with a reason; `verify-done` checks the sensors before it judges the change at
+  all, accepts documented expansions as enlarged scope, and reports an undeclared or weakened sensor
+  change as a hard failure with the offending line rather than running the change under altered tests.
 
 ## Still open
 
