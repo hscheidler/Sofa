@@ -337,18 +337,42 @@ class Tracker:
         except (OSError, ValueError, UnicodeDecodeError):
             return None, f"unreadable history for {iid}: {iid}.jsonl"
 
-    def _adopt_or_report_history(self, iid, problems):
-        """Report a corrupt log, or adopt a pair with no history line; True when drift can be compared.
+    def _recorded_events(self, iid):
+        """History rows a health sweep can read, or none when the log is absent or damaged.
 
-        The duplicate-id arm and the readable-pair arm of reconcile() both need this decision and both report
-        it into the same problems list, so the rule has one home instead of two copies a later edit could make
-        disagree. True means the pair has a whole, non-empty history, which is the only case where the caller
-        compares drift; a named problem or a completed adoption returns False, because neither leaves a rev
-        that can be compared with a history line.
+        reconcile() reports problems and keeps going, so a log it cannot read is not itself one of the drift
+        problems: the caller sees no rows, the sweep still names every other problem, and no OSError or
+        ValueError escapes to abort the report.
         """
-        events, history_problem = self._read_history(iid)
-        if history_problem:
-            problems.append(history_problem)
+        return self._history_state(iid)[0]
+
+    def _history_state(self, iid):
+        """The rows one log yields to a sweep, and whether that log is readable at all.
+
+        A deleted log is genuinely empty - a pair this store never logged, which adoption can repair - while a
+        log that exists and cannot be read or parsed is another writer's damage. Collapsing the two into one
+        answer would route damage to _adopt, which appends an 'imported' line to the damaged file and refreshes
+        the record's hashes on every sweep, so the tamper the sweep exists to name would be normalized away.
+        """
+        if not (self.history_dir / f"{iid}.jsonl").is_file():
+            return [], True
+        try:
+            return self.history(iid), True
+        except (OSError, ValueError, UnicodeDecodeError):
+            return [], False
+
+    def _adopt_or_report_history(self, iid, problems):
+        """Report a log no reader can use, or adopt a pair with no history line; True when drift can be compared.
+
+        A damaged log is named and never adopted: _adopt would append an 'imported' line to the damaged file and
+        refresh the record's hashes, so the tamper this sweep exists to expose would be normalized away on every
+        later sweep. A row that parses to something other than an object is damage too - the drift comparison can
+        read no rev from it, and a bare AttributeError there once aborted the whole report - so it is named exactly
+        as an unparseable line is. False means the caller has nothing to compare drift against.
+        """
+        events, readable = self._history_state(iid)
+        if not readable or not all(isinstance(row, dict) for row in events):
+            problems.append(f"unreadable history for {iid}: {iid}.jsonl")
             return False
         if not events:
             problem = self._adopt(iid)
@@ -631,6 +655,8 @@ class Tracker:
                     if self._state_path(iid).is_file():
                         state = self._state_or_problem(iid, problems)
                         if state is not None:
+                            # Same adopt-or-report rule as the readable-pair branch below: an unreadable log is
+                            # named and nothing is appended to it, an empty one gains its imported line.
                             self._adopt_or_report_history(iid, problems)
                     problem = self._park(iid, path.name)
                     if problem:
@@ -642,7 +668,11 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                if self.history(iid):
+                events, readable = self._history_state(iid)
+                if events or not readable:
+                    # Either the log records this id or the log cannot be read at all: not a plain disk-only
+                    # record. Creating a state and an 'imported' line would rewrite a damaged log and report the
+                    # pair clean on every later sweep, so the missing half is named and nothing is written.
                     problems.append(f"missing state for {iid}")
                 else:
                     # The repair writes for a disk-only master are named per pair: a read-only mount or a full
@@ -667,11 +697,11 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                else:
-                    # Drift is compared only for a pair with a whole, non-empty history; the helper's True
-                    # return states that at this call site and keeps the adopt-or-report rule in one home.
-                    if self._adopt_or_report_history(iid, problems):
-                        problems.extend(self._drift(iid, state, path))
+                elif self._adopt_or_report_history(iid, problems):
+                    # Drift is compared only for a pair with a whole, non-empty history: the helper names a log
+                    # it cannot read and returns False, so _drift is skipped for that record this sweep and a
+                    # foreign edit surfaces once the log reads again.
+                    problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
@@ -743,12 +773,32 @@ class Tracker:
         return state
 
     def _drift(self, iid, state, master_path):
-        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+        """Name a foreign master edit, a hand-edited state or a state rev with no history line behind it.
+
+        Every comparison reads the bytes on disk and reports the disagreement; none repairs it, because a
+        mismatch means a writer other than this store touched the record and overwriting either file would
+        destroy the evidence a person needs. The state file carries only the master hash it was written
+        against, so an in-place edit that keeps the recorded keys is exposed by the state_sha256 the newest
+        history line names. A record whose lines carry no hashes predates them: it is exempt, never reported,
+        rewritten or migrated. A foreign writer can also remove or lock either file between the sweep's first
+        read and this comparison, so a failed read is named and its comparison skipped, never raised: one
+        record's mid-sweep change must not hide every other problem in the report (finding b20f418b).
+        """
         recorded = state.get("master_sha256")
-        actual = _sha256(master_path.read_bytes())
+        # The master was read once at the top of the sweep and is read again here for its hash, so the foreign
+        # writer that can remove the state between those two reads can remove the master too. An OSError escaping
+        # here would abort the whole report and hide every other problem - the failure the state read below is
+        # already wrapped against (finding b20f418b) - so the master read gets the same treatment: no hash is
+        # compared against bytes that are not there, and the record is named instead of raised.
+        try:
+            actual = _sha256(master_path.read_bytes())
+        except OSError:
+            return [f"unreadable master for {iid}: {master_path.name} could not be read; its recorded "
+                    f"master_sha256 was not compared"]
         hash_changed = bool(recorded) and recorded != actual
-        history = self.history(iid)
-        last_rev = history[-1].get("rev") if history else None
+        history = self._recorded_events(iid)
+        newest = history[-1] if history and isinstance(history[-1], dict) else None
+        last_rev = newest.get("rev") if newest else None
         try:
             state_rev = int(state.get("rev"))
         except (TypeError, ValueError):
@@ -763,6 +813,22 @@ class Tracker:
                             f"recorded master_sha256")
         if rev_ahead:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
+        recorded_state = newest.get("state_sha256") if newest else None
+        state_path = self._state_path(iid)
+        if recorded_state:
+            # The state was read once to pair the record and is read again here, so a foreign writer can delete
+            # or lock it in between. Every other read on this sweep's problem paths tolerates that failure; this
+            # one must too, or one record's mid-sweep change aborts the report and hides every other problem.
+            # The unreadable record is named and the sweep continues; no hash is compared against no bytes.
+            try:
+                state_bytes = state_path.read_bytes()
+            except OSError:
+                problems.append(f"unreadable state for {iid}: {state_path.name} could not be read; its "
+                                f"recorded state_sha256 was not compared")
+            else:
+                if recorded_state != _sha256(state_bytes):
+                    problems.append(f"state hash mismatch for {iid}: {state_path.name} sha256 differs from the "
+                                    f"state_sha256 recorded in the newest history line")
         return problems
 
     def _missing_pair(self, iid, path):
