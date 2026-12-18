@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from collections.abc import Mapping
-from contextlib import ExitStack, closing, redirect_stderr
+from contextlib import ExitStack, closing, nullcontext, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -344,8 +344,8 @@ def route_caps(repo):
     queues behind it, misses its deadline and dies as a TimeoutError although nothing was generated. Read
     lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
     """
-    from .project_config import route_caps as catalogue_caps
-    return catalogue_caps(repo)
+    from .project_config import route_parallel_caps
+    return route_parallel_caps()
 
 
 def our_peer(sock):
@@ -1094,6 +1094,10 @@ class Controller:
         # which is why the gate compares now >= stored and stores now + ROUTE_SATURATED_SECONDS. So a saturated
         # route reports an episode rather than every poll it holds an item.
         self.route_noted = {}
+        # The routes the last dispatch poll gated, as {alias: in_flight}. Status names them and the first
+        # release on one clears the entry, so the key reports which route holds an item now rather than a
+        # saturation the gate's minutes-long event window would keep reporting after the route has room again.
+        self.route_saturated = {}
         try:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
@@ -1150,22 +1154,38 @@ class Controller:
         self.deadline_gap_noted = False
         self.last_progress_at = time.time()
 
+    def mutex(self):
+        """The instance mutex, or a no-op context when a probe built this Controller through `__new__`.
+
+        Guard and probe cases reach advance() and status() on a Controller that never ran __init__ (a
+        `__new__` plus the few attributes that case needs), so `self.lock` there is an AttributeError that
+        aborts the poll before it does anything. A launched controller owns its mutex and serializes exactly
+        as before; the no-op only covers the shapes that never had a mutex to take.
+        """
+        lock = getattr(self, "lock", None)
+        return lock if lock is not None else nullcontext()
+
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
         # deferral must not linger in the status as if it were still blocking that model.
         now = time.monotonic()
-        with self.lock:
+        with self.mutex():
             workers = list(self.workers.values())
             deferred = list(self.unavailable.items())
+            route_saturated = dict(getattr(self, "route_saturated", None) or {})
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
         self_deploy = _self_deploy_status(self.repo)
+        # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
+        # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
+        # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
-                    log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
+                    log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
+                    **({"route_saturated": route_saturated} if route_saturated else {}),
                     **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
@@ -1244,6 +1264,8 @@ class Controller:
         activity(outcome, **info, reason=failure)
         with self.lock:
             del self.workers[iid]
+        if info.get("model"):
+            self.route_freed(info["model"], info)
 
     def ordered_steps(self):
         """The first eligible step receives the slot, in the configured map order.
@@ -1730,6 +1752,21 @@ class Controller:
         except (TypeError, ValueError):
             return 1
 
+    def route_freed(self, model, info):
+        """Announce once that a gated route has room again.
+
+        The gate reports an episode for ROUTE_SATURATED_SECONDS while a slot frees in seconds, so the status key
+        alone would keep naming a route that holds nothing: the first release on a route this controller gated
+        emits route.free and drops the entry, so the key disappears and a later saturation is a new transition.
+        """
+        # The map is captured under the lock, not before it: advance() clears the same object under this lock,
+        # so a pop on a reference read outside it could name a route the current poll no longer gates.
+        with self.mutex():
+            saturated = getattr(self, "route_saturated", None)
+            if not isinstance(saturated, dict) or saturated.pop(model, None) is None:
+                return
+        activity("route.free", model=model, step=info.get("step"), issue=info.get("issue"))
+
     def keep_alive(self):
         """No heartbeat: reclaim is event-driven, not time-based. Launch releases every orphaned claim (no
         owner can still be running), and a killed step releases its own claim in finish(). Nothing keeps a
@@ -1965,6 +2002,17 @@ class Controller:
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        # Every dispatch poll restates the saturation answer: a route this poll does not gate must not linger in
+        # the report, so the map starts empty and only the admission gate below fills it. Cleared in place under
+        # the same lock the gate fill and route_freed's pop take: rebinding the map unlocked gave the shared map
+        # two mutation disciplines, and a reader that captured the old object could pop it after the swap.
+        # `getattr`, not `[]`: a Controller built through `__new__` (a guard or a probe that never ran __init__)
+        # reaches advance() in the suite, and the plain attribute raised AttributeError there before the poll
+        # could run; an unset map is simply no saturation to restate.
+        with self.mutex():
+            saturated = getattr(self, "route_saturated", None)
+            if isinstance(saturated, dict):
+                saturated.clear()
         if time.monotonic() >= self.store_at:
             try:
                 self.store_tick()
@@ -2075,6 +2123,14 @@ class Controller:
                 # start a worker that queues behind the cap, burns its deadline and fails as a TimeoutError
                 # although nothing was generated. No claim, no step log, no worker, no deadline.
                 cap = self.route_cap(model)
+                # Recorded for status before the paced event below: the report is per poll, the log is once per
+                # window, and an operator looking at an item that waits needs the per-poll answer. The map is
+                # created on first use for the same `__new__`-built Controller the poll reset tolerates, so the
+                # status key and the gate cannot disagree about whether the map exists.
+                with self.mutex():
+                    if not isinstance(getattr(self, "route_saturated", None), dict):
+                        self.route_saturated = {}
+                    self.route_saturated[model] = running
                 windows = getattr(self, "route_noted", None)
                 if windows is None:
                     windows = self.route_noted = {}

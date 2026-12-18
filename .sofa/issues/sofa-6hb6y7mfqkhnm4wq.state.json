@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6hb6y7mfqkhnm4wq",
-  "rev": 8,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fb03021cb599fe9368bfd876",
-    "expires": 1797544238.185026
+    "token": "4b28046fba61b54900a5cf25",
+    "expires": 1797551662.1025386
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-understand-problem"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T20:51:40Z",
+  "updated": "2026-12-17T22:56:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -31,11 +31,15 @@
       "evidence": "Reporter claims: stdin/stdout are cp1252 on host; UTF-8 body mangled or raises; printing raises UnicodeEncodeError.\nMy inspection at /source (rev 62ffdcc):\n- src/ottoman/store.py:353 and store.py:125 write/read masters with encoding=\"utf-8\"; store.py:360/366 read memory text same way. Persistence layer already UTF-8, matching reporter.\n- src/sofa/project.py:198 reads --body-file with encoding=\"utf-8\" (already explicit).\n- src/sofa/project.py:200 uses sys.stdin.read() with no encoding: default-platform-dependent, confirms reporter's gap.\n- src/sofa/project.py:203 prints JSON via print() with no stream reconfigure.\n- grep for 'unicodedata' / 'normalize(' over src returned no hits: no NFC normalization exists today, so that is a new behavior, not a fix of existing intent.\nClass = enhancement: requested NFC normalization plus explicit encoding everywhere adds behavior beyond the existing lossless store round-trip. Rejected defect: store round-trip is already correct per store.py:353; only CLI I/O and normalization remain.\nUnknown/not run here: actual cp1252 stdin mangling and UnicodeEncodeError on stdout (reporter's host observation, not reproduced); no existing unicode round-trip test found in tests/ (grep for utf/caf\u00e9 matched only incidental test files, none pinning non-ASCII round-trip). Filesystem-safety of memory/<key>.md (store.py memory path) not yet traced.",
       "step_runs": [
         "340df4892efa4e29a76b1335c7d8fc53",
-        "58d285bd5b3a4033bb1dd234d1c02258"
+        "58d285bd5b3a4033bb1dd234d1c02258",
+        "137bf72f7c4342259702f19887a2e262",
+        "3005305a86944462a15c25c001c16ff5",
+        "71c579728db24058a949dc879687f179",
+        "2d6ae72cfddd4bd78aafc17bc5f4bae7"
       ],
-      "last_step_run": "d3c9bf487a5e442188b9d848c849a466",
-      "process_version": "28d92ce3630a4a52c16bd7e0e594b9ff344b55c16d49ca0f57c2ab493915af9d",
-      "next_step": "understand-problem",
+      "last_step_run": "1c38fd9651ec4351b46f5bec62fcdfe2",
+      "process_version": "a4831c6a70629c73bd30fa61f04957a2ea02c2f782ed6e5b9447b2556084ce0d",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work. Candidates all unrelated: encoding defects in delivery.py:109, store.py reconcile read, closed_at validation, expires type, park catch. Work item itself: CLI Unicode I/O and NFC normalization. Checked src/sofa/project.py:198-203: --body-file explicit utf-8, sys.stdin.read() unencoded, print() unconfigured. Checked src/ottoman/store.py:125,353: store already utf-8. grep unicodedata/normalize: no hits. grep non-ASCII tests: no hits. Related but distinct: sofa-phvjmx43d6wvt5j3 (delivery decode skip rule), sofa-3myw6zsxzpgq56zp (reconcile master read). Neither same component nor same fix.",
@@ -68,6 +72,31 @@
           "sofa-ypjzdfnochnuodgm",
           "sofa-zzwrup3sazkfkpm3"
         ]
+      },
+      "problem": "Observed: non-ASCII issue/memory text passes store today. store.py:55 dumps allow_unicode, store.py:353 writes memory UTF-8, store.py:125 reads master UTF-8. Expected: same text survives input and output paths. Gap: CLI stdin/stdout use platform default encoding. project.py:200 `sys.stdin.read()` no encoding. project.py:203 `print()` no stream reconfigure. Report text with a title prints at project.py:216 through report.py:299 \u2014 raises UnicodeEncodeError on a non-UTF-8 console.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Sofa owns CLI input/output. Gap in project.py stdin read and print. Store already UTF-8 at store.py:353. NFC normalization is new, small. Request serves sofa purpose."
+      },
+      "design": "Chosen approach: UTF-8 at the process boundary, NFC at the store boundary, key validation in one place.\n\nParts and interfaces:\n1. `src/ottoman/store.py` \u2014 module-level `_nfc(value)` = `unicodedata.normalize(\"NFC\", value)`; `_memory_key(key)` returns the NFC form after rules below else raises `IssueError`. Apply `_nfc` to title and body in `Tracker.create` (store.py:137) and to `set={\"title\"|\"body\": ...}` in `Tracker.update` (store.py:160). Apply to text in `Tracker.memory_put` (store.py:343) and to both key and text. `memory_put`/`memory_get` path from `self.memory_dir / f\"{key}.md\"` (store.py:346, store.py:357) must pass `_memory_key` on write and on read, so a traversal key cannot read outside `memory/` either.\n2. `src/sofa/project.py` \u2014 `_utf8_streams()` reconfigures `sys.stdin`, `sys.stdout`, `sys.stderr` to `encoding=\"utf-8\"` (stdin strict, stdout/stderr `errors=\"replace\"`); called first in `main()` before `parse_args`. Fallback when a stream lacks `reconfigure` (StringIO in tests) is a no-op. `_read_stdin()` reads via the reconfigured text stream; `UnicodeDecodeError` is turned into `ValueError(\"expected UTF-8 on stdin: ...\")` so the existing handler at project.py:238 prints an actionable message. Replace the bare `sys.stdin.read()` at project.py:200.\n3. `file_issue` (project.py:62) \u2014 normalize title/description before hashing; use `.encode(\"utf-8\")` at the two digest sites so the digest never depends on platform default. The existing re-digest of the stored body (project.py:79-85) stays as the safety net after whitespace stripping.\n4. `_dump_master` already `allow_unicode=True` (store.py:50-55); all master/state/memory reads and writes already pass `encoding=\"utf-8\"` (store.py:60-61, store.py:125, store.py:353, store.py:366). No store I/O change.\n\nData flow: operator bytes \u2192 stdin decoded UTF-8 \u2192 str \u2192 NFC \u2192 YAML/UTF-8 file \u2192 read UTF-8 \u2192 NFC-stable str \u2192 JSON/report UTF-8 stdout. `--body-file` stays `read_text(encoding=\"utf-8\")` (project.py:197); `--description` is already a decoded `str` from argv and is not re-encoded.\n\nDependencies: standard library only \u2014 `unicodedata` (PSF, in stdlib, no cost to carry) and `sys`/`io` already imported. No third-party library, no existing dependency reused because none does Unicode normalization.\n\nMemory key rules (`_memory_key`): NFC first; reject empty, `.`, `..`, any `\"/\"`, `\"\\\\\"`, NUL, control characters, length > 128, and any key where `Path(key).name != key`; then `(memory_dir / f\"{key}.md\")` cannot escape. Non-ASCII letters stay allowed, so existing Unicode keys keep working; only path-breaking keys are refused.",
+      "assessment": {
+        "basis": "- Store round-trip already lossless. store.py:55 allow_unicode=True. store.py:125, store.py:353, store.py:360 use encoding=\"utf-8\".\n- stdin gap confirmed. project.py:200 `sys.stdin.read()` no encoding.\n- stdout gap confirmed. project.py:203 print() no stream reconfigure. report.py render text hits same stream.\n- --body-file already safe. project.py:198 read_text(encoding=\"utf-8\").\n- Digest uses default codec. project.py:78 and project.py:84 `description.encode()`.\n- No NFC anywhere. grep unicodedata over src: no hits.\n- No unicode test. grep unicode/caf in tests: no hits.\n- Reporter cp1252 host claim not reproduced. Reported-only.\n- Runner threshold: median cost 0.054014 USD, 23 requests, 11 runs. This item's benefit exceeds that floor.\n- Not performance-only. Adds explicit encoding and NFC. Not a speed claim.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Do live .sofa/memory keys contain non-NFC forms? If yes, _memory_key NFC-on-read needs a migration, raising risk and cost band to l.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert code commit restores prior behavior. No format change. - Already-NFC files stay valid. Read path unaffected. - Unverified risk: pre-existing decomposed memory keys. store.py:346 and store.py:357 build `memory/<key>.md` from raw key. NFC-on-read would miss old file. Needs rename migration if such keys exist. - Could not check .sofa/memory contents. Not in /source checkout.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "above-threshold"
       }
     }
   },

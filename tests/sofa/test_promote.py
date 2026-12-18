@@ -623,7 +623,7 @@ class MergeConflictTests(unittest.TestCase):
             if "--abort" in a:
                 return ""
             if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                if log.get("committed_resolution"):
+                if log.get("committed_resolution") or ("-X" in a and "ours" in a):
                     return ""                                # main merges cleanly after the resolution commit
                 raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
             if a[0].startswith("diff"):
@@ -733,6 +733,44 @@ class MergeConflictTests(unittest.TestCase):
         labels = store.calls[-1]["add"]
         self.assertIn("sofa:next-risk-audit", labels)
         self.assertIn("sofa:q-pull-request", labels)
+
+    def test_resolution_merge_retries_with_ours_and_never_drops_main_changes(self):
+        # A remaining conflict on a recorded path must be resolved with `-X ours`, which keeps main's
+        # non-conflicting changes in that same file. Replacing the whole file with our version dropped them
+        # (observed: main's lru_cache decorator/forge body vanished while their imports stayed, failing lint).
+        log = {}
+        p = promoter(FakeStore())
+        p.log = lambda event, **kw: log.setdefault("logs", []).append(event)
+        p.git = self.fake_git(log)
+        head = p.merge_main_after_resolution("/wt", ["src/sofa/x.py"])
+        self.assertEqual(head, "OURS0")
+        origin_merges = [a for a in log["git"] if "origin/main" in a]
+        self.assertEqual(len(origin_merges), 2)
+        self.assertIn("-X", origin_merges[1])
+        self.assertIn("ours", origin_merges[1])
+        self.assertTrue(any(a[:2] == ["merge", "--abort"] for a in log["git"]))
+        self.assertFalse(any(a[:2] == ["checkout", "HEAD"] for a in log["git"]))
+
+    def test_resolution_checks_failure_routes_to_implement_without_charging_corrections(self):
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["corrections"] = 1
+        p.model_turn = lambda task, step, context, **kw: (
+            {"outcome": "resolved", "edits": [{"path": "src/sofa/x.py", "old": "ours", "new": "theirs"}]},
+            "run-1")
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.run_checks = lambda tree: {"passed": False, "checks": [
+            {"name": "lint", "passed": False, "diagnostics": ["F401 unused import"]}]}
+        p.cleanup = lambda *a, **kw: self.fail("conflict check failure must not discard the worktree")
+        p.push_branch = lambda *a, **kw: self.fail("failing resolution must not push")
+        self.assertEqual(p.validate(t), "implement")
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(m["impl"]["corrections"], 1)
+        self.assertIn("checks failed after resolving the conflict", m["impl"]["last_correction"])
+        self.assertNotIn("park_reason", m)
+        self.assertIn("implement.merge_conflict_checks_failed", log["logs"])
+        self.assertIn("sofa:q-ready-for-implementation", store.calls[-1]["add"])
 
     def test_resolver_turn_gets_the_three_way_diff_per_conflicted_path_only(self):
         # c5: the resolver context carries one base/ours/theirs diff per recorded conflicted path — the
@@ -1275,7 +1313,7 @@ class MergeConflictTests(unittest.TestCase):
                 if "fetch" in a:
                     return ""
                 if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
-                    if conflicting:
+                    if conflicting and not ("-X" in a and "ours" in a):
                         raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
                     state["merged"] = True
                     return "MERGED0"
