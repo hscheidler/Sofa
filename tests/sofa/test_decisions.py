@@ -1301,17 +1301,21 @@ class ManualGateTests(unittest.TestCase):
         waiter, gate_id = self.parked_waiter(pr=42)
         decide(self.store, waiter, gate_id, "denied", "operator", "not now")
         calls = []
+        # Capture the case's store before the nested class: methods of a class body do not
+        # see the test case's `self`, so self.store here raised AttributeError and the case
+        # errored before its first assertion.
+        store = self.store
 
         class Forge:
             def comment(self, number, body):
                 calls.append(("comment", number))
-                reopened = self.store.issue(waiter)
+                reopened = store.issue(waiter)
                 reopened["metadata"]["sofa"]["next_step"] = "human-gate"
-                open_decision(self.store, reopened, "run-2", "Approve the merge?",
+                open_decision(store, reopened, "run-2", "Approve the merge?",
                               {"owner": "operator", "gate_seconds": 3600}, "pull-request", "merge")
-                persist(self.store, reopened, add=["sofa:waiting"])
-                second = self.store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
-                decide(self.store, waiter, second, "approved", "operator", "merge it")
+                persist(store, reopened, add=["sofa:waiting"])
+                second = store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
+                decide(store, waiter, second, "approved", "operator", "merge it")
 
             def close(self, number):
                 calls.append(("close", number))
