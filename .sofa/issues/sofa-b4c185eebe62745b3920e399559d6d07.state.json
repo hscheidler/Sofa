@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-b4c185eebe62745b3920e399559d6d07",
-  "rev": 29,
-  "status": "open",
-  "assignee": null,
+  "rev": 40,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9f9868dcdcc5d33f035cd81e",
-    "expires": 1797552409.7181811
+    "token": "38d3b799de2d9686c57883d8",
+    "expires": 1797556280.444473
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b4c185eebe62745b3920e399559d6d07",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-17T23:11:09Z",
+  "updated": "2026-12-18T00:11:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +79,7 @@
       "touchpoints": [
         "tests/sofa/test_delivery.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "20d018027a7748fbaadf8dfabce7ed4f",
       "approval_required": false,
       "impl": {
@@ -2322,41 +2322,43 @@
           {
             "criterion": "C6",
             "path": "tests/sofa/test_delivery.py",
-            "case": "AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept",
-            "evidence": "Registered inventory case (revision f754556543e70ca8118566c0668ab08e2af43e20), referenced, not duplicated. Reads src/sofa/delivery.py and asserts a base/head comparison survives within ten lines of the LGTM requirement, so deleting the :557 comparison or severing it from LGTM fails the case. Proof method: differential. Passes at head f754556. Against the implementation reverted to base 5fe0ac140a0bc5b244620c65ce44d662542fe28e the case is not collectible from the reverted touchpoint module, so the guard fails. Mutation fast path omitted: src/sofa/delivery.py is outside the supplied sources, no exact preimage can be copied; stale preimage would fall back to this differential proof."
+            "case": "tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept",
+            "wrong_change": "accept gate at src/sofa/delivery.py:557 drops the base != head requirement or severs it from the LGTM cluster, so a no-op first implement turn (base == head, empty diff) reaches accept",
+            "evidence": "Registered inventory case at head 99b281e. Referenced, not duplicated. Reads src/sofa/delivery.py, asserts at least one base/head comparison line survives within ten lines of an LGTM mention. Proof method: differential. Passes at head 99b281e; against touchpoint reverted to base 5fe0ac the case is not collectible from the reverted module, so the guard fails. Mutation fast path omitted: src/sofa/delivery.py not in supplied sources, no exact preimage."
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_delivery.py",
-            "case": "AcceptGateSuiteCollection.test_discovery_collects_the_accept_gate_pin",
-            "evidence": "New case added by the single edit below, inside the touchpoint module that exists at the protection base. It requires the dotted identity tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept to resolve, the same identity C7's discovery command collects; renaming the case fails hasattr, renaming the holder class fails the method at call time. Carries criterion C7: no existing case pins that this specific new sensor stays collected (CandidateSuiteIntegrity only requires each module to collect any case; the c9 sensor watches its own canary), so nothing is duplicated. Proof method: differential. Passes at head f754556; against the reverted touchpoint the case is absent and the guard run fails. Note: the previous attempt's new-file variants (tests/sofa/test_delivery_accept_gate_pin.py) are unprovable as guards \u2014 the module is absent at the protection base, so the differential proof cannot execute them; they stay in the tree as plain sensors and are not registered here."
+            "case": "tests.sofa.test_delivery.AcceptGateSuiteCollection.test_discovery_collects_the_accept_gate_pin",
+            "wrong_change": "the accept-gate pin case or its holder class is renamed or deleted so `python -m unittest discover -s tests` still exits zero while silently collecting fewer checks",
+            "evidence": "Registered inventory case at head 99b281e. Referenced, not duplicated. Asserts dotted identity tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept resolves \u2014 same identity C7 discovery collects. Proof method: differential. Passes at head 99b281e; against reverted touchpoint the holder is absent and the guard run fails. Meta-guards tests/sofa/test_delivery_accept_gate_pin.py AcceptGatePinContract.* back pin integrity; added by prior guard-repair round, stays as plain sensor."
           }
         ],
         "acknowledgement": {
           "criteria": [
             {
               "id": "C6",
-              "verdict": "satisfied-at-head",
-              "evidence": "tests/sofa/test_delivery.py:2 adds `import re`; tests/sofa/test_delivery.py:519 defines `class AcceptGateContract(unittest.TestCase)`; tests/sofa/test_delivery.py:527-548 `test_noop_first_implement_turn_cannot_reach_accept` finds base/head comparison lines and requires one within 10 lines of an `lgtm` line, so the accept gate at src/sofa/delivery.py:557 cannot drop `base != head` unnoticed"
+              "verdict": "met",
+              "evidence": "tests/sofa/test_delivery.py:520 class AcceptGateContract holds the accept-gate pin; tests/sofa/test_delivery.py:529 test_noop_first_implement_turn_cannot_reach_accept; tests/sofa/test_delivery.py:543-549 asserts a base/head comparison stays within 10 lines of an LGTM requirement; tests/sofa/test_delivery_accept_gate_pin.py:31-49 guards the pin against deletion or gutting. Acceptance gates unchanged, src/sofa/delivery.py untouched."
             },
             {
               "id": "C7",
-              "verdict": "satisfied-at-head",
-              "evidence": "tests/sofa/test_delivery_accept_gate_pin.py:1-60 keeps the C6 pin class, case name, `compares_base_and_head` helper, no-op docstring and LGTM-adjacency needle intact, and tests/sofa/test_delivery_accept_gate_pin.py:52-59 imports tests.sofa.test_delivery and asserts the unfiltered discover pattern still collects the pin; pyproject.toml keeps `select = [\"E4\", \"E9\", \"F\"]` and `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]`, so no check was narrowed"
+              "verdict": "met",
+              "evidence": "tests/sofa/test_delivery.py:552 class AcceptGateSuiteCollection; tests/sofa/test_delivery.py:562-567 asserts the pin case is still exposed for unittest discover; tests/sofa/test_delivery_accept_gate_pin.py:51-60 asserts the loader still collects tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept, so discover cannot exit zero over fewer checks."
             }
           ]
         },
         "guard_proofs": [
           {
             "criterion": "C6",
-            "case": "AcceptGatePinContract.test_accept_gate_pin_stays_intact",
+            "case": "tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept",
             "path": null,
             "proof": "fail",
             "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
           },
           {
             "criterion": "C7",
-            "case": "AcceptGatePinContract.test_full_suite_collects_the_accept_gate_pin",
+            "case": "tests.sofa.test_delivery.AcceptGateSuiteCollection.test_discovery_collects_the_accept_gate_pin",
             "path": null,
             "proof": "fail",
             "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
@@ -2366,8 +2368,11 @@
         "guard_repair_seen": [
           "d964e1a3d5c7283015db375b5f629d34e38d7b135095002657c7ee04c32b23e8",
           "3efca7c18d6efd3cb2d746582ae2771b06c5b2e7d33347abf55f2c2f29d4d53d",
-          "bf0c77abf64331f0a4007e6ae22d5c86a3f41713e41e09377b4653841ad24451"
-        ]
+          "bf0c77abf64331f0a4007e6ae22d5c86a3f41713e41e09377b4653841ad24451",
+          "d0bd16dbe996eb3c3b70ec8d29713a80505c38916ea7b79828f1d98995c618e6",
+          "9e7e31511fd24ba225fad1f6ab56f2f8fae55f220b98d691bce53d01dae48163"
+        ],
+        "last_correction": "guard proof failed: C6 (tests.sofa.test_delivery.AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)"
       }
     }
   },
