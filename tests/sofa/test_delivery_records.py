@@ -277,7 +277,12 @@ class CheckBuildFallbacks(unittest.TestCase):
             return [{"id": "c9", "status": "executed", "exit": 0,
                      "command": "python -m unittest tests.sofa.test_x"}]
 
-        with mock.patch.object(checks, "run_criteria", run_criteria):
+        # ``criteria`` validates a persisted done-criteria list and refuses this fixture's minimal row before
+        # run_criteria is reached, so the mapping is stubbed exactly as AdvanceConformance stubs it: the
+        # degradation under test is the check-build branch, not the planning validator's own contract.
+        from sofa import implement as implement_module
+        with mock.patch.object(checks, "run_criteria", run_criteria), \
+                mock.patch.object(implement_module, "criteria", lambda rows: {r["id"]: r for r in rows}):
             nxt = worker.advance(task)
         return nxt, impl, events
 
@@ -299,6 +304,35 @@ class CheckBuildFallbacks(unittest.TestCase):
                          "refusal skips instead of refusing every candidate")
         self.assertEqual([r["id"] for r in impl["criterion_records"]["records"].values()], ["c9"],
                          "the executed records survive an unreadable HEAD")
+
+    def test_blank_stored_head_does_not_refuse_the_candidate(self):
+        import tempfile
+        from sofa import implement as implement_module
+        from sofa.implement import Worker
+
+        head = "b" * 40
+        task = {"id": "sofa-x"}
+        m = {"done_criteria": [dict(id="c9", kind="executable",
+                                    check="python -m unittest tests.sofa.test_x")],
+             "impl": {"implement_head": head,
+                      "criterion_records": {"head": "", "records": {}},
+                      "guard_proofs": [{"criterion": "c9", "proof": "pass"}],
+                      "guard_rejections": []}}
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        corrected = []
+        worker = object.__new__(Worker)
+        worker.correct = lambda *_a, **_k: corrected.append(_a) or "implement"
+        worker.integrity_boundary = lambda *_a: head
+        worker.test_integrity = lambda *_a: "sensors-intact"
+        with mock.patch.object(implement_module, "criteria", lambda rows: {r["id"]: r for r in rows}), \
+                mock.patch.object(implement_module, "check_verification", lambda *_a, **_k: True):
+            nxt = worker.apply_model_step(task, m, "verify-done", out, Path(tempfile.mkdtemp()))
+        self.assertEqual(nxt, "verify-quality",
+                         "an empty stored head carries no revision claim, so verify-done's stale-head refusal "
+                         "skips instead of correcting a candidate whose records were bound to an unreadable HEAD")
+        self.assertEqual(corrected, [],
+                         "no corrective round is spent on the blank-head skip")
 
 
 class VerifyRecords(unittest.TestCase):
