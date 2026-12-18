@@ -678,12 +678,15 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
             # error must not tell the model the transcript does not exist, the rule the file read below
             # already keeps. A row that is present but carries no usable pin still reads as unpinned.
             return {"error": "log unavailable"}
-        pin = {}
+        pin, readable = {}, True
         if isinstance(row, dict) and isinstance(row.get("pin"), str):
             try:
                 pin = json.loads(row["pin"])
             except ValueError:
-                pin = {}
+                # A row whose pin does not parse is a damaged record, not a run without a transcript: the
+                # path is unreadable, so answering absence would tell the model a log that may exist does
+                # not. Only this attempt's own log, whose path the runner chose, still falls back below.
+                pin, readable = {}, False
         if not isinstance(pin, dict):
             pin = {}
         pinned = pin.get("step_log")
@@ -703,7 +706,7 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
                 return {"error": "log unavailable"}
         else:
             if step_log is None or run_id != run:
-                return {"error": "no such step log"}
+                return {"error": "log unavailable" if not readable else "no such step log"}
             path, limit, legacy = Path(step_log), READ_STEP_LOG_CAP, True
         try:
             with path.open("rb") as handle:

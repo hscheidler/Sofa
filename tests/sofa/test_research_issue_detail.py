@@ -201,7 +201,8 @@ class ReadIssueStoreSuppliersTests(unittest.TestCase):
             served = _call(suppliers, step_log="run-1")
             self.assertTrue(served["step_log"]["truncated"])
             self.assertEqual(served["step_log"]["text"], "x" * 8000)
-            self.assertEqual(_call(suppliers, step_log="run-2")["error"], "no such step log")
+            # run-2's pin is corrupt in this fixture: a damaged row is unavailability, never absence.
+            self.assertEqual(_call(suppliers, step_log="run-2")["error"], "log unavailable")
 
     def test_over_cap_labels_report_truncated(self):
         issue = {**ISSUE, "labels": ["sofa:label-%d" % index for index in range(60)]}
@@ -427,6 +428,18 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
         suppliers = issue_detail_suppliers(store, _FaultLedger(), item, "run-1")
         served = _call(suppliers, step_log="run-1")
         self.assertEqual(_served_error(served), "log unavailable")
+
+    def test_malformed_pin_row_serves_log_unavailable_not_absence(self):
+        store = _FakeStore(ISSUE, GATES)
+        item = {"id": ISSUE_ID,
+                "metadata": {"sofa": {"step_runs": [{"run": "run-1"}, {"run": "run-2"}]}}}
+        ledger = _FakeLedger({"run-1": {"pin": json.dumps({"step": "classify"}), "state": "done"},
+                              "run-2": {"pin": "{not json", "state": "failed"}})
+        suppliers = issue_detail_suppliers(store, ledger, item, "run-0")
+        # Well formed pin naming no transcript, and not this attempt's own run: still no such log.
+        self.assertEqual(_served_error(_call(suppliers, step_log="run-1")), "no such step log")
+        # A pin that does not parse is a damaged row: unavailability, never a claim the run has no log.
+        self.assertEqual(_served_error(_call(suppliers, step_log="run-2")), "log unavailable")
 
     def test_layer_slices_an_unflagged_long_dict_log_and_reports_the_cut(self):
         served = _call({"step_log": lambda run_id: {"step": "classify", "log": "x" * 9000}},
