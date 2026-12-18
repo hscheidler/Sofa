@@ -1380,5 +1380,108 @@ class FailureTests(unittest.TestCase):
         self.assertTrue(installs, "a kept failed record must reach the install again")
 
 
+class ShutdownGateTests(unittest.TestCase):
+    """The run() entry gate the review found unexecuted
+    (deploy-run-noop-guard-unpinned): only a recorded deploy intent
+    (``deploying``, or a ``failed`` one the next launch retries) may act, so an
+    ordinary shutdown - no readable record, or ``state=deployed`` - returns
+    with no git call, no install, no state write and no exec."""
+
+    def test_an_ordinary_shutdown_never_fetches_merges_installs_or_execs(self):
+        """C6: through the real read gate, a deployed record and an absent
+        record both leave deploy.run inert: no fetch, merge, install, state
+        write or exec."""
+        import shutil
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        for record in ({}, {"state": "deployed", "target": "t" * 40}):
+            with self.subTest(record=record):
+                tmp = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, tmp, True)
+                if record:
+                    deploy_module.write_state(tmp, dict(record))
+                events = []
+
+                def record_git(*args, **kwargs):
+                    events.append(("git", args))
+                    return subprocess.CompletedProcess(list(args), 0, b"", b"")
+
+                def record_install(*args, **kwargs):
+                    events.append(("install", args))
+                    return "prefix"
+
+                def record_execv(path, argv):
+                    events.append(("execv", path, argv))
+
+                def record_state(a_repo, state):
+                    events.append(("state", dict(state)))
+
+                def record_activity(name, *args, **kwargs):
+                    events.append(("activity", name))
+
+                patchers = [
+                    mock.patch.object(deploy_module, "_git", record_git, create=True),
+                    mock.patch.object(deploy_module, "install", record_install, create=True),
+                    mock.patch.object(deploy_module, "write_state", record_state),
+                    mock.patch.object(deploy_module, "activity", record_activity, create=True),
+                    mock.patch("os.execv", record_execv),
+                ]
+                for patcher in patchers:
+                    patcher.start()
+                try:
+                    deploy_module.run(Path(tmp))
+                finally:
+                    for patcher in patchers:
+                        patcher.stop()
+                self.assertEqual(
+                    events, [],
+                    "an ordinary shutdown must not fetch, merge, install, write state or exec")
+
+
+class InstallerSeamTests(unittest.TestCase):
+    """The shipped-installer chain the review found unexecuted
+    (deploy-glue-and-shutdown-gate-unexecuted): the real install() must resolve
+    the shipped installer action by name and hand it (repo, prefix), and a host
+    that carries no installer must be refused with a named ImportError that
+    run() records as deploy.failed with the target kept."""
+
+    def test_install_resolves_the_shipped_installer_and_hands_it_repo_and_prefix(self):
+        """C6: the real install() loads the 'install' module's action and passes
+        (repo, prefix); the no-prefix spelling defaults the prefix to LIB."""
+        import sys
+        import types
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        calls = []
+
+        def fake_install(repo, prefix):
+            calls.append((repo, prefix))
+            return "installed-prefix"
+
+        stub = types.ModuleType("install")
+        stub.install = fake_install
+        with mock.patch.dict(sys.modules, {"install": stub}):
+            self.assertEqual(deploy_module.install("REPO", "PREFIX"), "installed-prefix",
+                             "the resolved action's return must reach the caller")
+        self.assertEqual(calls, [("REPO", "PREFIX")],
+                         "the installer action must receive the repo and the prefix verbatim")
+        with mock.patch.dict(sys.modules, {"install": stub}):
+            deploy_module.install("REPO")
+        self.assertEqual(calls[-1], ("REPO", deploy_module.LIB),
+                         "the no-prefix spelling must default the prefix to the installed libexec")
+
+    def test_a_missing_installer_entry_point_is_refused_naming_the_tried_modules(self):
+        """C6: with no installer module importable, install() refuses with the
+        exact named message listing the tried entry points."""
+        from unittest import mock
+        import sofa.deploy as deploy_module
+        with mock.patch("importlib.import_module", side_effect=ImportError("refused")):
+            with self.assertRaises(ImportError) as caught:
+                deploy_module.install("REPO")
+        self.assertEqual(str(caught.exception),
+                         "no shipped installer entry point: tried install, install.install",
+                         "the refusal must name the tried entry points exactly")
+
+
 if __name__ == "__main__":
     unittest.main()
