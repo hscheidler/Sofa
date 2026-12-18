@@ -45,10 +45,11 @@ configuration error.
    scratch copy, run the project's test command, and record whether a test
    failed. Revert it and confirm the tree is unchanged. Repeat for each
    touchpoint. This is the only temporary edit you make, and it is evidence,
-   not part of the change. You do not need to copy exact implementation
-   preimages into the result: the runner proves each guard deterministically
-   by running its case against the implementation reverted to base and at
-   head (and may use an optional exact mutation only as a fast path).
+   not part of the change. Declare wrong_change: name the wrong change the
+   guard catches; never transcribe a preimage into the result. The runner
+   proves each guard deterministically by running its case against the
+   implementation reverted to base and at head (an optional exact mutation
+   is only a fast path).
 
 6. Add a guard for every unprotected touchpoint, and for every promised
    boundary the current set does not pin. Each guard must fail for the wrong

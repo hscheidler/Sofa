@@ -26,15 +26,28 @@ class WrongChangeSensorTests(unittest.TestCase):
 
     def test_the_protect_prompt_names_the_guard_shape_and_optional_mutation(self):
         source = IMPL.read_text(encoding="utf-8")
-        start = source.rfind('if step == "protect-tests":')
+        # Target the model-facing prompt block. The first occurrence appends to bundle["prompt"]; a later
+        # branch handles the step's answer. rfind picked the later one, so this case greened on a code
+        # comment and would miss a regression of the text actually shipped to the protection turn.
+        start = source.find('if step == "protect-tests":')
         self.assertNotEqual(start, -1)
         end = source.find("\n        if step ==", start)
         block = source[start:] if end == -1 else source[start:end]
         compact = re.sub(r"[\s{}]+", "", block)
         self.assertIn("criterion,path,case,wrong_change", compact)
         self.assertIn("wrong_change", block)
+        self.assertIn('bundle["prompt"] +=', block)
+        self.assertIn("Declare each guard by the wrong change it catches", block)
         self.assertIn("optional", block)
         self.assertIn("fast path", block)
+
+    def test_the_protect_prompt_keeps_the_short_reasoning_guidance(self):
+        source = IMPL.read_text(encoding="utf-8")
+        start = source.find('if step == "protect-tests":')
+        self.assertNotEqual(start, -1)
+        end = source.find("\n        if step ==", start)
+        block = source[start:] if end == -1 else source[start:end]
+        self.assertIn("Keep your reasoning short", block)
 
     def test_the_generic_edit_preimage_line_is_qualified_to_code_edits(self):
         source = IMPL.read_text(encoding="utf-8")
