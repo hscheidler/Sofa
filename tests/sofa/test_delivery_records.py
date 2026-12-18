@@ -248,7 +248,9 @@ class CheckBuildFallbacks(unittest.TestCase):
         tree = tempfile.mkdtemp()
         impl = {"tree": tree, "base": "a" * 40, "head": "a" * 40}
         task = {"id": "sofa-x", "title": "t", "description": "d",
-                "metadata": {"sofa": {"next_step": "check-build", "impl": impl, "done_criteria": [],
+                "metadata": {"sofa": {"next_step": "check-build", "impl": impl,
+                                      "done_criteria": [dict(id="c9", kind="executable",
+                                                            check="python -m unittest tests.sofa.test_x")],
                                       "assessment": {"change_risk": "low"}}}}
         events = []
         worker = object.__new__(Worker)
@@ -259,7 +261,7 @@ class CheckBuildFallbacks(unittest.TestCase):
         worker.run_checks = lambda _t: {"passed": True, "checks": []}
         worker.test_inventory = lambda _t: []
         worker.test_inventory_revision = lambda _t: ""
-        worker.prove_guards = lambda _t, _m, _rejections: []
+        worker.prove_guards = lambda _t, _m, _rejections: [{"criterion": "c9", "proof": "pass"}]
         worker.project = lambda _t, _m, nxt, parked=False: nxt
 
         def git(*_a, **_k):
