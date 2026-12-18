@@ -2428,18 +2428,26 @@ class Worker:
             return False
         if latest == head:
             return False
+        moved = False
         try:
             self.git(tree, "merge", "--ff-only", "origin/main")
+            # `merge --ff-only` to an ancestor reports success ("Already up to date") without moving HEAD,
+            # so a fresh branch carrying a local store-only commit ahead of origin/main still needs the reset.
+            moved = self.git(tree, "rev-parse", "HEAD") == latest
         except Refused:
+            moved = False
+        if not moved:
             # A fresh branch can sit on a local store-only snapshot commit that origin/main does not
-            # contain, so ff-only refuses even though the branch has no task commits. The worktree is
-            # clean at head == base, so moving the branch to origin/main discards no work and replaces
-            # the stale base snapshot with the current one.
+            # contain, so ff-only refuses or is a no-op even though the branch has no task commits. The
+            # worktree is clean at head == base, so moving the branch to origin/main discards no work and
+            # replaces the stale base snapshot with the current one.
             try:
                 if self.git(tree, "status", "--porcelain").strip():
                     return False
                 self.git(tree, "reset", "--hard", "origin/main")
             except Refused:
+                return False
+            if self.git(tree, "rev-parse", "HEAD") != latest:
                 return False
         impl["base"] = latest
         impl["head"] = latest
@@ -3091,7 +3099,7 @@ class Worker:
         body = park_comment(reason)
         if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):
             pr["park_comment"] = body
-        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30)
+        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30, method="PATCH")
         pr["abandoned"] = True
 
     def comment_park_reason(self, api, headers, number, body):

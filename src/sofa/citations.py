@@ -34,6 +34,8 @@ _EXEMPT_PREFIXES = (
     ".sofa/issues",
     ".sofa/history",
     ".sofa/attachments",
+    # Operator state is described in prose as private/operator.json, never a repository path.
+    "private",
 )
 _SUFFIXES = frozenset(
     {
@@ -244,6 +246,9 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
             return ""
         return ABSENT_PATH + token
     rest = rest.strip(":")
+    if rest.startswith("~") and _RANGE_RE.match(rest[1:].strip()):
+        # A tilde-prefixed range is an approximate line hint, not a symbol name.
+        return ""
     is_range = bool(rest) and bool(_RANGE_RE.match(rest))
     is_symbol = bool(rest) and not is_range and path.endswith(".py")
     if not (is_range or is_symbol):
