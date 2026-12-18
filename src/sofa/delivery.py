@@ -46,10 +46,16 @@ DELIVERY_CONTRACTS = {
                      "a stale preimage falls back to the differential proof instead of a correction. The "
                      "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
                      "inventory already holds a case for the criterion, return protected and reference that "
-                     "case instead of adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
-    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. "
-                 "Edits may be empty when the reply carries per-criterion acknowledgement with "
-                 "file:line evidence that head already satisfies the linked criterion. " + EDIT,
+                     "case instead of adding a duplicate. Editing an existing protected test or pin is allowed "
+                     "only when declared in scope_expansion ([{path, reason}]) and explained, and must never "
+                     "weaken or delete an assertion. " + EDIT,
+    "implement": "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
+                 "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
+                 "head evidence (path plus symbol or content excerpt, or file:line as a hint) that head "
+                 "already satisfies the linked criteria; do not invent edits to fill the response. Declare "
+                 "any needed path outside the permitted files in scope_expansion: an array of {path, reason} "
+                 "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
+                 + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
                "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
                "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
@@ -171,13 +177,74 @@ def checked_path(path):
     return path
 
 
+_NOT_NEEDED = frozenset({"none", "not needed", "not-needed", "n/a", "no edits needed"})
+
+
+def optional_edits(output):
+    """The reply's edit list, accepting an omitted field or an explicit "not needed" statement as empty."""
+    raw = (output or {}).get("edits")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in _NOT_NEEDED):
+        return []
+    return raw
+
+
+def touchpoint_path(raw):
+    """The file a touchpoint names before any ``:line``/``:symbol`` or trailing ``(annotation)`` suffix."""
+    value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0]
+    return value.split(":", 1)[0].removeprefix("./").rstrip("/")
+
+
+def parse_scope_expansion(output):
+    """Validate an explicit touchpoint expansion: ``scope_expansion: [{path, reason}, ...]``."""
+    raw = (output or {}).get("scope_expansion")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in _NOT_NEEDED):
+        return []
+    need(isinstance(raw, list), "scope_expansion must be an array of {path, reason} objects")
+    entries, seen = [], set()
+    for entry in raw:
+        need(isinstance(entry, dict), "each scope_expansion entry must be an object with path and reason")
+        raw_path, reason = entry.get("path"), entry.get("reason")
+        need(isinstance(raw_path, str) and raw_path.strip(), "each scope_expansion entry needs a nonempty path")
+        need(isinstance(reason, str) and reason.strip(), "each scope_expansion entry needs a nonempty reason")
+        path = checked_path(touchpoint_path(raw_path.strip()))
+        if path not in seen:
+            entries.append({"path": path, "reason": reason.strip()})
+            seen.add(path)
+    return entries
+
+
+def apply_scope_expansion(task, m, d, expansions, step):
+    """Record documented touchpoint expansions on the task and refresh the delivery input digest."""
+    if not expansions:
+        return []
+    impl = m.setdefault("impl", {})
+    touchpoints = list(m.get("touchpoints") or [])
+    declared = {touchpoint_path(str(t)) for t in touchpoints}
+    added = []
+    records = list(impl.get("scope_expansions") or [])
+    for entry in expansions:
+        path = entry["path"]
+        if path not in declared:
+            touchpoints.append(path)
+            declared.add(path)
+            added.append(path)
+        records.append({"path": path, "reason": entry["reason"], "step": step,
+                        "head": d.get("head"), "at": task.get("updated")})
+    m["touchpoints"] = touchpoints
+    impl["scope_expansions"] = records
+    if "inputs" in d:
+        d["inputs"] = digest([m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]])
+    return added
+
+
 def acknowledgement(output, defined, line_count):
     """Validate the acknowledgement that licenses an empty implement reply.
 
     An empty edit list claims head already satisfies every linked criterion, and the claim is only as
-    good as the citation behind it: one entry per criterion, each naming a ``file:line`` that
-    ``line_count`` resolves in head. A missing, extra or unresolvable citation refuses here, so an
-    unverified no-op cannot travel to the checks as though work had landed.
+    good as the citation behind it: one entry per criterion, each naming an existing path in head,
+    optionally with a ``:line`` hint. Parallel changes move line numbers, so the line hint is never
+    required to be in range; the path must resolve. A missing, extra or unresolvable citation refuses
+    here, so an unverified no-op cannot travel to the checks as though work had landed.
     """
     rows = seq(output.get("acknowledgement") or [], "per-criterion acknowledgement", empty=True)
     need(len(rows) == len(defined) and {r.get("id") for r in rows} == set(defined),
@@ -185,15 +252,15 @@ def acknowledgement(output, defined, line_count):
     cited: dict[str, str] = {}
     for r in rows:
         where = text(r.get("evidence"), "acknowledgement evidence").strip()
-        match = re.fullmatch(r"(.+):(\d+)", where)
-        need(match is not None, "acknowledgement must cite file:line: " + where)
-        need(1 <= int(match.group(2)) <= (line_count(match.group(1)) or 0),
-             "acknowledgement cites no line in head: " + where)
+        match = re.fullmatch(r"(.+?)(?::(\d+))?", where)
+        path = match.group(1) if match else ""
+        need(bool(path) and (line_count(path) or 0) > 0,
+             "acknowledgement cites no existing file in head: " + where)
         cited[r["id"]] = where
     return cited
 
 
-def commit_edits(tree, head, edits, scope, *, guards=False):
+def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
     """Build an isolated Git index. Invalid model output cannot partially edit a worktree."""
     clean(tree, head)
     current = files_at(tree, head)
@@ -206,7 +273,9 @@ def commit_edits(tree, head, edits, scope, *, guards=False):
         old, new = e["old"], e["new"]
         need(path not in updates and isinstance(old, str) and isinstance(new, str) and old != new
              and (path in scope or path.startswith("test/")), "edit outside scope or duplicate: " + path)
-        need(not guards or (path not in current and path.startswith("test/")), "protection may only add new tests")
+        need(not guards or ((path not in current and path.startswith("test/"))
+                            or (path in expanded and path.startswith("test/"))),
+             "protection may only add new tests unless scope_expansion documents the existing test: " + path)
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
@@ -662,9 +731,14 @@ class Delivery:
         base, head = d["base"], d["head"]
         clean(tree, head)
         files = files_at(tree, head)
+        # The executed criterion records carry the head that ran them: a map bound to another revision
+        # describes a run this candidate never had. Forwarding the records into the gate is what lets a
+        # pass an executed nonzero exit contradicts be refused here instead of merged.
+        records = d.get("criterion_records") or {}
         need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(criteria(m["done_criteria"]))
              and d["review"]["verdict"] == "LGTM" and d["review"]["head"] == head
-             and d["verification"]["head"] == head and check_verification(d["verification"], criteria(m["done_criteria"]))
+             and d["verification"]["head"] == head and records.get("head") == head
+             and check_verification(d["verification"], criteria(m["done_criteria"]), records.get("records"))
              and all(files.get(p) == blob for p, blob in d["protected"].items()),
              "missing independent verification, protected sensor or LGTM on this candidate")
         need(review_result(d["review"]["reports"], d["perspectives"])[0] == "LGTM", "missing required review")
@@ -761,6 +835,7 @@ class Delivery:
         scope = m["touchpoints"]
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
+                       scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:],
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
         context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
@@ -802,6 +877,18 @@ class Delivery:
                 if path in blobs and builtin_sensor(path):
                     context["sources"][path] = git(tree, "cat-file", "blob", blobs[path][1])
             out = invoke(step)
+            expansions = parse_scope_expansion(out)
+            expanded_paths = {entry["path"] for entry in expansions}
+            for entry in optional_edits(out) or []:
+                path = checked_path(entry["path"])
+                if path in blobs and path not in scope and path not in expanded_paths:
+                    need(False, "editing existing test %s requires a scope_expansion entry naming the path and "
+                                "reason" % path)
+            if expansions:
+                apply_scope_expansion(task, m, d, expansions, "protect-tests")
+                scope = m["touchpoints"]
+                context["touchpoints"] = scope
+                context["scope_expansions"] = (m.get("impl") or {}).get("scope_expansions") or []
             if out["verdict"] == "unprotected-with-reasons":
                 m.update(next_step="parked", park_reason=text(out.get("evidence"), "unprotected criterion"))
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
@@ -811,7 +898,7 @@ class Delivery:
             need({g["criterion"] for g in guards} == set(defined), "guard coverage incomplete")
             # The additions are the durable evidence and are validated below; the verdict label is bookkeeping,
             # so derive it from the edits instead of refusing a step whose label and edits disagree.
-            out["edits"] = seq(out.get("edits") or [], "edits", empty=True)
+            out["edits"] = seq(optional_edits(out), "edits", empty=True)
             out["verdict"] = "protected-after-additions" if out["edits"] else "protected"
             for g in guards:
                 checked_path(g["path"])
@@ -821,7 +908,7 @@ class Delivery:
                      (g["case"], g["path"]) in context["unit_cases"], "guard does not match the registered source")
             need({g["path"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} |
                  {e["path"] for e in out["edits"]}, "guard must name an existing or newly added test")
-            head = commit_edits(tree, head, out["edits"], (), guards=True)
+            head = commit_edits(tree, head, out["edits"], (), guards=True, expanded=expanded_paths)
             files = files_at(tree, head)
             sensors = {p for p in files if builtin_sensor(p)} | {g["path"] for g in guards}
             need(sensors <= files.keys() and all(builtin_sensor(g["path"]) for g in guards),
@@ -842,8 +929,14 @@ class Delivery:
             # byte-identical to the one the review guards pin; the label is applied to the built packet.
             context["findings"] = labelled(context["findings"])
             out = invoke(step)
-            edits = seq(out["edits"], "edits", empty=True)
+            edits = seq(optional_edits(out), "edits", empty=True)
+            expansions = parse_scope_expansion(out)
             if edits:
+                if expansions:
+                    apply_scope_expansion(task, m, d, expansions, "implement")
+                    scope = m["touchpoints"]
+                    context["touchpoints"] = scope
+                    context["scope_expansions"] = (m.get("impl") or {}).get("scope_expansions") or []
                 d["head"] = commit_edits(tree, head, edits, scope)
             else:
                 # The contract allows an empty reply, but only as a cited no-op. Hold it to the same evidence
