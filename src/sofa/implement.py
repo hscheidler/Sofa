@@ -650,6 +650,21 @@ def budget_note(cap):
             "answer and stop reasoning before the total would run out; the final answer is mandatory." % (cap, reserve))
 
 
+# A park reason is free text (a forge note becomes one) and the forge renders a comment as Markdown, while the
+# close path's own contract (tests/sofa/test_forge_close_guard.ReasonRenderingGuard) is that a reason is shown
+# literally. Backslash-escaping the markup characters renders them as the characters themselves. The class
+# carries the inline forms and the block-structure forms: a reason that embeds a multi-line forge note can have
+# a line opening with '#' (heading) or '-'/'+' (list item), and an unescaped marker there renders structure
+# instead of the reason text a reader was promised.
+PARK_MARKUP = re.compile(r"([\\`*_\[\]<>|~#+\-])")
+
+
+def park_comment(reason):
+    """The reason as a Markdown-literal comment body: escaped markup, never rendered markup."""
+    need(isinstance(reason, str) and reason.strip(), "park comment needs a reason")
+    return PARK_MARKUP.sub(r"\\\1", reason)
+
+
 def output_cap(route, m):
     """A task whose change needs a long answer may declare more head-room than the operator's default. A
     reasoning model can spend the whole budget before it writes anything, so the override may only raise the
@@ -2979,12 +2994,26 @@ class Worker:
         return forge.forge_token(self.op)
 
     def abandon_pull_request(self, task, m):
-        """Close the task's pull request once; the marker makes a retry a no-op.
+        """Close the task's pull request once; the abandoned marker makes a retry a no-op.
 
-        The marker is stored only after the forge call succeeds, so a resumed run can retry a
-        failed abandon without closing a second pull request.
+        The abandoned marker is stored only after the forge calls succeed, so a resumed run can retry a failed
+        abandon without closing a second pull request. The park reason is commented on the pull request before
+        the close PATCH, so a reader sees why it was closed; that comment is best effort (a refused comment must
+        not block the authoritative close) and is skipped when this task already posted the same body, so a
+        retried park does not stack duplicates. A crash between the comment and the store update can still post
+        the reason twice, the accepted at-least-once cost of keeping the mandated comment-then-close order. A
+        park also drops the stale impl.pr_reconcile marker, since an abandoned pull request needs no
+        reconciliation. The two wire calls live here rather than behind forge.close because that path is pinned
+        to the opposite order (state change first, reason comment after, a refused state change blocking the
+        comment) by tests/sofa/test_forge_close_guard, while a park must explain itself before it closes;
+        folding both orders onto one forge primitive is a separate refactor of the forge interface, not a
+        change this task may carry.
         """
-        pr = (m.get("impl") or {}).get("pull_request") or {}
+        impl = m.get("impl")
+        if not isinstance(impl, dict):
+            impl = {}
+        impl.pop("pr_reconcile", None)
+        pr = impl.get("pull_request") or {}
         if pr.get("abandoned"):
             return
         number = pr.get("number")
@@ -2996,8 +3025,43 @@ class Worker:
         if not (remote and token):
             return
         api = forge.api_base(remote)
-        forge.close(api, token, number, "Sofa abandoned this task: " + str(task.get("id") or ""))
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        reason = str(m.get("park_reason") or ("Sofa abandoned this task: " + str(task.get("id") or "")))
+        body = park_comment(reason)
+        if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):
+            pr["park_comment"] = body
+        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30)
         pr["abandoned"] = True
+
+    def comment_park_reason(self, api, headers, number, body):
+        """Post the park reason on the pull request; a refusal here never blocks the close.
+
+        The first version of the park path propagated a refused comment POST before the close PATCH, so an
+        abandoned pull request stayed open with no explanation even though the close would have succeeded, and
+        an unescaped body rendered forge-note markup. The close is the authoritative state change, so every
+        forge refusal here is logged and swallowed; the caller records the body it posted, so a later park of the same
+        task does not repeat the comment.
+        """
+        try:
+            forge.local_json(api + "/issues/%s/comments" % number, headers, {"body": body}, 30)
+            return True
+        except Refused as exc:
+            # The module's own refusal channel: a forge that refuses the explanation is no reason to leave the
+            # pull request open, so the refusal is recorded and the authoritative close below still runs.
+            self.park_comment_failed(number, exc)
+        except _READ_ERRORS as exc:
+            # The transport channel: urllib's HTTPError is an OSError and an undecodable reply is the same class
+            # of failure. Both caught forms are pinned - a caller catch outside Worker.git may name only Refused
+            # or one of this module's error tuples (tests/sofa/test_implement_git_catch_pin.py), never raw OSError,
+            # because a spelled OSError widens the git refusal catch that sensor keeps narrow.
+            self.park_comment_failed(number, exc)
+        return False
+
+    def park_comment_failed(self, number, exc):
+        """Record a refused park comment; a Worker built without a step log stays silent."""
+        log = getattr(self, "log", None)
+        if callable(log):
+            log("implement.park_comment_failed", number=number, error=str(exc)[:200])
 
     def resume_pull_request(self, m):
         """Reopen an abandoned pull request and clear its marker, once."""
@@ -3160,6 +3224,7 @@ class Worker:
         if parked or nxt is None:
             m["next_step"] = "parked"
             add = {"sofa:q-failed-work"}
+            self.abandon_pull_request(task, m)
         elif nxt == "human-gate":
             m["next_step"] = "human-gate"
             add = {"sofa:waiting"}

@@ -1814,14 +1814,19 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertNotIn("abandoned", pr, "a refused close must not store the marker")
-        self.assertEqual(len(calls), 1)
+        # The mandated abandon order posts the park-reason comment before the close, so one fully
+        # refusing abandon reaches the forge twice: the swallowed comment, then the close refusal.
+        self.assertEqual(len(calls), 2)
+        refused_calls = len(calls)
         with patch.object(forge_module, "local_json", side_effect=record):
             w.abandon_pull_request({"id": "sofa-1"}, m)
         self.assertTrue(pr.get("abandoned"), "the retry closes the still-open pull request")
-        # forge.close makes two local_json round-trips (state, then reason comment), so one close is not one
-        # call: count only calls that target the pull request after the refused attempt.
-        self.assertTrue(any("/pulls/9" in str(c[0]) for c in calls[1:]),
-                        "the retry reached the forge again")
+        # Only calls after the refused attempt belong to the retry; slicing from index 1 included the refused
+        # attempt's own close PATCH and could never fail. A retry that stops reaching the forge is red here.
+        retry = calls[refused_calls:]
+        self.assertTrue(any("/pulls/9" in str(c[0]) and len(c) > 2 and c[2] == {"state": "closed"}
+                            for c in retry),
+                        "the retry closes the pull request on the forge")
 
     def test_resume_reopens_once_and_clears_the_marker(self):
         import sofa.forge as forge_module
@@ -1899,6 +1904,94 @@ class AbandonIdempotencyTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 w.resume_pull_request(m)
         self.assertTrue(pr.get("abandoned"), "a refused reopen must keep the marker")
+
+    def test_a_refused_park_comment_does_not_block_the_close(self):
+        # The park comment is best effort: a refused comment POST never blocks the authoritative
+        # close, so an abandoned pull request is closed even when the forge refuses the reason.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, failed = [], []
+
+        def comment_refuses_close_lands(*args, **kwargs):
+            urls.append(str(args[0]))
+            if "/comments" in urls[-1]:
+                raise HTTPError("u", 403, "forbidden", {}, io.BytesIO(b"no"))
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_refuses_close_lands):
+            try:
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            except Exception as exc:                       # a wrong change lets the refusal escape
+                failed.append(exc)
+        self.assertEqual(failed, [], "a refused park comment must not escape abandon_pull_request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the authoritative close still ran after the refused comment")
+        self.assertTrue(pr.get("abandoned"), "a refused comment never blocks the close")
+        self.assertNotIn("park_comment", pr, "a refused comment records no posted body")
+
+    def test_a_retried_abandon_does_not_stack_a_second_identical_comment(self):
+        # Within one metadata tree a retried abandon (marker absent because the close was refused)
+        # must not post the same park-reason comment again: the posted body is remembered on the
+        # pull-request record, so a retry during an outage stacks no duplicate on the forge.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        comments = []
+
+        def comment_lands_close_refuses(*args, **kwargs):
+            if "/comments" in str(args[0]):
+                comments.append(args[2]["body"])
+                return {}, None
+            raise Refused("forge refused the close")
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "review needs a human decision"}
+        with patch.object(forge_module, "local_json", side_effect=comment_lands_close_refuses):
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+            self.assertEqual(len(comments), 1)
+            with self.assertRaises(Refused):
+                w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertEqual(len(comments), 1,
+                         "a retried abandon must not stack a second identical park-reason comment")
+
+    def test_the_park_reason_reaches_the_forge_escaped_not_rendered(self):
+        # The park comment carries the close path's c14 reason-rendering contract: markup in the
+        # reason is shown literally on the forge, never rendered. Abandon no longer delegates to
+        # forge.close, so this case pins the escape on the park path itself.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        urls, bodies = [], []
+
+        def record(*args, **kwargs):
+            urls.append(str(args[0]))
+            if len(args) > 2 and isinstance(args[2], dict) and "body" in args[2]:
+                bodies.append(args[2]["body"])
+            return {}, None
+
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr},
+             "park_reason": "cannot park: <note> and *emphasis*\n# heading\n- item\n+ item"}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request({"id": "sofa-1"}, m)
+        self.assertTrue(any("/issues/9/comments" in u for u in urls),
+                        "the park reason is commented on the pull request")
+        self.assertTrue(any(u.endswith("/pulls/9") for u in urls),
+                        "the close PATCH follows the comment")
+        self.assertEqual([b for b in bodies if "<note>" in b], [],
+                         "a raw reason renders as markup on the forge")
+        # The block-structure characters are covered too: a line opening with '#' or '-'/'+' renders as a
+        # heading or a list item unless the marker itself is escaped, so the escape class must carry them.
+        self.assertEqual([b for b in bodies if "\n# heading" in b or "\n- item" in b or "\n+ item" in b], [],
+                         "an unescaped block marker renders structure instead of the reason text")
+        self.assertTrue(any("\\<note\\>" in b and "\\*emphasis\\*" in b for b in bodies),
+                        "the reason is posted with escaped, literal markup")
+        self.assertTrue(any("\\# heading" in b and "\\- item" in b and "\\+ item" in b for b in bodies),
+                        "line-initial heading and list markers are escaped to their literal characters")
 
 
 class FollowupRevisionAnchorTests(unittest.TestCase):
@@ -3252,6 +3345,114 @@ class StricterOutcomeTests(unittest.TestCase):
         self.assertEqual(w.stricter("accept", "rework"), "rework")
         self.assertEqual(w.stricter("polish", "accept"), "polish")
         self.assertEqual(w.stricter("polish", "polish"), "polish")
+
+
+class ParkAbandonTests(unittest.TestCase):
+    """Done criteria c4/c5: the shared park points abandon the task's open pull request
+    with the park reason before the store update, and never touch the forge when nothing
+    was opened. Written from the documented contract, red until implement lands."""
+
+    @staticmethod
+    def with_forge(store):
+        p = promoter(store)
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        return p
+
+    def test_parking_closes_the_open_pull_request_and_comments_the_reason(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        reason = "review needs a human decision"
+        events = []
+
+        class ParkStore(FakeStore):
+            def __init__(self, tag):
+                super().__init__()
+                self.tag = tag
+
+            def update(self, *args, **kwargs):
+                events.append(("store", self.tag))
+                return super().update(*args, **kwargs)
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0], args[2] if len(args) > 2 else None))
+            return {}, None
+
+        p = self.with_forge(ParkStore("promoter"))
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = reason
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"},
+                     "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True}}
+        # The worker path's fixture is built before w, so each side reads in the order it is used.
+        task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                "metadata": {"sofa": {"next_step": "implement", "park_reason": reason,
+                                      "impl": {"pr_reconcile": {"head": "OLD1"},
+                                               "pull_request": {"number": 8, "opened": True}}}}}
+        w = Worker.__new__(Worker)
+        w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        w.forge_token = lambda: "t"
+        w.store = ParkStore("worker")
+        w.log = lambda *a, **k: None
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        comment = next((e for e in events if e[0] == "forge" and str(e[1]).endswith("/issues/9/comments")
+                        and isinstance(e[2], dict) and reason in str(e[2].get("body"))), None)
+        close = next((e for e in events if e[0] == "forge" and "/pulls/9" in str(e[1])
+                      and isinstance(e[2], dict) and e[2] == {"state": "closed"}), None)
+        self.assertIsNotNone(comment, "the park must comment the park_reason on the pull request")
+        self.assertIsNotNone(close, "the park must close the pull request with state=closed")
+        self.assertLess(events.index(comment), events.index(close),
+                        "the reason comment goes first, then the close PATCH")
+        self.assertTrue(m["impl"]["pull_request"].get("abandoned"),
+                        "the park must record impl.pull_request.abandoned")
+        self.assertTrue(task["metadata"]["sofa"]["impl"]["pull_request"].get("abandoned"),
+                        "the worker park records the same abandoned marker")
+        self.assertNotIn("pr_reconcile", m["impl"],
+                         "a parked task drops the seeded pr_reconcile marker")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park drops the seeded pr_reconcile marker too")
+        for number, tag in ((9, "promoter"), (8, "worker")):
+            pr_forges = [i for i, e in enumerate(events)
+                         if e[0] == "forge" and ("/pulls/%d" % number in str(e[1])
+                                                 or "/issues/%d" % number in str(e[1]))]
+            self.assertTrue(pr_forges, "park with pull request #%d must reach the forge" % number)
+            self.assertLess(max(pr_forges), events.index(("store", tag)),
+                            "pull request #%d is abandoned before the %s store update" % (number, tag))
+
+    def test_park_without_a_pull_request_is_a_noop(self):
+        import sofa.forge as forge_module
+        from sofa.implement import Worker
+        events = []
+
+        def record(*args, **kwargs):
+            events.append(("forge", args[0]))
+            return {}, None
+
+        store = FakeStore()
+        p = self.with_forge(store)
+        t = item("adversarial-review", ["sofa:q-pull-request"])
+        m = t["metadata"]["sofa"]
+        m["park_reason"] = "planning parked"
+        m["impl"] = {"pr_reconcile": {"head": "OLD0"}}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            self.assertEqual(p.project_validate(t, m, None, parked=True), "parked")
+            task = {"id": "sofa-2", "labels": ["sofa:q-ready-for-implementation", "sofa:next-implement"],
+                    "metadata": {"sofa": {"next_step": "implement", "park_reason": "planning parked",
+                                          "impl": {"pr_reconcile": {"head": "OLD1"}}}}}
+            w = Worker.__new__(Worker)
+            w.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+            w.forge_token = lambda: "t"
+            w.store = FakeStore()
+            w.log = lambda *a, **k: None
+            self.assertEqual(w.project(task, task["metadata"]["sofa"], None, parked=True), "parked")
+        self.assertEqual(events, [], "a park without an opened pull request must make no forge call")
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+        self.assertNotIn("pr_reconcile", m["impl"], "the seeded reconcile marker is removed on the park")
+        self.assertNotIn("pr_reconcile", task["metadata"]["sofa"]["impl"],
+                         "the worker park removes the seeded reconcile marker too")
 
 
 class RefreshMainTests(unittest.TestCase):

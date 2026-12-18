@@ -1641,6 +1641,7 @@ class Promoter(Worker):
             m["next_step"], add = "human-gate", {"sofa:waiting"}
         elif parked or nxt is None:
             m["next_step"], add = "parked", {"sofa:q-failed-work"}
+            self.abandon_pull_request(task, m)
         elif nxt == "implement":
             m["next_step"], add = "implement", {"sofa:q-ready-for-implementation", "sofa:next-implement"}
         else:
