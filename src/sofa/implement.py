@@ -978,6 +978,30 @@ def mutation_occurs(tree, path, old):
         return False
 
 
+def contradicted_records(out, records=None):
+    """The pass or unverifiable verdicts the executed criterion run behind them contradicts.
+
+    check-build executes the done criteria at the revision it verified. A record that exited nonzero is
+    evidence against a verdict claiming a pass. Any executed record is evidence against an unverifiable
+    verdict, which claims no run could answer the criterion: a zero exit refutes that claim too, and parking
+    there told the operator no run existed while a passing run sat in the store. Reading the records here
+    names the contradiction in the corrective text, while a verdict with no run behind it keeps the
+    person-park rule.
+    """
+    found = []
+    for c in (out or {}).get("criteria") or []:
+        if not isinstance(c, dict) or c.get("verdict") not in ("pass", "unverifiable"):
+            continue
+        record = (records or {}).get(c.get("id"))
+        if not (isinstance(record, dict) and record.get("status") == "executed"):
+            continue
+        if c.get("verdict") == "pass" and not record.get("exit"):
+            # A pass over a zero-exit run is the evidence the pass claims; only a nonzero exit refutes it.
+            continue
+        found.append((c, record))
+    return found
+
+
 class Worker:
     """One task's implementation: a worktree, the model turns, the checks and the pull request."""
 
@@ -2320,6 +2344,28 @@ class Worker:
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
                 impl["test_inventory_revision"] = self.test_inventory_revision(tree)
+                # Run each done criterion at the revision the configured checks just verified, and bind the
+                # records to that head: verify-done then judges a verdict against the run behind it instead of
+                # trusting the reply's word for a criterion nobody executed.
+                from .checks import run_criteria
+                # The criteria mapping's values are the criterion definitions; its keys are bare ids, and
+                # run_criteria refuses a bare id. Passing the keys made check-build raise
+                # "invalid criterion: C4" on every fixture whose criteria were never executed.
+                try:
+                    rows = run_criteria(tree, list(criteria(m["done_criteria"]).values()),
+                                        timeout=self.op["timeout"])
+                except Refused as exc:
+                    # A criterion the checks module cannot run leaves no record and must not fail a green
+                    # check-build; verify-done then judges that criterion on the reply alone, as before.
+                    rows = []
+                    log = getattr(self, "log", None) or (lambda *a, **k: None)
+                    log("implement.criteria_unrun", issue=task["id"], error=str(exc)[:200])
+                try:
+                    verified_head = self.git(tree, "rev-parse", "HEAD")
+                except Refused:
+                    verified_head = ""
+                impl["criterion_records"] = {"head": verified_head,
+                                             "records": {str(r.get("id")): r for r in rows}}
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason. A rejected
                 # mutation goes to its own list, so guard_proofs keeps only proofs and the gate still sees it.
                 rejections = []
@@ -2686,6 +2732,16 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
+            stored = impl.get("criterion_records")
+            if not isinstance(stored, dict):
+                stored = {}
+            if stored.get("head") and head and stored["head"] != head:
+                # A candidate whose criterion records were executed at another head is not accepted: the run
+                # says nothing about this revision, so rework instead of letting the gate read it as evidence.
+                return self.correct(task, m, "the stored criterion records were executed at %s, not at the "
+                                             "candidate head %s; re-run check-build on this head"
+                                    % (stored["head"], head))
+            records = stored.get("records") or {}
             boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
@@ -2704,15 +2760,15 @@ class Worker:
             if gaps:
                 return self.repair_guard(task, m, "guard proof does not cover every done criterion: "
                                          + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
-            if check_verification(out, criteria(m["done_criteria"])):
+            if check_verification(out, criteria(m["done_criteria"]), records=records):
                 impl.pop("guard_repair_seen", None)
                 return "verify-quality"
-            if self.verification_unverifiable(out):
+            if self.verification_unverifiable(out, records=records):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
                 # implementer can make, so it needs a person, not another blind corrective round.
-                m["park_reason"] = self.verification_failures(out)
+                m["park_reason"] = self.verification_failures(out, records=records)
                 return None
-            return self.correct(task, m, self.verification_failures(out))
+            return self.correct(task, m, self.verification_failures(out, records=records))
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
             return "review-prepare"
@@ -2848,7 +2904,7 @@ class Worker:
                           for line in (check.get("diagnostics") or []))
         return bool(re.search(r"\b(NameError|SyntaxError|IndentationError|ImportError)\b", joined))
 
-    def verification_failures(self, out):
+    def verification_failures(self, out, records=None):
         """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
         own evidence — for the corrective round or the operator, never a fixed string."""
         parts = []
@@ -2859,15 +2915,20 @@ class Worker:
             if isinstance(c, dict) and c.get("verdict") != "pass":
                 parts.append("%s %s: %s" % (c.get("id"), c.get("verdict"),
                                             " ".join(str(c.get("evidence") or "").split())[:500]))
+        for c, record in contradicted_records(out, records):
+            parts.append("%s %s contradicted by the executed criterion run: exit %s: %s"
+                         % (c.get("id"), c.get("verdict"), record.get("exit"),
+                            " ".join(str(record.get("command") or "no command").split())[:300]))
         return "verify-done failed: " + " | ".join(parts) if parts else "verify-done failed"
 
-    def verification_unverifiable(self, out):
+    def verification_unverifiable(self, out, records=None):
         """True when verify-done did not pass but nothing failed — only evidence was missing. The implementer
         cannot make that change, so it goes to a person instead of another corrective round."""
         criteria_ = [c for c in out.get("criteria", []) if isinstance(c, dict)]
         return (out.get("integrity") == "sensors-intact"
                 and all(c.get("verdict") != "fail" for c in criteria_)
-                and any(c.get("verdict") == "unverifiable" for c in criteria_))
+                and any(c.get("verdict") == "unverifiable" for c in criteria_)
+                and not contradicted_records(out, records))
 
     # --- review and pull request ---------------------------------------------------------
     def prepare_review(self, task, m, tree):
