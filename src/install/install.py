@@ -146,6 +146,9 @@ def install(source, prefix, gateway=False):
     put(source / "config" / "models" / "static.json", share / "config" / "models/static.json")
     put(source / "config" / "models" / "planner-timing.json",
         share / "config" / "models/planner-timing.json")
+    registry = source / "config" / "models" / "models.yaml"
+    if registry.is_file():
+        put(registry, share / "config" / "models/models.yaml")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
