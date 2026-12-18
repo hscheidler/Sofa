@@ -24,11 +24,11 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
-from . import store_commit
+from . import model_pools, store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
-                             read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, read_json,
+                             registry_document, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -203,6 +203,20 @@ def planner_blocker(*, paused, hold, reservation, current, pending):
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
+
+
+def planner_providers():
+    """The registered-provider map planner health reports, read from the model registry.
+
+    The registry is the one source of which providers serve which aliases, so health reports what is
+    declared there rather than only the local router row. A read that fails is named in the activity
+    log and reported as no map: a status report must stay readable when the registry is broken.
+    """
+    try:
+        return dict(model_pools.providers(registry_document()) or {})
+    except ERRORS as exc:
+        activity("planner.providers_unavailable", error=str(exc))
+        return {}
 
 
 def workflow(path, repo):
@@ -982,10 +996,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                                              "no operator action is needed")
             if pool:
                 health["planner"]["classification_pool"] = availability
-            providers = dict(project_models(repo, read_json(path)["models"]).get("providers") or {})
-            if local := gateway_providers().get("strata"):
-                # The local classifier is a provider too; it is not an OpenRouter registration.
-                providers["strata"] = local
+            providers = planner_providers()
             if providers:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
