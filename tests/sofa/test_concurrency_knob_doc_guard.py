@@ -87,6 +87,13 @@ class ConcurrencyKnobTableGuard(unittest.TestCase):
         self.assertNotIn(_ROW_FALSE_CLAIM, row)
         self.assertIn(_ROW_CORRECTED_CLAIM, row)
 
+    def test_max_parallel_requests_row_names_route_saturated(self) -> None:
+        block = _table_block()
+        row = next((line for line in block if _ROW_MARKER in line), None)
+        if row is None:
+            self.fail("max_parallel_requests row missing from the knob table")
+        self.assertIn("route_saturated", row)
+
     def test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values(
         self,
     ) -> None:
