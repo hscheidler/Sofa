@@ -674,7 +674,10 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
         try:
             row = ledger.get(run_id)
         except Exception:
-            row = None
+            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
+            # error must not tell the model the transcript does not exist, the rule the file read below
+            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
+            return {"error": "log unavailable"}
         pin = {}
         if isinstance(row, dict) and isinstance(row.get("pin"), str):
             try:

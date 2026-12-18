@@ -282,8 +282,10 @@ def _step_log_payload(found, run, text_cap):
             return {"error": str(found["error"])}
         for key in ("log", "text"):
             if isinstance(found.get(key), str):
+                # The layer's own slice drops a head too: reporting only the supplier's flag would serve a
+                # cut text as untruncated when the supplier bounded itself more loosely than this reader.
                 return {"run": run, "step": found.get("step"), key: found[key][-text_cap:],
-                        "truncated": bool(found.get("truncated"))}
+                        "truncated": bool(found.get("truncated")) or len(found[key]) > text_cap}
         return None
     if isinstance(found, tuple) and len(found) == 2:
         text, cut = found
@@ -338,7 +340,9 @@ def read_issue(suppliers, function, *, cap=READ_ISSUE_CAP, text_cap=READ_STEP_LO
             payload["steps"] = [{"run": step.get("run"), "step": step.get("step"), "state": step.get("state")}
                                 for step in _rows(suppliers.get("steps"), None)[:cap]]
         except Exception:
-            payload["steps"] = []
+            # A failed join is named, never served as an empty list: an empty steps reads as "this item
+            # recorded no step runs", which is a claim the fault does not support.
+            payload["steps_error"] = "step runs unavailable"
         return {"step_log": payload}, args["then_answer"]
     try:
         reader = suppliers.get("issue")

@@ -362,6 +362,16 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                 self.assertEqual(payload.get("run"), "run-1")
                 self.assertEqual(payload.get("step"), "classify")
                 self.assertEqual(payload.get("log"), "TAIL" * 1500)
+                # 10000 characters were written and 6000 served: the cut must be reported.
+                self.assertTrue(payload.get("truncated"))
+                short = self._fixture(directory, "step-run-2.jsonl", "tail" * 10)
+                short_served = _call(self._suppliers(
+                    directory,
+                    {"run-1": {"step": "classify", "step_log": str(short)}}),
+                    step_log="run-1")
+                # The other side of the flag: a log inside the bound is whole, so truncated stays false.
+                self.assertFalse(_payload(short_served).get("truncated"))
+                self.assertEqual(_payload(short_served).get("log"), "tail" * 10)
 
     def test_missing_log_file_serves_log_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -396,6 +406,15 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                     steps = _payload(served).get("steps")
                 self.assertEqual([step.get("run") for step in (steps or [])],
                                  ["run-1", "run-2"])
+
+    def test_steps_join_fault_is_named_and_never_served_as_empty(self):
+        def boom(run_id):
+            raise OSError("ledger fault")
+
+        served = _call({"step_log": lambda run_id: "tail" * 10, "steps": boom}, step_log="run-1")
+        payload = _payload(served)
+        self.assertNotIn("steps", payload)
+        self.assertEqual(payload.get("steps_error"), "step runs unavailable")
 
     def test_step_log_arguments_over_the_cap_or_with_path_separators_are_refused(self):
         touched = []
