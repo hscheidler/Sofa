@@ -187,7 +187,8 @@ steps:
   review-low-value-candidates: { mechanism: model, role: work, skill: review-low-value-candidates,
                          requires: [low_value_candidates, project_vocabulary], cost: s }
   # §2a self-improvement
-  scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues }
+  scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues,
+                         command: "PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives" }
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
   # §1j heatmap producer and §1g review scans
@@ -371,9 +372,9 @@ processes:
     in: improvement-review
     graph: review-file-memory -> review-low-value-candidates
     out: closed-successful
-  - name: self-improvement             # §2a; writes into the Sofa-self project
+  - name: self-improvement             # §2a; scans step-run traces, files internal-issues
     in: []
-    graph: scan-retrospectives -> generate-retrospectives
+    graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
   - name: code-quality-heatmap          # monthly heatmap; no trigger engine yet
     in: []
@@ -434,6 +435,8 @@ grants:
   classify-indirect:    { network: deny, credentials: none }
   assess-finding:       { network: research-allowlist, credentials: none, untrusted_inputs: [release-notes] }
   group-updates:        { network: deny, credentials: none, untrusted_inputs: [release-notes] }
+  scan-retrospectives:  { network: deny, credentials: none }
+  compare-actual-to-estimate: { network: deny, credentials: none }
   implement:            { network: deny, credentials: none }
   protect-tests:        { network: deny, credentials: none }
   verify-done:          { network: deny, credentials: none }
@@ -501,6 +504,7 @@ scheduling:
     - implement.protect-tests
     - implement.related-tasks
     - implement.worktree
+    - self-improvement.compare-actual-to-estimate
     - self-improvement.scan-retrospectives
     - imported-ktlo.plan-tasks
     - imported-ktlo.define-done
@@ -582,9 +586,10 @@ absent:
   - >-
     the scheduled producers are declared but not scheduled here: the trigger engine
     is unimplemented, so no schedule fires and no declared producer is dispatched.
-    The compute steps scan-toolchain, gather-statistics and scan-retrospectives have
-    no implementation yet, so ktlo-producer, refactoring-producer and
-    self-improvement bind no work until they do. The quality scans
+    The compute steps scan-toolchain and gather-statistics have no implementation
+    yet, so ktlo-producer and refactoring-producer bind no work until they do, and
+    the self-improvement producer is not dispatched until the trigger engine lands.
+    The quality scans
     code-quality-heatmap, quality-review-scan and cross-cutting-review-scan are
     declared-but-unbound: their steps compute-heatmap, rank-quality-areas,
     select-review-skill, review-quality-area and monthly-cross-cutting-review are

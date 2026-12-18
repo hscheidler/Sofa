@@ -2238,7 +2238,7 @@ class NoopValidationTests(unittest.TestCase):
                 {"done_criteria": [{"id": "C1"}]},
                 self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "y = 2"}]),
                 tree)
-        self.assertIn("does not match", problem)
+        self.assertIn("does not match head content", problem)
 
     def test_apply_step_refuses_a_noop_entry_the_head_cannot_confirm(self):
         # The tree-backed check is load-bearing only if the Worker hands the tree in: the other noop cases call
@@ -2248,7 +2248,6 @@ class NoopValidationTests(unittest.TestCase):
         m = t["metadata"]["sofa"]
         for label, entry in (
                 ("missing file", {"id": "C1", "path": "src/missing.py", "line": 1, "excerpt": "x"}),
-                ("no head line", {"id": "C1", "path": "src/x.py", "line": 9, "excerpt": "x = 1"}),
                 ("excerpt not at head", {"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "z = 9"})):
             with self.subTest(label=label):
                 m.pop("impl", None)
@@ -2300,7 +2299,7 @@ class NoopValidationTests(unittest.TestCase):
     def test_rejects_a_noop_entry_missing_a_required_field(self):
         base = {"id": "C1", "path": "src/sofa/implement.py", "line": 10, "excerpt": "def validate"}
         cases = []
-        for key in ("id", "path", "line", "excerpt"):
+        for key in ("id", "path", "excerpt"):
             entry = dict(base)
             entry.pop(key)
             cases.append((key + " missing", entry))
@@ -2312,6 +2311,19 @@ class NoopValidationTests(unittest.TestCase):
             with self.subTest(label=label):
                 with self.assertRaises(ValueError):
                     validate_model_output("implement", self._out(noop=[entry]), self._task(), {})
+
+    def test_accepts_noop_by_content_when_line_is_missing_or_stale(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("first\nsecond x = 1\nthird\n", encoding="utf-8")
+            for entry in ({"id": "C1", "path": "src/x.py", "excerpt": "x = 1"},
+                          {"id": "C1", "path": "src/x.py", "line": 99, "excerpt": "x = 1"}):
+                with self.subTest(entry=entry):
+                    problem = implement_acknowledgement_problem(
+                        {"done_criteria": [{"id": "C1"}]}, self._out(noop=[entry]), tree)
+                    self.assertIsNone(problem)
 
     def test_rejects_an_unknown_criterion_id(self):
         out = self._out(noop=[{"id": "C9", "path": "src/sofa/implement.py", "line": 1, "excerpt": "x"}])
@@ -2525,6 +2537,126 @@ class NoopEvidenceGuards(unittest.TestCase):
             self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
         self.assertEqual(m["impl"]["noop"], out["noop"])
         self.assertIsNone(m["impl"].get("last_correction"))
+
+
+class ScopeExpansionGuidelineTests(unittest.TestCase):
+    """Touchpoint/protected-test scope is a guideline with an explicit documented exception."""
+
+    def _tree(self, tmp):
+        tree = Path(tmp)
+        (tree / "src").mkdir()
+        (tree / "tests").mkdir()
+        (tree / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        (tree / "tests" / "test_x.py").write_text("old\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base"]):
+            subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+        return tree
+
+    def _task(self, step):
+        t = task(step)
+        t.update(title="Scope expansion", description="Needs an existing protected test update")
+        t["metadata"]["sofa"]["touchpoints"] = ["src/x.py"]
+        return t
+
+    def test_parse_scope_expansion_accepts_entries_and_explicit_not_needed(self):
+        from sofa.implement import parse_scope_expansion
+        self.assertEqual(parse_scope_expansion({"scope_expansion": "not needed"}), [])
+        self.assertEqual(parse_scope_expansion({}), [])
+        self.assertEqual(parse_scope_expansion({"scope_expansion": [
+            {"path": "tests/test_x.py:4", "reason": "the expectation changed"}]}),
+            [{"path": "tests/test_x.py", "reason": "the expectation changed"}])
+        with self.assertRaises(ValueError):
+            parse_scope_expansion({"scope_expansion": [{"path": "tests/test_x.py"}]})
+        with self.assertRaises(ValueError):
+            parse_scope_expansion({"scope_expansion": [{"path": "../x.py", "reason": "unsafe"}]})
+
+    def test_implement_scope_expansion_records_path_on_task_and_commit(self):
+        w, t = worker(), self._task("implement")
+        w.log = lambda *a, **k: None
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [{"path": "tests/test_x.py", "old": "old", "new": "new"}],
+                   "scope_expansion": [{"path": "tests/test_x.py", "reason": "old expectation is now wrong"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            self.assertEqual((tree / "tests" / "test_x.py").read_text(encoding="utf-8"), "new\n")
+            self.assertIn("tests/test_x.py", m["touchpoints"])
+            self.assertEqual(m["impl"]["scope_expansions"][0]["reason"], "old expectation is now wrong")
+            body = subprocess.run(["git", "-C", str(tree), "log", "-1", "--format=%B"],
+                                  capture_output=True, text=True, check=True).stdout
+            self.assertIn("Documented scope expansions:", body)
+            self.assertIn("old expectation is now wrong", body)
+
+    def test_implement_edit_outside_touchpoints_without_expansion_stays_refused(self):
+        w, t = worker(), self._task("implement")
+        w.log = lambda *a, **k: None
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"edits": [{"path": "tests/test_x.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "protect-tests")
+            self.assertIn("protected", m["impl"]["last_correction"])
+            self.assertIn("outside this task's permitted files", m["impl"]["last_correction"])
+            self.assertEqual((tree / "tests" / "test_x.py").read_text(encoding="utf-8"), "old\n")
+
+    def test_protect_tests_existing_test_needs_scope_expansion_then_accepts_it(self):
+        w, t = worker(), self._task("protect-tests")
+        w.log = lambda *a, **k: None
+        w.run_checks = lambda tree: {"passed": True, "checks": []}
+        w.test_inventory = lambda tree: []
+        w.test_inventory_revision = lambda tree: "rev"
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            edit = [{"path": "tests/test_x.py", "old": "old", "new": "changed"}]
+            out = {"verdict": "protected", "guards": [], "edits": edit}
+            self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, tree), "protect-tests")
+            self.assertIn("requires a scope_expansion", m["impl"]["last_correction"])
+            self.assertEqual((tree / "tests" / "test_x.py").read_text(encoding="utf-8"), "old\n")
+            m["impl"].pop("last_correction", None)
+            marked = dict(out, scope_expansion=[{"path": "tests/test_x.py",
+                                                 "reason": "the guarded expectation changed"}])
+            self.assertEqual(w.apply_model_step(t, m, "protect-tests", marked, tree), "implement")
+            self.assertEqual((tree / "tests" / "test_x.py").read_text(encoding="utf-8"), "changed\n")
+            self.assertIn("tests/test_x.py", m["touchpoints"])
+            self.assertEqual(m["impl"]["scope_expansions"][0]["step"], "protect-tests")
+
+    def test_optional_edits_can_be_omitted_when_acknowledgement_is_present(self):
+        w, t = worker(), self._task("implement")
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "c1"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            out = {"criteria": [{"id": "c1", "evidence": "src/x.py:1 already satisfies it"}]}
+            self.assertIsNone(validate_model_output("implement", out, t, {}))
+            normalized = result('{"criteria": [{"id": "c1", "evidence": "src/x.py:1 already satisfies it"}]}',
+                                {"step": "implement", "delivery": True})
+            self.assertIsNone(validate_model_output("implement", normalized, t, {}))
+            self.assertEqual(w.apply_model_step(t, m, "implement", normalized, tree), "check-build")
+            self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
+
+    def test_explicit_not_needed_edits_are_normalized(self):
+        out = result('{"edits": "not needed", "noop": [{"id": "c1", "path": "src/x.py", '
+                     '"line": 1, "excerpt": "x = 1"}]}', {"step": "implement", "delivery": True})
+        self.assertEqual(out["edits"], [])
+
+    def test_commit_edits_protection_accepts_existing_test_only_when_expanded(self):
+        from sofa.delivery import commit_edits
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "test").mkdir()
+            (tree / "test" / "unit.cpp").write_text("old\n", encoding="utf-8")
+            for args in (["init", "-q"], ["add", "-A"],
+                         ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base"]):
+                subprocess.run(["git", *args], cwd=str(tree), check=True, capture_output=True)
+            head = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            edit = [{"path": "test/unit.cpp", "old": "old", "new": "new"}]
+            with self.assertRaises(Refused):
+                commit_edits(tree, head, edit, (), guards=True)
+            new_head = commit_edits(tree, head, edit, (), guards=True, expanded=("test/unit.cpp",))
+            self.assertNotEqual(new_head, head)
 
 
 if __name__ == "__main__":
