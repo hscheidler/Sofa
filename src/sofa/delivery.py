@@ -71,7 +71,10 @@ DELIVERY_CONTRACTS = {
     "verify-done": "Return integrity sensors-intact or sensors-touched and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion. The runner computes the "
                    "integrity verdict from the implement diff, so report sensors-intact unless an existing "
-                   "acceptance test was edited or deleted; scope is judged by the review, not here.",
+                   "acceptance test was edited or deleted; scope is judged by the review, not here. Judge every "
+                   "verdict against the executed criterion records: a pass contradicting an executed nonzero exit is "
+                   "refused, never a pass, and a pass contradicted by its executed record never stands; beside the "
+                   "executed-record-is-not-unverifiable rule, an executed record also refutes an unverifiable verdict.",
     "verify-quality": "Return probability (0 to 1 or null), and checklist mapping each assigned item to evidence. "
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
