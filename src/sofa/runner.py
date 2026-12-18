@@ -129,8 +129,16 @@ HUMAN_FACING = frozenset({"adversarial-review", "review-prepare"})
 INTERNAL_STYLE = (
     "Internal communication: every field except a pull-request body, review finding/comment or gate question is "
     "read by a later step, not by a person. Write it in caveman style: 3-6 word sentences or bullets, drop "
-    "articles and filler, one fact per line, cite `file:line`. JSON structure, code and edits stay normal and "
-    "readable. Human-facing text stays complete and actionable.")
+    "articles and filler, one fact per line, cite path plus symbol or quoted content (or path:line when a line "
+    "hint helps). JSON structure, code and edits stay normal and readable. Human-facing text stays complete and "
+    "actionable.")
+INPUT_GUIDANCE = (
+    "Step rules and inputs: produce the step contract output using only actions the skill allows; follow the "
+    "skill's prohibitions where it states them as integrity, safety, ownership or known-model-tendency "
+    "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
+    "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
+    "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
 
 
 def internal_style(step):
@@ -164,7 +172,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                   else [] if step in unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
-    prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
+    prompt = "\n\n".join((pinned(skill), contract, INPUT_GUIDANCE, *((style,) if style else ()),
                            *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
                            report_prompt()))
@@ -504,6 +512,11 @@ def _delivery_result(value, step=""):
     shapes here so model_turn re-asks once in the same run.
     """
     edits = value.get("edits")
+    if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
+                                                              "n/a", "no edits needed"}):
+        # An explicit "not needed" statement is the empty edit set; implement/protect-tests still
+        # need their own evidence before an editless reply can advance.
+        value["edits"] = edits = []
     if edits is not None and (not isinstance(edits, list)
                               or not all(isinstance(e, dict)
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
@@ -523,12 +536,16 @@ def _delivery_result(value, step=""):
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
+    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
+    # verdicts carry the extra verdict field.
+    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
                                             and all(isinstance(c.get(k), str)
-                                                    for k in ("id", "verdict", "evidence"))
+                                                    for k in criteria_keys)
                                             for c in criteria)):
-        raise ValueError(f"{step}: criteria must be an array of id/verdict/evidence string objects")
+        label = "/".join(criteria_keys)
+        raise ValueError(f"{step}: criteria must be an array of {label} string objects")
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
