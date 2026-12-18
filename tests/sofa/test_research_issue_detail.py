@@ -416,6 +416,25 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
         self.assertNotIn("steps", payload)
         self.assertEqual(payload.get("steps_error"), "step runs unavailable")
 
+    def test_ledger_fault_on_owned_run_serves_log_unavailable(self):
+        class _FaultLedger:
+            def get(self, run):
+                raise OSError("ledger fault")
+
+        store = _FakeStore(ISSUE, GATES)
+        item = {"id": ISSUE_ID,
+                "metadata": {"sofa": {"step_runs": [{"run": "run-1"}]}}}
+        suppliers = issue_detail_suppliers(store, _FaultLedger(), item, "run-1")
+        served = _call(suppliers, step_log="run-1")
+        self.assertEqual(_served_error(served), "log unavailable")
+
+    def test_layer_slices_an_unflagged_long_dict_log_and_reports_the_cut(self):
+        served = _call({"step_log": lambda run_id: {"step": "classify", "log": "x" * 9000}},
+                       step_log="run-1")
+        payload = _payload(served)
+        self.assertEqual(len(payload.get("log") or ""), 8000)
+        self.assertTrue(payload.get("truncated"))
+
     def test_step_log_arguments_over_the_cap_or_with_path_separators_are_refused(self):
         touched = []
 
