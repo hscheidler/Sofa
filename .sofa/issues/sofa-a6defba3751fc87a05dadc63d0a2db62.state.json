@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a6defba3751fc87a05dadc63d0a2db62",
-  "rev": 212,
+  "rev": 230,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9789cfe02b80d0b7b011d777",
-    "expires": 1797580686.665767
+    "token": "a4a81cc88b40d3db042ce0b9",
+    "expires": 1797584539.1624029
   },
   "priority": 0,
   "labels": [
@@ -18,7 +18,7 @@
     "sofa:deferred:implement.implement:1",
     "sofa:next-verify-done"
   ],
-  "updated": "2026-12-18T07:03:39Z",
+  "updated": "2026-12-18T08:06:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -137,7 +137,7 @@
       "impl": {
         "base": "ec2a9981f8b119b2724e4c5cb03652306fec9635",
         "branch": "sofa/task-sofa-a6defba3751fc87a05dadc63d0a2db62",
-        "head": "604efa60567d6291c74e133e45a9cfb3c92a1408",
+        "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -396,7 +396,7 @@
           ],
           "passed": true
         },
-        "protection_head": "7443211aaf8301437e5a59984555e7ade2ec649c",
+        "protection_head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1747,74 +1747,74 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "604efa60567d6291c74e133e45a9cfb3c92a1408",
-        "corrections": 1,
+        "test_inventory_revision": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
+        "corrections": 3,
         "guards": [
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Worker.context builds context['diff'] from bare self.git(tree, \"diff\", self.diff_base(tree, base, head), head) instead of render_diff: numbered renderer, 12-line window and char limit bypassed at the implement turn.",
-            "evidence": "Registered case at head ed94b3cb; referenced, not duplicated. assertIn('render_diff', inspect.getsource(Worker.context)) plus the bare-argv assertNotIn fail when the wrong build replaces the call. Prior proof (method mutation, pass) at guard_proofs head 182062395; runner re-proves differentially at the current head.",
+            "wrong_change": "Worker.context builds context['diff'] from bare self.git(tree, \"diff\", self.diff_base(tree, base, head), head) or drops the context=DIFF_CONTEXT_LINES / limit=DIFF_CHAR_LIMIT kwargs: the numbered window and char bound are bypassed at the implement turn.",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "            diff = render_diff(tree, self.diff_base(tree, base, head), head,\n                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
               "new": "            diff = self.git(tree, \"diff\", self.diff_base(tree, base, head), head)"
-            }
+            },
+            "evidence": "Registered case in the supplied unit inventory at head b3b8baf5; referenced, not duplicated. assert_numbered_window pins the kwargs (closes caller-diff-kwargs-unpinned) and the bare-argv assertNotIn fails under the mutation. Old copied head-exact from the supplied source, occurs once."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_diff_render.py",
+            "case": "tests.sofa.test_diff_render.C4Tests.test_c4_promote_review_calls_render_diff_not_bare_git_diff",
+            "wrong_change": "Promoter.review builds its review-context diff from bare self.git(tree, \"diff\", self.diff_base(tree, base, head), head) instead of the numbered render_diff call.",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "            diff = render_diff(tree, self.diff_base(tree, base, head), head,\n                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
+              "new": "            diff = self.git(tree, \"diff\", self.diff_base(tree, base, head), head)"
+            },
+            "evidence": "Registered case; referenced. Mutation old matches the supplied promote.py try-block line exactly once; the guard's assertNotIn fails on it."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
-            "wrong_change": "Delivery._advance keeps the render_diff_or_empty call but drops or empties the context['diff'] assignment: the rendered diff silently leaves the transition context while the source scan still sees the call text.",
-            "evidence": "Registered case; drives _advance itself with sofa.delivery.render_diff patched to a marker and asserts the marker is the context value. Closes review finding rendered-output-flow-unpinned. Prior proof (method mutation, pass) at 182062395.",
+            "wrong_change": "Delivery._advance keeps the direct render_diff call but drops or empties the context['diff'] assignment: the rendered diff silently leaves the transition context while the source scan still sees the call text.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        diff = render_diff_or_empty(tree, d[\"base\"], head, note=note_unrenderable)",
-              "new": "        diff = \"\""
-            }
+              "old": "            diff = render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
+              "new": "            diff = \"\""
+            },
+            "evidence": "Registered case; drives Delivery._advance with sofa.delivery.render_diff patched to a marker and asserts the marker is context['diff']. The prior declared preimage named the render_diff_or_empty helper line that the implement-step scope expansion replaced with this direct call, so the last differential proof came back weak (reverted suite failed, no guard case name in the failure set). Re-declared head-exact: under the mutation seen['diff'] is '' and this case fails on its own assertEqual."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
             "wrong_change": "note_unrenderable stops recording the bounded typed-error history entry: a failed render reads as a range with no changes, not as missing evidence.",
-            "evidence": "Registered case; raises through the production callback and asserts the history note 'diff unrenderable' with the typed error capped at 200 chars. Closes degrade-fallback-untested. Prior proof (method mutation, pass) at 182062395.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "            d[\"history\"].append(dict(step=step, head=head, round=d[\"round\"], note=\"diff unrenderable\",\n                                     error=(type(exc).__name__ + \": \" + str(exc))[:200]))",
               "new": "            d[\"history\"].append(dict(step=step, head=head, round=d[\"round\"], note=\"diff unrenderable\"))"
-            }
-          },
-          {
-            "criterion": "C4",
-            "path": "tests/sofa/test_diff_render.py",
-            "case": "tests.sofa.test_diff_render.C4Tests.test_c4_promote_review_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Promoter.review builds its review-context diff from bare self.git(tree, \"diff\", self.diff_base(tree, base, head), head) instead of render_diff.",
-            "evidence": "Registered case at head; referenced, not duplicated. Green at head (absent from the supplied failure list). Prior proof (method mutation, pass) at 182062395.",
-            "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "            diff = render_diff(tree, self.diff_base(tree, base, head), head,\n                               context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)",
-              "new": "            diff = self.git(tree, \"diff\", self.diff_base(tree, base, head), head)"
-            }
+            },
+            "evidence": "Registered case; prior proof was mutation-pass at this same head. Old matches the supplied note_unrenderable body exactly once; the case fails on note['error'] under the mutation."
           },
           {
             "criterion": "C4",
             "path": "tests/sofa/test_diff_render.py",
             "case": "tests.sofa.test_diff_render.C4Tests.test_c4_delivery_advance_calls_render_diff_not_bare_git_diff",
-            "wrong_change": "Delivery._advance builds the base..head context diff from bare git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head) instead of render_diff_or_empty.",
-            "evidence": "Registered case, pin narrowed per operator answer: the broad bare-git assertNotIn tripped on the legitimate prior..head rework-delta call (delivery.py adversarial-review step), a different promise. Narrowed to the exact base..head argv; strength kept (render_diff-in-source plus the exact context argv).",
+            "wrong_change": "Delivery._advance builds the base..head context diff from bare git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head) instead of the direct numbered render_diff call the criterion reads.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        diff = render_diff_or_empty(tree, d[\"base\"], head, note=note_unrenderable)",
+              "old": "        try:\n            diff = render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)\n        except Exception as exc:\n            note_unrenderable(exc)\n            diff = \"\"",
               "new": "        diff = git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)"
-            }
+            },
+            "evidence": "Registered case, pin narrowed per operator answer to the exact base..head argv. Mutation refreshed to the head preimage (the old declaration named the render_diff_or_empty helper call that no longer sits in _advance); under it assert_numbered_window and the narrowed assertNotIn both fail inside the guard's own case."
           }
         ],
-        "implement_head": "604efa60567d6291c74e133e45a9cfb3c92a1408",
+        "implement_head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
         "guard_proof_carry": {
-          "head": "604efa60567d6291c74e133e45a9cfb3c92a1408",
-          "digest": "d67f56a370498a77dbcfb9b4c87475b15ac5e8fdb09c9e4dba524a034f938442",
+          "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
+          "digest": "2d1b799877a1abd2ed6afa4e918a226781bc9d4c7c9b5d6528b06e148988fee7",
           "proofs": [
             {
               "criterion": "C4",
@@ -1823,25 +1823,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
-            },
-            {
-              "criterion": "C4",
-              "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
-              "path": "src/sofa/delivery.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
-            },
-            {
-              "criterion": "C4",
-              "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
-              "path": "src/sofa/delivery.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+              "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
             },
             {
               "criterion": "C4",
@@ -1850,7 +1832,25 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+              "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
+            },
+            {
+              "criterion": "C4",
+              "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
+            },
+            {
+              "criterion": "C4",
+              "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
             },
             {
               "criterion": "C4",
@@ -1859,7 +1859,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+              "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
             }
           ]
         },
@@ -1871,25 +1871,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
-          },
-          {
-            "criterion": "C4",
-            "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+            "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
           },
           {
             "criterion": "C4",
@@ -1898,7 +1880,25 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+            "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
+          },
+          {
+            "criterion": "C4",
+            "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
+          },
+          {
+            "criterion": "C4",
+            "case": "tests.sofa.test_diff_render.DeliveryAdvanceFlowTests.test_delivery_advance_degrades_and_records_the_failure",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
           },
           {
             "criterion": "C4",
@@ -1907,7 +1907,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "604efa60567d6291c74e133e45a9cfb3c92a1408"
+            "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4"
           }
         ],
         "guard_rejections": [],
@@ -1917,26 +1917,26 @@
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "Bound: executable, artifact tests/sofa/test_diff_render.py. Runner executed: lint exit 0, mypy exit 0, unit-tests exit 0, counts 2268/2268, no diagnostics. Same three commands as baseline (1337/1337, ruff, mypy, PYTHONPATH=src unittest discover unfiltered); no new diagnostic; suite green unfiltered.\nC4 cases in head inventory, stamp 182062395 = head: C4Tests.test_c4_worker_context_calls_render_diff_not_bare_git_diff, test_c4_delivery_advance_calls_render_diff_not_bare_git_diff, test_c4_promote_review_calls_render_diff_not_bare_git_diff; DeliveryAdvanceFlowTests.test_delivery_advance_carries_the_rendered_diff, test_delivery_advance_degrades_and_records_the_failure.\nFive executed mutation proofs, criterion C4, method mutation, proof pass, detail 'the guard case failed under the mutation'. Proof preimages match head text: src/sofa/implement.py Worker.context, src/sofa/delivery.py Delivery._advance (two mutations), src/sofa/promote.py Promoter.review. Mutations non-stale at head.\nSource read: Worker.context builds ctx['diff'] via render_diff(tree, diff_base(...), head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT); failure logs implement.diff_unrenderable, diff ''. _advance builds diff via render_diff_or_empty(tree, d['base'], head, note=note_unrenderable); no 'git(tree, \"diff\", \"--no-ext-diff\",' remains in _advance; history note 'diff unrenderable' carries typed error capped 200 chars. Promoter.review same try/except, logs promote.diff_unrenderable.\nNo site keeps a bare base..head git diff build. Remaining git diff call in _advance is --name-only --no-renames (touched_src), different promise; narrowed operator-approved assertion pins exact base..head argv, flow guards pin the value.\ncontext['diff'] string key, base, head preserved in all three contexts. sources/base_sources/files_at untouched. No reproduction scenario named; not applicable."
+              "evidence": "Executed at head 00c3a8b1: unit-tests exit 0, counts 1348/1348 passed, unfiltered; lint and mypy exit 0. Worker.context (src/sofa/implement.py) now builds the diff as `render_diff(tree, self.diff_base(tree, base, head), head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)` inside try/except with empty-diff degrade plus `diff_error` packet key; the bare `self.git(tree, \"diff\", self.diff_base(...), head)` build is gone. Delivery._advance (src/sofa/delivery.py) builds context['diff'] via `render_diff_or_empty(tree, d[\"base\"], head, note=note_unrenderable)`; the helper calls render_diff with the same DIFF_CONTEXT_LINES/DIFF_CHAR_LIMIT kwargs; the bare `git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)` context build is gone (surviving --name-only argv answers the touched-sources question, assertion narrowed per operator-approved scope expansion). Promoter.review (src/sofa/promote.py) routes through the same render_diff try/except. Bound cases collected and green in the executed suite: C4Tests x3 (worker, delivery, promote), DiffFlowTests x6, DeliveryAdvanceFlowTests x2. Five mutation guard proofs pass at this head (src/sofa/implement.py x1, src/sofa/promote.py x1, src/sofa/delivery.py x3), detail 'the guard case failed under the mutation' for every guard, so each is a real sensor. C7 case unchanged; only a blank line moved in tests/sofa/test_diff_render.py."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One criterion, five guards, four sources, one diff.",
-            "missing": "Head text of tests/sofa/test_review_delta_guards.py, test_review_delta_execution.py not supplied. Their case ids absent from head inventory.",
-            "wanted": "Supply those two test files' head content with the step.",
-            "cost": "Reading dominated: diff plus src/sofa/delivery.py, src/sofa/implement.py, src/sofa/promote.py, test_diff_render.py, test_implement.py. No shell, no re-running.",
-            "friction": "none",
+            "fit": "Right-sized. One criterion, four changed files, all readable in one sitting.",
+            "missing": "No per-commit split of the supplied diff: base-relative window mixes protect-step and implement-step edits. No contents supplied for tests/sofa/test_review_delta_guards.py and tests/sofa/test_review_delta_execution.py, so their repointed pins could not be read.",
+            "wanted": "Implement-commit-only diff plus commit list alongside the base diff; would settle test-integrity provenance in one read.",
+            "cost": "Effort went to reconciling the diff window against the scope_expansions, then cross-checking guard_proofs against the collected inventory and the suite count delta.",
+            "friction": "citation_gaps lists stripped tokens delivery.py, implement.py, promote.py as 'cited but absent at base revision'; the citation regex drops the src/sofa prefix, so the note is noise for these real files.",
             "cheaper": "unsure",
-            "notes": "BroadCatchSiteTests.SITES absent from supplied head tests/sofa/test_implement.py; operator-answer SITES concern not visible at head."
+            "notes": "Suite grew 1337 to 1348, exactly the eleven added C4/flow cases; no case lost. tests.sofa.test_review_delta_guards and tests.sofa.test_review_delta_execution hold no case in the collected inventory at head 00c3a8b1, so their approved repointed pins were not confirmed as executed; not a C4 gap. No reproduction test is bound to this criterion."
           },
           "handover": {
-            "done": "verify-done scored at head 182062395: C4 pass, integrity sensors-intact. Five C4 mutation proofs executed pass; suite 2268/2268 green; lint and mypy exit 0 with no diagnostics versus same-config baseline.",
-            "remains": "Scope verdict and review belong to review step, not here. Unverified: head content of tests/sofa/test_review_delta_guards.py and tests/sofa/test_review_delta_execution.py (unsupplied; ids absent from head inventory).",
-            "next": "Runner computes integrity verdict from the implement diff; process continues toward verify-quality and review-prepare. Reviewers read the diff base..head at 182062395.",
-            "decided": "C4 pass on five executed proofs plus green head suite and fresh inventory. C7Tests edit judged whitespace-only blank line; path covered by scope_expansions (ed94b3cb, protect-tests), coverage preserved. Narrowed C4 delivery assertion accepted: exact argv pin plus two flow guards keep sensor strength. test_review_delta_* ids absent from fresh inventory read as not collected at head, not a weakening.",
-            "invariants": "C4 cases must stay in tests/sofa/test_diff_render.py and collected. Five guard mutation preimages must occur in head text: src/sofa/implement.py Worker.context, src/sofa/delivery.py Delivery._advance, src/sofa/promote.py Promoter.review. Unit command PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' must stay unfiltered green. context['diff'] key, base, head preserved.",
-            "verified": "No shell. Cross-checked five proof records against head source text preimages; inventory ids and revision stamp 182062395 against head; executed check results against baseline commands and counts.",
-            "assumed": "test_review_delta_guards.py and test_review_delta_execution.py not present at head because ids are absent from the fresh inventory while the suite is green. Prior operator-answer SITES concern already resolved in a prior round or the class does not exist at head."
+            "done": "C4 verified pass at head 00c3a8b1 for sofa-a6defba3751fc87a05dadc63d0a2db62: all three diff builds route through render_diff; suite 1348/1348 green; lint and mypy clean; five mutation guard proofs pass.",
+            "remains": "Runner owns retry, rework and parking from this result; review routing follows the process profile.",
+            "next": "Runner reads criteria row C4 pass and proceeds to verify-quality.",
+            "decided": "C4 pass judged from executed suite plus mutation proofs, not implementer prose. Surviving --name-only diff call in Delivery._advance kept: answers which sources the change touched, different promise, assertion narrowed per operator answer. Degrade path records diff_error beside empty diff instead of crashing the step. Rejected: failing C4 for the --name-only argv.",
+            "invariants": "context['diff'] key, base and head fields, DIFF_CONTEXT_LINES/DIFF_CHAR_LIMIT kwargs at all three sites, sources/base_sources/files_at building unchanged, narrowed C4 delivery pin (base..head argv only).",
+            "verified": "Read supplied diff and final sources for all three sites; cross-checked guard_proofs head 00c3a8b1 against test_inventory; compared baseline 1337/1337 against checks 1348/1348 with no new diagnostics; confirmed C4 and flow cases present in inventory.",
+            "assumed": "Protection-step test edits inside the base-relative diff belong to the protect commit, not this implement commit; runner recomputes integrity from the implement diff. Supplied diff window is complete for the files shown."
           }
         },
         "prediction": {
@@ -2232,8 +2232,8 @@
         "review_pending_key": "18feaa16481ee2326bc14b8832bde60903d917a6efc94d542cc33304adedb4d8",
         "review_posted_key": "18feaa16481ee2326bc14b8832bde60903d917a6efc94d542cc33304adedb4d8",
         "review_responses": {
-          "6bb7058a89d1efb71ca8d1355cc898c59d34aacd49d123889951dc22bd0fc3aa": "C4Tests.assert_numbered_window pins context=DIFF_CONTEXT_LINES and limit=DIFF_CHAR_LIMIT in inspect.getsource of Worker.context, Promoter.review and delivery.render_diff_or_empty.",
-          "bdd53de63ceb2ec0ab30bfdb819c81e9276bf8f392df06008ac4bca1dd503351": "Worker.context and Promoter.review now carry context[\"diff_error\"] beside diff=\"\" on a failed render; DiffFlowTests asserts the typed failure in both packets."
+          "6bb7058a89d1efb71ca8d1355cc898c59d34aacd49d123889951dc22bd0fc3aa": "Already resolved at head: C4Tests.assert_numbered_window requires 'context=DIFF_CONTEXT_LINES' and 'limit=DIFF_CHAR_LIMIT' and runs against Worker.context, Delivery._advance, delivery.render_diff_or_empty and Promoter.review, so dropping either kwarg at any of the four sites fails a case.",
+          "bdd53de63ceb2ec0ab30bfdb819c81e9276bf8f392df06008ac4bca1dd503351": "Already resolved at head: implement.Worker.context sets `ctx[\"diff_error\"] = (type(exc).__name__ + \": \" + str(exc))[:200]` beside the empty diff, and promote.Promoter.review sets `context[\"diff_error\"]` the same way; delivery.Delivery._advance records the typed error in d[\"history\"] via note_unrenderable. All three degraded packets are self-describing; DiffFlowTests.test_worker_context_degrades_to_empty_diff_and_logs and test_promote_review_degrades_to_empty_diff_and_logs assert the diff_error prefix, DeliveryAdvanceFlowTests asserts the history note reaches seen[\"previous\"]."
         },
         "referee_rounds": 2,
         "referee_history": [
@@ -2262,7 +2262,8 @@
           "criteria": [
             {
               "id": "C4",
-              "evidence": "tests/sofa/test_diff_render.py:216 C4Tests pins render_diff in all three sites and absence of the bare base..head git diff. Worker.context (src/sofa/implement.py) renders with context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT and degrades to \"\" with implement.diff_unrenderable. Delivery._advance calls render_diff_or_empty(tree, d[\"base\"], head, note=note_unrenderable) and keeps diff=diff. Promoter.review renders via render_diff with promote.diff_unrenderable fallback. DeliveryAdvanceFlowTests (same file) drives _advance twice: marker reaches context[\"diff\"], raise gives \"\" plus history note \"diff unrenderable\". Same key, same base/head, no diff_context key, sources/base_sources/files_at untouched."
+              "state": "satisfied-at-head",
+              "evidence": "tests/sofa/test_diff_render.py C4Tests.assert_numbered_window asserts 'render_diff', 'context=DIFF_CONTEXT_LINES', 'limit=DIFF_CHAR_LIMIT'; applied to inspect.getsource(implement.Worker.context), inspect.getsource(delivery.Delivery._advance) plus inspect.getsource(delivery.render_diff_or_empty), and inspect.getsource(promote.Promoter.review). No bare build remains: implement.Worker.context uses `render_diff(tree, self.diff_base(tree, base, head), head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)`; delivery.Delivery._advance uses `render_diff(tree, d[\"base\"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)` (surviving `git(tree, \"diff\", \"--no-ext-diff\"...)` argv gone; only `--name-only` argv for touched sources stays, pin narrowed to the base..head argv); promote.Promoter.review uses the same render_diff try/except. DiffFlowTests x6 and DeliveryAdvanceFlowTests x2 in the same file pin the value, the base/head keys and the degrade path (log event, `diff_error` key, delivery history note). C7Tests unchanged."
             }
           ]
         },
@@ -2400,6 +2401,13 @@
             "step": "protect-tests",
             "head": "ed94b3cb2fd2135deb42d5eb00d9e819465b8565",
             "at": "2026-12-18T00:32:45Z"
+          },
+          {
+            "path": "tests/sofa/test_diff_render.py",
+            "reason": "Criterion artifact: the delivery C4 pin is repointed from the delegating helper call to the direct render_diff call the criterion reads, keeping the numbered-window and no-bare-argv assertions; DiffFlowTests pins the same call text. Assertion strength unchanged.",
+            "step": "implement",
+            "head": "00c3a8b1bb9751702e23fea87e762f2c57451ff9",
+            "at": "2026-12-18T07:39:50Z"
           }
         ],
         "polish": {
@@ -2487,7 +2495,7 @@
           }
         },
         "criterion_records": {
-          "head": "604efa60567d6291c74e133e45a9cfb3c92a1408",
+          "head": "b3b8baf541e675da867e3c432f6acb2c9a1131d4",
           "records": {
             "C4": {
               "id": "C4",
@@ -2499,8 +2507,7 @@
               "reason": ""
             }
           }
-        },
-        "last_correction": "verify-done failed: C4 pass contradicted by the executed criterion run: exit 2: `inspect.getsource` on `Worker.context` (`implement.py:888`), `Delivery._advance` (`delivery.py:521`), `Promote.review` (`promote.py:116`) asserts each calls `render_diff`"
+        }
       },
       "step_carry": {
         "adversarial-review": {

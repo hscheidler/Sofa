@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "sofa-1fcdf66c4bbc9cd612c39b29cce6f70c",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9ece5b4dbc754e2e56371e54",
+    "expires": 1797584457.6772478
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-refactoring",
+    "sofa:step-pending",
+    "sofa:next-define-done",
+    "sofa:deferred:imported-refactoring.define-done:1"
+  ],
+  "updated": "2026-12-18T08:05:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "7ac6815dbf1e3a68a7c2036e9113d84e80996e19",
+        "entry_sha256": "a231c9614d391b3ac6adff40713aa39498286ce284a54310a79508a8e0c51787"
+      },
+      "origin_run": "5d99210b6c0e4d778a346c67a69dbeea",
+      "origin": {
+        "kind": "file-memory-review",
+        "run": "5d99210b6c0e4d778a346c67a69dbeea",
+        "observations": [
+          "list-walk-aborts-on-damaged-master-half",
+          "read-sweep-malformed-master-abort"
+        ]
+      },
+      "work_class": "refactoring",
+      "next_step": "define-done",
+      "assessment": {
+        "basis": "- src/ottoman/store.py Tracker._records (384): bare `_split_master`; state half guarded, holds `{\"id\": ..., \"labels\": [PARK]}`. Item text matches code at HEAD 7ac6815.\n- src/ottoman/store.py reconcile (~640): master half guarded `except (ValueError, OSError, yaml.YAMLError)` -> problems row, loop continues. Guard exists, posture is the sibling.\n- src/ottoman/store.py _record path (~264): `raise IssueError(f\"unreadable master: {master_path.name}\")`. get()-based reads already name the file.\n- grep `_records()` in src: 6 call sites. Blast radius = every listing walk.\n- tests/ottoman/test_store.py:322 `test_reconcile_leaves_a_corrupt_state_half_byte_for_byte`, :589 damaged-master sweep case, :471/:491 damaged history cases; tests/ottoman/test_reconcile_unreadable_master.py:36 missing front matter / malformed YAML. Coverage strong for state and reconcile halves; no listing-over-damaged-master case found. Item asks to add it.\n- memory component-store: ottoman is the git-plain-files tracker under src/sofa/storage.py adapter.\n- Runner value_threshold basis ledger-median-completed-item, median_cost_usd 0.055085: s-band hardening of a load-bearing walk sits above that floor. Not not-worth-it.\n- severity minor via indirect_criteria 'recurring extra work confined to one component with a known workaround': reconcile() names the damaged file, operator repairs the master; occurrence needs a damaged master on disk -> likelihood rare.\n- risk medium: one component, working test suite, but the changed branch has no pinning test, so behaviour preservation is shown only by new test the item requires.\n- reversibility readily-reversible: git revert of one file; no on-disk format, migration or coordinated consumer. Floor does not lower medium.\n- boundary: no public API signature or file-format change; hold keeps record visible with PARK label, same as existing state-hold posture. If the runner reads that listing change as caller-visible, item belongs to the enhancement path - left to runner.\n- unmeasured: defect/change density per component, test kill rate, duplication and cycle counts, period covered. No statistic named this item; origin is file-memory-review run 5d99210b6c0e4d778a346c67a69dbeea, observations list-walk-aborts-on-damaged-master-half, read-sweep-malformed-master-abort. No threshold fired, so no threshold/measurement pair to record.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does the PARK hold on listing count as caller-visible behaviour (enhancement path) or internal posture parity (refactoring)? Runner decides; refactoring assumed from metadata.",
+        "reversibility": "readily-reversible",
+        "rollback": "- action: git revert of the single src/ottoman/store.py commit; restores raising behaviour in _records. - consumers: none persist. Hold writes nothing to disk; no issue file, state half, history jsonl or ledger row changes. - recovery evidence: git history plus existing store tests returning to prior pass set. - residual: a listing that raised before the revert would raise again; no data loss either way. - floor check: readily reversible, but no other risk reduced; medium stands on the unpinned branch.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: up small. `_records` at src/ottoman/store.py:384 calls `_split_master(path.read_text(...))` bare; state half already try/except with PARK hold; master half not. Reader must know reconcile guards same call. Later work cheaper: yes. Six `_records()` call sites in src (list, ready, claim, reap, snapshot, state_paths) currently abort on one bad master. Dev weight: high. store.py 994 lines; src/sofa/storage.py wraps it; memory note component-store says every workflow step reads issues through it. Confusion cost: medium. Asymmetry (state guarded, master bare) invites copy of the wrong pattern. Spread: low. Sibling branches at reconcile (src/ottoman/store.py:640 `except (ValueError, OSError, yaml.YAMLError)`) already hold the right shape, so the fix copies an existing branch. Fix risk: low-medium. Guard mirrors reconcile; unpinned branch is the gap, item asks for the listing case itself."
+      },
+      "disposition": "assessed",
+      "step_runs": [
+        "613c82ea7f3a44a2b0fbaa2bfb5e3d51"
+      ],
+      "last_step_run": "91f67262786043728be950d5c7d0403a",
+      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "research_carry": "sha256\": master_sha, \"state_sha256\": _sha256(state_bytes)} with (self.history_dir / f\"{iid}.jsonl\").open(\"a\", encoding=\"utf-8\") as log: log.write(json.dumps(li\n- `cd /source && grep -n \"snapshot\\|def list\\|def ready\\|def count\\|\\.list(\" src/sofa/storage.py | head -20 && sed -n '1,60p' src/sofa/storage.py | head -5 && echo ==== && git log --oneline -8 -- src/ottoman/store.py` -> 287: def list(self, *, labels=(), label_any=(), exclude=(), status=None, type=None, assignee=None): 288: return [_shape(r) for r in self.tracker.list(labels=labels, label_any=label_any, exclude_labels=exclude, 304: def ready(self, *, labels=(), exclude=(), type=None, limit=None, step=None): 350: `records` is the full store snapshot used to see siblings that are not in the ready slice; without it 3\n- `cd /source && grep -n \"def ready\\|ready(\" src/ottoman/store.py src/sofa/storage.py | head -20` -> src/ottoman/store.py:924: ready() excludes, so removing it is the whole of the release, and the note names what disagreed.\"\"\" src/sofa/storage.py:304: def ready(self, *, labels=(), exclude=(), type=None, limit=None, step=None): src/sofa/storage.py:305: rows = self._ready(labels=labels, exclude=exclude, type=type, step=step) src/sofa/storage.py:308: def claim_ready(self, actor, *, labels=(), exclud\n- `cd /source && PYTHONPATH=src python3 - <<'EOF'\nimport tempfile\nfrom pathlib import Path\nfrom ottoman import Tracker\nwith tempfile.TemporaryDirectory(dir=\"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-cee062c383b24ee5a1be01dabe16d683-0/sofa-opencode-v2/tmp/opencode\") as root:\n    t = Tracker(Path(root)/\".sofa\", prefix=\"sofa\")\n    good = t.create(title=\"good\")\n    (t.issues/\"aaa-broken.md\").write_bytes(b\"\\xff\\xfe not utf-8\")\n    for name, fn in [(\"list\", lambda: t.list()), (\"snapshot\", lambda: t.snapshot()), (\"reap\", lambda: t.reap())]:\n        try:\n            print(name, \"OK\", fn())\n        except Exception as e:\n            print(name, \"RAISED\", type(e).__name__, e)\nEOF` -> Traceback (most recent call last): File \"<stdin>\", line 4, in <module> File \"/usr/lib/python3.13/tempfile.py\", line 1077, in __init__ self.name = mkdtemp(suffix, prefix, dir) ~~~~~~~^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/tempfile.py\", line 575, in mkdtemp _os.mkdir(file, 0o700) ~~~~~~~~~^^^^^^^^^^^^^ FileNotFoundError: [Errno 2] No such file or directory: '/home/vscode/devtools/state/sofa\n- `cd /source && PYTHONPATH=src python3 -m unittest tests.ottoman.test_reconcile_damage_callers tests.ottoman.test_reconcile_unreadable_master -v 2>&1 | tail -20` -> test_a_corrupt_history_is_named_and_the_sweep_reaches_the_tombstone (tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_corrupt_history_is_named_and_the_sweep_reaches_the_tombstone) ... ok test_a_duplicate_over_a_non_object_state_is_named_and_reported (tests.ottoman.test_reconcile_damage_callers.DamageCallerSurvivalTest.test_a_duplicate_over_a_non_object_state_is_named_and\n- `cd /source && mkdir -p /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-cee062c383b24ee5a1be01dabe16d683-0/sofa-opencode-v2/tmp/opencode && PYTHONPATH=src python3 - <<'EOF'\nimport tempfile\nfrom pathlib import Path\nfrom ottoman import Tracker\nwith tempfile.TemporaryDirectory(dir=\"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-cee062c383b24ee5a1be01dabe16d683-0/sofa-opencode-v2/tmp/opencode\") as root:\n    t = Tracker(Path(root)/\".sofa\", prefix=\"sofa\")\n    good = t.create(title=\"good\")\n    (t.issues/\"aaa-broken.md\").write_bytes(b\"\\xff\\xfe not utf-8\")\n    for name, fn in [(\"list\", lambda: t.list()), (\"snapshot\", lambda: t.snapshot()), (\"reap\", lambda: t.reap())]:\n        try:\n            print(name, \"OK\", fn())\n        except Exception as e:\n            print(name, \"RAISED\", type(e).__name__, e)\nEOF` -> mkdir: cannot create directory '/home/vscode/devtools/state': Read-only file system\n- `cd /source && PYTHONPATH=src python3 - <<'EOF'\nimport tempfile\nfrom pathlib import Path\nfrom ottoman import Tracker\nwith tempfile.TemporaryDirectory() as root:\n    t = Tracker(Path(root)/\".sofa\", prefix=\"sofa\")\n    good = t.create(title=\"good\")\n    (t.issues/\"aaa-broken.md\").write_bytes(b\"\\xff\\xfe not utf-8\")\n    for name, fn in [(\"list\", lambda: t.list()), (\"snapshot\", lambda: t.snapshot()), (\"reap\", lambda: t.reap())]:\n        try:\n            print(name, \"OK\", fn())\n        except Exception as e:\n            print(name, \"RAISED\", type(e).__name__, e)\nEOF` -> list RAISED UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte snapshot RAISED UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte reap RAISED UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n- `cd /source && sed -n '560,700p' config/process/process.sofa.yaml` -> # c3: each named schedule carries `at` plus a unique `name`, so parse_triggers # (src/sofa/triggers.py:90-107) reports inert False and no trigger.unconfigured. # c4: the monthly cadence is a note, never an interval expression, because the # interval units are s/m/h/d only (src/sofa/triggers.py:139). - { kind: schedule, at: '01:00', name: monthly-heatmap, processes: [code-quality-heatmap], note: mo\n- `cd /source && grep -n \"acceptance_tests_pre_implementation\\|risk\\|done\" config/process/process.sofa.yaml | head -40 && echo ==== && grep -n \"IssueError\" src/ottoman/__init__.py src/ottoman/store.py | head -5` -> 69: change_risk: {extreme: 0, high: 1, medium: 2, low: 3, unknown: 8, not-applicable: 9} 109: goal: work-done # empty is fine; check upstream, rework, operations and gates first 167: requires: [item, reproduction, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands], 170: requires: [item, produced_by, statistics_or_todo_evidence, project"
+    }
+  },
+  "master_sha256": "ff5e5c23e96c40536c51bbc52b5b453b0bdbb5270b063cfe5580d317d10c6c55",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: aaa-broken.md; deferred 1; no retry charged"
+}
