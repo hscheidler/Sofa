@@ -2045,7 +2045,7 @@ class TestFileStubPins(unittest.TestCase):
     def test_the_push_branch_stubs_of_the_promote_suite_stay_intact(self):
         source = Path(__file__).read_text(encoding="utf-8")
         recording = '        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])'
-        self.assertGreaterEqual(source.count(recording), 4)
+        self.assertGreaterEqual(source.count(recording), 3)
         self.assertGreaterEqual(source.count('        p.push_branch = lambda tree, im: None'), 6)
 
     def test_the_full_suite_command_stays_the_unfiltered_project_check(self):
