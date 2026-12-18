@@ -174,6 +174,7 @@ class ProseSlashTokenCase(unittest.TestCase):
         tree = _make_tree({"src/sofa/x.py": "a\n"})
         self.addCleanup(shutil.rmtree, tree, True)
         for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
+                     "ValueError/OSError/yaml.YAMLError is caught here",
                      "see src/", "touch src/sofa/", "GET /api/control returns the panel",
                      "POST /api/snapshot refresh"):
             with self.subTest(text=text):

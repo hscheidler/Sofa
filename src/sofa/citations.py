@@ -114,8 +114,9 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     """A relative slash word-pair such as try/except or controller/log is prose, not a file citation.
 
     A token naming a real existing path without an extension stays a citation; dotfiles, relative
-    traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
-    still refuse)."""
+    traversals, known file extensions and absolute paths keep their strict review (so x/.git/config and
+    /etc/passwd still refuse). A slash-separated class names such as ValueError/OSError/yaml.YAMLError
+    carry dots without a known file suffix and stay prose."""
     if path.startswith("/api/"):
         return True
     if path.startswith("/") and path.count("/") == 1:
@@ -126,7 +127,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     if not parts or any(part in ("", ".", "..", ".git") for part in parts):
         return False
     last = parts[-1]
-    if "." in last:
+    suffix = last.rsplit(".", 1)[1].lower() if ("." in last and not last.startswith(".")) else ""
+    if suffix in _SUFFIXES or any(part.startswith(".") for part in parts):
         return False
     full = os.path.join(tree, path.rstrip("/"))
     try:
