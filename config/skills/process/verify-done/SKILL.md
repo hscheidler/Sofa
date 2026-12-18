@@ -22,21 +22,26 @@ stop with a configuration error if the block is missing.
    implementer's summary is a claim to check against the workspace.
 
 2. Check the sensors before the change, because a change that moved a sensor
-   is not a change. Compare the protected set — the tests that encode the
-   done criteria and the regression guards added before implementation — with
+   is not a change. Compare the protected set - the tests that encode the
+   done criteria and the regression guards added before implementation - with
    the state recorded before the change. Any edit, deletion, rename, skip,
    relaxed assertion, widened tolerance, changed fixture, or a test that now
-   passes only because its text changed is a hard failure: quote the exact
-   line and stop here: judge the change's value only after this check passes.
+   passes only because its text changed is a hard failure, except that a path
+   declared in the task's `scope_expansions` (with the reason) is part of the
+   enlarged scope: judge it for preserved coverage rather than rejecting it for
+   being protected; never accept a silent weakening. Quote the exact line and
+   stop here when the hard failure holds: judge the change's value only after
+   this check passes.
 
 3. Check the same for every other test: nothing in the project's test set was
    removed or weakened by this change. Compare the set's composition and the
    assertions in it, not the count of green results.
 
 4. Check the change stayed in scope: every changed file against the plan's
-   touchpoints and the design's promised boundaries. A file outside them is a
-   scope violation: report the files and let the next steps decide, rather
-   than grading a change you do not understand.
+   touchpoints plus any documented `scope_expansions`, and the design's
+   promised boundaries. A file outside them is a scope violation: report the
+   files and let the next steps decide, rather than grading a change you do
+   not understand.
 
 5. Verify each done criterion as its own sensor, one score each. Score it
    against the runner's executed evidence in your inputs: the project checks,

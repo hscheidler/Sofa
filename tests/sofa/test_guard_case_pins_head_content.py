@@ -38,10 +38,14 @@ class ProtectContractHeadContentGuard(unittest.TestCase):
         self.assertEqual(EDIT, UNCHANGED_EDIT)
         self.assertEqual(
             DELIVERY_CONTRACTS["implement"],
-            "Implement only the linked criteria in the permitted files. Return nonempty edits. "
-            "Edits may be empty when the reply carries per-criterion acknowledgement with "
-            "file:line evidence that head already satisfies the linked criterion. " + EDIT,
+            "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
+            "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
+            "file:line evidence that head already satisfies the linked criteria; do not invent edits "
+            "to fill the response. Declare any needed path outside the permitted files in "
+            "scope_expansion: an array of {path, reason} objects. " + EDIT,
         )
+        self.assertIn("scope_expansion", DELIVERY_CONTRACTS["protect-tests"])
+        self.assertNotIn("Return nonempty edits", DELIVERY_CONTRACTS["implement"])
 
 
 class EmptyEditsAcknowledgementGuard(unittest.TestCase):

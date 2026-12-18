@@ -504,6 +504,11 @@ def _delivery_result(value, step=""):
     shapes here so model_turn re-asks once in the same run.
     """
     edits = value.get("edits")
+    if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
+                                                              "n/a", "no edits needed"}):
+        # An explicit "not needed" statement is the empty edit set; implement/protect-tests still
+        # need their own evidence before an editless reply can advance.
+        value["edits"] = edits = []
     if edits is not None and (not isinstance(edits, list)
                               or not all(isinstance(e, dict)
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
