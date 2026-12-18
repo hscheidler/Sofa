@@ -10,8 +10,10 @@ refusals: a caller that must not publish an unchecked citation cannot read
 "could not check" as "nothing wrong".
 
 Limits (documented, not bugs): a token with no ``/`` and no known file suffix
-is not treated as a citation, and a dotted symbol only has its first component
-verified against module-level names.
+is not treated as a citation, nor is an extension-only token or a bare basename
+that matches several files in the tree (a shared name such as ``SKILL.md`` names
+a kind, not one path); a dotted symbol only has its first component verified
+against module-level names.
 """
 
 from __future__ import annotations
@@ -177,8 +179,9 @@ def _is_citation(token: str) -> bool:
     if "/" in token:
         return True
     path = token.partition(":")[0]
-    _, dot, suffix = path.rpartition(".")
-    return bool(dot) and suffix.lower() in _SUFFIXES
+    stem, dot, suffix = path.rpartition(".")
+    # An extension-only token such as `.py` is prose about a file kind, not a path claim.
+    return bool(stem) and bool(dot) and suffix.lower() in _SUFFIXES
 
 
 def _is_exempt(path: str) -> bool:
@@ -220,9 +223,16 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         # aborting the scan the module promises never to raise out of.
         return ABSENT_PATH + token
     if not found:
-        resolved = _unique_basename(tree, path) if "/" not in path else _unique_suffix(tree, path)
-        if resolved is None and "/" in path:
-            resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
+        if "/" not in path:
+            matches = _basename_matches(tree, path)
+            if len(matches) > 1:
+                # A shared basename such as SKILL.md names a file kind, not one path claim.
+                return ""
+            resolved = matches[0] if matches else None
+        else:
+            resolved = _unique_suffix(tree, path)
+            if resolved is None:
+                resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
         if resolved is not None:
             path = resolved
             full = os.path.join(tree, path)
@@ -259,9 +269,13 @@ def _walk_files(tree: str):
             yield (name if rel_root == "." else rel_root + "/" + name)
 
 
+def _basename_matches(tree: str, name: str) -> list[str]:
+    return [rel for rel in _walk_files(tree) if rel.rsplit("/", 1)[-1] == name]
+
+
 def _unique_basename(tree: str, name: str) -> str | None:
     """The single tree-relative path with this basename, or None when absent or ambiguous."""
-    matches = [rel for rel in _walk_files(tree) if rel.rsplit("/", 1)[-1] == name]
+    matches = _basename_matches(tree, name)
     return matches[0] if len(matches) == 1 else None
 
 

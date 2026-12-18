@@ -206,9 +206,15 @@ class ProseSlashTokenCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "at 6e345a26a901f31f84bea996d140a076e7d4dd66:tests/sofa/test_x.py:1"), "")
         self.assertEqual(resolve(tree, "add src/new_module.py:1-5"), "")
         self.assertEqual(resolve(tree, "glob test_*.py and template .sofa/memory/<key>.md and w.decode('utf-8')"), "")
-        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n"})
+        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n",
+                                "config/a/SKILL.md": "x\n", "config/b/SKILL.md": "y\n"})
         self.addCleanup(shutil.rmtree, ambiguous, True)
-        self.assertEqual(resolve(ambiguous, "see dup.py"), "cited path absent at base revision: dup.py")
+        # An ambiguous shared basename names a file kind, not one path claim; a unique bare
+        # filename still resolves and a missing one still refuses.
+        self.assertEqual(resolve(ambiguous, "see dup.py"), "")
+        self.assertEqual(resolve(ambiguous, "mention SKILL.md and .py"), "")
+        self.assertEqual(resolve(ambiguous, "see absent.py"),
+                         "cited path absent at base revision: absent.py")
         memory = _make_tree({".sofa/memory/design-decisions.md": "x\n",
                              "config/skills/process/verify-done/SKILL.md": "\n".join(
                                  f"line {i}" for i in range(1, 65))})
