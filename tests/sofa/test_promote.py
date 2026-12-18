@@ -2023,7 +2023,11 @@ class ResumeOnEntryTests(unittest.TestCase):
         p.git = lambda tree, *args: "HEAD0"
         p.diff_base = lambda tree, base, head: base or "EMPTY"
         p.log = lambda event, **kw: events.append(event)
-        p.comment = lambda number, body: True
+        # The real Worker.resume_pull_request silently no-ops without a forge remote and token, so the
+        # staged worker must present both: without them the four guards below never reach the forged
+        # adapter and stay red on any host without SOFA_FORGE_TOKEN.
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
         p.pull_request_state = lambda number: {"merged": False, "state": "open"}
         p.tree_exists = lambda m: True
         p.integrate_main = lambda tree: (False, [])
