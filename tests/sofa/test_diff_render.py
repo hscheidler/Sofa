@@ -222,19 +222,36 @@ class C4Tests(unittest.TestCase):
     post-implement check-build makes them green.
     """
 
+    def assert_numbered_window(self, source):
+        """The call must carry the numbered 12-line window and the char bound, not a bare default.
+
+        A pin on the call text alone leaves the kwargs free: a dropped context=DIFF_CONTEXT_LINES or
+        limit=DIFF_CHAR_LIMIT renders a different window at a site while every call-text pin still passes.
+        """
+        self.assertIn("render_diff", source)
+        self.assertIn("context=DIFF_CONTEXT_LINES", source)
+        self.assertIn("limit=DIFF_CHAR_LIMIT", source)
+
     def test_c4_worker_context_calls_render_diff_not_bare_git_diff(self):
         source = inspect.getsource(implement.Worker.context)
-        self.assertIn("render_diff", source)
+        self.assert_numbered_window(source)
         self.assertNotIn("self.git(tree, \"diff\",", source)
 
     def test_c4_delivery_advance_calls_render_diff_not_bare_git_diff(self):
         source = inspect.getsource(delivery.Delivery._advance)
-        self.assertIn("render_diff", source)
-        self.assertNotIn("git(tree, \"diff\", \"--no-ext-diff\",", source)
+        # The transition renders the range itself with the numbered window and the char bound, so the pin
+        # holds on the function the criterion names, not only on a helper it delegates to.
+        self.assert_numbered_window(source)
+        # The named degrade path stays, and keeps the same numbered window.
+        self.assert_numbered_window(inspect.getsource(delivery.render_diff_or_empty))
+        self.assertIn("render_diff(tree, d[\"base\"], head", source)
+        # Narrowed to the bare base..head build this change replaces; the surviving --name-only argv
+        # answers a different question (which sources the change touched) and stays.
+        self.assertNotIn("git(tree, \"diff\", \"--no-ext-diff\", d[\"base\"], head)", source)
 
     def test_c4_promote_review_calls_render_diff_not_bare_git_diff(self):
         source = inspect.getsource(promote.Promoter.review)
-        self.assertIn("render_diff", source)
+        self.assert_numbered_window(source)
         self.assertNotIn("self.git(tree, \"diff\",", source)
 
 
@@ -246,9 +263,13 @@ class DiffFlowTests(unittest.TestCase):
     """
 
     @staticmethod
-    def worker(records):
+    def worker(repo, records):
         worker = implement.Worker.__new__(implement.Worker)
         worker.log = lambda *args, **kwargs: records.append((args, kwargs))
+        # context reads the range through git and diff_base before it renders; a __new__ fixture has neither,
+        # so the patched render_diff was never reached and every value assertion here was unreachable.
+        worker.git = lambda tree, *args: repo.base
+        worker.diff_base = lambda tree, base, head: base
         return worker
 
     @staticmethod
@@ -260,6 +281,13 @@ class DiffFlowTests(unittest.TestCase):
         promoter.log = lambda *args, **kwargs: events.append(args)
         promoter.finalize = lambda run, out: None
         promoter.project_validate = lambda task, m, nxt, **kwargs: nxt
+        # The review path touches the store on a follow-up or a probe; a __new__ fixture has none, so
+        # a store double keeps that path reachable instead of failing on an unbound attribute.
+        promoter.store = mock.Mock()
+        # review reads the head through git and the range through diff_base before it renders; the __new__
+        # fixture had neither, so the render call raised before the patched render_diff and the value pins
+        # could not hold.
+        promoter.git = lambda tree, *args: repo.base
 
         def model_turn(task, step, context, **kwargs):
             seen.update(context)
@@ -274,7 +302,7 @@ class DiffFlowTests(unittest.TestCase):
         records = []
         m = {"impl": {"base": repo.base}}
         with mock.patch.object(implement, "render_diff", return_value="MARKER-DIFF\n"):
-            ctx = self.worker(records).context(
+            ctx = self.worker(repo, records).context(
                 {"id": "t1", "title": "t", "description": "d"}, m,
                 "verify-quality", repo.dir)
         self.assertEqual(ctx["diff"], "MARKER-DIFF\n")
@@ -285,13 +313,16 @@ class DiffFlowTests(unittest.TestCase):
         records = []
         m = {"impl": {"base": repo.base}}
         with mock.patch.object(implement, "render_diff", side_effect=ValueError("unrenderable")):
-            ctx = self.worker(records).context(
+            ctx = self.worker(repo, records).context(
                 {"id": "t1", "title": "t", "description": "d"}, m,
                 "verify-quality", repo.dir)
         self.assertEqual(ctx["diff"], "")
         self.assertEqual((ctx["base"], ctx["head"]), (repo.base, repo.base))
         self.assertEqual(records[0][0], ("implement.diff_unrenderable",))
         self.assertEqual(records[0][1]["issue"], "t1")
+        # The degraded packet is self-describing: the empty diff travels with the typed failure, so
+        # "render failed" is distinguishable in-context from "the range carries no changes".
+        self.assertTrue(ctx["diff_error"].startswith("ValueError: unrenderable"))
 
     def test_delivery_fallback_returns_empty_and_notes_the_error(self):
         repo = Repo({"f.txt": ["a"]})
@@ -301,7 +332,7 @@ class DiffFlowTests(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(len(noted), 1)
         self.assertIsInstance(noted[0], ValueError)
-        self.assertIn("render_diff_or_empty", inspect.getsource(delivery.Delivery._advance))
+        self.assertIn("render_diff(tree, d[\"base\"], head", inspect.getsource(delivery.Delivery._advance))
         advance = inspect.getsource(delivery.Delivery._advance)
         self.assertIn("note_unrenderable", advance)
         self.assertIn('"diff unrenderable"', advance)
@@ -335,6 +366,7 @@ class DiffFlowTests(unittest.TestCase):
         self.assertEqual(seen["diff"], "")
         self.assertEqual((seen["base"], seen["head"]), (repo.base, repo.base))
         self.assertIn(("promote.diff_unrenderable",), events)
+        self.assertTrue(seen["diff_error"].startswith("ValueError: unrenderable"))
 
 
 class DeliveryAdvanceFlowTests(unittest.TestCase):

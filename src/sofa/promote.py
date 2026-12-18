@@ -160,6 +160,7 @@ class Promoter(Worker):
                 if not prior.get("cause"):
                     prior["cause"] = signature
                 previous_open[signature] = prior
+        diff_error = ""
         try:
             diff = render_diff(tree, self.diff_base(tree, base, head), head,
                                context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
@@ -167,12 +168,14 @@ class Promoter(Worker):
             # An unrenderable diff (a fixture tree, an unknown revision, a lost worktree link) must not abort
             # the review: base and head still name the range, and an empty diff reads as missing evidence
             # instead of a crashed step. GuardProofsCompositionTests builds a stub-git fixture whose tree
-            # render_diff cannot render, and this call runs for every review. The fault is logged, so an empty
-            # diff caused by a failed render is traceable instead of reading as no work.
+            # render_diff cannot render, and this call runs for every review. The fault is logged and the typed
+            # failure rides in the packet, so an empty diff caused by a failed render is traceable in-context
+            # instead of reading as no work.
             log = getattr(self, "log", None)
             if log:
                 log("promote.diff_unrenderable", issue=task.get("id"), error=str(exc)[:200])
             diff = ""
+            diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=diff,
@@ -188,6 +191,8 @@ class Promoter(Worker):
                        # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
                        # reviewers re-emit resolved history under fresh signatures.
                        previous_findings=previous_open)
+        if diff_error:
+            context["diff_error"] = diff_error
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),

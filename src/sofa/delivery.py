@@ -612,7 +612,14 @@ class Delivery:
             # diff caused by a failed render stays distinguishable from a range that carries no changes.
             d["history"].append(dict(step=step, head=head, round=d["round"], note="diff unrenderable",
                                      error=(type(exc).__name__ + ": " + str(exc))[:200]))
-        diff = render_diff_or_empty(tree, d["base"], head, note=note_unrenderable)
+        # The transition renders the range itself, with the numbered window and char bound, so this context
+        # build is the one the criterion reads for Delivery._advance; a failed render still degrades to an
+        # empty diff through the note below.
+        try:
+            diff = render_diff(tree, d["base"], head, context=DIFF_CONTEXT_LINES, limit=DIFF_CHAR_LIMIT)
+        except Exception as exc:
+            note_unrenderable(exc)
+            diff = ""
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
                        relationships=m["required_links"], previous=d["history"][-4:], diff=diff)
