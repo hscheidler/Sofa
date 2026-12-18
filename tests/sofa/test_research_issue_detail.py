@@ -524,5 +524,135 @@ class ReadIssueStepLogGuardTests(unittest.TestCase):
                 self.assertIn("tool.result", _payload(served).get("log") or "")
 
 
+# ---------------------------------------------------------------------------
+# Contract guards for the redesigned step_log form (criteria C4-step-log-tail,
+# C5-input-and-path-guard, C7-read-only). Deliberately self-contained: the
+# fixtures below use only interfaces that exist at the protection base, so this
+# block applies to the reverted tree and every case reaches its own assertion
+# there. The pre-redesign reader never serves a ledger-pinned transcript tail
+# (it reads only this attempt's own log file, empty in these fixtures), so each
+# case below is red at the protection base and green at head.
+
+
+def _step_log_guard_payload(served):
+    """The step_log payload whether the result nests it or serves an error flat."""
+    if isinstance(served, dict) and isinstance(served.get("step_log"), dict):
+        return served["step_log"]
+    return served if isinstance(served, dict) else {}
+
+
+def _step_log_guard_call(suppliers, **args):
+    args.setdefault("then_answer", True)
+    return read_issue_reader(suppliers, {"name": "read_issue",
+                                         "arguments": json.dumps(args)})[0]
+
+
+class _StepLogGuardStore:
+    """Read-only store double: raises on any write the read_issue path must not take."""
+
+    def __init__(self):
+        self.reads = []
+
+    def issue(self, issue_id):
+        self.reads.append("issue")
+        return {"id": ISSUE_ID, "title": "step_log guard", "status": "open",
+                "labels": ["sofa:q-implement"], "type": "task", "description": "fixture"}
+
+    def gates_for(self, issue_id):
+        self.reads.append("gates_for")
+        return []
+
+    def update(self, *args, **kwargs):
+        raise AssertionError("read_issue must not update")
+
+    def create(self, *args, **kwargs):
+        raise AssertionError("read_issue must not create")
+
+    def close(self, *args, **kwargs):
+        raise AssertionError("read_issue must not close")
+
+    def project_step(self, *args, **kwargs):
+        raise AssertionError("read_issue must not project")
+
+
+class _StepLogGuardLedger:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def get(self, run):
+        return self.rows[run]
+
+
+class ReadIssueStepLogContractTests(unittest.TestCase):
+    """One guard per step_log criterion, asserted directly with no readiness probe."""
+
+    def _guard_read(self, root, pins, store=None):
+        import os
+        from unittest import mock
+        attempt = root / "attempt.log"
+        attempt.write_text("", encoding="utf-8")
+        ledger = _StepLogGuardLedger({run: {"pin": json.dumps(pin), "state": "done"}
+                                      for run, pin in pins.items()})
+        item = {"id": ISSUE_ID,
+                "metadata": {"sofa": {"step_runs": [{"run": run} for run in pins]}}}
+        with mock.patch.dict(os.environ, {"SOFA_STEP_LOG_DIR": str(root)}):
+            suppliers = issue_detail_suppliers(store or _StepLogGuardStore(),
+                                               ledger, item, "run-1", str(attempt))
+            return _step_log_guard_call(suppliers, step_log="run-1")
+
+    def test_step_log_tail_serves_the_pinned_6000_char_tail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "step-run-1.jsonl"
+            path.write_text("H" * 4000 + "T" * 6000, encoding="utf-8")
+            served = self._guard_read(root, {"run-1": {"step": "classify",
+                                                       "step_log": str(path)}})
+            payload = _step_log_guard_payload(served)
+            self.assertEqual(payload.get("run"), "run-1")
+            self.assertEqual(payload.get("step"), "classify")
+            # 10000 characters written, last 6000 served: the dropped head is reported.
+            self.assertEqual(payload.get("log"), "T" * 6000)
+            self.assertTrue(payload.get("truncated"))
+
+    def test_step_log_argument_carrying_a_separator_or_over_256_chars_is_refused(self):
+        touched = []
+
+        def supplier(run_id):
+            touched.append(run_id)
+            return None
+
+        for argument in ("sofa-../x", "r" * 300, "run-1/../run-2"):
+            with self.assertRaises(Refused):
+                read_issue_reader({"step_log": supplier},
+                                  {"name": "read_issue",
+                                   "arguments": json.dumps({"step_log": argument,
+                                                            "then_answer": True})})
+        self.assertEqual(touched, [])
+
+    def test_read_issue_step_log_read_only_and_pinned_tail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "step-run-1.jsonl"
+            path.write_text("tail" * 10, encoding="utf-8")
+            served = self._guard_read(root, {"run-1": {"step": "classify",
+                                                       "step_log": str(path)}},
+                                      _StepLogGuardStore())
+            payload = _step_log_guard_payload(served)
+            # The double raises on any write, so reaching this assert pins the
+            # read-only promise beside the served transcript tail.
+            self.assertEqual(payload.get("log"), "tail" * 10)
+
+    def test_activity_record_writes_the_transcript_the_tail_serves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            from sofa.activity import new_step_log, record
+            log = new_step_log(root, True)
+            record(log, "tool.result", request="req", tool_call_id="call-1",
+                   body={"output": "served-tail-check"})
+            served = self._guard_read(root, {"run-1": {"step": "classify",
+                                                       "step_log": str(log)}})
+            self.assertIn("tool.result", _step_log_guard_payload(served).get("log") or "")
+
+
 if __name__ == "__main__":
     unittest.main()
