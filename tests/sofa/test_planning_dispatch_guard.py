@@ -151,6 +151,32 @@ class DispatchShapeGuard(unittest.TestCase):
             storage.Store.project_step(caller, "item-1", "run-1", "actor", "trace-1", pin, out)
         project.assert_called_once_with(caller, "item-1", "run-1", "actor", "trace-1", pin, out)
 
+    def test_the_dispatch_helper_returns_cursor_queue_and_labels_as_promised(self):
+        # C7 with the pinned mypy check: the helper's promised shape is (nxt, q, labels)
+        # and project() unpacks all three. A two-value return against the three-name
+        # unpack is the drift the pinned mypy check rejects; this source pin
+        # discriminates the same drift differentially without invoking mypy.
+        source = _planning_source().read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        helpers = [node for node in tree.body
+                   if isinstance(node, ast.FunctionDef) and node.name == "_project_dispatch"]
+        self.assertEqual(len(helpers), 1, "the dispatch helper must exist at module level")
+        returns = [n for n in ast.walk(helpers[0])
+                   if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple)]
+        self.assertEqual(len(returns), 1, "exactly one tuple return in _project_dispatch expected")
+        self.assertEqual(len(returns[0].value.elts), 3,
+                         "the helper returns the promised triple: cursor, queue, labels")
+        projects = [node for node in tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == "project"]
+        self.assertEqual(len(projects), 1, "project must stay a single module-level function")
+        unpacks = [n for n in ast.walk(projects[0])
+                   if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Tuple)
+                   and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                   and n.value.func.id == "_project_dispatch"]
+        self.assertEqual(len(unpacks), 1, "exactly one _project_dispatch unpack expected")
+        self.assertEqual(len(unpacks[0].targets[0].elts), 3,
+                         "the caller keeps unpacking all three helper results")
+
     def test_the_conformance_patch_targets_resolve_at_their_promised_modules(self):
         # C10: the sandboxes patch sofa.planning.park_failed (planning_conformance.py:189),
         # sofa.planning.child_task and sofa.decisions.release_task (test_planning.py), and
