@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "sofa-14fa196566005151fe5eb07621adbf00",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "05ecccba865053ff8aa85b07",
+    "expires": 1797584332.6498907
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:q-refactoring",
+    "sofa:step-pending",
+    "sofa:next-define-done",
+    "sofa:deferred:imported-refactoring.define-done:1"
+  ],
+  "updated": "2026-12-18T08:03:16Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "7ac6815dbf1e3a68a7c2036e9113d84e80996e19",
+        "entry_sha256": "0dec9f70aa59172f3e7b2823b4edf2a2d24d15b684c7a86f614281f9449d4644"
+      },
+      "origin_run": "5d99210b6c0e4d778a346c67a69dbeea",
+      "origin": {
+        "kind": "file-memory-review",
+        "run": "5d99210b6c0e4d778a346c67a69dbeea",
+        "observations": [
+          "operator-json-non-mapping-carry-crash",
+          "init-carried-pair-unguarded-non-dict-operator-json"
+        ]
+      },
+      "work_class": "refactoring",
+      "next_step": "define-done",
+      "assessment": {
+        "basis": "Read src/sofa/project_config.py initialize_config: `carried = previous if (previous.get(\"base\"), previous_model) == (base, model) else {}` unguarded, while _refuse_stale_binding guards with `pools = binding.get(\"pools\") if isinstance(binding, dict) else None` and legacy branch guards `isinstance(previous, dict)`. previous comes from read_json of the private operator file; non-mapping stored value crashes init with bare AttributeError, no file named. Tests present: tests/sofa/test_project_config_pair_guard.py, test_project_config_pair_order.py pin init pairing behaviour; no non-mapping carry case found by grep. Item origin is file-memory-review observations operator-json-non-mapping-carry-crash, init-carried-pair-unguarded-non-dict-operator-json; no statistic (duplication rate, cycle count, kill rate, defect/change density) named it, so no threshold fired to record; density and duplication unknown. search_issues window returned 0 matches. Boundary note: expected fix (named refusal vs empty carry) alters caller-visible behaviour on corrupt binding, so item may belong to enhancement path; runner decides. Value above runner value_threshold overhead floor (median_cost_usd 0.055085), so not not-worth-it.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Which expected behaviour is wanted for non-mapping stored binding: named refusal naming the file (matches _refuse_stale_binding style) or silent empty carry? Both fit cost band s and risk low, so no rating withheld.",
+        "reversibility": "readily-reversible",
+        "rollback": "action: git revert of guard commit; consumers: sofa init operator only; data: none touched, operator file untouched by change; recovery: revert restores AttributeError path, verified trivially by diff; residual: none; no migration or restore needed; readily reversible, no rollback floor applied",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect value low. Local reasoning: guard removes asymmetric unguarded .get; small gain, one line. Cheaper later work: no touchpoint reduction. Component carry: initialize_config single caller in src/sofa/project.py (initialize_config import site); no open items name it. Confusion cost: mismatch vs isinstance-guarded neighbours (_refuse_stale_binding, previous.get guard) can mislead one edit. Spread: pattern not replicated elsewhere found. Fix risk: very low, additive guard plus one test."
+      },
+      "disposition": "assessed",
+      "step_runs": [
+        "8105c41ca30a45289a181cbed70b9adc"
+      ],
+      "last_step_run": "3b00533260654540ac2a3ea7de6bf449",
+      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/project_config.py` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints. The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one of them before it asks anything, so a half-configured pair is repaired rather than answered past. \"\"\" import getpass import hashlib import json import os import re import shutil import temp\n- `read_memory` -> \n- `cd /source && grep -n \"def initialize_config\\|_refuse_stale_binding\\|carried\\|previous\" src/sofa/project_config.py | head -60 && echo ---- && git rev-parse HEAD && echo ---- && ls tests/sofa/ | grep -i project_config` -> 143: fallback a catalog written before the entries carried those fields still needs: reading the 191: # The catalog's own alias is carried beside the route, so a name later found to repeat has a 602: role, so it is refused by name instead of being carried along unnoticed. The None return keeps an 778:def _refuse_stale_binding(binding, binding_path): 861:def initialize_config(repo, choice=None): 90\n- `cd /source && sed -n '1,200p' tests/sofa/test_project_config_pair_guard.py` -> \"\"\"Reproduction sensor for the answered ledger/operator-binding pair at `sofa init`. One answered soft/hard pair sizes the fresh ledger and records the operator binding, so the two cannot disagree: a ledger without its binding is refused before any write, the binding-without-ledger refusal keeps its reviewed text, the carried pair still reaches the prompts on a rerun, and a fresh init sizes the le\n- `cd /source && sed -n '760,830p' src/sofa/project_config.py && echo ==== && sed -n '860,1030p' src/sofa/project_config.py` -> value = float(answer) except ValueError: value = 0.0 if not positive(value): raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\") return value def _refuse_ledger_without_binding(db): \"\"\"Refuse a project whose ledger exists without the operator binding that approved it. A pool with no binding still holds the operator's money, so init neither adopts nor re-sizes it, and no bi\n- `cd /source && grep -n \"def bound_models\\|def read_json\\|def write_json\\|def registry_aliases\\|def registry_degraded\\|MODELS_FILE\" src/sofa/project_config.py src/sofa/gateway.py | head -30 && echo ==== && sed -n '/^def bound_models/,/^def /p' src/sofa/project_config.py | head -50` -> src/sofa/project_config.py:263:def write_json(path, value, *, mode=None): src/sofa/project_config.py:285:def write_jsonl(path, records): src/sofa/project_config.py:304:def read_json(path): src/sofa/project_config.py:485:MODELS_FILE = \"config/models/models.yaml\" src/sofa/project_config.py:515: raise ValueError(f\"{MODELS_FILE} is not readable YAML: {exc}\") from exc src/sofa/project_config.py:518:def\n- `cd /source && grep -rn \"non-mapping\\|not a dict\\|not a mapping\\|not_a_dict\\|isinstance(previous\" tests/sofa/ src/sofa/ | head -30 && echo ==== && git branch -a | head && git log --oneline -3` -> tests/sofa/test_c4_head_boundary_inputs.py:4:padded or non-text stored head, and a stored row that is not a mapping, must never tests/sofa/test_c4_head_boundary_inputs.py:6:is not a mapping is refused by name instead of silently hiding every prior finding tests/sofa/test_c4_head_boundary_inputs.py:48: with self.assertRaisesRegex(Refused, \"stored findings are not a mapping\"): tests/sofa/test_concur\n- `cd /source && sed -n '300,330p' src/sofa/project_config.py && echo ==== && grep -n \"carried\\|operator\\|timeout\\|limit\\|non\\|dict\\|list\" tests/sofa/test_project_config_pair_order.py | head -40 && echo ==== && wc -l tests/sofa/test_project_config_pair_order.py` -> finally: tmp.unlink(missing_ok=True) def read_json(path): return json.loads(path.read_text(encoding=\"utf-8\")) # Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings() # cannot disagree about what project.json accepts. STORE_COMMIT_BOUNDS = {\"max_files\": (1, 1000000), \"max_minutes\": (1, 1440)} STORE_COMMIT_DEFAULTS = {\"max_files\": 100, \"max_minutes\": 60\n- `read_memory` -> \n- `cd /source && grep -rn \"operator.json\\|operator binding\" docs/design/ | grep -i \"mapping\\|refus\\|corrupt\\|non-\" | head -20; echo ====; grep -rln \"operator.json\" docs/design/ | head` -> docs/design/requirements.md:480:- An interrupted sofa init is not resumable: when it created .sofa/ledger.db and stopped before the operator binding was written, the next run refuses with \"ledger exists but operator binding is missing\"; to recover, delete .sofa/ledger.db and rerun sofa init. ==== docs/design/process-definition.md\n- `cd /source && grep -rn \"protected\\|protected_tests\" config/process/process.sofa.yaml 2>/dev/null | head; echo ====; sed -n '1,80p' config/process/process.sofa.yaml 2>/dev/null` -> 219: signals: [protected, protected-after-additions, unprotected-with-reasons] } 424: violation_coordinator: runner-protected 667:# edits no protected file. The requirements prose at those anchors already 687:# above). The implement step changes no retry value and edits no protected file; 709:# untouched and no protected test is edited. ==== # The Sofa-native process: Sofa runs its own backlog (Re\n- `cd /source && grep -n \"operator binding\\|operator.json\\|binding\" docs/design/requirements.md | sed -n '1,40p'` -> 480:- An interrupted sofa init is not resumable: when it created .sofa/ledger.db and stopped before the operator binding was written, the next run refuses with \"ledger exists but operator binding is missing\"; to recover, delete .sofa/ledger.db and rerun sofa init.\n- `cd /source && PYTHONPATH=src timeout 90 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order 2>&1 | tail -5` -> 1. test-model 1. test-model 1. reg/cls 2. reg/impl 3. reg/ver"
+    }
+  },
+  "master_sha256": "77ac817e4fb87b4d9237dafe23cbbeeaec517a9ccbaefa99e25e5398a9fbad3a",
+  "notes": "Planning paused: ValueError: cited symbol not defined: tests/sofa/test_project_config_pair_guard.py::NonMappingBindingCarryTest; deferred 1; no retry charged"
+}

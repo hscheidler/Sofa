@@ -131,6 +131,210 @@ class CriterionFailureReason(unittest.TestCase):
         self.assertIn("c6 fail: suite red on the revision", criterion_failures(out))
 
 
+class WorkerRecordsWiring(unittest.TestCase):
+    """Worker-path wiring for the criterion records (sofa-d4517aa7a365be938bd74d5606d2be4e).
+
+    c9's touchpoints promise that Worker.advance's check-build branch runs the
+    executable done criteria once the configured checks pass and stores their
+    records bound to the verified head, and that apply_model_step's verify-done
+    branch forwards those records to check_verification and refuses a candidate
+    whose records were executed at another head. Red before the change, when the
+    worker path stored nothing and called the gate with two arguments.
+    """
+
+    def test_check_build_stores_criterion_records_bound_to_verified_head(self):
+        from sofa.implement import Worker
+        source = inspect.getsource(Worker.advance)
+        start = source.index('step == "check-build"')
+        block = source[start:source.index("else:  # review-prepare", start)]
+        self.assertRegex(block, r"run_criteria\(tree, list\(criteria\(m\[.done_criteria.\]\)\.values\(\)\)",
+                         "check-build must run the executable done criteria at the revision it verified")
+        self.assertLess(block.index('report["passed"]'), block.index("run_criteria("),
+                        "no criterion runs when the configured checks failed")
+        self.assertRegex(block, r'criterion_records"\] = \{"head":',
+                         "each record must be bound to the head check-build verified, so verify-done can "
+                         "refuse a candidate whose records were executed at another head")
+
+    def test_verify_done_forwards_stored_records_and_refuses_stale_head(self):
+        from sofa.implement import Worker
+        source = inspect.getsource(Worker.apply_model_step)
+        start = source.index('step == "verify-done"')
+        block = source[start:source.index('step == "verify-quality"', start)]
+        self.assertIn("criterion_records", block,
+                      "verify-done must read the records check-build stored for this revision")
+        self.assertIn('check_verification(out, criteria(m["done_criteria"]), records=', block,
+                      "the gate must judge each verdict against the run behind it, carrying the stored records")
+        self.assertIn('return "verify-quality"', block)
+        self.assertLess(block.index("check_verification(out"), block.index('return "verify-quality"'),
+                        "verify-quality is reached only after the records-carrying gate passes")
+        self.assertGreaterEqual(block.count("self.correct("), 2,
+                                "a stale head is refused to correct before the gate: a candidate whose "
+                                "criterion records were executed at another implement_head is not accepted")
+
+
+class FailureText(unittest.TestCase):
+    """c9: the corrective text names the contradiction behind a pass, not just the verdict row.
+
+    Worker.verification_failures gains the stored criterion records: a pass an
+    executed nonzero-exit run contradicts is named with that criterion's command
+    and exit. Worker.verification_unverifiable stops parking a criterion whose
+    verdict is unverifiable while an executed run exists behind it - the evidence
+    exists, so the round reworks. Red before the change, when both functions took
+    only the reply and the stored run was invisible.
+    """
+
+    def test_contradicted_pass_names_the_command_and_exit(self):
+        from sofa.implement import Worker
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        records = {"c9": {"id": "c9", "status": "executed", "exit": 2,
+                          "command": "python -m unittest tests.sofa.test_x"}}
+        reason = Worker.verification_failures(object.__new__(Worker), out, records=records)
+        self.assertIn("c9", reason)
+        self.assertIn("exit 2", reason)
+        self.assertIn("python -m unittest tests.sofa.test_x", reason)
+
+    def test_executed_record_with_unverifiable_verdict_reworks(self):
+        from sofa.implement import Worker
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="unverifiable", evidence="no run behind it")]}
+        records = {"c9": {"id": "c9", "status": "executed", "exit": 1,
+                          "command": "python -m unittest tests.sofa.test_x"}}
+        worker = object.__new__(Worker)
+        self.assertFalse(Worker.verification_unverifiable(worker, out, records=records),
+                         "an executed run is evidence: the unverifiable verdict is contradicted, so the "
+                         "round reworks instead of parking for a person")
+        self.assertIn("c9", Worker.verification_failures(worker, out, records=records))
+
+    def test_executed_zero_exit_record_also_refutes_an_unverifiable_verdict(self):
+        from sofa.implement import Worker
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="unverifiable", evidence="no run behind it")]}
+        records = {"c9": {"id": "c9", "status": "executed", "exit": 0,
+                          "command": "python -m unittest tests.sofa.test_x"}}
+        worker = object.__new__(Worker)
+        self.assertFalse(Worker.verification_unverifiable(worker, out, records=records),
+                         "an executed run is evidence whatever its exit: the unverifiable verdict claims no "
+                         "run could answer the criterion, so a zero-exit run refutes it and the round reworks")
+        self.assertIn("c9", Worker.verification_failures(worker, out, records=records))
+
+    def test_pass_over_a_zero_exit_run_stays_a_pass(self):
+        from sofa.implement import Worker
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        records = {"c9": {"id": "c9", "status": "executed", "exit": 0,
+                          "command": "python -m unittest tests.sofa.test_x"}}
+        worker = object.__new__(Worker)
+        self.assertEqual(Worker.verification_failures(worker, out, records=records), "verify-done failed",
+                         "a pass the executed run agrees with adds no corrective text, so the widening to "
+                         "zero-exit records does not turn an agreeing record into a contradiction")
+
+
+class CheckBuildFallbacks(unittest.TestCase):
+    """The two check-build degradations, executed rather than read (7da4cd50 and fdd6555a).
+
+    A criterion run the checks module refuses, and a worktree whose HEAD cannot be read, must both leave
+    check-build green with the record store still written. Red before the change on either branch: a raise
+    here would fail every candidate whose criteria cannot run, and an unbound store would give verify-done no
+    head to judge against.
+    """
+
+    def _check_build(self, *, run_refuses, git_refuses):
+        import tempfile
+        from diwan import Refused
+        from sofa import checks
+        from sofa.implement import Worker
+
+        tree = tempfile.mkdtemp()
+        impl = {"tree": tree, "base": "a" * 40, "head": "a" * 40}
+        task = {"id": "sofa-x", "title": "t", "description": "d",
+                "metadata": {"sofa": {"next_step": "check-build", "impl": impl,
+                                      "done_criteria": [dict(id="c9", kind="executable",
+                                                            check="python -m unittest tests.sofa.test_x")],
+                                      "assessment": {"change_risk": "low"}}}}
+        events = []
+        worker = object.__new__(Worker)
+        worker.op = {"timeout": 5}
+        worker.log = lambda event, **fields: events.append((event, fields))
+        worker.tree_of = lambda _m: Path(tree)
+        worker.tree_exists = lambda _m: True
+        worker.run_checks = lambda _t: {"passed": True, "checks": []}
+        worker.test_inventory = lambda _t: []
+        worker.test_inventory_revision = lambda _t: ""
+        worker.prove_guards = lambda _t, _m, _rejections: [{"criterion": "c9", "proof": "pass"}]
+        worker.project = lambda _t, _m, nxt, parked=False: nxt
+
+        def git(*_a, **_k):
+            if git_refuses:
+                raise Refused("git rev-parse exited 128")
+            return "b" * 40
+
+        worker.git = git
+
+        def run_criteria(*_a, **_k):
+            if run_refuses:
+                raise Refused("invalid criterion: C4")
+            return [{"id": "c9", "status": "executed", "exit": 0,
+                     "command": "python -m unittest tests.sofa.test_x"}]
+
+        # ``criteria`` validates a persisted done-criteria list and refuses this fixture's minimal row before
+        # run_criteria is reached, so the mapping is stubbed exactly as AdvanceConformance stubs it: the
+        # degradation under test is the check-build branch, not the planning validator's own contract.
+        from sofa import implement as implement_module
+        with mock.patch.object(checks, "run_criteria", run_criteria), \
+                mock.patch.object(implement_module, "criteria", lambda rows: {r["id"]: r for r in rows}):
+            nxt = worker.advance(task)
+        return nxt, impl, events
+
+    def test_refused_criterion_run_keeps_check_build_green(self):
+        nxt, impl, events = self._check_build(run_refuses=True, git_refuses=False)
+        self.assertEqual(nxt, "verify-done", "a criterion the checks module cannot run must not fail a green "
+                                              "check-build")
+        self.assertEqual(impl["criterion_records"], {"head": "b" * 40, "records": {}},
+                         "no record is stored for the refused criterion, and the empty map is still bound to "
+                         "the head check-build verified")
+        self.assertIn("implement.criteria_unrun", [event for event, _fields in events],
+                      "the refusal is logged, not swallowed")
+
+    def test_refused_head_read_binds_records_to_an_empty_head(self):
+        nxt, impl, events = self._check_build(run_refuses=False, git_refuses=True)
+        self.assertEqual(nxt, "verify-done")
+        self.assertEqual(impl["criterion_records"]["head"], "",
+                         "an unreadable HEAD binds the records to an empty head, so verify-done's stale-head "
+                         "refusal skips instead of refusing every candidate")
+        self.assertEqual([r["id"] for r in impl["criterion_records"]["records"].values()], ["c9"],
+                         "the executed records survive an unreadable HEAD")
+
+    def test_blank_stored_head_does_not_refuse_the_candidate(self):
+        import tempfile
+        from sofa import implement as implement_module
+        from sofa.implement import Worker
+
+        head = "b" * 40
+        task = {"id": "sofa-x"}
+        m = {"done_criteria": [dict(id="c9", kind="executable",
+                                    check="python -m unittest tests.sofa.test_x")],
+             "impl": {"implement_head": head,
+                      "criterion_records": {"head": "", "records": {}},
+                      "guard_proofs": [{"criterion": "c9", "proof": "pass"}],
+                      "guard_rejections": []}}
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        corrected = []
+        worker = object.__new__(Worker)
+        worker.correct = lambda *_a, **_k: corrected.append(_a) or "implement"
+        worker.integrity_boundary = lambda *_a: head
+        worker.test_integrity = lambda *_a: "sensors-intact"
+        with mock.patch.object(implement_module, "criteria", lambda rows: {r["id"]: r for r in rows}), \
+                mock.patch.object(implement_module, "check_verification", lambda *_a, **_k: True):
+            nxt = worker.apply_model_step(task, m, "verify-done", out, Path(tempfile.mkdtemp()))
+        self.assertEqual(nxt, "verify-quality",
+                         "an empty stored head carries no revision claim, so verify-done's stale-head refusal "
+                         "skips instead of correcting a candidate whose records were bound to an unreadable HEAD")
+        self.assertEqual(corrected, [],
+                         "no corrective round is spent on the blank-head skip")
+
+
 class VerifyRecords(unittest.TestCase):
     """c1, c2, c3 and c5: executed records cross-check verdicts; two-arg call unchanged."""
 

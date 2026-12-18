@@ -40,15 +40,18 @@ alarms:
     delivered: [alarm-issue, controller-log]
     configured: [workbench, chat, email]
 
-# Project memory (Requirements §7) is held as Beads memories (`bd remember`/`bd recall`),
-# not as an AGENTS.md file: entries are versioned with the store, carry their source task and
-# step run, and are injected into any step that declares `project_memory`. A step that needs a
-# fact the memory does not hold reports it missing; it never assumes it.
+# Project memory (Requirements §7) is held as committed notes on disk under `.sofa/memory/`,
+# one Markdown file per key with YAML front matter; Store.recall returns a note's body as its
+# text (src/sofa/storage.py:399-402). The notes are versioned with the repository, carry their
+# source task and step run, and are injected into any step that declares `project_memory`. A
+# step that needs a fact the memory does not hold reports it missing; it never assumes it.
+# `required` names exactly the note files present under `.sofa/memory/`; a key with no note is
+# injected as null (src/sofa/implement.py:1518-1530), so this list and the notes move together.
 project_memory:
   source: memory-notes
   required:
-    - architecture-overview
-    - module-map
+    - architecture
+    - inventory
     - conventions
     - build-and-check-commands
 
@@ -604,9 +607,10 @@ absent:
     improvement-review process keeps its controller wiring; only the three scans
     above wait on the trigger engine. See the gaps in Process Definition.md §7.
   - >-
-    project memory repository (§7) and the measured-threshold records (§6.16): the
-    classify steps record their criteria and evidence, but no memory graph or
-    threshold store is populated yet.
+    measured-threshold records (§6.16): the classify steps record their criteria and
+    evidence, but no threshold store is populated yet. The project memory notes (§7)
+    are on disk under `.sofa/memory/` and are read through the store, so only the
+    measured-threshold half of this entry stays unbuilt.
 
 # Evidence rule for project_checks.sofa (criterion C5-full-suite): the unit-tests
 # command above is the full, unfiltered discovery. It must run to completion with a

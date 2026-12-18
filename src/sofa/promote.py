@@ -1622,8 +1622,13 @@ class Promoter(Worker):
         self.log("implement.rework", issue=task["id"], round=n, limit=limit, reason=reason)
         if n > limit:
             m["park_reason"] = f"Correction limit {limit}: {reason}"
-            self.cleanup(m)  # the change is abandoned; free its worktree
-            return self.project_validate(task, m, None, parked=True)
+            # Persist the park (including its forge abandon) before freeing the worktree: a transient forge
+            # refusal must leave the branch and worktree intact so the retry can complete the same park.
+            nxt = self.project_validate(task, m, None, parked=True)
+            self.cleanup(m)
+            task["metadata"]["sofa"] = m
+            self.store.update(task["id"], metadata=self.store_metadata(task, m))
+            return nxt
         return self.project_validate(task, m, "implement")
 
     def open_gate(self, task, m, question, run):
