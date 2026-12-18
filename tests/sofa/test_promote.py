@@ -1994,6 +1994,109 @@ class AbandonIdempotencyTests(unittest.TestCase):
                         "line-initial heading and list markers are escaped to their literal characters")
 
 
+class ResumeOnEntryTests(unittest.TestCase):
+    """c7: entering review or merge on an abandoned pull request reopens it and pops the marker.
+
+    The reopen itself is Worker.resume_pull_request; these cases pin the two entry-point call sites in Promoter
+    (review, merge), a refused reopen at either entry, and the park reason comment surviving the reopen.
+    """
+
+    @staticmethod
+    def forger(calls, refuse=False):
+        """A forged adapter that records (url, payload) per call and can refuse the reopen."""
+        def call(*args, **kwargs):
+            calls.append((str(args[0]), args[2] if len(args) > 2 else None))
+            if refuse:
+                raise Refused("forge refused the reopen")
+            return {}, None
+        return call
+
+    @staticmethod
+    def staged(events):
+        """A Promoter whose model, git and merge seams are stubbed, so only the reopen call is live."""
+        p = promoter(FakeStore())
+        p.perspectives = lambda m: (["review-behavior"], 1)
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run")
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: events.append(event)
+        p.comment = lambda number, body: True
+        p.pull_request_state = lambda number: {"merged": False, "state": "open"}
+        p.tree_exists = lambda m: True
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda m: None
+        p.close_item = lambda *a, **kw: None
+        return p
+
+    @staticmethod
+    def abandoned_task(step):
+        t = item(step, ["sofa:q-pull-request", "sofa:next-" + step])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "branch": "sofa/task-sofa-1",
+                     "pull_request": {"number": 9, "branch": "sofa/task-sofa-1", "opened": True,
+                                      "abandoned": True}}
+        return t, m
+
+    def test_review_reopens_an_abandoned_pull_request(self):
+        import sofa.forge as forge_module
+        calls, comments, events = [], ["parked: waiting for a human"], []
+        p = self.staged(events)
+        t, m = self.abandoned_task("adversarial-review")
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls)):
+            self.assertEqual(p.review(t, m), "merge")          # the review step still completes
+        self.assertTrue(any("/pulls/9" in url and payload == {"state": "open"} for url, payload in calls),
+                        "entering review must PATCH state=open on the abandoned pull request")
+        self.assertNotIn("abandoned", m["impl"]["pull_request"], "the marker is popped after the reopen")
+        self.assertEqual([url for url, _payload in calls if "/comments" in url], [],
+                         "the reopen never re-posts or edits the park reason comment")
+        self.assertEqual(comments, ["parked: waiting for a human"],
+                         "the abandon reason comment stays on the forge unchanged across the reopen")
+
+    def test_merge_reopens_an_abandoned_pull_request(self):
+        import sofa.forge as forge_module
+        calls, comments, events = [], ["parked: waiting for a human"], []
+        p = self.staged(events)
+        t, m = self.abandoned_task("merge")
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls)):
+            self.assertEqual(p.merge(t, m), "closed-successful")
+        self.assertTrue(any("/pulls/9" in url and payload == {"state": "open"} for url, payload in calls),
+                        "entering merge must PATCH state=open on the abandoned pull request")
+        self.assertNotIn("abandoned", m["impl"]["pull_request"], "the marker is popped after the reopen")
+        self.assertEqual([url for url, _payload in calls if "/comments" in url], [],
+                         "the reopen never re-posts or edits the park reason comment")
+        self.assertEqual(comments, ["parked: waiting for a human"],
+                         "the abandon reason comment stays on the forge unchanged across the reopen")
+
+    def test_a_refused_reopen_at_review_entry_keeps_the_marker(self):
+        import sofa.forge as forge_module
+        calls, events = [], []
+        p = self.staged(events)
+        t, m = self.abandoned_task("adversarial-review")
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls, refuse=True)):
+            self.assertEqual(p.review(t, m), "merge")          # a refused reopen never fails the step
+        self.assertTrue(m["impl"]["pull_request"].get("abandoned"),
+                        "a refused reopen leaves the marker set so a later attempt retries")
+        self.assertIn("implement.resume_refused", events)
+
+    def test_a_refused_reopen_at_merge_entry_keeps_the_marker(self):
+        import sofa.forge as forge_module
+        calls, events = [], []
+        p = self.staged(events)
+        t, m = self.abandoned_task("merge")
+        with patch.object(forge_module, "local_json", side_effect=self.forger(calls, refuse=True)):
+            self.assertEqual(p.merge(t, m), "closed-successful")
+        self.assertTrue(m["impl"]["pull_request"].get("abandoned"),
+                        "a refused reopen leaves the marker set so a later attempt retries")
+        self.assertIn("implement.resume_refused", events)
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
