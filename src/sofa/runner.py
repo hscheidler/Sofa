@@ -528,12 +528,16 @@ def _delivery_result(value, step=""):
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
+    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
+    # verdicts carry the extra verdict field.
+    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
                                             and all(isinstance(c.get(k), str)
-                                                    for k in ("id", "verdict", "evidence"))
+                                                    for k in criteria_keys)
                                             for c in criteria)):
-        raise ValueError(f"{step}: criteria must be an array of id/verdict/evidence string objects")
+        label = "/".join(criteria_keys)
+        raise ValueError(f"{step}: criteria must be an array of {label} string objects")
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")

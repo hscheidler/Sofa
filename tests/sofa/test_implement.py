@@ -2618,7 +2618,10 @@ class ScopeExpansionGuidelineTests(unittest.TestCase):
             tree = self._tree(tmp)
             out = {"criteria": [{"id": "c1", "evidence": "src/x.py:1 already satisfies it"}]}
             self.assertIsNone(validate_model_output("implement", out, t, {}))
-            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "check-build")
+            normalized = result('{"criteria": [{"id": "c1", "evidence": "src/x.py:1 already satisfies it"}]}',
+                                {"step": "implement", "delivery": True})
+            self.assertIsNone(validate_model_output("implement", normalized, t, {}))
+            self.assertEqual(w.apply_model_step(t, m, "implement", normalized, tree), "check-build")
             self.assertEqual(m["impl"]["acknowledgement"]["criteria"], out["criteria"])
 
     def test_explicit_not_needed_edits_are_normalized(self):
