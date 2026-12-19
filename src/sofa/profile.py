@@ -499,7 +499,8 @@ def resource(root, name):
     """Map a logical source name to its path under the reorganized layout."""
     group, sep, rest = name.partition("/")
     mapping = {"Project Configuration": "config/process", "Common Activity Blurbs": "config/blurbs",
-               "Process Skill Drafts": "config/skills/process", "Review Skill Drafts": "config/skills/review"}
+               "Process Skill Drafts": "config/skills/process", "Review Skill Drafts": "config/skills/review",
+               "Smell Skill Drafts": "config/skills/smell"}
     if group in mapping:
         return root / mapping[group] / rest
     return root / name
@@ -626,10 +627,16 @@ def load_profile(root=ROOT, name="mvp"):
         v = load_yaml(read(config / (name + ".yaml")))
         voc[name] = v["bands" if name == "estimate-bands" else "levels"]
     validate_profile(p, voc)
-    bound = set(p["review_skills"]) | {s["skill"] for s in p["steps"].values() if "skill" in s}
+    smell_skills = p.get("smell_skills", [])
+    require(isinstance(smell_skills, list)
+            and all(isinstance(name, str) and name for name in smell_skills)
+            and len(set(smell_skills)) == len(smell_skills), "invalid smell_skills")
+    bound = (set(p["review_skills"]) | set(smell_skills)
+             | {s["skill"] for s in p["steps"].values() if "skill" in s})
     for name in sorted(bound):
         require(re.fullmatch(r"[a-z0-9-]+", name), f"invalid skill id: {name}")
-        paths = [root / area / name / "SKILL.md" for area in ("Review Skill Drafts", "Process Skill Drafts")]
+        paths = [root / area / name / "SKILL.md"
+                 for area in ("Review Skill Drafts", "Process Skill Drafts", "Smell Skill Drafts")]
         matches = [path for path in paths if resource(root, path.relative_to(root).as_posix()).is_file()]
         require(len(matches) == 1, f"unresolved or ambiguous skill: {name}")
         parts = read(matches[0]).decode("utf-8-sig").splitlines()

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7cd0b846dd08cd84cd361ba744a63223",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "e0823e2819f5cebc5dd678b1",
-    "expires": 1797584348.1805625
+    "token": "42598a75e926e84e6aadcd8d",
+    "expires": 1797586314.7769084
   },
   "priority": 3,
   "labels": [
     "sofa:q-refactoring",
     "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:next-plan-tasks"
   ],
-  "updated": "2026-12-18T08:03:18Z",
+  "updated": "2026-12-18T08:34:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -34,7 +34,7 @@
         ]
       },
       "work_class": "refactoring",
-      "next_step": "define-done",
+      "next_step": "plan-tasks",
       "assessment": {
         "basis": "src/sofa/delivery.py Delivery.accept: `records = d.get(\"criterion_records\") or {}` then records.get(\"head\")/records.get(\"records\") - truthy list raises AttributeError, matches item description.",
         "change_risk": "medium",
@@ -56,10 +56,63 @@
       },
       "disposition": "assessed",
       "step_runs": [
-        "fea70bc8d5c4466db20976fb03ac72f9"
+        "fea70bc8d5c4466db20976fb03ac72f9",
+        "af5efeb615974a8d958fef729d2863ff"
       ],
-      "last_step_run": "3e3d798f888c4eaa8ed8f5c3ff1fe6c1",
-      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b"
+      "last_step_run": "f994e65691e541c1915cb93c9fe71b23",
+      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "design": "Guard the criterion_records container at the one call site the item names. In src/sofa/delivery.py Delivery.accept replace `records = d.get(\"criterion_records\") or {}` with the same read plus a named refusal: `records = d.get(\"criterion_records\") or {}` then `need(isinstance(records, Mapping), \"criterion records are not a mapping\")`. Mapping is already imported in delivery.py and is the idiom of labelled() (src/sofa/delivery.py, `need(isinstance(rows, Mapping), \"stored findings are not a mapping\")`). After the guard, existing `records.get(\"head\") == head` and `check_verification(..., records.get(\"records\"))` run unchanged for a dict. Posture matches src/sofa/implement.py verify-done branch (`stored = impl.get(\"criterion_records\"); if not isinstance(stored, dict): stored = {}`) in the sense that a non-dict never reaches .get, and matches delivery.py labelled() in refusing corrupted containers by name rather than crashing. A truthy non-dict (list, str, int) now raises Refused naming the field; falsy values ([], 0, \"\") still collapse to {} via `or {}` exactly as today, so an absent/empty field keeps the existing named refusal \"missing independent verification, protected sensor or LGTM on this candidate\" from the head comparison. Boundaries kept: dict and None/absent inputs behave exactly as before; check_verification and criterion_failures untouched; verify-done read `(d.get(\"criterion_records\") or {}).get(\"records\")` (src/sofa/delivery.py, verify-done branch) untouched as separate site; implement.py untouched. Rejected alternative 1: silent coercion `records = d.get(\"criterion_records\") if isinstance(..., Mapping) else {}` - hides the corrupted field and lets acceptance proceed with no records instead of a named refusal; item expects the named posture. Rejected alternative 2: patch all three `or {}` reads of the same field in one change - widens a one-site refactor past its touchpoints and duplicates follow-up ownership. Complication owned elsewhere: tests/sofa/test_delivery_records.py AcceptWiring.test_mismatched_record_head_refuses asserts the exact source string `records = d.get(\"criterion_records\") or {}`, so the pin text must change when the guard lands; that edit belongs to the protect-tests turn under scope_expansion with path tests/sofa/test_delivery_records.py and reason pin names the replaced source line, assertion strength preserved (still asserts the head read and head bind). Implementer must not edit the protected test. Residual found while reading, filed as its own work, not folded in: check_verification (src/sofa/delivery.py, loop `rec = records.get(r[\"id\"]) or {}`) would still crash on a truthy non-dict record VALUE inside an otherwise-dict records map; this item is about the container only.",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept, guard `need(isinstance(records, Mapping)` on the criterion_records container; test case added by protect-tests to tests/sofa/test_delivery_records.py AcceptBehaviour",
+          "check": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour` after adding a case to tests/sofa/test_delivery_records.py AcceptBehaviour, reusing its `_accept(exit_code)` fixture with `criterion_records=[\"corrupt\"]` (truthy non-dict container): assert the raised exception is diwan Refused whose message names criterion records (e.g. contains 'criterion records are not a mapping') and is not AttributeError.",
+          "expected": "Exit 0; Refused with the named message; no AttributeError; the new case is red at revision 7ac6815 (AttributeError from records.get) and green after the guard.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py classes AcceptWiring and AcceptBehaviour (baseline: 30 tests OK at 7ac6815, observed)",
+          "check": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records` (whole file: AcceptWiring, AcceptBehaviour, verify-done cases).",
+          "expected": "Exit 0, zero failures, zero errors; valid-candidate acceptance and contradicted-pass refusal unchanged.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py AcceptWiring.test_receipt_equality_stays_model_field_only and AcceptBehaviour.test_valid_candidate_with_bound_all_pass_records_is_accepted (green at 7ac6815)",
+          "check": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptWiring.test_receipt_equality_stays_model_field_only` and `...AcceptBehaviour.test_valid_candidate_with_bound_all_pass_records_is_accepted`.",
+          "expected": "Exit 0; receipt equality stays model-field-only; bound all-pass candidate still reaches the 'accepted' ledger update.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py AcceptWiring.test_mismatched_record_head_refuses (pin edit via protect-tests scope_expansion, reason: pin names replaced source line)",
+          "check": "Use `inspect.getsource(Delivery.accept)` via `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptWiring.test_mismatched_record_head_refuses` after protect-tests updates the pinned source string from `records = d.get(\"criterion_records\") or {}` to the guarded form.",
+          "expected": "Exit 0; test still asserts the records read, the isinstance guard and `records.get(\"head\") == head`; no assertion removed or weakened.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands (lint, types, unit-tests)",
+          "check": "Run the project checks from config/process/process.sofa.yaml project_checks.sofa: `python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+          "expected": "Each exits zero; full unfiltered unit suite passes; no new ruff or mypy diagnostic.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept and verify-done branch `records = (d.get(\"criterion_records\") or {}).get(\"records\")`; src/sofa/implement.py verify-done branch `stored = impl.get(\"criterion_records\")`",
+          "check": "Diff review: only src/sofa/delivery.py Delivery.accept gains the isinstance guard; check_verification, criterion_failures, verify-done branch and src/sofa/implement.py are untouched.",
+          "expected": "One-site diff; no coercion of corrupted container to {}; no behaviour change for dict, None or absent field.",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept `records.get(\"head\") == head` need",
+          "check": "Absence case: with `criterion_records` missing or None, accept still refuses through the existing head comparison, not the new guard.",
+          "expected": "Refused message 'missing independent verification, protected sensor or LGTM on this candidate'; no new diagnostic for the normal absent-records path.",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ]
     }
   },
   "master_sha256": "4933d12860989284c2ac7c561fc30b0b944013e7cb6301be3a6e3823459a09a7"
