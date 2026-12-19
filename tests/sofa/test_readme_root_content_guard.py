@@ -34,13 +34,23 @@ OPERATOR_HEADINGS = (
 
 
 def readme_heading_lines() -> list[tuple[str, int]]:
-    """Return every markdown heading line of the root README with its 1-based number."""
-    lines = README.read_text(encoding="utf-8").splitlines()
-    return [
-        (line.strip(), number)
-        for number, line in enumerate(lines, start=1)
-        if line.strip().startswith("#")
-    ]
+    """Return every markdown heading line of the root README with its 1-based number.
+
+    Fenced code blocks are skipped: the README's bash blocks carry shell
+    comments starting with ``#``, which must never be read as section
+    headings, so a visitor heading cannot be spuriously matched or ordered
+    against a comment inside a fence.
+    """
+    headings: list[tuple[str, int]] = []
+    in_fence = False
+    for number, line in enumerate(README.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence and stripped.startswith("#"):
+            headings.append((stripped, number))
+    return headings
 
 
 def heading_number(headings: list[tuple[str, int]], heading: str) -> int:
