@@ -383,6 +383,14 @@ def step_context(store, item, pin, observation):
             {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
                                       "evidence", "severity", "source", "revision", "created", "memory_key")}
             for entry in file_observations(store)]
+    if pin["step"] in ("rank-quality-areas", "file-quality-issue"):
+        from .quality import QualityError, statistics_for_review
+        try:
+            repo = getattr(store, "repo", None)
+            ctx["statistics"] = statistics_for_review(repo) if repo is not None else {
+                "source": None, "areas": [], "heatmap": None}
+        except QualityError:
+            ctx["statistics"] = {"source": None, "areas": [], "heatmap": None}
     if pin["step"] == "review-low-value-candidates":
         ctx["low_value_candidates"] = [
             {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],

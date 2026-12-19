@@ -195,14 +195,11 @@ steps:
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
   # §1j heatmap producer and §1g review scans
-  # Declared, and dispatched by no trigger yet: the trigger engine is absent and
-  # compute-heatmap has no implementation, so these processes bind no work. The
-  # five model steps carry output contracts in src/sofa/planning.py CONTRACTS, so
-  # tests/sofa/test_planning.py::PlanningRules.test_every_model_step_has_a_contract
-  # stays green and declaring them costs nothing at load.
+  # compute-heatmap is the monthly smell scan and quality-report producer: a compute worker writes the
+  # heatmap snapshot/report under .sofa/quality and files no work items; the review scans read that
+  # snapshot as statistics. The five review-scan model steps remain declared-but-unbound.
   compute-heatmap:     { mechanism: compute, role: sensor,
-                         requires: [defect_fixes, open_defects, change_history, smell_maps],
-                         writes_to: internal-enhancements }
+                         requires: [repository, smell_skills, project_memory] }
   rank-quality-areas:  { mechanism: model, role: work, skill: review-change-coordinator,
                          requires: [statistics, project_memory], cost: m }
   select-review-skill: { mechanism: model, role: work, skill: review-change-coordinator,
@@ -284,6 +281,9 @@ review_skills: [review-behavior, review-test-evidence, review-readability, revie
   review-production-operations, review-protocol-contract, review-protocol-resilience,
   review-security-access-control, review-security-attack-surface,
   review-security-memory-concurrency, review-build-supply-chain, review-release-recovery]
+smell_skills: [map-code-smells, map-architecture-smells, map-object-responsibility-smells,
+  map-object-hierarchy-smells, map-implementation-smells, map-test-reliability-smells,
+  map-test-structure-smells]
 sensor_sets:
   minimal: [check-build, verify-done, adversarial-review]
   default: [check-build, protect-tests, verify-done, adversarial-review]
@@ -379,10 +379,10 @@ processes:
     in: []
     graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
-  - name: code-quality-heatmap          # monthly heatmap; no trigger engine yet
+  - name: code-quality-heatmap          # monthly smell scan + quality report; no work issues
     in: []
     graph: compute-heatmap
-    out: internal-enhancements
+    out: closed-successful
   - name: quality-review-scan           # daily review scan; no trigger engine yet
     in: []
     graph: rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue
@@ -587,25 +587,23 @@ absent:
     step; the merge metric is the local lint, type-check and unit-suite pass on the
     candidate revision, then a manual approval.
   - >-
-    the scheduled producers are declared but not scheduled here: the trigger engine
-    is unimplemented, so no schedule fires and no declared producer is dispatched.
-    The compute steps scan-toolchain and gather-statistics have no implementation
-    yet, so ktlo-producer and refactoring-producer bind no work until they do, and
-    the self-improvement producer is not dispatched until the trigger engine lands.
-    The quality scans
-    code-quality-heatmap, quality-review-scan and cross-cutting-review-scan are
-    declared-but-unbound: their steps compute-heatmap, rank-quality-areas,
-    select-review-skill, review-quality-area and monthly-cross-cutting-review are
-    unimplemented, so none of these scans binds work even though the
-    scheduling.triggers entries above name them; no dispatch loop consumes those
-    entries, so a declared process is never started. The interval-triggered
-    improvement-review process is wired to the controller scheduler; it runs
-    review-file-memory and review-low-value-candidates on a monthly cadence by
-    default (quarterly can be selected with every: 90d). None of these scans is
-    dispatched until the trigger engine lands: their scheduling entries are
-    declarations only, and each scan's steps stay unimplemented until then. The
-    improvement-review process keeps its controller wiring; only the three scans
-    above wait on the trigger engine. See the gaps in Process Definition.md §7.
+    the remaining scheduled producers are declared but not scheduled here: the trigger
+    engine stays partial, so no schedule fires for them and no declared producer is
+    dispatched. The compute steps scan-toolchain and gather-statistics have no
+    implementation yet, so ktlo-producer and refactoring-producer bind no work until
+    they do, and the self-improvement producer is not dispatched until the trigger
+    engine lands. The monthly-heatmap schedule is wired to the controller: on the
+    first UTC day of each month it queues code-quality-heatmap, whose compute-heatmap
+    step runs the smell scan and writes the component heatmap/report under
+    .sofa/quality without filing work issues. The quality-review-scan and
+    cross-cutting-review-scan processes remain declared-but-unbound: their steps
+    rank-quality-areas, select-review-skill, review-quality-area,
+    monthly-cross-cutting-review and file-quality-issue are unimplemented, so those
+    two scans never bind work even though their scheduling.triggers entries are
+    declared. The interval-triggered improvement-review process is wired to the
+    controller scheduler; it runs review-file-memory and review-low-value-candidates
+    on a monthly cadence by default (quarterly can be selected with every: 90d).
+    See the gaps in Process Definition.md §7.
   - >-
     measured-threshold records (§6.16): the classify steps record their criteria and
     evidence, but no threshold store is populated yet. The project memory notes (§7)

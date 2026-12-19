@@ -17,6 +17,7 @@ links:
 - component-store
 - component-ledger
 - component-config
+- component-quality
 - labels-and-cursors
 supersedes: []
 ---

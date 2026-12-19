@@ -54,6 +54,11 @@ def scan_command():
     return [sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--scan"]
 
 
+def quality_scan_command():
+    '''The subprocess the monthly quality heatmap compute producer runs.'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")), "--scan"]
+
+
 def declared_profile(declared):
     '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
 
@@ -121,6 +126,7 @@ def steps(repo, cfg, template):
                                           skill_version=versions[key])
               for key, path in files.items() if key.endswith("/SKILL.md")}
     result = {}
+    quality_result = {}
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
@@ -129,18 +135,27 @@ def steps(repo, cfg, template):
         # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
         compute_producer = (proc["name"] == "self-improvement"
                             and isinstance(proc.get("in"), list))
+        quality_producer = (proc["name"] == "code-quality-heatmap"
+                            and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not (isinstance(proc.get("in"), str) or compute_producer)):
+                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer)):
             continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
-            if compute_producer:
+            if compute_producer or quality_producer:
                 # No queue or cursor: nothing serves this leg, a subprocess runs it.
                 if spec is None or spec.get("mechanism") != "compute":
                     continue
-                result[proc["name"] + "." + step] = dict(
-                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"], stamp=stamp,
-                    command=scan_command())
+                command = quality_scan_command() if quality_producer else scan_command()
+                timeout = (max(8 * op["timeout"], 1800) if quality_producer
+                           else max(4 * op["timeout"], 600))
+                descriptor = dict(
+                    type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
+                    command=command, next=None)
+                if quality_producer:
+                    quality_result[proc["name"] + "." + step] = descriptor
+                else:
+                    result[proc["name"] + "." + step] = descriptor
                 continue
             if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
                 # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.
@@ -207,7 +222,12 @@ def steps(repo, cfg, template):
     # Only an absent (or explicitly null) key means "no declared order": a present but
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
-    return result if planning_order is None else ordered(result, planning_order)
+    ordered_result = result if planning_order is None else ordered(result, planning_order)
+    for spec in quality_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(quality_result)
+    return ordered_result
 
 
 def ordered(result, declared):

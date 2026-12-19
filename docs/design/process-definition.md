@@ -643,21 +643,24 @@ this build. The historical inert producer schedule declaration names `self-impro
 `ktlo-producer` and `refactoring-producer`; no trigger engine fires it yet. The Chufu MVP does not
 declare this process or schedule 2a.
 
-### Quality scan processes — declared, unbound
+### Quality scan processes
 
 ```
-code-quality-heatmap (in []):       compute-heatmap -> internal-enhancements
+code-quality-heatmap (in []):       compute-heatmap -> closed-successful
 quality-review-scan (in []):        rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue -> internal-issues
 cross-cutting-review-scan (in []):  monthly-cross-cutting-review -> file-quality-issue -> internal-issues
 ```
 
-These processes and their steps are declared in [process.sofa.yaml](../../config/process/process.sofa.yaml)
-with output contracts for the model steps, and the `scheduling.triggers` block names them in three
-schedule entries (`monthly-heatmap` at `01:00`, `monthly-cross-cutting-scan` at `02:00`,
-`daily-quality-scan` at `06:00`). They are declared-but-unbound: no trigger engine/dispatch loop
-consumes those schedule entries, and `compute-heatmap` and the five model steps have no
-implementation/worker binding, so none of these scans starts work in this build. They do not run in
-Chufu MVP or the `spec` overlay beyond the inherited declarations.
+The monthly `code-quality-heatmap` process is implemented in
+[quality.py](../../src/sofa/quality.py): on the first UTC day of each month the `monthly-heatmap` schedule
+queues `compute-heatmap`, which discovers/loads the project's components, runs the existing smell-mapping
+skills over bounded component slices, writes a project-relative component heatmap snapshot and a
+human-readable report under `.sofa/quality/`, and closes successfully without filing work issues. The
+snapshot is exposed as the `statistics` input of `rank-quality-areas` for the review scans. On-demand runs
+use `sofa quality scan` and `sofa quality report`. The `quality-review-scan` and
+`cross-cutting-review-scan` model steps remain declared-but-unbound: their five model steps have no
+implementation/worker binding, so those two scans do not start work in this build. The heatmap process
+is selected by the default workflow materialized by `sofa init`; Chufu MVP excludes it.
 
 ### Spec overlay
 
@@ -874,9 +877,9 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |
 | G6 | Age-based priority promotion | §3b, [priority.yaml](../../config/process/priority.yaml) | Off in M1; distinguish exhausted backlog, blocked work and stalled progress as in §5 |
 | G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 of requirements | Open: flag the estimate in the ledger so experiments do not read it as data |
-| G8 | Full-factory steps and producers | §1c–§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` has a scanner module and contract. Not scheduled/dispatched/unbound in this build: `ktlo-producer`, `refactoring-producer`, `self-improvement`, `code-quality-heatmap`, `quality-review-scan`, `cross-cutting-review-scan`; `scan-toolchain`, `gather-statistics`, `compute-heatmap` and the five quality-scan model steps are unimplemented/unbound; `generate-retrospectives` and `compare-actual-to-estimate` are declared but not in a dispatched graph. See [config/skills/process/README.md](../../config/skills/process/README.md) |
+| G8 | Full-factory steps and producers | §1c-§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` has a scanner module and contract; the monthly `code-quality-heatmap` smell scan/report is implemented (`compute-heatmap`). Not scheduled/dispatched/unbound in this build: `ktlo-producer`, `refactoring-producer`, `self-improvement`, `quality-review-scan`, `cross-cutting-review-scan`; `scan-toolchain`, `gather-statistics` and the five review-scan model steps are unimplemented/unbound; `generate-retrospectives` and `compare-actual-to-estimate` are declared but not in a dispatched graph. See [config/skills/process/README.md](../../config/skills/process/README.md) |
 | G9 | Different classification outputs | §1b, §1h | Settled: `separate-defects` is category-only; full classification uses `classify`/`classify-indirect`; external scope-check is absent (no external process); internal scope-check runs in the Sofa enhancement graph and is omitted by the Chufu MVP graph |
-| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no active step: they are reviewed on every pull request (`adversarial-review`) and tracked per component only through the declared, unbound quality scans | §1g, §1j | Open: add as configured sensors |
+| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no active step: they are reviewed on every pull request (`adversarial-review`) and tracked per component through the quality scans | §1g, §1j | Partly settled: `compute-heatmap` produces a monthly per-component smell-quality score and heatmap artifact under `.sofa/quality/`; machine-checkable architecture rules and importance weighting remain open |
 | G11 | Budget metering across flat-rate or subscription providers | §5 | Open: profile strata is flat-rate with token/iteration metering while the catalog route declares USD rates for ledger reserve/settle; Copilot subscription variants require operator-declared rates. A measured per-request dollar rate table remains unbuilt |
 | G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the profiles bind both |
 | G13 | A review had no decision function, so nothing said what a review decides and the review loop could run for ever | §1g, review skills | Settled: every review returns LGTM or reject-with-findings (or blocked); blocked/worsening/critical findings gate to a person, major/unknown findings rework, minor/trivial findings polish; convergence bounds the loop |
