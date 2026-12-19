@@ -1438,7 +1438,9 @@ class Controller:
             if not isinstance(template, Mapping):
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
             processes = template.get("processes") or []
-            if "improvement-review" not in processes and "code-quality-heatmap" not in processes:
+            from .quality import QUALITY_PROCESS_ENTRY_STEPS
+            quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
+            if "improvement-review" not in processes and not quality_processes:
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1454,10 +1456,10 @@ class Controller:
             created = []
             if "improvement-review" in processes:
                 created.extend(fire_due_reviews(store, self.repo, profile, revision))
-            if "code-quality-heatmap" in processes:
+            if quality_processes:
                 from .quality import fire_due_heatmap_scans
                 created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
-                                                      processes=processes))
+                                                      processes=quality_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch

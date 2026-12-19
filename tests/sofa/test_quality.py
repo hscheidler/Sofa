@@ -377,7 +377,6 @@ class QualityCliTests(unittest.TestCase):
     def test_cli_scan_and_report_run_on_demand(self):
         import contextlib
         import io
-        import sys
         from sofa import project
 
         with tempfile.TemporaryDirectory() as tmp:
