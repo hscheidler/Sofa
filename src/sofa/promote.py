@@ -177,7 +177,10 @@ class Promoter(Worker):
             diff = ""
             diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         context = dict(task=task["id"], title=task["title"], description=task["description"],
-                       criteria=m.get("done_criteria", []), base=base, head=head,
+                       criteria=m.get("done_criteria", []),
+                       touchpoints=m.get("touchpoints", []),
+                       scope_expansions=impl.get("scope_expansions", []),
+                       base=base, head=head,
                        diff=diff,
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),

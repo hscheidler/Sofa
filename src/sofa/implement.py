@@ -1516,6 +1516,7 @@ class Worker:
             diff_error = (type(exc).__name__ + ": " + str(exc))[:200]
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
+                   scope_expansions=impl.get("scope_expansions", []),
                    base=base, head=head, diff=diff)
         if diff_error:
             ctx["diff_error"] = diff_error
