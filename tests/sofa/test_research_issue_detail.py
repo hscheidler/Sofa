@@ -60,8 +60,11 @@ class ToolTextTruthTests(unittest.TestCase):
 
     def test_search_description_names_returned_fields_cut_and_envelope(self):
         description = SEARCH["function"]["description"]
-        for token in ("Every match carries", "status", "links", "800 characters"):
-            self.assertIn(token, description)
+        # One exact pin of the whole added sentence: a rewrite that drops 'labels' or 'path' but keeps the
+        # short tokens the old loop checked must turn this guard red, as its wrong_change declares.
+        self.assertIn("Every match carries its id, title, description cut at 800 characters, path, labels, "
+                      "status, closed_at, type and links; labels and links are cut at 20 entries", description)
+        self.assertIn("{matches, total, truncated, window_seconds}", description)
         params = READ_ISSUE["function"]["parameters"]
         self.assertEqual(params["required"], ["then_answer"])
         self.assertEqual(params["oneOf"],
