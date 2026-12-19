@@ -21,6 +21,9 @@ carries state. The accounting ledger is `<project>/.sofa/ledger.db` (`project_co
 Skills live under `config/skills/process/` and `config/skills/review/`; the process vocabulary
 and effect keys are documented in [config/process/README.md](../../config/process/README.md).
 
+For a visual overview, see [workflow-overview.svg](workflow-overview.svg) (Sofa-native profile,
+with Chufu MVP differences and declared-but-unbound work marked).
+
 ## 1. Queues
 
 A queue is a name, not a data structure: items wait in the work-item store and carry their queue
