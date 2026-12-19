@@ -1,6 +1,6 @@
 """Subprocess entry point for the scheduled quality processes.
 
-The controller launches this module with real python -I for run items:
+The controller launches this module with python -I for run items:
   --scan                 monthly smell scan -> heatmap snapshot and report
   --review project       monthly project-wide review perspectives -> refactoring issues
   --review daily         daily lowest-quality component review -> refactoring issues
