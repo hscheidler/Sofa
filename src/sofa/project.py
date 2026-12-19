@@ -528,6 +528,11 @@ def build_parser():
     quality_report = quality_actions.add_parser("report", description="print the latest quality report")
     _add_project_argument(quality_report)
     quality_report.add_argument("--json", action="store_true", help="print the latest snapshot as JSON")
+    quality_review = quality_actions.add_parser("review", description="run a quality code-review scan now")
+    _add_project_argument(quality_review)
+    quality_review.add_argument("--mode", choices=["project", "daily"], default="project",
+                                help="project-wide perspectives or the next daily component review")
+    quality_review.add_argument("--json", action="store_true", help="print the review summary as JSON")
     return parser
 
 
@@ -606,6 +611,15 @@ def main():
                 snapshot = quality_module.scan_project(repo, refresh_components=args.refresh_components)
                 print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
                       else quality_module.latest_report(repo))
+                return 0
+            if args.quality_action == "review":
+                if args.mode == "project":
+                    summary = quality_module.run_project_review(repo)
+                else:
+                    summary = quality_module.run_daily_review(repo)
+                print(json.dumps(summary, indent=2, sort_keys=True) if args.json
+                      else f"quality {args.mode} review: {len(summary.get('filed') or [])} filed, "
+                           f"{len(summary.get('reused') or [])} reused, {summary.get('leads', 0)} leads")
                 return 0
             snapshot = quality_module.latest_snapshot(repo)
             if snapshot is None:

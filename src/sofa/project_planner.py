@@ -59,6 +59,12 @@ def quality_scan_command():
     return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")), "--scan"]
 
 
+def quality_review_command(mode):
+    '''The subprocess a scheduled quality review producer runs (project-wide or daily component).'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")),
+            "--review", mode]
+
+
 def declared_profile(declared):
     '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
 
@@ -135,27 +141,35 @@ def steps(repo, cfg, template):
         # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
         compute_producer = (proc["name"] == "self-improvement"
                             and isinstance(proc.get("in"), list))
-        quality_producer = (proc["name"] == "code-quality-heatmap"
+        from .quality import QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES
+        quality_producer = (proc["name"] in QUALITY_PROCESS_MODES
                             and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
                 or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer)):
             continue
+        if quality_producer:
+            mode = QUALITY_PROCESS_MODES[proc["name"]]
+            entry_step = QUALITY_PROCESS_ENTRY_STEPS[proc["name"]]
+            if mode == "heatmap":
+                command = quality_scan_command()
+                timeout = max(8 * op["timeout"], 1800)
+            else:
+                command = quality_review_command(mode)
+                timeout = max(12 * op["timeout"], 3600) if mode == "project" else max(8 * op["timeout"], 1800)
+            quality_result[proc["name"] + "." + entry_step] = dict(
+                type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
+                command=command, next=None)
+            continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
-            if compute_producer or quality_producer:
+            if compute_producer:
                 # No queue or cursor: nothing serves this leg, a subprocess runs it.
                 if spec is None or spec.get("mechanism") != "compute":
                     continue
-                command = quality_scan_command() if quality_producer else scan_command()
-                timeout = (max(8 * op["timeout"], 1800) if quality_producer
-                           else max(4 * op["timeout"], 600))
                 descriptor = dict(
-                    type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
-                    command=command, next=None)
-                if quality_producer:
-                    quality_result[proc["name"] + "." + step] = descriptor
-                else:
-                    result[proc["name"] + "." + step] = descriptor
+                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"],
+                    stamp=stamp, command=scan_command(), next=None)
+                result[proc["name"] + "." + step] = descriptor
                 continue
             if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
                 # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.

@@ -316,6 +316,11 @@ def intake_shortcut(meta, queue, entry_step):
         if cls == "defect":
             meta["fast_track"] = {"kind": "evidence", "evidence": evidence}
             return "internal-defects", "classify"
+        if cls == "refactoring":
+            # A code-quality review can attach the same complete evidence intake would otherwise
+            # reconstruct; classify-indirect then releases one executable task from it.
+            meta["fast_track"] = {"kind": "evidence", "evidence": evidence}
+            return "refactoring", "classify-indirect"
     if meta.get("trivial") is True:
         meta["fast_track"] = {"kind": "trivial"}
         return queue, classify_step

@@ -314,13 +314,15 @@ rather than forcing a task per gap.
 must not contradict them. The runner preserves the pre-implementation tests and their baseline
 from protection/definition of done and supplies them to the task worktree and verifier.
 
-**Decision — internally logged evidence fast-tracks intake.** An internal defect filed with a
+**Decision - internally logged evidence fast-tracks intake.** An internal defect filed with a
 complete pinned `intake_evidence` object (location, failing sensor/command, expected vs observed,
 optional revision) is routed directly to `classify` and, when assessed as plannable, released as
 one work-order task with an executable criterion built from that evidence, skipping reproduce,
-bisect-blame, diagnostic-coverage, define-done and plan-tasks. A `trivial` internally logged item
-goes directly to `classify` without those intake tasks. Incomplete or unverified evidence never
-takes the shortcut (`improvements.intake_shortcut`).
+bisect-blame, diagnostic-coverage, define-done and plan-tasks. A refactoring issue carrying the same
+complete evidence (for example from a quality review) is routed to `refactoring` at
+`classify-indirect` with the evidence fast-track and released as one work-order task when assessed as
+plannable. A `trivial` internally logged item goes directly to `classify` without those intake
+tasks. Incomplete or unverified evidence never takes the shortcut (`improvements.intake_shortcut`).
 
 ### 1d. Unreproducible defects
 
@@ -651,16 +653,30 @@ quality-review-scan (in []):        rank-quality-areas -> select-review-skill ->
 cross-cutting-review-scan (in []):  monthly-cross-cutting-review -> file-quality-issue -> internal-issues
 ```
 
-The monthly `code-quality-heatmap` process is implemented in
-[quality.py](../../src/sofa/quality.py): on the first UTC day of each month the `monthly-heatmap` schedule
-queues `compute-heatmap`, which discovers/loads the project's components, runs the existing smell-mapping
-skills over bounded component slices, writes a project-relative component heatmap snapshot and a
-human-readable report under `.sofa/quality/`, and closes successfully without filing work issues. The
-snapshot is exposed as the `statistics` input of `rank-quality-areas` for the review scans. On-demand runs
-use `sofa quality scan` and `sofa quality report`. The `quality-review-scan` and
-`cross-cutting-review-scan` model steps remain declared-but-unbound: their five model steps have no
-implementation/worker binding, so those two scans do not start work in this build. The heatmap process
-is selected by the default workflow materialized by `sofa init`; Chufu MVP excludes it.
+The quality processes are implemented in
+[quality.py](../../src/sofa/quality.py) as scheduled compute workers. On the first UTC day of each month:
+- `monthly-heatmap` queues `compute-heatmap`, which discovers/loads the project's components, runs the
+  existing smell-mapping skills over bounded component slices, writes a project-relative component heatmap
+  snapshot and a human-readable report under `.sofa/quality/`, and closes successfully without filing work
+  issues.
+- `monthly-cross-cutting-scan` queues `cross-cutting-review-scan` right after it. It runs the project-wide
+  review perspectives (`review-architecture`, build/release, journeys, privacy, protocol and
+  production-operation perspectives) and files the most impactful refactoring improvements as
+  `internal-issues` with structured review evidence for fast-track intake.
+- `daily-quality-scan` queues `quality-review-scan` at 06:00 each day until the next heatmap. It takes the
+  lowest-quality component from the heatmap first and distributes component/class/function/file-level
+  review perspectives over the month, persisting progress in `.sofa/quality/review-state.json`; each
+  finding is filed as a refactoring issue with evidence, or appended to an existing open issue instead of
+  duplicating it.
+
+Complete review evidence is stored in the issue metadata as `intake_evidence` (and the full review record
+under `quality_review`), so refactoring intake can fast-track from evidence the review already produced.
+The snapshot is exposed as the `statistics` input of `rank-quality-areas`. On-demand runs use
+`sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. The three
+processes are selected by the default workflow materialized by `sofa init`; Chufu MVP excludes them. The
+declared `rank-quality-areas`, `select-review-skill`, `review-quality-area`,
+`monthly-cross-cutting-review` and `file-quality-issue` model steps stay as process contracts while the
+scheduled review worker performs the orchestration.
 
 ### Spec overlay
 
@@ -877,9 +893,9 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |
 | G6 | Age-based priority promotion | §3b, [priority.yaml](../../config/process/priority.yaml) | Off in M1; distinguish exhausted backlog, blocked work and stalled progress as in §5 |
 | G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 of requirements | Open: flag the estimate in the ledger so experiments do not read it as data |
-| G8 | Full-factory steps and producers | §1c-§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` has a scanner module and contract; the monthly `code-quality-heatmap` smell scan/report is implemented (`compute-heatmap`). Not scheduled/dispatched/unbound in this build: `ktlo-producer`, `refactoring-producer`, `self-improvement`, `quality-review-scan`, `cross-cutting-review-scan`; `scan-toolchain`, `gather-statistics` and the five review-scan model steps are unimplemented/unbound; `generate-retrospectives` and `compare-actual-to-estimate` are declared but not in a dispatched graph. See [config/skills/process/README.md](../../config/skills/process/README.md) |
+| G8 | Full-factory steps and producers | §1c-§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` has a scanner module and contract; the monthly `code-quality-heatmap` smell scan/report and the monthly project-wide and daily component quality review scans are implemented (`compute-heatmap`, `cross-cutting-review-scan`, `quality-review-scan`) as scheduled compute workers. Not scheduled/dispatched/unbound in this build: `ktlo-producer`, `refactoring-producer`, `self-improvement`; `scan-toolchain`, `gather-statistics`, `generate-retrospectives` and `compare-actual-to-estimate` remain unimplemented or not in a dispatched graph. See [config/skills/process/README.md](../../config/skills/process/README.md) |
 | G9 | Different classification outputs | §1b, §1h | Settled: `separate-defects` is category-only; full classification uses `classify`/`classify-indirect`; external scope-check is absent (no external process); internal scope-check runs in the Sofa enhancement graph and is omitted by the Chufu MVP graph |
-| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no active step: they are reviewed on every pull request (`adversarial-review`) and tracked per component through the quality scans | §1g, §1j | Partly settled: `compute-heatmap` produces a monthly per-component smell-quality score and heatmap artifact under `.sofa/quality/`; machine-checkable architecture rules and importance weighting remain open |
+| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no active step: they are reviewed on every pull request (`adversarial-review`) and tracked per component through the quality scans | §1g, §1j | Partly settled: `compute-heatmap` produces a monthly per-component smell-quality score and heatmap artifact under `.sofa/quality/`; the review scans turn the heatmap and project-wide review perspectives into evidence-backed refactoring issues; machine-checkable architecture rules and importance weighting remain open |
 | G11 | Budget metering across flat-rate or subscription providers | §5 | Open: profile strata is flat-rate with token/iteration metering while the catalog route declares USD rates for ledger reserve/settle; Copilot subscription variants require operator-declared rates. A measured per-request dollar rate table remains unbuilt |
 | G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the profiles bind both |
 | G13 | A review had no decision function, so nothing said what a review decides and the review loop could run for ever | §1g, review skills | Settled: every review returns LGTM or reject-with-findings (or blocked); blocked/worsening/critical findings gate to a person, major/unknown findings rework, minor/trivial findings polish; convergence bounds the loop |

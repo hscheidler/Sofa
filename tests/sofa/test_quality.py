@@ -172,6 +172,207 @@ class QualityScanTests(unittest.TestCase):
             self.assertAlmostEqual(alpha_second["score"], alpha_third["score"], places=2)
 
 
+class ReviewStore:
+    def __init__(self):
+        self.items = []
+        self.created = []
+        self.counter = 0
+
+    def list(self, *, labels=(), label_any=(), exclude=(), status=None, type=None, assignee=None):
+        out = []
+        for row in self.items:
+            if status is not None and row.get("status") != status:
+                continue
+            if labels and not set(labels) <= set(row.get("labels") or []):
+                continue
+            out.append(row)
+        return out
+
+    def issue(self, item_id):
+        for row in self.items:
+            if row["id"] == item_id:
+                return row
+        raise KeyError(item_id)
+
+    def create(self, **fields):
+        self.counter += 1
+        item_id = fields.pop("id", f"sofa-q{self.counter}")
+        item = {"id": item_id, "status": "open", "notes": "", **fields}
+        self.items.append(item)
+        self.created.append(fields)
+        return item
+
+    def update(self, item_id, *, set=None, metadata=None, add=(), remove=(), guard=None, priority=None):
+        row = self.issue(item_id)
+        if set:
+            row.update(set)
+        if metadata is not None:
+            row["metadata"] = metadata
+        return row
+
+
+def review_model(*, issue=None, project_issue=None):
+    def call(prompt):
+        if "grouping the files" in prompt:
+            return group_reply(prompt)
+        if "Smell family: " in prompt:
+            return smell_model()(prompt)
+        item = issue
+        if "Scope: whole project" in prompt:
+            item = project_issue
+        if item is None:
+            return {"issues": [], "notes": ""}
+        return {"issues": [dict(item)], "notes": ""}
+    return call
+
+
+def sample_review_issue(**overrides):
+    issue = {
+        "title": "Split oversized component into cohesive units",
+        "description": "The component mixes several responsibilities and changes ripple across files.",
+        "location": "src/alpha/a.py:symbol",
+        "evidence": "a.py duplicates dispatch and validation in three functions",
+        "observed": "three functions repeat validation and dispatch",
+        "expected": "validation and dispatch live in one cohesive module",
+        "sensor": "python -m unittest tests.sofa.test_quality",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "finding_key": "dup-dispatch",
+        "affected_paths": ["src/alpha/a.py"],
+        "suggested_change": "extract the shared module validation path",
+    }
+    issue.update(overrides)
+    return issue
+
+
+class ReviewHookupTests(unittest.TestCase):
+    def test_project_and_area_perspectives_partition_all_review_skills(self):
+        from sofa.profile import load_profile
+        profile, _ = load_profile(name="sofa")
+        self.assertEqual(set(quality.PROJECT_REVIEW_PERSPECTIVES) | set(quality.AREA_REVIEW_PERSPECTIVES),
+                         set(profile["review_skills"]))
+        self.assertFalse(set(quality.PROJECT_REVIEW_PERSPECTIVES) & set(quality.AREA_REVIEW_PERSPECTIVES))
+        self.assertEqual(set(quality.AREA_REVIEW_LEVELS.values()),
+                         {"component", "class", "function", "file"})
+
+    def test_project_review_files_fast_track_refactoring_issues_and_dedupes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000, model_call=review_model())
+            store = ReviewStore()
+            summary = quality.run_project_review(
+                repo, now=1_700_000_100, model_call=review_model(
+                    project_issue=sample_review_issue(location="src/alpha/a.py:dispatch")), store=store)
+            self.assertEqual(len(store.items), 1)
+            self.assertEqual(len(summary["filed"]), 1)
+            issue = store.items[0]
+            self.assertEqual(issue["labels"], ["sofa:q-internal-issues"])
+            self.assertIn("refactoring", issue["description"])
+            sofa = issue["metadata"]["sofa"]
+            self.assertEqual(sofa["work_class"], "refactoring")
+            self.assertEqual(sofa["origin"]["kind"], "quality-review")
+            self.assertEqual(sofa["intake_evidence"]["location"], "src/alpha/a.py:dispatch")
+            self.assertEqual(sofa["intake_evidence"]["command"],
+                             "python -m unittest tests.sofa.test_quality")
+            self.assertIn("revision", sofa["intake_evidence"])
+            self.assertIn("dup-dispatch", issue["description"])
+            # A second scan finding the same location reuses the open issue and adds occurrence evidence.
+            again = quality.run_project_review(
+                repo, now=1_700_000_200, model_call=review_model(
+                    project_issue=sample_review_issue(location="src/alpha/a.py:dispatch")), store=store)
+            self.assertEqual(len(store.items), 1)
+            self.assertEqual(again["filed"], [])
+            self.assertTrue(again["reused"])
+            self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
+            self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
+
+    def test_daily_review_distributes_lowest_quality_component_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000,
+                                 model_call=smell_model(alpha_observations=3, beta_observations=0))
+            store = ReviewStore()
+            first = quality.run_daily_review(
+                repo, now=1_700_000_100,
+                model_call=review_model(issue=sample_review_issue()), store=store)
+            self.assertEqual(first["task"]["component"], "alpha")
+            self.assertEqual(first["task"]["perspective"], quality.AREA_REVIEW_PERSPECTIVES[0])
+            self.assertEqual(first["task"]["level"], "component")
+            self.assertEqual(len(store.items), 1)
+            # Subsequent daily runs advance through the worst component's distributed tasks, then beta.
+            for index in range(len(quality.AREA_REVIEW_PERSPECTIVES)):
+                quality.run_daily_review(repo, now=1_700_000_200 + index,
+                                         model_call=review_model(), store=store)
+            done = quality.run_daily_review(repo, now=1_700_001_000,
+                                            model_call=review_model(), store=store)
+            if done["status"] == "completed":
+                self.assertEqual(done["task"]["component"], "beta")
+            state = json.loads((repo / ".sofa" / "quality" / "review-state.json").read_text())
+            completed = state["daily"]["completed"]
+            alpha_keys = [key for key in completed if key.startswith("alpha::")]
+            self.assertEqual(len(alpha_keys), len(quality.AREA_REVIEW_PERSPECTIVES))
+
+    def test_refactoring_intake_evidence_fast_tracks(self):
+        from sofa import improvements
+        evidence = {"location": "src/alpha/a.py:dispatch",
+                    "command": "python -m unittest tests.sofa.test_quality",
+                    "expected": "one cohesive path", "observed": "duplicated path",
+                    "revision": "a" * 40}
+        meta = {"work_class": "refactoring", "intake_evidence": evidence}
+        queue, step = improvements.intake_shortcut(meta, "refactoring", "classify-indirect")
+        self.assertEqual((queue, step), ("refactoring", "classify-indirect"))
+        self.assertEqual(meta["fast_track"]["kind"], "evidence")
+
+    def test_quality_scheduler_fires_project_and_daily_reviews(self):
+        class Store:
+            def __init__(self):
+                self.items = {}
+
+            def issue(self, item_id):
+                if item_id not in self.items:
+                    raise KeyError(item_id)
+                return self.items[item_id]
+
+            def create(self, **fields):
+                self.items[fields["id"]] = fields
+
+        profile = {"scheduling": {"triggers": [
+            {"kind": "schedule", "at": "01:00", "name": "monthly-heatmap",
+             "processes": ["code-quality-heatmap"], "note": "monthly on first day"},
+            {"kind": "schedule", "at": "02:00", "name": "monthly-cross-cutting-scan",
+             "processes": ["cross-cutting-review-scan"], "note": "monthly cross cutting"},
+            {"kind": "schedule", "at": "06:00", "name": "daily-quality-scan",
+             "processes": ["quality-review-scan"], "note": "daily until next heatmap"},
+        ]}}
+        processes = ["code-quality-heatmap", "cross-cutting-review-scan", "quality-review-scan"]
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000, model_call=review_model())
+            previous = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_STATE_HOME"] = str(Path(tmp) / "state")
+            try:
+                store = Store()
+                from datetime import datetime, timezone
+                stamp = datetime(2024, 1, 1, 6, 30, tzinfo=timezone.utc).timestamp()
+                fired = quality.fire_due_heatmap_scans(store, repo, profile, "a" * 40,
+                                                        processes=processes, now=stamp)
+                self.assertEqual(len(fired), 3)
+                labels = {item["labels"][0] for item in store.items.values()}
+                self.assertEqual(labels, {
+                    "sofa:step:code-quality-heatmap.compute-heatmap",
+                    "sofa:step:cross-cutting-review-scan.monthly-cross-cutting-review",
+                    "sofa:step:quality-review-scan.rank-quality-areas",
+                })
+                self.assertEqual(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=processes, now=stamp + 60), [])
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_STATE_HOME", None)
+                else:
+                    os.environ["XDG_STATE_HOME"] = previous
+
+
 class QualityCliTests(unittest.TestCase):
     def test_cli_scan_and_report_run_on_demand(self):
         import contextlib
@@ -232,11 +433,42 @@ class QualitySchedulingTests(unittest.TestCase):
     def test_default_workflow_enables_heatmap_for_init(self):
         resolved = resolve_workflow(Path(__file__).resolve().parents[2] / "config" / "workflows" /
                                     "default.json")
-        self.assertIn("code-quality-heatmap", resolved["processes"])
+        for process in ("code-quality-heatmap", "quality-review-scan", "cross-cutting-review-scan"):
+            self.assertIn(process, resolved["processes"])
         from sofa.profile import load_profile
         p, _ = load_profile(name="sofa")
         self.assertIn("map-code-smells", p["smell_skills"])
         self.assertIn("map-implementation-smells", p["smell_skills"])
+
+    def test_review_processes_are_emitted_as_compute_workers(self):
+        profile = {
+            "project": "sofa",
+            "processes": [
+                {"name": "quality-review-scan", "in": [], "out": "internal-issues",
+                 "graph": "rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue"},
+                {"name": "cross-cutting-review-scan", "in": [], "out": "internal-issues",
+                 "graph": "monthly-cross-cutting-review -> file-quality-issue"},
+            ],
+            "steps": {
+                "rank-quality-areas": {"mechanism": "model", "skill": "review-change-coordinator", "cost": "m"},
+                "select-review-skill": {"mechanism": "model", "skill": "review-change-coordinator", "cost": "s"},
+                "review-quality-area": {"mechanism": "model", "skill": "review-change-coordinator", "cost": "m"},
+                "file-quality-issue": {"mechanism": "model", "skill": "generate-refactoring", "cost": "s"},
+                "monthly-cross-cutting-review": {"mechanism": "model", "skill": "review-change-coordinator", "cost": "m"},
+            },
+            "scheduling": {},
+        }
+        template = {"profile": "sofa", "processes": ["quality-review-scan", "cross-cutting-review-scan"]}
+        bindings = project_planner.Bindings({"timeout": 60}, profile, {}, {}, "stamp", "sofa", "sofa")
+        with mock.patch.object(project_planner, "bindings", return_value=bindings), \
+                mock.patch.object(project_planner, "project_models", return_value={}):
+            emitted = project_planner.steps(None, {"models": {}, "skills": {}}, template)
+        daily = emitted["quality-review-scan.rank-quality-areas"]
+        project = emitted["cross-cutting-review-scan.monthly-cross-cutting-review"]
+        self.assertEqual(daily["command"][-2:], ["--review", "daily"])
+        self.assertEqual(project["command"][-2:], ["--review", "project"])
+        self.assertNotIn("queue", daily)
+        self.assertNotIn("queue", project)
 
     def test_monthly_schedule_fires_once_per_month_first_day(self):
         class Store:
