@@ -29,24 +29,34 @@ class WrongChangeSensorTests(unittest.TestCase):
         # Target the model-facing prompt block. The first occurrence appends to bundle["prompt"]; a later
         # branch handles the step's answer. rfind picked the later one, so this case greened on a code
         # comment and would miss a regression of the text actually shipped to the protection turn.
-        start = source.find('if step == "protect-tests":')
-        self.assertNotEqual(start, -1)
-        end = source.find("\n        if step ==", start)
-        block = source[start:] if end == -1 else source[start:end]
+        start = 0
+        while True:
+            start = source.find('if step == "protect-tests":', start)
+            self.assertNotEqual(start, -1)
+            end = source.find("\n        if step ==", start)
+            block = source[start:] if end == -1 else source[start:end]
+            if 'bundle["prompt"] +=' in block:
+                break
+            start += 1
+        self.assertIn('bundle["prompt"] +=', block)
+        self.assertIn("wrong_change", block)
+        self.assertIn("Declare each guard by the wrong change it catches", block)
         compact = re.sub(r"[\s{}]+", "", block)
         self.assertIn("criterion,path,case,wrong_change", compact)
-        self.assertIn("wrong_change", block)
-        self.assertIn('bundle["prompt"] +=', block)
-        self.assertIn("Declare each guard by the wrong change it catches", block)
         self.assertIn("optional", block)
         self.assertIn("fast path", block)
 
     def test_the_protect_prompt_keeps_the_short_reasoning_guidance(self):
         source = IMPL.read_text(encoding="utf-8")
-        start = source.find('if step == "protect-tests":')
-        self.assertNotEqual(start, -1)
-        end = source.find("\n        if step ==", start)
-        block = source[start:] if end == -1 else source[start:end]
+        start = 0
+        while True:
+            start = source.find('if step == "protect-tests":', start)
+            self.assertNotEqual(start, -1)
+            end = source.find("\n        if step ==", start)
+            block = source[start:] if end == -1 else source[start:end]
+            if 'bundle["prompt"] +=' in block:
+                break
+            start += 1
         self.assertIn("Keep your reasoning short", block)
 
     def test_the_generic_edit_preimage_line_is_qualified_to_code_edits(self):
