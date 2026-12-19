@@ -106,7 +106,9 @@ CONTRACTS = {
                           "title, description and observations: nonempty list of supplied observation IDs), "
                           "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
                           "doing), and evidence (nonempty text naming what was checked at this revision). Every "
-                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "supplied observation ID appears at most once across promotions and stale; omit "
+                          "observations that are neither promoted nor stale so they remain in memory for a later "
+                          "review, and do not list them merely because they were not selected. Promotion "
                           "description carries the evidence and affected paths. Use runner value_threshold as "
                           "the measured overhead floor; no promotion is a valid answer.",
     "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "
@@ -381,6 +383,14 @@ def step_context(store, item, pin, observation):
             {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
                                       "evidence", "severity", "source", "revision", "created", "memory_key")}
             for entry in file_observations(store)]
+    if pin["step"] in ("rank-quality-areas", "file-quality-issue"):
+        from .quality import QualityError, statistics_for_review
+        try:
+            repo = getattr(store, "repo", None)
+            ctx["statistics"] = statistics_for_review(repo) if repo is not None else {
+                "source": None, "areas": [], "heatmap": None}
+        except QualityError:
+            ctx["statistics"] = {"source": None, "areas": [], "heatmap": None}
     if pin["step"] == "review-low-value-candidates":
         ctx["low_value_candidates"] = [
             {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],

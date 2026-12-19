@@ -1373,6 +1373,66 @@ class ModelTurnTests(unittest.TestCase):
         ctx = w.context(task, sofa, "verify-done", ".")
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
 
+    def test_the_verify_done_context_carries_only_records_bound_to_the_candidate_head(self):
+        # The verifier judges verdicts against executed records, so matching-head records are supplied;
+        # records bound to another revision are masked like absent records instead of misleading the turn.
+        w = worker()
+        w.git = lambda tree, *args: "c" * 40
+        w.sources = lambda tree, m: {}
+        w.test_inventory = lambda tree: []
+        w.test_inventory_revision = lambda tree: "c" * 40
+        records = {"c1": {"id": "c1", "status": "executed", "exit": 0, "command": "x"}}
+        task = {"id": "sofa-1", "title": "t", "description": "d"}
+        for stored_head, expected in (("c" * 40, records), ("d" * 40, None)):
+            with self.subTest(stored_head=stored_head):
+                sofa = {"done_criteria": [], "impl": {
+                    "base": "a" * 40, "head": "c" * 40,
+                    "criterion_records": {"head": stored_head, "records": records}}}
+                task["metadata"] = {"sofa": sofa}
+                ctx = w.context(task, sofa, "verify-done", ".")
+                self.assertEqual(ctx.get("criterion_records"), expected)
+
+
+class VerifyDoneRecordHeadTests(unittest.TestCase):
+    """The stale-record refusal compares against the candidate tree HEAD, not the implement commit."""
+
+    def _run(self, candidate, stored_head, implement_head="a" * 40):
+        from unittest import mock
+
+        import sofa.implement as impl
+        m = {"done_criteria": [dict(id="c9", kind="executable", check="python -m unittest tests.sofa.test_x")],
+             "impl": {"head": candidate, "implement_head": implement_head, "protection_head": candidate,
+                      "criterion_records": {"head": stored_head,
+                                            "records": {"c9": {"id": "c9", "status": "executed",
+                                                               "exit": 0, "command": "x"}}},
+                      "guard_proofs": [{"criterion": "c9", "proof": "pass"}], "guard_rejections": []}}
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        corrected = []
+        w = object.__new__(Worker)
+        w.log = lambda *a, **k: None
+        w.correct = lambda *a, **k: corrected.append(a) or "implement"
+        w.git = lambda tree, *args: candidate if args[-1] == "HEAD" else ""
+        w.integrity_boundary = lambda *a: candidate
+        w.test_integrity = lambda *a: "sensors-intact"
+        with mock.patch.object(impl, "criteria", lambda rows: {r["id"]: r for r in rows}), \
+                mock.patch.object(impl, "check_verification", lambda *a, **k: True):
+            nxt = w.apply_model_step({"id": "sofa-x"}, m, "verify-done", out, Path(tempfile.mkdtemp()))
+        return nxt, corrected
+
+    def test_records_at_the_current_head_are_accepted_when_protection_committed_after_implement(self):
+        nxt, corrected = self._run("c" * 40, "c" * 40)
+        self.assertEqual(nxt, "verify-quality")
+        self.assertEqual(corrected, [])
+
+    def test_records_bound_to_another_head_still_route_a_correction(self):
+        nxt, corrected = self._run("c" * 40, "b" * 40)
+        self.assertEqual(nxt, "implement")
+        self.assertTrue(corrected)
+        message = corrected[0][2]
+        self.assertIn("b" * 40, message)
+        self.assertIn("c" * 40, message)
+
 
 class UnknownRejectionGuardTests(unittest.TestCase):
     """C3/C6: the rejections a protection or implement turn reads must name their cause and repeat the
@@ -2289,6 +2349,7 @@ class NoopValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     validate_model_output("implement", self._out(noop=noop), self._task(), {})
                 self.assertIn("noop block that is not a nonempty array", str(caught.exception))
+                self.assertIn("JSON array of {id, path, excerpt} objects", str(caught.exception))
                 self.assertNotIn("return the edits the criteria require", str(caught.exception))
 
     def test_rejects_a_noop_entry_that_is_not_an_object(self):

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-412d8350252e5ce276bbbd94fc139b0b",
-  "rev": 33,
+  "rev": 36,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-412d8350252e5ce276bbbd94fc139b0b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T22:15:52Z",
+  "updated": "2026-12-18T06:47:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -89,7 +89,7 @@
         "tests/sofa/test_delivery.py:169",
         "tests/sofa/test_delivery.py:186"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "ea13398a7c1d45e5b2849812bf85b2fe",
       "approval_required": false,
       "impl": {
@@ -1156,37 +1156,37 @@
             "criterion": "c1",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "wrong_change": "Reason suffix dropped from the park_reason f-string at src/sofa/delivery.py:397, so park_reason reads 'Correction limit 2' and the full-literal assert at tests/sofa/test_delivery.py:143 no longer holds.",
+            "wrong_change": "Delivery.correct at src/sofa/delivery.py drops the ': {reason}' suffix from the park_reason f-string, so park_reason reads 'Correction limit 2' and the full-literal assertEqual pinned at tests/sofa/test_delivery.py:143 no longer holds.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}\")"
             },
-            "evidence": "Registered case asserts the full literal at tests/sofa/test_delivery.py:143 via assertEqual('Correction limit 2: unit failure', m['park_reason']). Mutation removes ': {reason}'. Proof: case failed under mutation, green without it. Mutation lint+mypy clean."
+            "evidence": "Registered case asserts assertEqual('Correction limit 2: unit failure', m['park_reason']) at tests/sofa/test_delivery.py:143. Proof: case failed under mutation, green without it; mutation lint+mypy clean (guard_proofs c1, head 2896253209a92bf9a52192edd83ee0785a4a3989)."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
-            "wrong_change": "'Correction limit' prefix reworded at src/sofa/delivery.py:397, so park_reason no longer equals the pinned literal at tests/sofa/test_delivery.py:169 and the :186 sibling.",
+            "wrong_change": "'Correction limit' prefix reworded in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason no longer equals the pinned literal at tests/sofa/test_delivery.py:169 (and the :186 sibling).",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction bound {d['cap']}: {reason}\")"
             },
-            "evidence": "Cases at tests/sofa/test_delivery.py:169 and :186 assertEqual the full string. Mutation rewords the prefix. Proof: named case failed under mutation. Round one already proved this pair; kept unchanged."
+            "evidence": "Case asserts the full string at tests/sofa/test_delivery.py:169. Proof: named case failed under the prefix mutation, green without it (guard_proofs c2). Mutation lint+mypy clean."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
-            "wrong_change": "Separator space dropped at src/sofa/delivery.py:397, so park_reason reads 'Correction limit 2:unit failure' and the module run pinned by c3 (7 tests, OK) goes red.",
+            "wrong_change": "Separator space dropped after the colon in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason reads 'Correction limit 2:unit failure' and the module run pinned by c3 (PYTHONPATH=src python -m unittest tests.sofa.test_delivery, 7 tests OK) goes red.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}:{reason}\")"
             },
-            "evidence": "c3 runs the module and expects OK. Mutation keeps the assertIn-visible prefix but breaks the strengthened assertEqual at tests/sofa/test_delivery.py:186-area case. Proof: named case failed under mutation, so the module run cannot stay green."
+            "evidence": "c3 runs the module and expects 7 tests, OK. Proof: named case failed under the separator mutation, so the module run cannot stay green (guard_proofs c3). Mutation lint+mypy clean."
           }
         ],
         "implement_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
@@ -1285,8 +1285,7 @@
         },
         "guard_repair_seen": [
           "1895aa57bf6e46a7f9bb59ccce8d4fac50bc0f9c148d085a6ab96ee5066fad07"
-        ],
-        "last_correction": "criterion c4 has no executed guard proof | criterion c5 has no executed guard proof"
+        ]
       },
       "remediation": {
         "actions": [

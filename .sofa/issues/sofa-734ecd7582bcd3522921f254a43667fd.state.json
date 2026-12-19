@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-734ecd7582bcd3522921f254a43667fd",
-  "rev": 35,
+  "rev": 41,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-734ecd7582bcd3522921f254a43667fd",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-17T22:28:21Z",
+  "updated": "2026-12-19T23:10:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +74,7 @@
         "src/sofa/runner.py:624-628",
         "src/sofa/research.py:266"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "2e291ab502cd449cb7d72d53a0fe33ca",
       "approval_required": false,
       "impl": {
@@ -1272,25 +1273,40 @@
         "guard_rejections": [],
         "guards": [
           {
+            "criterion": "c6",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
+            "wrong_change": "dispatch reverts to inline data[\"title\"] + \"\\n\" + data[\"description\"] as the referenced_branches second arg, dropping the carried metadata.impl.branch (a reconciliation item's snapshot fetches nothing) or computing refs unconditionally off the research flag. Guard pins the wired named-helper call and forbids the inline concat.",
+            "evidence": "Runner proof: mutation fast path \u2014 apply the declared old\u2192new to src/sofa/runner.py at head; the wired assertIn no longer matches and the inline concat trips assertNotIn, so the case goes red, and the red is the named wrong change, not a revert artifact. Head green: unit-tests 934/934 at 14a81522 include this case (inventory revision 14a81522). Companion case tests.sofa.test_runner.DispatchCarriedRefGuard.test_referenced_branch_text_without_impl_branch_carries_nothing pins the helper boundary: bare title+description when impl.branch is absent/empty, no crash on None, {} or non-dict impl, and no metadata content in the searched text (fails if the helper appends whole metadata). Scope note: the helper wiring itself landed with sofa-poiefmsadjqbecbf before base d5609de3c, so a revert-to-base keeps the wired call; the proof therefore rides the exact mutation. The task description allows the collapse to a review-only diff check with no duplicate helper.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "        refs = (referenced_branches(checkout, referenced_branch_text(\n            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])",
+              "new": "        refs = (referenced_branches(checkout, data[\"title\"] + \"\\n\" + data[\"description\"]) if research else [])"
+            }
+          },
+          {
             "criterion": "c4",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter",
-            "wrong_change": "referenced_branches (src/sofa/research.py:266) drops the refs/remotes/origin verification or changes the (checkout, text) signature, so a task branch held only as a local ref gets carried into the snapshot.",
-            "evidence": "Case already registered in inventory at head 14a81522 \u2014 referenced, not duplicated. Head green: executed checks at head show unit-tests 934/934. Differential proof: runner runs the case at head (passes) and against research.py:266 reverted (local-only ref returned, assertEqual([]) fails). Companion cases carry the rest of the class command c4: SnapshotBranchTests.test_a_named_task_branch_is_carried_into_the_snapshot (signature and existing-ref filter), test_an_impl_branch_only_in_metadata_is_carried_into_the_refs, test_the_work_item_tracker_is_not_exposed_in_the_snapshot."
+            "wrong_change": "referenced_branches (src/sofa/research.py:266) drops the refs/remotes/origin verification or changes the (checkout, text) signature, so a branch held only as a local ref is carried into the snapshot.",
+            "evidence": "Existing inventory case, referenced not duplicated (class command c4). Proof rides the declared mutation: with the rev-parse target mutated to the bare short name, a branch that exists only as a local ref resolves, referenced_branches returns it, and the pinned assertEqual([], ...) goes red. Head green: unit-tests 934/934 at 14a81522; SnapshotBranchTests companions carry the rest of the class (signature, existing-ref filter, metadata-only carry, no-fetch boundary). Baseline red line shifted for the new guard class at tests/sofa/test_runner.py:310 (collected by the unfiltered discovery, so the configured command runs it); no line-number assertion on files outside this task was added or relied on.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "        [\"git\", \"-C\", str(checkout), \"rev-parse\", \"--verify\", \"--quiet\", \"refs/remotes/origin/\" + name],",
+              "new": "        [\"git\", \"-C\", str(checkout), \"rev-parse\", \"--verify\", \"--quiet\", name],"
+            }
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "config/process/process.sofa.yaml:338-341 loses or relaxes a project check: a lint/types command dropped, or unit-tests expect no longer full-unfiltered-suite-passed, so a filtered suite reads as a pass.",
-            "evidence": "Case registered in inventory at head. Head green: executed checks lint exit 0, types exit 0, unit-tests 934/934 full unfiltered suite. Differential proof: with the yaml block reverted (command dropped or expect changed), the pinning assertions in the case fail. Applies every task and every risk level, so this guard is the standing sensor for the build rule."
-          },
-          {
-            "criterion": "c6",
-            "path": "tests/sofa/test_runner.py",
-            "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
-            "wrong_change": "dispatch (src/sofa/runner.py:624-628) reverts to an inline data[\"title\"] + \"\\n\" + data[\"description\"] concat as second arg of referenced_branches, dropping the carried metadata.impl.branch, so a reconciliation item's snapshot fetches nothing; also catches refs computed unconditionally off the research flag.",
-            "evidence": "Case registered in inventory at head (DispatchCarriedRefGuard). Head green: unit-tests 934/934 include it. Case pins the exact wired helper call via assertIn and forbids the inline concat via assertNotIn, so the differential proof (reverted runner.py:624-628 call site) fails both assertions. Companion case test_referenced_branch_text_without_impl_branch_carries_nothing carries the helper's 'when present' boundary: bare title+description without impl.branch, no crash on missing or non-dict impl, no whole-metadata leak."
+            "wrong_change": "config/process/process.sofa.yaml project_checks.sofa drops or relaxes a project check (lint or types command removed, or unit-tests expect no longer full-unfiltered-suite-passed), so a filtered suite reads as a pass; applies every task and every risk level.",
+            "evidence": "Standing build-rule guard, already registered in inventory; head green with lint exit 0, types exit 0, unit-tests 934/934 (full unfiltered suite). Proof rides the declared mutation: with the lint row removed, the pinned assertIn of the exact lint command line goes red. This guard protects a promised boundary (the check contract), which is behavior-preserving for this task; the mutation, not a base revert, is what demonstrates detection, since the yaml is identical at base and head.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n",
+              "new": ""
+            }
           }
         ],
         "acknowledgement": {
@@ -1314,8 +1330,7 @@
         },
         "guard_repair_seen": [
           "6a3dbe93e5f666c5bbbd1fa7796cff073188a2348edf96fe0101cfb2dec082af"
-        ],
-        "last_correction": "guard proof failed: c4 (tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter, None): the guard stayed green with the implementation reverted to d5609de3ca71 | and 2 more line(s)"
+        ]
       },
       "remediation": {
         "actions": [
@@ -1326,5 +1341,6 @@
     }
   },
   "acceptance_criteria": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v -> Still green: helper referenced_branches(research.py:266) keeps signature (checkout, text) and returns only existing sofa/task-* refs. Observed green: 2 tests OK.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.\nreview diff of dispatch ref construction -> Second arg to referenced_branches is a named runner helper call over `data`, not an inline title+description concat; referral also present in the same change that lands impl.branch carry (sofa-poiefmsadjqbecbf).",
-  "master_sha256": "1248dab0f23b03d400069cec951a5189f3bc5faec34df18df4e209fc32c57645"
+  "master_sha256": "1248dab0f23b03d400069cec951a5189f3bc5faec34df18df4e209fc32c57645",
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
 }

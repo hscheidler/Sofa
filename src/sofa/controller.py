@@ -1437,7 +1437,10 @@ class Controller:
             # its declared name, the same normalization project.declared_profile applies.
             if not isinstance(template, Mapping):
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
-            if "improvement-review" not in (template.get("processes") or []):
+            processes = template.get("processes") or []
+            from .quality import QUALITY_PROCESS_ENTRY_STEPS
+            quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
+            if "improvement-review" not in processes and not quality_processes:
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1450,7 +1453,13 @@ class Controller:
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
-            created = fire_due_reviews(store, self.repo, profile, revision)
+            created = []
+            if "improvement-review" in processes:
+                created.extend(fire_due_reviews(store, self.repo, profile, revision))
+            if quality_processes:
+                from .quality import fire_due_heatmap_scans
+                created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
+                                                      processes=quality_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
