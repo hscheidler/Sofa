@@ -137,17 +137,35 @@ class QualityScanTests(unittest.TestCase):
             self.assertIn("Current quality heatmap", report)
             self.assertIn("baseline heatmap", report)
 
+    def test_scan_project_reports_progress_messages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            messages = []
+            quality.scan_project(repo, now=1_700_000_000,
+                                 model_call=smell_model(alpha_observations=1),
+                                 progress=messages.append)
+            self.assertTrue(any("found 2 components" in message for message in messages))
+            self.assertTrue(any("scanning for smell architecture" in message for message in messages))
+            self.assertTrue(any("scanning for smell implementation" in message
+                                and "component alpha" in message for message in messages))
+            self.assertTrue(any("smell implementation" in message and "finished" in message
+                                for message in messages))
+            self.assertTrue(messages[-1].startswith("quality scan complete:"))
+
     def test_slice_failure_marks_component_provisional_not_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
+            messages = []
             snapshot = quality.scan_project(
                 repo, now=1_700_000_000,
-                model_call=smell_model(fail_scope="component beta"))
+                model_call=smell_model(fail_scope="component beta"), progress=messages.append)
             by_id = {c["id"]: c for c in snapshot["components"]}
             self.assertEqual(by_id["alpha"]["status"], "scored")
             self.assertEqual(by_id["beta"]["status"], "provisional")
             self.assertTrue(snapshot["scan"]["errors"])
             self.assertIsNone(by_id["beta"]["families"]["implementation"]["raw_density"])
+            self.assertTrue(any("smell implementation in component beta failed" in message
+                                for message in messages))
 
     def test_changes_and_trends_appear_after_three_snapshots(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -383,13 +401,21 @@ class QualityCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
             out = io.StringIO()
+            progress = io.StringIO()
             with mock.patch("sofa.quality.default_model_call",
                             return_value=smell_model(alpha_observations=1)), \
                     mock.patch("sys.argv", ["sofa", "quality", "scan", str(repo), "--json"]), \
-                    contextlib.redirect_stdout(out):
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(progress):
                 self.assertEqual(project.main(), 0)
             snapshot = json.loads(out.getvalue())
             self.assertEqual({c["id"] for c in snapshot["components"]}, {"alpha", "beta"})
+            progress_text = progress.getvalue()
+            self.assertIn("quality scan: found 2 components", progress_text)
+            self.assertIn("scanning for smell architecture", progress_text)
+            self.assertIn("scanning for smell implementation", progress_text)
+            self.assertIn("component alpha", progress_text)
+            self.assertIn("scoring 2 components", progress_text)
+            self.assertIn("quality scan complete: 2 components", progress_text)
             report_out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "quality", "report", str(repo)]), \
                     contextlib.redirect_stderr(io.StringIO()), \

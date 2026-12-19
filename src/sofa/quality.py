@@ -680,7 +680,24 @@ def _fill_unowned(repo, files, components, origin):
     return components
 
 
-def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=False):
+def _progress(progress, message):
+    if progress is not None:
+        progress(message)
+
+
+def _announce_components(progress, components, origin, source):
+    if progress is None:
+        return
+    ids = [str(component.get("id") or "") for component in components]
+    shown = ", ".join(ids[:20])
+    if len(ids) > 20:
+        shown += f", ... (+{len(ids) - 20} more)"
+    suffix = f": {shown}" if shown else ""
+    _progress(progress, f"found {len(components)} component{'s' if len(components) != 1 else ''} "
+                        f"from {source} ({origin}){suffix}")
+
+
+def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=False, progress=None):
     path = _quality_root(repo) / COMPONENTS_FILE
     warnings = []
     if path.is_file() and not refresh_components:
@@ -707,6 +724,7 @@ def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=Fa
             value = {"schema": SCHEMA, "origin": origin, "components": components,
                      "warnings": [*existing.get("warnings", []), *warnings]}
             _write_json(path, value)
+            _announce_components(progress, components, origin, "existing component map")
             return value
         except QualityError as exc:
             warnings.append(f"existing component map ignored: {exc}")
@@ -715,28 +733,35 @@ def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=Fa
     structural = _structural_components(repo, files)
     origin = "memory"
     components = memory_components
+    source = "project memory"
     if not components:
         origin = "structural"
         components = structural
+        source = "repository structure"
         if model_call is not None:
+            _progress(progress, "grouping files into components with the model")
             try:
                 components = _request_model_components(model_call, repo, files, structural)
                 origin = "model"
+                source = "model grouping"
             except QualityError as exc:
                 warnings.append(f"model component grouping failed, using structural components: {exc}")
+                _progress(progress, f"model component grouping failed; using repository structure: {exc}")
     components = _fill_unowned(repo, files, components, "residual")
     value = {"schema": SCHEMA, "origin": origin, "components": components, "warnings": warnings}
     _write_json(path, value)
+    _announce_components(progress, components, origin, source)
     return value
 
 
-def discover_components(repo, *, model_call=None, refresh=False):
+def discover_components(repo, *, model_call=None, refresh=False, progress=None):
     """Return and persist the component map for the repository."""
     repo = Path(repo)
     files = list_repo_files(repo)
     if not files:
         raise QualityError(f"no source files to map in {repo}")
-    return _load_or_discover_map(repo, files, model_call=model_call, refresh_components=refresh)
+    return _load_or_discover_map(repo, files, model_call=model_call, refresh_components=refresh,
+                                 progress=progress)
 
 
 def _parse_model_json(raw, what="model response"):
@@ -875,7 +900,7 @@ def _infer_observations(component_ids, location, evidence, owners):
     return found
 
 
-def _scan_slices(repo, component_map, owners, files, model_call):
+def _scan_slices(repo, component_map, owners, files, model_call, *, progress=None):
     components = component_map["components"]
     by_id = {c["id"]: c for c in components}
     scannable = [path for path in files if _is_scannable(path)]
@@ -952,16 +977,21 @@ def _scan_slices(repo, component_map, owners, files, model_call):
     observations = []
     errors = []
     slice_results = []
-    for spec in slices:
+    total_slices = len(slices)
+    for index, spec in enumerate(slices, 1):
         family = spec["family"]
         component_id = spec["component"]
+        scope = spec["scope"]
         file_paths = [entry["path"] for entry in spec["files"]]
+        _progress(progress, f"scanning for smell {family} ({FAMILY_SKILLS[family]}) in {scope} "
+                            f"[{index}/{total_slices}, {len(file_paths)} file{'s' if len(file_paths) != 1 else ''}]")
         try:
             raw = model_call(spec["prompt"])
             value = _parse_model_json(raw, f"smell scan {family}")
         except Exception as exc:  # noqa: BLE001 - one failed slice becomes partial coverage, never a lost scan
             errors.append({"family": family, "component": component_id,
                            "files": file_paths, "error": f"{type(exc).__name__}: {exc}"})
+            _progress(progress, f"smell {family} in {scope} failed: {type(exc).__name__}: {str(exc)[:160]}")
             for path in file_paths:
                 cid = component_id or owner_for.get(path)
                 if cid and (cid, family) in coverage:
@@ -1044,6 +1074,8 @@ def _scan_slices(repo, component_map, owners, files, model_call):
             })
         slice_results.append({"family": family, "component": component_id,
                               "files": len(file_paths), "observations": len(raw_observations)})
+        _progress(progress, f"smell {family} in {scope} finished: {len(raw_observations)} "
+                            f"observation{'s' if len(raw_observations) != 1 else ''}")
 
     for key, cov in coverage.items():
         if cov["files_total"] == 0:
@@ -1381,11 +1413,12 @@ def _strip_private(snapshot):
     return {key: value for key, value in snapshot.items() if not key.startswith("_")}
 
 
-def scan_project(repo, *, now=None, model_call=None, refresh_components=False):
+def scan_project(repo, *, now=None, model_call=None, refresh_components=False, progress=None):
     """Run one quality scan on demand or from the monthly scheduler.
 
     ``model_call`` receives a prompt string and returns a JSON object (or its text). When omitted the
-    configured operator model binding is used.
+    configured operator model binding is used. ``progress``, when supplied, receives short status messages
+    as the scan advances; callers print them to their terminal or step log.
     """
     repo = Path(repo)
     if not repo.is_dir():
@@ -1395,16 +1428,25 @@ def scan_project(repo, *, now=None, model_call=None, refresh_components=False):
     files = list_repo_files(repo)
     if not files:
         raise QualityError(f"no source files to scan in {repo}")
+    _progress(progress, f"scanning revision {revision[:12]} ({len(files)} source/test files)")
     component_map = _load_or_discover_map(repo, files, model_call=model_call,
-                                          refresh_components=refresh_components)
-    owners = _owner_map(files, component_map["components"])
-    scan = _scan_slices(repo, component_map, owners, files, model_call)
+                                          refresh_components=refresh_components, progress=progress)
+    components = component_map["components"]
+    owners = _owner_map(files, components)
+    scan = _scan_slices(repo, component_map, owners, files, model_call, progress=progress)
+    observations = scan["observations"]
+    _progress(progress, f"found {len(observations)} smell observation"
+                        f"{'s' if len(observations) != 1 else ''} across {len(scan['slices'])} slices")
+    _progress(progress, f"scoring {len(components)} component{'s' if len(components) != 1 else ''}")
     snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now)
     previous, history = _previous_snapshot(repo)
     _save_snapshot(repo, snapshot)
+    _progress(progress, "writing heatmap report")
     report = render_report(snapshot, _strip_private(previous) if previous else None,
                            [_strip_private(item) for item in history])
     _atomic_write(_quality_root(repo) / REPORT_FILE, report)
+    _progress(progress, f"quality scan complete: {len(snapshot.get('components') or [])} components, "
+                        f"{len(observations)} observations")
     return snapshot
 
 
