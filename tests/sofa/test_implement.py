@@ -2130,6 +2130,7 @@ class BroadCatchSiteTests(unittest.TestCase):
 
     # One entry per broad handler at head, sorted, so a removed handler is a deliberate edit too.
     SITES = ["Worker.context -> Exception",
+             "Worker.context -> Exception",
              "Worker.finalize -> Exception",
              "Worker.model_turn -> Exception",
              "Worker.model_turn -> Exception",

@@ -392,9 +392,25 @@ class Promoter(Worker):
                        # Only the previous round's still-open findings are worth restating. Passing every
                        # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
                        # reviewers re-emit resolved history under fresh signatures.
-                       previous_findings=previous_open)
+                       # Both stored shapes are read the way review_convergence reads them - membership, not
+                       # truthiness - so a record carrying both keys with an empty open set hands over {} and
+                       # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
+                       # handing the reviewers nothing would make a restated finding read as growth.
+                       previous_findings=reanchor(previous_open, tree, head))
         if diff_error:
             context["diff_error"] = diff_error
+        # Reuse the existing keyed per-step carry store for the long review fan-out: a completed
+        # perspective is durable under head/base/names/checks/inventory, so a timeout or restart resumes
+        # at the first unfinished perspective instead of paying for the finished ones again.
+        from . import carry
+        review_key = carry.input_key(
+            REVIEW, head=head, base=base, names=list(names),
+            checks=json.dumps((impl.get("last_check") or {}).get("checks"), sort_keys=True, default=str),
+            test_inventory=json.dumps(impl.get("test_inventory") or [], sort_keys=True),
+            # A same-head rework round has no new commit, so corrections is the input that tells this
+            # round apart from the one it corrects; without it the pre-rework verdicts are replayed.
+            corrections=json.dumps(impl.get("corrections", 0), sort_keys=True, default=str))
+        carried = carry.load(m, REVIEW, review_key)
         reports, last_run = {}, None
         for name in names:
             raw = carried.get(name)
