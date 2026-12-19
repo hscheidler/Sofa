@@ -145,6 +145,100 @@ class CorrectionRoutingTests(unittest.TestCase):
 
     def test_stale_baseline_fast_forwards_only_from_the_branch_base(self):
         calls = []
+        head = {"sha": "a" * 40}
+
+        def git(tree, *args):
+            calls.append(args)
+            if args[:2] == ("-c", "core.sshCommand=ssh -F /dev/null"):
+                args = args[2:]
+            if args[0] == "rev-parse" and args[-1] == "HEAD":
+                return head["sha"]
+            if args[0] == "rev-parse" and args[-1] == "origin/main":
+                return "b" * 40
+            if args[0] == "fetch":
+                return ""
+            if args[0] == "merge":
+                head["sha"] = "b" * 40
+                return ""
+            raise AssertionError(args)
+
+        w = worker(git)
+        t = task(impl={"base": "a" * 40, "head": "a" * 40})
+        m = t["metadata"]["sofa"]
+        self.assertTrue(w.rebase_baseline(t, ".", m))
+        self.assertEqual(m["impl"]["base"], "b" * 40)
+        self.assertEqual(m["impl"]["head"], "b" * 40)
+        self.assertIn("--ff-only", [a for c in calls for a in c])
+        self.assertTrue(any(c[:2] == ("-c", "core.sshCommand=ssh -F /dev/null") for c in calls))
+
+    def test_fresh_branch_on_diverged_store_commit_resets_to_origin_main(self):
+        from diwan import Refused
+        calls = []
+        head = {"sha": "a" * 40}
+
+        def git(tree, *args):
+            calls.append(args)
+            if args[:2] == ("-c", "core.sshCommand=ssh -F /dev/null"):
+                args = args[2:]
+            if args[0] == "rev-parse" and args[-1] == "HEAD":
+                return head["sha"]
+            if args[0] == "rev-parse" and args[-1] == "origin/main":
+                return "b" * 40
+            if args[0] in ("fetch",):
+                return ""
+            if args[0] == "merge":
+                raise Refused("fatal: Not possible to fast-forward, aborting.")
+            if args[0] == "status":
+                return ""
+            if args[0] == "reset":
+                head["sha"] = "b" * 40
+                return ""
+            raise AssertionError(args)
+
+        w = worker(git)
+        t = task(impl={"base": "a" * 40, "head": "a" * 40})
+        m = t["metadata"]["sofa"]
+        self.assertTrue(w.rebase_baseline(t, ".", m))
+        self.assertEqual(m["impl"]["base"], "b" * 40)
+        self.assertEqual(m["impl"]["head"], "b" * 40)
+        self.assertIn(("reset", "--hard", "origin/main"), calls)
+
+    def test_fresh_branch_ahead_of_origin_main_resets_when_merge_ff_is_a_noop(self):
+        # A local snapshot commit ahead of origin/main makes `merge --ff-only origin/main` report success
+        # without moving HEAD; the stale baseline must still be replaced by origin/main before checks run.
+        calls = []
+        head = {"sha": "a" * 40}
+
+        def git(tree, *args):
+            calls.append(args)
+            if args[:2] == ("-c", "core.sshCommand=ssh -F /dev/null"):
+                args = args[2:]
+            if args[0] == "rev-parse" and args[-1] == "HEAD":
+                return head["sha"]
+            if args[0] == "rev-parse" and args[-1] == "origin/main":
+                return "b" * 40
+            if args[0] == "fetch":
+                return ""
+            if args[0] == "merge":
+                return "Already up to date."
+            if args[0] == "status":
+                return ""
+            if args[0] == "reset":
+                head["sha"] = "b" * 40
+                return ""
+            raise AssertionError(args)
+
+        w = worker(git)
+        t = task(impl={"base": "a" * 40, "head": "a" * 40})
+        m = t["metadata"]["sofa"]
+        self.assertTrue(w.rebase_baseline(t, ".", m))
+        self.assertEqual(m["impl"]["base"], "b" * 40)
+        self.assertEqual(m["impl"]["head"], "b" * 40)
+        self.assertIn(("reset", "--hard", "origin/main"), calls)
+
+    def test_dirty_fresh_branch_is_not_reset(self):
+        from diwan import Refused
+        calls = []
 
         def git(tree, *args):
             calls.append(args)
@@ -157,17 +251,16 @@ class CorrectionRoutingTests(unittest.TestCase):
             if args[0] == "fetch":
                 return ""
             if args[0] == "merge":
-                return ""
+                raise Refused("diverged")
+            if args[0] == "status":
+                return " M tracked.py\n"
             raise AssertionError(args)
 
         w = worker(git)
         t = task(impl={"base": "a" * 40, "head": "a" * 40})
         m = t["metadata"]["sofa"]
-        self.assertTrue(w.rebase_baseline(t, ".", m))
-        self.assertEqual(m["impl"]["base"], "b" * 40)
-        self.assertEqual(m["impl"]["head"], "b" * 40)
-        self.assertIn("--ff-only", [a for c in calls for a in c])
-        self.assertTrue(any(c[:2] == ("-c", "core.sshCommand=ssh -F /dev/null") for c in calls))
+        self.assertFalse(w.rebase_baseline(t, ".", m))
+        self.assertFalse(any(c[0] == "reset" for c in calls))
 
 
 class FakeStore:

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-412d8350252e5ce276bbbd94fc139b0b",
-  "rev": 14,
+  "rev": 36,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-16T06:28:01Z",
+  "updated": "2026-12-18T06:47:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -82,26 +82,6 @@
         [
           "sofa-eb4lsa4hcst535vl",
           "parent-child"
-        ],
-        [
-          "sofa-e3bda15793604a53c8a93f09e0caee54",
-          "validates"
-        ],
-        [
-          "sofa-8cd8bc8f1c611fad1bf981e86d0ed55b",
-          "validates"
-        ],
-        [
-          "sofa-fb49755f41072ddf2979c3d52a8141aa",
-          "validates"
-        ],
-        [
-          "sofa-ed8ba2e5b3ae27b12be431a9a1d4d0ab",
-          "validates"
-        ],
-        [
-          "sofa-ca54759fe843d0ffa63c364fc3592c9e",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -116,7 +96,7 @@
         "base": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
         "branch": "sofa/task-sofa-412d8350252e5ce276bbbd94fc139b0b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-412d8350252e5ce276bbbd94fc139b0b",
-        "head": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -300,7 +280,7 @@
           ],
           "passed": true
         },
-        "protection_head": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "protection_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1170,56 +1150,141 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_fired_map_stays_bounded",
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
-        "test_inventory_revision": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "test_inventory_revision": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "wrong_change": "park_reason at src/sofa/delivery.py:397 drops or rewords the reason suffix, so the cap-2 park reason no longer equals 'Correction limit 2: unit failure'",
+            "wrong_change": "Delivery.correct at src/sofa/delivery.py drops the ': {reason}' suffix from the park_reason f-string, so park_reason reads 'Correction limit 2' and the full-literal assertEqual pinned at tests/sofa/test_delivery.py:143 no longer holds.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, tests/sofa/test_delivery.py:143). Wrong change named: reason suffix dropped from the f-string at src/sofa/delivery.py:397, so park_reason is 'Correction limit 2' instead of 'Correction limit 2: unit failure'. No existing case pins the suffix today (assertIn 'Correction limit 2' at :143/:169/:186 still passes), so the criterion is carried by the task's own strengthening of these three cases into assertEqual of the full literal; after implement the case fails for this mutation, and a prefix drift ('Correction limit' reworded) fails it even before strengthening. Mutation path is production code, old matches exactly once."
+            "evidence": "Registered case asserts assertEqual('Correction limit 2: unit failure', m['park_reason']) at tests/sofa/test_delivery.py:143. Proof: case failed under mutation, green without it; mutation lint+mypy clean (guard_proofs c1, head 2896253209a92bf9a52192edd83ee0785a4a3989)."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
-            "wrong_change": "cap_source arm :169 and permissive-ledger arm :186 keep bare assertIn, so a park_reason format drift that preserves the 'Correction limit 2' prefix passes",
+            "wrong_change": "'Correction limit' prefix reworded in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason no longer equals the pinned literal at tests/sofa/test_delivery.py:169 (and the :186 sibling).",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction bound {d['cap']}: {reason}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass, tests/sofa/test_delivery.py:169, sibling at :186). Wrong change named: 'Correction limit' prefix reworded in the src/sofa/delivery.py:397 f-string. Mutation makes the assertIn('Correction limit 2', m['park_reason']) at :169 and :186 fail with the current assertions, proven before any strengthening; after implement both sites assertEqual the full string and also fail the suffix-only mutation. Mutation path is production code, old matches exactly once."
+            "evidence": "Case asserts the full string at tests/sofa/test_delivery.py:169. Proof: named case failed under the prefix mutation, green without it (guard_proofs c2). Mutation lint+mypy clean."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
-            "wrong_change": "strengthening one arm breaks its neighbours, leaving fewer than the documented 7 passing cases in the module",
+            "wrong_change": "Separator space dropped after the colon in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason reads 'Correction limit 2:unit failure' and the module run pinned by c3 (PYTHONPATH=src python -m unittest tests.sofa.test_delivery, 7 tests OK) goes red.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}:{reason}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park, tests/sofa/test_delivery.py:186). Wrong change named: separator space removed at src/sofa/delivery.py:397 so park_reason becomes 'Correction limit 2:unit failure'; the strengthened assertEqual of 'Correction limit 2: unit failure' in this case fails, keeping the module at its documented 7-case green state (c3) only while the format holds. Baseline evidence: PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v reports 7 tests OK at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a. Mutation path is production code, old matches exactly once."
+            "evidence": "c3 runs the module and expects 7 tests, OK. Proof: named case failed under the separator mutation, so the module run cannot stay green (guard_proofs c3). Mutation lint+mypy clean."
+          }
+        ],
+        "implement_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
+        "guard_proof_carry": {
+          "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
+          "digest": "20e604c74f6febda1c87c7859f2d2711c9aa8e16bd32e0e1f4e351a63776fda3",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
+            },
+            {
+              "criterion": "c2",
+              "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
+            },
+            {
+              "criterion": "c3",
+              "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
           },
           {
-            "criterion": "c5",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together",
-            "wrong_change": "a strengthened assertion that leaves the module or repo failing lint, mypy or the full unfiltered suite, so the merged candidate cannot pass project_checks.sofa",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: \" + reason)"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together, same module). Wrong change named: the edit breaks the recorded check triple (python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') pinned at config/process/process.sofa.yaml:331-333. Baseline evidence at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a: lint, types and unit-tests all exit 0, 867/867 passed, so any red check after the three assertion edits is a change-caused defect. The mutation demonstrates a failing suite check on the same triple. Mutation path is production code, old matches exactly once."
+            "criterion": "c2",
+            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
           }
+        ],
+        "guard_rejections": [],
+        "corrections": 1,
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_delivery.py:143 self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"]) \u2014 already the pinned full string, not assertIn"
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_delivery.py:169 and tests/sofa/test_delivery.py:186 both assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"]); suffix pinned verbatim as production format src/sofa/delivery.py:397"
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_delivery.py:127-188 DeliveryCorrectionPolicy holds 3 correction-cap cases; file-level class set totals 7 tests, unchanged by this reply (no edits)"
+            },
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "edits empty: no file under src/ touched; src/sofa/delivery.py:397 still f\"Correction limit {d['cap']}: {reason}\""
+            },
+            {
+              "id": "c5",
+              "verdict": "unverifiable",
+              "evidence": "checks not executed in this step; head content untouched by reply, so checks stand as recorded at head 2896253209a92bf9a52192edd83ee0785a4a3989"
+            }
+          ]
+        },
+        "guard_repair_seen": [
+          "1895aa57bf6e46a7f9bb59ccce8d4fac50bc0f9c148d085a6ab96ee5066fad07"
         ]
       },
       "remediation": {
@@ -1231,5 +1296,5 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> test_correction_cap_parks_at_risk_rounds_and_counter_never_resets passes with assertEqual against 'Correction limit 2: unit failure'\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> suffix pinned in current test: :169 assertEqual full string; :186 assertEqual full string\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -v -> 7 tests, OK\ngit diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py -> no change under src/\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit zero",
-  "master_sha256": "3033df215817f57da40f82cfb2a038fbf56c5b9db6237144a771583c071a814f"
+  "master_sha256": "f7d27c5f0aef56481d33f2533dfca146e69fdfd8cf3f9577d20ae60a6e1b761e"
 }

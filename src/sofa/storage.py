@@ -7,6 +7,7 @@ typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ottoman import IssueError, Tracker
@@ -22,6 +23,51 @@ def _sofa_meta(row):
     metadata = row.get("metadata") if isinstance(row, dict) else None
     sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
     return sofa if isinstance(sofa, dict) else {}
+
+
+# A stamp the parser rejects is read on every ready scan, so reporting it on each read would flood the
+# activity log: one record per item and stamp, bounded so a store of broken stamps cannot grow it.
+_REPORTED_STAMPS: set = set()
+_REPORTED_STAMPS_CAP = 256
+
+
+def _report_unreadable(row, stamp):
+    """Name one rejected ``retry_due`` through the activity log, once per item and stamp."""
+    issue = row.get("id") if isinstance(row, dict) else None
+    key = (issue, stamp)
+    if key in _REPORTED_STAMPS:
+        return
+    if len(_REPORTED_STAMPS) >= _REPORTED_STAMPS_CAP:
+        _REPORTED_STAMPS.clear()
+    _REPORTED_STAMPS.add(key)
+    from .activity import activity
+    activity("retry_due.unreadable", issue=issue, stamp=stamp[:64])
+
+
+def retry_due(row):
+    """When an item's durable backoff ends, or None when it carries no stamp.
+
+    ``metadata.sofa.retry_due`` is stored state, so a restarted controller — which builds a fresh Store over
+    the same workspace — keeps the backoff instead of resetting it and claiming an item early. A stamp that
+    cannot be parsed is not evidence of a backoff: read it as none and name it once, because failing closed
+    would leave a hand-edited or truncated item unclaimable forever with nothing saying why.
+    """
+    stamp = _sofa_meta(row).get("retry_due")
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    text = stamp[:-1] + "+00:00" if stamp.endswith("Z") else stamp
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        _report_unreadable(row, stamp)
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def backing_off(row, now):
+    """Whether a stored retry_due still lies ahead of `now`; a missing or elapsed stamp is claimable."""
+    due = retry_due(row)
+    return due is not None and due > now
 
 
 def issue_parent(row):
@@ -70,6 +116,79 @@ def started_issues(records):
         if parent != row.get("id") and task_implemented(row):
             started.add(parent)
     return started
+
+
+PARKED_LABEL = "sofa:q-failed-work"
+HELD_LABEL = "sofa:needs-inspection"
+STALL_STATES = ("parked", "held")
+
+
+def is_parked(row):
+    """The one parked predicate: open work that failed and waits for an operator.
+
+    report.build's failed-work count and the stalled-dependent attribution both read this, so the two can never
+    name different items parked. A closed row is never parked: a directly closed item can keep stale
+    `next_step=parked` metadata, and counting it would report closed work as waiting.
+    """
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return False
+    return PARKED_LABEL in (row.get("labels") or ()) or _sofa_meta(row).get("next_step") == "parked"
+
+
+def is_held(row):
+    """Open work a person must inspect before it may be claimed."""
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return False
+    return HELD_LABEL in (row.get("labels") or ())
+
+
+def prerequisite_state(row):
+    """The state a `blocks` prerequisite presents to its dependents: parked, held, closed or open."""
+    if not isinstance(row, dict) or row.get("status") == "closed":
+        return "closed"
+    if is_parked(row):
+        return "parked"
+    if is_held(row):
+        return "held"
+    return "open"
+
+
+def stalled_dependents(records):
+    """Ready-queue dependents that wait with nothing actionable left: every outstanding `blocks` prerequisite is
+    parked or held.
+
+    `_ready` is right to keep withholding such a dependent - a parked task is not done - but the queue then shows
+    it as merely blocked and the operator cannot see which failed item holds it. One entry per dependent, naming
+    one prerequisite (the lowest id) so the report is deterministic; a dependent that still has an open, unheld
+    prerequisite is not stalled.
+    """
+    rows = [r for r in records or () if isinstance(r, dict) and r.get("id")]
+    by_id = {r["id"]: r for r in rows}
+    stalled = []
+    for row in rows:
+        if row.get("status") != "open" or row.get("assignee"):
+            continue
+        if "sofa:q-ready-for-implementation" not in (row.get("labels") or ()):
+            continue
+        outstanding = []
+        for edge in row.get("links") or ():
+            if not isinstance(edge, dict) or edge.get("type") != "blocks":
+                continue
+            target = edge.get("target")
+            prerequisite = by_id.get(target)
+            state = prerequisite_state(prerequisite)
+            if state != "closed":
+                outstanding.append((state, str(target), prerequisite))
+        if not outstanding or any(state not in STALL_STATES for state, _, _ in outstanding):
+            continue
+        outstanding.sort(key=lambda entry: entry[1])
+        state, target, prerequisite = outstanding[0]
+        reason = "held"
+        if state == "parked":
+            recorded = " ".join(str(_sofa_meta(prerequisite).get("park_reason") or "").split())
+            reason = recorded or "parked without a recorded reason"
+        stalled.append({"dependent": row["id"], "prerequisite": target, "state": state, "reason": reason})
+    return sorted(stalled, key=lambda entry: (entry["dependent"], entry["prerequisite"]))
 
 
 def _shape(record):
@@ -272,13 +391,16 @@ class Store:
 
     def ready_from(self, records, *, labels=(), exclude=(), type=None):
         """The ready rows for one selector, from preloaded `records`: the same filter as `_ready` (open,
-        unassigned, the required labels, no excluded label, and no open `blocks` prerequisite)."""
+        unassigned, the required labels, no excluded label, no open `blocks` prerequisite, and no stored backoff
+        whose ``retry_due`` is still ahead)."""
         wanted, excluded = set(labels), set(exclude)
+        now = datetime.now(timezone.utc)
         by_id = {r["id"]: r for r in records}
         candidates = [r for r in records
                       if r.get("status") == "open" and not r.get("assignee")
                       and (type is None or r.get("type") == type)
-                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))]
+                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))
+                      and not backing_off(r, now)]
         return [r for r in candidates if all(
             edge.get("type") != "blocks"
             or by_id.get(edge["target"], {"status": "closed"}).get("status") == "closed"
@@ -344,6 +466,13 @@ class Store:
         """The notes whose graph links name `link` (the outgoing edges' reverse)."""
         return [{"key": note["key"], "text": note["text"], "links": list(note.get("links") or [])}
                 for note in self.tracker.memory_search(link=link)]
+
+    def memory_put(self, key, text, *, source=(), links=()):
+        return self.tracker.memory_put(key, text, source=source, links=links)
+
+    def forget_memory(self, key):
+        """Remove one memory note explicitly; file-observation cleanup keeps its note file."""
+        return self.tracker.memory_delete(key)
 
     # --- step projection -----------------------------------------------------------------
     def project_step(self, item, run, actor, trace, pin, output):
