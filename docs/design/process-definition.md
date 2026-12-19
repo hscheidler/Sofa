@@ -631,7 +631,7 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: git_host 4; Chufu 1 | declared and validated only |
 | `agent_pool` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: max 4; Chufu 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | controller-enforced per-alias admission; a full alias is reported as `route_saturated` |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, strata 8, other catalog routes 8 (fallback 1) | controller-enforced per-alias admission; a full alias is reported as `route_saturated` |
 
 Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, the same 8 carried by glm at `gateway/strata.yaml:34` and by the remaining catalog routes at `gateway/strata.yaml:56`; 1 is only the fallback for an entry that sets no cap), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
 
