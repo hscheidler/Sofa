@@ -118,6 +118,7 @@ class GuardTests(StreamChildCase):
     def test_body_file_still_reads_utf8(self):
         body = "café héllo — wörld naïve"
         proc, repo = self.run_child("file", "--title", "body-file guard",
+                                    "--body-file", "body.txt",
                                     files={"body.txt": (body + "\n").encode("utf-8")})
         self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
         issues = sorted((repo / ".sofa" / "issues").glob("*.md"))
