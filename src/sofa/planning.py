@@ -58,9 +58,10 @@ CONTRACTS = {
     "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
                            "and the evidence that picks it over the other perspectives. A perspective name that "
                            "the profile does not bind is a gap to report.",
-    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
-                           "that shows it, its severity and the check that would decide whether it is real. A "
-                           "finding with no deciding check is not reported.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (path plus symbol or "
+                           "content; file:line is a hint only), the evidence that shows it, its severity and the "
+                           "check that would decide whether it is real. A finding with no deciding check is not "
+                           "reported.",
     "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
                                    "duplicated rule, a drifting contract), the areas it touches, the evidence and "
                                    "the check that would decide it. An issue confined to one area belongs to the "
@@ -91,10 +92,12 @@ CONTRACTS = {
                    "that subcommand; a checklist or --help-only criterion does not run it. "
                    "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
-                   "run_criteria, which still runs the check in the candidate tree. An executable criterion's "
-                   "expected states the pass condition - exit 0, the full unfiltered suite, zero failures, no "
-                   "new diagnostic - and never an absolute suite count, which drifts with every added test; quote a "
-                   "count only as a counter-example, never as the expected result. The runner records the counts, so the "
+                   "run_criteria, which still runs the check in the candidate tree. Name each criterion's "
+                   "artifact by path plus symbol, content or section; line numbers are hints only because "
+                   "parallel changes move them. An executable criterion's expected states the pass condition "
+                   "- exit 0, the full unfiltered suite, zero failures, no new diagnostic - and never an "
+                   "absolute suite count, which drifts with every added test; quote a count only as a "
+                   "counter-example, never as the expected result. The runner records the counts, so the "
                    "prose never pins one.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
@@ -103,7 +106,9 @@ CONTRACTS = {
                           "title, description and observations: nonempty list of supplied observation IDs), "
                           "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
                           "doing), and evidence (nonempty text naming what was checked at this revision). Every "
-                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "supplied observation ID appears at most once across promotions and stale; omit "
+                          "observations that are neither promoted nor stale so they remain in memory for a later "
+                          "review, and do not list them merely because they were not selected. Promotion "
                           "description carries the evidence and affected paths. Use runner value_threshold as "
                           "the measured overhead floor; no promotion is a valid answer.",
     "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "
@@ -378,6 +383,14 @@ def step_context(store, item, pin, observation):
             {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
                                       "evidence", "severity", "source", "revision", "created", "memory_key")}
             for entry in file_observations(store)]
+    if pin["step"] in ("rank-quality-areas", "file-quality-issue"):
+        from .quality import QualityError, statistics_for_review
+        try:
+            repo = getattr(store, "repo", None)
+            ctx["statistics"] = statistics_for_review(repo) if repo is not None else {
+                "source": None, "areas": [], "heatmap": None}
+        except QualityError:
+            ctx["statistics"] = {"source": None, "areas": [], "heatmap": None}
     if pin["step"] == "review-low-value-candidates":
         ctx["low_value_candidates"] = [
             {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],

@@ -16,6 +16,16 @@ criteria and effects, and the project's configured build and test commands.
 Protect against those; if the block is missing, stop and report a
 configuration error.
 
+Inputs: the current workspace sources and the supplied diff are authoritative.
+Line numbers or ranges in task metadata, criteria, descriptions and prior
+findings are hints only because other tasks change the same files; locate code
+by symbol or quoted content and do not re-derive moved lines. You may add test
+files and new cases inside existing test files. Editing an existing test file
+(including adding a new case to it) is an existing-test edit, so if that path
+is not already one of the task's touchpoints declare it in the reply's
+`scope_expansion` array (`[{path, reason}]`) and explain why; new test files
+need no declaration.
+
 1. Read what must hold after the change: the plan's touchpoints by name, the
    design's promised boundaries (behaviour that stays unchanged, API that
    stays compatible), the done criteria and their checks from `define-done`,
@@ -61,17 +71,24 @@ configuration error.
    - where the change is allowed to alter behaviour, guard what must not
      change instead, and name the difference the change is expected to make
 
-7. Never weaken what already exists. Do not edit an existing assertion,
-   delete a test, add a skip, widen a tolerance, relax an input, or change a
-   fixture to make a test easier. Where an existing test is wrong, misleading
-   or duplicated, leave it and file a new item with the reason: the test set
-   is not yours to clean up here.
+7. Never weaken what already exists. Do not delete an assertion, delete a
+   test, add a skip, widen a tolerance, relax an input, or change a fixture to
+   make a test easier. Prefer adding a new guard, but when the intended
+   behavior change makes an existing protected test or pin’s expectation wrong,
+   you may update it: declare the path and reason in the reply’s
+   `scope_expansion` array (`[{path, reason}]`) so the runner records the
+   expansion in task, commit and review context. Keep assertion strength and
+   never remove coverage. Where an unrelated existing test is wrong,
+   misleading or duplicated, leave it and file a new item with the reason.
 
-8. Keep the protected set protected. The acceptance tests that encode the
-   done criteria, and every guard you added, belong to the protected set the
-   implementing agent may not edit. Do not duplicate an acceptance test that
-   already exists: add only what is missing, and say which criterion each new
-   test carries, so `verify-done` can report per criterion.
+8. Keep the protected set protected by default. The acceptance tests that
+   encode the done criteria, and every guard you added, are protected; an edit
+   to an existing protected test is allowed only under a documented
+   `scope_expansion` with a reason, and must not weaken or delete assertions.
+   Do not duplicate an acceptance test that already exists: add only what is
+   missing, and say which criterion each new test carries, so `verify-done`
+   can report per criterion. Also declare any other path needed outside the
+   task's touchpoints in `scope_expansion` rather than working around it.
 
 9. Where a touchpoint cannot be guarded at all, say so instead of skipping it
    quietly: name what is missing (no harness for that layer, behaviour that

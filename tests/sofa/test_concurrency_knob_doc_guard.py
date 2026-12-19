@@ -29,14 +29,14 @@ _ROW_CAP = "deepseek 8"
 _ROW_FALSE_CLAIM = "other deployments 1"
 _ROW_CORRECTED_CLAIM = "other catalog routes 8"
 _PROVIDER_ROW = (
-    "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) "
+    "| `per_provider` | `profile.validate_profile` (`src/sofa/profile.py`) "
     "| Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |"
 )
 _PROSE_PREFIX = "Values are taken from"
 _PROSE_CITATIONS = (
-    "`Project Configuration/process.sofa.yaml:400-407`",
-    "`gateway/strata.yaml:28`",
-    "`Project Configuration/process.mvp.yaml:375-379`",
+    "`config/process/process.sofa.yaml`",
+    "`config/gateway/strata.yaml`",
+    "`config/process/process.mvp.yaml`",
 )
 
 

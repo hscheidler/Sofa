@@ -356,7 +356,10 @@ class Promoter(Worker):
                     prior_entry["cause"] = signature
                 previous_open[signature] = prior_entry
         context = dict(task=task["id"], title=task["title"], description=task["description"],
-                       criteria=m.get("done_criteria", []), base=base, head=head,
+                       criteria=m.get("done_criteria", []),
+                       touchpoints=m.get("touchpoints", []),
+                       scope_expansions=impl.get("scope_expansions", []),
+                       base=base, head=head,
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        # Refused guard records travel beside the proofs: without them a reviewer judges
@@ -1604,8 +1607,13 @@ class Promoter(Worker):
         self.log("implement.rework", issue=task["id"], round=n, limit=limit, reason=reason)
         if n > limit:
             m["park_reason"] = f"Correction limit {limit}: {reason}"
-            self.cleanup(m)  # the change is abandoned; free its worktree
-            return self.project_validate(task, m, None, parked=True)
+            # Persist the park (including its forge abandon) before freeing the worktree: a transient forge
+            # refusal must leave the branch and worktree intact so the retry can complete the same park.
+            nxt = self.project_validate(task, m, None, parked=True)
+            self.cleanup(m)
+            task["metadata"]["sofa"] = m
+            self.store.update(task["id"], metadata=self.store_metadata(task, m))
+            return nxt
         return self.project_validate(task, m, "implement")
 
     def open_gate(self, task, m, question, run):
@@ -1638,6 +1646,7 @@ class Promoter(Worker):
             m["next_step"], add = "human-gate", {"sofa:waiting"}
         elif parked or nxt is None:
             m["next_step"], add = "parked", {"sofa:q-failed-work"}
+            self.abandon_pull_request(task, m)
         elif nxt == "implement":
             m["next_step"], add = "implement", {"sofa:q-ready-for-implementation", "sofa:next-implement"}
         else:
