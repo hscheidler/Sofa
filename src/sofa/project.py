@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -93,7 +94,13 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     marks a fast-track internal defect for the planner."""
     from .project_config import load_workflow
     from .profile import load_profile
-    title = title.strip()
+    # NFC before any digest: a decomposed body ("cafe" + U+0301) and its precomposed twin are the
+    # same text to a reader but encode to different bytes, so the digest recorded below disagreed
+    # with a caller that normalized first and the item could be refused as "claim or source
+    # changed". One normalization site, ahead of the digest and the store, keeps entry_sha256
+    # stable for both spellings.
+    title = unicodedata.normalize("NFC", title).strip()
+    description = unicodedata.normalize("NFC", description)
     if not title or not description.strip():
         raise ValueError("expected a nonempty title and description")
     if len(title) > 255:
@@ -107,7 +114,8 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
     sofa = {"schema_version": 1, "source": {
-        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}
+        "path": source, "revision": revision,
+        "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}}
     if intake_evidence is not None:
         from .improvements import evidence_from_metadata
         if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
@@ -130,7 +138,7 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
         # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
         # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
         stored = store.issue(saved["id"]).get("description") or ""
-        digest = hashlib.sha256(stored.encode()).hexdigest()
+        digest = hashlib.sha256(stored.encode("utf-8")).hexdigest()
         if digest != metadata["sofa"]["source"]["entry_sha256"]:
             store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
                                                                  "entry_sha256": digest}}})
@@ -320,7 +328,43 @@ def build_parser():
     return parser
 
 
+def _utf8_streams():
+    """Bind stdin, stdout and stderr to UTF-8 before anything reads or prints.
+
+    A child launched under a legacy locale (PYTHONIOENCODING=cp1252) otherwise decodes a UTF-8
+    issue body as cp1252 -- storing mojibake as the body -- and raises UnicodeEncodeError on the
+    first non-ASCII print from `file` or `report`. stdin keeps errors="strict": invalid bytes must
+    reach _read_stdin as UnicodeDecodeError and be refused with an actionable message, never
+    silently rewritten to U+FFFD in the stored body. stdout and stderr use errors="replace" so a
+    legacy console still prints a non-ASCII report. A stream with no reconfigure (a StringIO under
+    a test, a raw redirected buffer) is skipped, and a stream that refuses the change keeps its
+    own encoding: neither turns startup into a traceback.
+    """
+    for stream, errors in ((sys.stdin, "strict"), (sys.stdout, "replace"), (sys.stderr, "replace")):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors=errors)
+        except (ValueError, OSError, AttributeError):
+            continue
+
+
+def _read_stdin():
+    """The issue body on stdin as text, or a named ValueError the caller can act on.
+
+    _utf8_streams makes a decode failure rare, but a stream that could not be reconfigured can
+    still raise UnicodeDecodeError; the caller's handler prints a ValueError's message, so it is
+    converted here instead of escaping as a bare traceback.
+    """
+    try:
+        return sys.stdin.read()
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"the issue body on stdin is not valid UTF-8: {exc}") from exc
+
+
 def main():
+    _utf8_streams()
     parser = build_parser()
     args = parser.parse_args()
     os.umask(0o077)
@@ -347,7 +391,7 @@ def main():
             elif args.body_file not in (None, "-"):
                 description = Path(args.body_file).read_text(encoding="utf-8")
             elif not sys.stdin.isatty():
-                description = sys.stdin.read()  # a heredoc, a pipe or a redirect
+                description = _read_stdin()  # a heredoc, a pipe or a redirect
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
             evidence = json.loads(args.evidence) if args.evidence else None

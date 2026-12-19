@@ -1,12 +1,14 @@
-"""Subprocess guards for the UTF-8 stream contract (c5, c6, c8).
+"""Guards for the UTF-8 stream contract (c5, c6, c8).
 
-Every case runs the real ``sofa.project.main()`` in a child whose
-PYTHONIOENCODING is cp1252. After the change main() reconfigures
-sys.stdin/stdout/stderr to UTF-8 before parsing, so a cp1252 child still reads
-UTF-8 bytes from stdin, stores the body byte-equal and prints non-ASCII text
-without a UnicodeEncodeError. ``GuardTests`` pins the unchanged ``--body-file``
+Subprocess cases run the real ``sofa.project.main()`` in a child whose
+PYTHONIOENCODING is cp1252. main() reconfigures stdin to strict UTF-8 and
+stdout/stderr to UTF-8 with replacement before parsing, so a cp1252 child reads
+UTF-8 bytes from stdin byte-equal, prints non-ASCII text without a
+UnicodeEncodeError, and refuses invalid stdin bytes through the named
+``_read_stdin`` ValueError. ``GuardTests`` pins the unchanged ``--body-file``
 read: it stays an explicit utf-8 read (project.py:198) even while the streams
-are reconfigured.
+are reconfigured. ``InvalidStdinTests`` pins the refusal, and ``ReadStdinTests``
+pins the decode-failure conversion in process.
 """
 
 import os
@@ -15,6 +17,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from sofa.project import _read_stdin
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -118,11 +123,41 @@ class GuardTests(StreamChildCase):
     def test_body_file_still_reads_utf8(self):
         body = "café héllo — wörld naïve"
         proc, repo = self.run_child("file", "--title", "body-file guard",
+                                    "--body-file", "body.txt",
                                     files={"body.txt": (body + "\n").encode("utf-8")})
         self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
         issues = sorted((repo / ".sofa" / "issues").glob("*.md"))
         self.assertEqual(len(issues), 1)
         self.assertIn(body.encode("utf-8"), issues[0].read_bytes())
+
+
+class InvalidStdinTests(StreamChildCase):
+    """Invalid stdin is refused with the named message, never stored as U+FFFD."""
+
+    def test_invalid_stdin_bytes_are_refused_not_replaced(self):
+        proc, repo = self.run_child("file", "--title", "invalid stdin",
+                                    stdin_bytes=b"caf\xe9 body\n")
+        self.assertEqual(proc.returncode, 1)
+        stderr = proc.stderr.decode("utf-8", "replace")
+        self.assertIn("the issue body on stdin is not valid UTF-8", stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertEqual(list((repo / ".sofa" / "issues").glob("*.md")), [])
+
+
+class ReadStdinTests(unittest.TestCase):
+    """The _read_stdin wrapper converts a decode failure into the actionable ValueError."""
+
+    def test_decode_failure_becomes_a_named_value_error(self):
+        class InvalidStdin:
+            def reconfigure(self, **_kwargs):
+                raise OSError("cannot reconfigure")
+
+            def read(self):
+                raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+
+        with patch.object(sys, "stdin", InvalidStdin()):
+            with self.assertRaisesRegex(ValueError, "the issue body on stdin is not valid UTF-8"):
+                _read_stdin()
 
 
 if __name__ == "__main__":
