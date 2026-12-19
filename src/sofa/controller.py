@@ -1437,7 +1437,10 @@ class Controller:
             # its declared name, the same normalization project.declared_profile applies.
             if not isinstance(template, Mapping):
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
-            if "improvement-review" not in (template.get("processes") or []):
+            processes = template.get("processes") or []
+            from .quality import QUALITY_PROCESS_ENTRY_STEPS
+            quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
+            if "improvement-review" not in processes and not quality_processes:
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1450,7 +1453,13 @@ class Controller:
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
-            created = fire_due_reviews(store, self.repo, profile, revision)
+            created = []
+            if "improvement-review" in processes:
+                created.extend(fire_due_reviews(store, self.repo, profile, revision))
+            if quality_processes:
+                from .quality import fire_due_heatmap_scans
+                created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
+                                                      processes=quality_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
@@ -2374,8 +2383,11 @@ def serve(repo, env, profile, notify, listener_fd):
         c.listener = listener
         def drain(*_):
             c.draining = True
-        signal.signal(signal.SIGTERM, drain)
-        signal.signal(signal.SIGINT, drain)
+        # signal.signal refuses to run off the main thread, and a serve driven by a test or an
+        # embedding process must still reach its drain loop: only the main thread installs handlers.
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, drain)
+            signal.signal(signal.SIGINT, drain)
         listener.listen()
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
@@ -2422,6 +2434,17 @@ def serve(repo, env, profile, notify, listener_fd):
                     pass
                 finally:
                     peer.close()
+            # C6: the drain is complete and the project instance is released, so the deploy may
+            # replace this process. It syncs origin main, installs and re-execs; a failure keeps
+            # state=failed and logs deploy.failed, and this process exits without an exec so the
+            # next launch retries the install.
+            try:
+                _deploy_module().run(repo, env)
+            except Exception as exc:  # noqa: BLE001 - a failed deploy must not hide the shutdown
+                # deploy.run already records deploy.failed with the target kept; this names the handoff
+                # layer's own fault under a distinct event so one failure is not logged twice with the
+                # second copy dropping the target (double-deploy-failed-event).
+                activity("deploy.handoff_failed", reason=str(exc))
 
 
 def start_controller(repo, env, listener, log, rollback, progress):

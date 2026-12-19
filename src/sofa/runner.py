@@ -3,6 +3,7 @@
 import hashlib
 import inspect
 import json
+import os
 import re
 import subprocess
 import sys
@@ -623,7 +624,7 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
     not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
     reporting a real issue as absent with empty gates.
     """
-    from .research import READ_STEP_LOG_CAP
+    from .research import READ_STEP_LOG_CAP, READ_STEP_LOG_TAIL
     # One read serves the issue and its links, so one tool result never mixes two record versions.
     cache = {}
 
@@ -642,8 +643,10 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
         found = issue.get("links") if isinstance(issue, dict) else None
         return found if isinstance(found, list) else []
 
-    def steps(issue_id):
-        if issue_id != item.get("id"):
+    def steps(issue_id=None):
+        # A step_log read already proved the run belongs to this item, so it asks for this item's rows with no
+        # id; the id path passes the id it must serve, and a foreign id still reads as no rows.
+        if issue_id is not None and issue_id != item.get("id"):
             return []
         sofa = (item.get("metadata") or {}).get("sofa")
         recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
@@ -668,21 +671,75 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
         return rows
 
     def step_log_tail(run_id):
-        """(tail, cut) for this attempt's own log: the last READ_STEP_LOG_CAP characters and whether the head
-        was dropped. Only the tail is read from disk, so one call costs the cap, not the whole transcript."""
-        if step_log is None or run_id != run:
-            return None
+        """The served step_log answer for one run: the tail of the transcript that run's ledger pin names.
+
+        The run must be recorded on this item, so a model-supplied id can never read another item's
+        transcript. Its path comes only from the ledger row's pin.step_log, and only when that path stays
+        inside the step-log directory (SOFA_STEP_LOG_DIR, or this attempt's own log folder), is a regular file
+        and is not a symlink: a value the model could influence never becomes a file read. This attempt's own
+        log is the one fallback, because the runner chose that path, never the model. Only the tail is read, so
+        one call costs the cap and never the whole transcript."""
+        sofa = (item.get("metadata") or {}).get("sofa")
+        recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
+        owned = []
+        for entry in (recorded if isinstance(recorded, list) else []):
+            value = entry.get("run") if isinstance(entry, dict) else entry
+            if isinstance(value, str) and value:
+                owned.append(value)
+        if run_id not in owned:
+            return {"error": "run belongs to another item"}
         try:
-            with Path(step_log).open("rb") as handle:
+            row = ledger.get(run_id)
+        except Exception:
+            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
+            # error must not tell the model the transcript does not exist, the rule the file read below
+            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
+            return {"error": "log unavailable"}
+        pin, readable = {}, True
+        if isinstance(row, dict) and isinstance(row.get("pin"), str):
+            try:
+                pin = json.loads(row["pin"])
+            except ValueError:
+                # A row whose pin does not parse is a damaged record, not a run without a transcript: the
+                # path is unreadable, so answering absence would tell the model a log that may exist does
+                # not. Only this attempt's own log, whose path the runner chose, still falls back below.
+                pin, readable = {}, False
+        if not isinstance(pin, dict):
+            pin = {}
+        pinned = pin.get("step_log")
+        limit, legacy = READ_STEP_LOG_TAIL, False
+        if isinstance(pinned, str) and pinned.strip():
+            root = os.environ.get("SOFA_STEP_LOG_DIR") or (str(Path(step_log).parent) if step_log else None)
+            if not root:
+                return {"error": "log unavailable"}
+            path = Path(pinned)
+            if path.is_symlink() or not path.is_file():
+                return {"error": "log unavailable"}
+            try:
+                inside = path.resolve().is_relative_to(Path(root).resolve())
+            except OSError:
+                inside = False
+            if not inside:
+                return {"error": "log unavailable"}
+        else:
+            if step_log is None or run_id != run:
+                return {"error": "log unavailable" if not readable else "no such step log"}
+            path, limit, legacy = Path(step_log), READ_STEP_LOG_CAP, True
+        try:
+            with path.open("rb") as handle:
                 size = handle.seek(0, 2) or handle.tell()
-                handle.seek(max(0, size - READ_STEP_LOG_CAP))
-                data = handle.read(READ_STEP_LOG_CAP)
+                handle.seek(max(0, size - limit))
+                data = handle.read(limit)
         except FileNotFoundError:
-            # Only a log not written yet reads as absent. Any other fault (permission, EISDIR, EIO) propagates so
-            # research.read_issue answers "step log read failed": a fault must not tell the model its own
-            # transcript does not exist, the same rule the id path already keeps for a store fault.
-            return None
-        return data.decode("utf-8", errors="replace"), size > READ_STEP_LOG_CAP
+            # Only a log not written yet reads as unavailable. Any other fault (permission, EISDIR, EIO)
+            # propagates so research.read_issue answers "step log read failed": a fault must not tell the model
+            # its own transcript does not exist, the same rule the id path keeps for a store fault.
+            return {"error": "log unavailable"}
+        text = data.decode("utf-8", errors="replace")
+        if legacy:
+            # The attempt-log fallback keeps the pre-seam "text" key its existing guard asserts.
+            return {"step": pin.get("step"), "text": text, "truncated": size > limit}
+        return {"step": pin.get("step"), "log": text, "truncated": size > limit}
 
     return {"issue": read, "gates": gates, "links": links, "steps": steps, "step_log": step_log_tail}
 

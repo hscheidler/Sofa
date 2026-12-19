@@ -715,8 +715,8 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
     """
     noop = out.get("noop")
     if not isinstance(noop, list) or not noop:
-        return ("implement returned a noop block that is not a nonempty array; name each linked "
-                "criterion with id, path and excerpt")
+        return ("implement returned a noop block that is not a nonempty array; return noop as a JSON "
+                "array of {id, path, excerpt} objects covering every linked criterion")
     defined = {str(c.get("id")) for c in m.get("done_criteria") or []
                if isinstance(c, dict) and c.get("id") is not None}
     seen = set()
@@ -782,7 +782,7 @@ def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
             # legacy citability checks, so the Worker wrote unverified rows beside the verified block. Refuse the
             # combination instead of storing evidence nothing checked (fail closed, one re-ask).
             return ("implement returned both a noop block and a criteria array; return the checked noop block "
-                    "alone, or the edits the criteria require")
+                    "(a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require")
         return _validate_noop_block(m, out, tree, gaps)
     rows = out.get("criteria")
     if not isinstance(rows, list) or not rows:
@@ -1122,16 +1122,21 @@ class Worker:
                                  "out-of-scope edit, and never weaken or delete an assertion.")
         if step == "implement":
             bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
-                                 "return edits as [] (or omit edits) with a criteria array where each row names the "
-                                 "criterion id and cites an existing path plus a symbol, content excerpt or line "
-                                 "hint as evidence, or a noop block naming each done criterion with id, path and a "
-                                 "verbatim excerpt from head (line is an optional hint); the runner verifies the "
-                                 "evidence content and check-build, verify-done and review still run. Do not invent "
-                                 "edits just to fill a required field, and do not reject or spend time re-deriving "
-                                 "a cited line that moved: the current source/diff is authoritative.")
+                                 "return edits as [] (or omit edits) with either a criteria array where each row "
+                                 "names the criterion id and cites an existing path plus a symbol, content excerpt "
+                                 "or line hint as evidence, or `noop` as a JSON array of {id, path, excerpt} "
+                                 "objects covering every done criterion (excerpt verbatim from head; line is an "
+                                 "optional hint). `noop` must be an array, never an object/map keyed by criterion "
+                                 "id, and never send both `noop` and `criteria`. The runner verifies the evidence "
+                                 "content and check-build, verify-done and review still run. Do not invent edits "
+                                 "just to fill a required field, and do not reject or spend time re-deriving a "
+                                 "cited line that moved: the current source/diff is authoritative.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
-                                 "evidence the exact change that would make it pass. Use unverifiable only "
+                                 "evidence the exact change that would make it pass. Executed criterion records "
+                                 "are supplied under criterion_records when they were run at this candidate "
+                                 "head; judge each verdict against the command and exit recorded there, so a "
+                                 "pass contradicting a nonzero exit is refused. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
                                  "use it to avoid deciding. Judge every verdict against the executed criterion "
@@ -2246,6 +2251,10 @@ class Worker:
         if step == "verify-done":
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            # The executed criterion records are the run behind each verdict; hand them to the verifier only
+            # when they were bound to this candidate head, never a stale run from another revision.
+            stored = impl.get("criterion_records") or {}
+            ctx["criterion_records"] = stored.get("records") if stored.get("head") == head else None
             # Refreshed, then passed through: the protection-time snapshot can predate a case a done
             # criterion names, so the stored pair is recollected from this tree before the context reads it.
             impl["test_inventory"] = self.test_inventory(tree)
@@ -2432,18 +2441,26 @@ class Worker:
             return False
         if latest == head:
             return False
+        moved = False
         try:
             self.git(tree, "merge", "--ff-only", "origin/main")
+            # `merge --ff-only` to an ancestor reports success ("Already up to date") without moving HEAD,
+            # so a fresh branch carrying a local store-only commit ahead of origin/main still needs the reset.
+            moved = self.git(tree, "rev-parse", "HEAD") == latest
         except Refused:
+            moved = False
+        if not moved:
             # A fresh branch can sit on a local store-only snapshot commit that origin/main does not
-            # contain, so ff-only refuses even though the branch has no task commits. The worktree is
-            # clean at head == base, so moving the branch to origin/main discards no work and replaces
-            # the stale base snapshot with the current one.
+            # contain, so ff-only refuses or is a no-op even though the branch has no task commits. The
+            # worktree is clean at head == base, so moving the branch to origin/main discards no work and
+            # replaces the stale base snapshot with the current one.
             try:
                 if self.git(tree, "status", "--porcelain").strip():
                     return False
                 self.git(tree, "reset", "--hard", "origin/main")
             except Refused:
+                return False
+            if self.git(tree, "rev-parse", "HEAD") != latest:
                 return False
         impl["base"] = latest
         impl["head"] = latest
@@ -2739,12 +2756,22 @@ class Worker:
             stored = impl.get("criterion_records")
             if not isinstance(stored, dict):
                 stored = {}
-            if stored.get("head") and head and stored["head"] != head:
+            if stored.get("head") and head:
                 # A candidate whose criterion records were executed at another head is not accepted: the run
                 # says nothing about this revision, so rework instead of letting the gate read it as evidence.
-                return self.correct(task, m, "the stored criterion records were executed at %s, not at the "
-                                             "candidate head %s; re-run check-build on this head"
-                                    % (stored["head"], head))
+                # The candidate head is the current tree HEAD: a protection commit after the implement commit
+                # (guard repair) moves HEAD without changing implement_head, and check-build ran at that HEAD.
+                candidate = impl.get("head") or head
+                git_fn = getattr(self, "git", None)
+                if callable(git_fn):
+                    try:
+                        candidate = git_fn(tree, "rev-parse", "HEAD") or candidate
+                    except Refused:
+                        pass
+                if stored["head"] != candidate:
+                    return self.correct(task, m, "the stored criterion records were executed at %s, not at the "
+                                                 "candidate head %s; re-run check-build on this head"
+                                        % (stored["head"], candidate))
             records = stored.get("records") or {}
             boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
@@ -3095,7 +3122,7 @@ class Worker:
         body = park_comment(reason)
         if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):
             pr["park_comment"] = body
-        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30)
+        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30, method="PATCH")
         pr["abandoned"] = True
 
     def comment_park_reason(self, api, headers, number, body):
