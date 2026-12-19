@@ -1004,9 +1004,10 @@ class Worker:
                                  "implementation preimage. Guards are proven by the runner deterministically: the "
                                  "guard case must fail on the implementation reverted to the protection base and "
                                  "pass at head. An exact {path,old,new} mutation is optional and only a fast path; "
-                                 "a stale one falls back to differential proof automatically. Keep your reasoning "
-                                 "short and spend the budget on the answer: a protection turn measured ~30k "
-                                 "reasoning tokens for a ~2 KB test, so state the shape and stop there.")
+                                 "a stale one falls back to differential proof automatically. "
+                                 "Keep your reasoning short and spend the budget on the answer: a protection "
+                                 "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
+                                 "and stop there.")
         if step == "implement":
             bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
                                  "return edits as [] with a nonempty criteria array where each row names the "
