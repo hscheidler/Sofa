@@ -148,10 +148,12 @@ def remove_file_observations(store, memory_key, observation_ids):
     entries = _note_entries(note.get("text"))
     kept = [entry for entry in entries if entry.get("id") not in wanted]
     removed = len(entries) - len(kept)
-    if not kept:
-        store.forget_memory(memory_key)
-    elif removed:
-        store.memory_put(memory_key, _note_text(kept), source=note.get("source") or [], links=note.get("links") or [])
+    if not removed:
+        return 0
+    # Keep the file-memory note file even when its last observation is removed: an empty note stays
+    # tracked in git so additions/removals of file memory are visible in history.
+    store.memory_put(memory_key, _note_text(kept), source=note.get("source") or [],
+                     links=note.get("links") or [])
     return removed
 
 

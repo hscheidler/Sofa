@@ -106,7 +106,9 @@ CONTRACTS = {
                           "title, description and observations: nonempty list of supplied observation IDs), "
                           "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
                           "doing), and evidence (nonempty text naming what was checked at this revision). Every "
-                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "supplied observation ID appears at most once across promotions and stale; omit "
+                          "observations that are neither promoted nor stale so they remain in memory for a later "
+                          "review, and do not list them merely because they were not selected. Promotion "
                           "description carries the evidence and affected paths. Use runner value_threshold as "
                           "the measured overhead floor; no promotion is a valid answer.",
     "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "

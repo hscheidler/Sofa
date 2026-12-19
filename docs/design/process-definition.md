@@ -455,8 +455,10 @@ asides and other improvement ideas are recorded as structured observations in th
 source file (`source-file--<path>`) carrying source, revision, location, scenario/evidence and severity. They do
 not enter the tracker until the scheduled `review-file-memory` step promotes a coherent group whose expected
 benefit clears the system's measured overhead. The scanner is the only consumer and also removes stale, already
-fixed, duplicate or ignored entries. It runs as a scheduled review step (monthly by default, quarterly
-configurable) with the same low-cost review skills, not as an ordinary task passing through planning.
+fixed, duplicate or not-worth-doing entries while leaving other observations in place for later reviews. Removing
+entries keeps the file-memory note file even when it becomes empty, so additions and removals stay visible in git.
+It runs as a scheduled review step (monthly by default, quarterly configurable) with the same low-cost review
+skills, not as an ordinary task passing through planning.
 
 **Decision - classification rejects low-value work into a separate candidate queue.** Classification and
 indirect classification use a disposition `not-worth-it` when the expected benefit is below the measured
