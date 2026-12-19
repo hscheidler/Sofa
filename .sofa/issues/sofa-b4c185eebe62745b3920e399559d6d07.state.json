@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-b4c185eebe62745b3920e399559d6d07",
-  "rev": 114,
+  "rev": 117,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "554ff3c04ff3648287ca011b",
-    "expires": 1797585866.1211698
+    "token": "1a9987ef2ac16f470103858b",
+    "expires": 1797725452.1360312
   },
   "priority": 0,
   "labels": [
@@ -17,9 +17,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
     "sofa:retry:implement.check-build:2",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-18T08:28:35Z",
+  "updated": "2026-12-19T23:11:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,7 +83,7 @@
         "tests/sofa/test_delivery.py",
         "tests/sofa/test_delivery_accept_gate_pin.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "20d018027a7748fbaadf8dfabce7ed4f",
       "approval_required": false,
       "impl": {
@@ -2372,21 +2372,23 @@
           "criteria": [
             {
               "id": "C6",
-              "path": "tests/sofa/test_delivery.py",
-              "symbol": "AcceptGateBehavior.test_noop_first_implement_turn_is_refused_by_the_gate",
-              "evidence": "Head carries the executable pin the finding demanded: `with self.assertRaises(Refused):` then `self._invoke(gate, owner, is_method, \"a\" * 40, \"a\" * 40)` \u2014 base == head (same 40-char rev) drives the real gate and must refuse. Symmetric accept path in same class: `def test_real_delta_with_proofs_verification_and_lgtm_is_accepted(self)` invoking with `\"a\" * 40, \"b\" * 40`. Gate located by contract, not private name: `_candidates()` filters `inspect.getsource(...)` for \"lgtm\" and \"base\" and \"head\"; `_value_for` maps `base`/`head`/`proof`/`verification`/`lgtm` params by name. Textual AST pin kept beside it: `AcceptGateContract.test_noop_first_implement_turn_cannot_reach_accept` with `self.fail(\"no LGTM site compares base and head: a no-op turn could reach accept\")`, and mutation sensor `test_pin_goes_red_when_the_base_head_comparison_is_cut`. Collection pinned by `AcceptGateSuiteCollection.test_module_is_collected_under_the_gate_pattern`."
+              "evidence": "tests/sofa/test_delivery.py AcceptGateBehavior.test_noop_first_implement_turn_is_refused_by_the_gate drives located gate: 'with self.assertRaises(Refused):' then '_invoke(gate, owner, is_method, \"a\" * 40, \"a\" * 40)'"
             },
             {
               "id": "C6",
-              "path": "tests/sofa/test_delivery_accept_gate_pin.py",
-              "symbol": "AcceptGatePinContract.test_accept_gate_pin_stays_intact",
-              "evidence": "Meta-guard needles quote the behavioral pin verbatim: `\"class AcceptGateBehavior(unittest.TestCase):\"`, `\"def test_noop_first_implement_turn_is_refused_by_the_gate(self):\"`, `\"with self.assertRaises(Refused):\"`, `\"def test_real_delta_with_proofs_verification_and_lgtm_is_accepted(self):\"`. All present in head test_delivery.py, so deleting or gutting the behavioral pin fails this module instead of leaving the suite green with one check fewer."
+              "evidence": "tests/sofa/test_delivery.py AcceptGateBehavior.test_real_delta_with_proofs_verification_and_lgtm_is_accepted: '_invoke(gate, owner, is_method, \"a\" * 40, \"b\" * 40)' with proofs, verification and lgtm True in _task"
+            },
+            {
+              "id": "C6",
+              "evidence": "tests/sofa/test_delivery.py AcceptGateContract._gate_names_base_head fails closed: 'self.fail(\"no LGTM site compares base and head: a no-op turn could reach accept\")' and its mutation case 'test_pin_goes_red_when_the_base_head_comparison_is_cut'"
             },
             {
               "id": "C7",
-              "path": "pyproject.toml",
-              "symbol": "[tool.ruff.lint] select",
-              "evidence": "Candidate diff touches only tests/sofa/test_delivery.py and tests/sofa/test_delivery_accept_gate_pin.py; no hunk on pyproject.toml, so `select = [\"E4\", \"E9\", \"F\"]` and `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]` stay as pinned and no suppression hides output. Full unfiltered suite is the runner's own command; runner executes C7."
+              "evidence": "tests/sofa/test_delivery_accept_gate_pin.py AcceptGatePinContract.test_full_suite_collects_the_accept_gate_pin: 'loaded = unittest.defaultTestLoader.loadTestsFromTestCase(holder)' plus PIN_NEEDLES listing all new case names"
+            },
+            {
+              "id": "C7",
+              "evidence": "tests/sofa/test_delivery.py AcceptGateSuiteCollection.test_module_is_collected_under_the_gate_pattern: 'case = unittest.defaultTestLoader.loadTestsFromName(name)' asserting one case on the runner pattern"
             }
           ]
         },
@@ -2733,7 +2735,7 @@
           }
         },
         "review_responses": {
-          "df4a000906aa46a9bcb927a4404a5c85b06406251a1259d04c516f056dc4602d": "Behavioral pin added in AcceptGateBehavior: no-op turn (base == head) driven through the real accept gate and asserted refused via Refused, plus positive base/head delta with proofs, verification, LGTM accepted; textual AST pin kept as fast guard."
+          "df4a000906aa46a9bcb927a4404a5c85b06406251a1259d04c516f056dc4602d": "Head already adds AcceptGateBehavior beside the textual pin: locates gate by LGTM+base+head source, supplies params by name, asserts Refused on base==head empty diff, asserts accepted on base!=head with proofs/verification/LGTM; fails closed when no candidate or unsupplied required param. No src/sofa/delivery.py edit, no gate weakened. No new edit needed this round."
         },
         "criterion_records": {
           "head": "68947743458809c894e56165463a52913e42fb0d",
