@@ -338,6 +338,7 @@ class ReviewHookupTests(unittest.TestCase):
                 self.items[fields["id"]] = fields
 
         profile = {"scheduling": {"triggers": [
+            {"kind": "ready-work", "processes": "all", "also_on_startup": True},
             {"kind": "schedule", "at": "01:00", "name": "monthly-heatmap",
              "processes": ["code-quality-heatmap"], "note": "monthly on first day"},
             {"kind": "schedule", "at": "02:00", "name": "monthly-cross-cutting-scan",

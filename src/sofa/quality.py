@@ -1458,12 +1458,12 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
     lowest-quality component, so it is skipped until a snapshot exists. Each fire key is idempotent
     for its window; the items created here are run records only, never finding/work items.
     """
-    from .triggers import TriggersState, fire_key, parse_triggers
+    from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
 
     repo = Path(repo)
     selected = set(processes) if processes is not None else set(QUALITY_PROCESS_ENTRY_STEPS)
     declared = [entry for entry in ((profile.get("scheduling") or {}).get("triggers") or [])
-                if isinstance(entry, dict)]
+                if isinstance(entry, dict) and entry.get("kind") in TRIGGER_KINDS]
     parsed, _diagnostics = parse_triggers(declared)
     time_now = float(now if now is not None else _utc().timestamp())
     dt = _utc(time_now)
