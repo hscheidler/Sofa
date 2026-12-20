@@ -1,17 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-412d8350252e5ce276bbbd94fc139b0b",
-  "rev": 25,
+  "rev": 47,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d2a5dfa37ec8a8a921c21dbb",
+    "expires": 1797735968.4880345
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-412d8350252e5ce276bbbd94fc139b0b",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-17T02:20:57Z",
+  "updated": "2026-12-20T02:06:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -89,7 +92,7 @@
         "tests/sofa/test_delivery.py:169",
         "tests/sofa/test_delivery.py:186"
       ],
-      "next_step": "protect-tests",
+      "next_step": "human-gate",
       "released_by": "ea13398a7c1d45e5b2849812bf85b2fe",
       "approval_required": false,
       "impl": {
@@ -280,7 +283,7 @@
           ],
           "passed": true
         },
-        "protection_head": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
+        "protection_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1156,76 +1159,70 @@
             "criterion": "c1",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "wrong_change": "park_reason at src/sofa/delivery.py:397 drops or rewords the reason suffix, so the cap-2 park reason no longer equals 'Correction limit 2: unit failure'",
+            "wrong_change": "Delivery.correct at src/sofa/delivery.py drops the ': {reason}' suffix from the park_reason f-string, so park_reason reads 'Correction limit 2' and the full-literal assertEqual pinned at tests/sofa/test_delivery.py:143 no longer holds.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, tests/sofa/test_delivery.py:143). Wrong change named: reason suffix dropped from the f-string at src/sofa/delivery.py:397, so park_reason is 'Correction limit 2' instead of 'Correction limit 2: unit failure'. No existing case pins the suffix today (assertIn 'Correction limit 2' at :143/:169/:186 still passes), so the criterion is carried by the task's own strengthening of these three cases into assertEqual of the full literal; after implement the case fails for this mutation, and a prefix drift ('Correction limit' reworded) fails it even before strengthening. Mutation path is production code, old matches exactly once."
+            "evidence": "Registered case asserts assertEqual('Correction limit 2: unit failure', m['park_reason']) at tests/sofa/test_delivery.py:143. Proof: case failed under mutation, green without it; mutation lint+mypy clean (guard_proofs c1, head 2896253209a92bf9a52192edd83ee0785a4a3989)."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
-            "wrong_change": "cap_source arm :169 and permissive-ledger arm :186 keep bare assertIn, so a park_reason format drift that preserves the 'Correction limit 2' prefix passes",
+            "wrong_change": "'Correction limit' prefix reworded in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason no longer equals the pinned literal at tests/sofa/test_delivery.py:169 (and the :186 sibling).",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction bound {d['cap']}: {reason}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass, tests/sofa/test_delivery.py:169, sibling at :186). Wrong change named: 'Correction limit' prefix reworded in the src/sofa/delivery.py:397 f-string. Mutation makes the assertIn('Correction limit 2', m['park_reason']) at :169 and :186 fail with the current assertions, proven before any strengthening; after implement both sites assertEqual the full string and also fail the suffix-only mutation. Mutation path is production code, old matches exactly once."
+            "evidence": "Case asserts the full string at tests/sofa/test_delivery.py:169. Proof: named case failed under the prefix mutation, green without it (guard_proofs c2). Mutation lint+mypy clean."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
-            "wrong_change": "strengthening one arm breaks its neighbours, leaving fewer than the documented 7 passing cases in the module",
+            "wrong_change": "Separator space dropped after the colon in the park_reason f-string of Delivery.correct at src/sofa/delivery.py, so park_reason reads 'Correction limit 2:unit failure' and the module run pinned by c3 (PYTHONPATH=src python -m unittest tests.sofa.test_delivery, 7 tests OK) goes red.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
               "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}:{reason}\")"
             },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park, tests/sofa/test_delivery.py:186). Wrong change named: separator space removed at src/sofa/delivery.py:397 so park_reason becomes 'Correction limit 2:unit failure'; the strengthened assertEqual of 'Correction limit 2: unit failure' in this case fails, keeping the module at its documented 7-case green state (c3) only while the format holds. Baseline evidence: PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v reports 7 tests OK at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a. Mutation path is production code, old matches exactly once."
-          },
-          {
-            "criterion": "c5",
-            "path": "tests/sofa/test_delivery.py",
-            "case": "tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together",
-            "wrong_change": "a strengthened assertion that leaves the module or repo failing lint, mypy or the full unfiltered suite, so the merged candidate cannot pass project_checks.sofa",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")",
-              "new": "m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: \" + reason)"
-            },
-            "evidence": "case exists in supplied inventory (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together, same module). Wrong change named: the edit breaks the recorded check triple (python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') pinned at config/process/process.sofa.yaml:331-333. Baseline evidence at head 09ac6bd2dfefd977c8deca588cbdd199eac2747a: lint, types and unit-tests all exit 0, 867/867 passed, so any red check after the three assertion edits is a change-caused defect. The mutation demonstrates a failing suite check on the same triple. Mutation path is production code, old matches exactly once."
+            "evidence": "c3 runs the module and expects 7 tests, OK. Proof: named case failed under the separator mutation, so the module run cannot stay green (guard_proofs c3). Mutation lint+mypy clean."
           }
         ],
         "implement_head": "2896253209a92bf9a52192edd83ee0785a4a3989",
         "guard_proof_carry": {
           "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
-          "digest": "85eb18a6732dd1b5877ee79d0542e6832a7bde2a6248bbaa0c104ce9678fe5d9",
+          "digest": "20e604c74f6febda1c87c7859f2d2711c9aa8e16bd32e0e1f4e351a63776fda3",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             },
             {
               "criterion": "c2",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
             }
           ]
         },
@@ -1235,42 +1232,160 @@
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
           },
           {
             "criterion": "c2",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
           },
           {
             "criterion": "c3",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
-          },
-          {
-            "criterion": "c5",
-            "case": "tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together",
-            "path": "src/sofa/delivery.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2896253209a92bf9a52192edd83ee0785a4a3989"
           }
         ],
         "guard_rejections": [],
         "corrections": 1,
-        "last_correction": "guard proof failed: c5 (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together, src/sofa/delivery.py): the guard stayed green under the mutation | criterion c4 has no executed guard proof"
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])"
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])\n                    self.assertEqual(m[\"delivery\"][\"round\"], 2)\n                    self.assertEqual(delivery.ledger.calls[-1], (\"sofa-test-loop\", \"3\", 2))\n                    self.assertEqual(m[\"delivery\"][\"history\"][-1][\"cap_source\"], \"delivery\")"
+            },
+            {
+              "id": "c3",
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "class DeliveryCorrectionPolicy(unittest.TestCase):"
+            },
+            {
+              "id": "c4",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "park_reason=f\"Correction limit {d['cap']}: {reason}\""
+            },
+            {
+              "id": "c5",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            }
+          ]
+        },
+        "guard_repair_seen": [
+          "1895aa57bf6e46a7f9bb59ccce8d4fac50bc0f9c148d085a6ab96ee5066fad07",
+          "ed37024495af36b12b827fa84f06b8dfc2164205a9cd117b7dd254683c6fc7cd"
+        ],
+        "criterion_records": {
+          "head": "2896253209a92bf9a52192edd83ee0785a4a3989",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+              "exit": 0,
+              "output": "test_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2": {
+              "id": "c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v",
+              "exit": 0,
+              "output": "test_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.003s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3": {
+              "id": "c3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+              "exit": 0,
+              "output": "test_failed_criterion_or_prediction_cannot_stand_in_for_review (tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review) ... ok\ntest_missing_verification_fields_are_a_clean_refusal (tests.sofa.test_delivery.CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal) ... ok\ntest_reject_incomplete_mismatched_or_filtered_merge (tests.sofa.test_delivery.CandidateEvidence.test_reject_incomplete_mismatched_or_filtered_merge) ... ok\ntest_skip_requires_exact_source_case_reason_and_inventory (tests.sofa.test_delivery.CandidateEvidence.test_skip_requires_exact_source_case_reason_and_inventory) ... ok\ntest_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\ntest_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.007s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c4": {
+              "id": "c4",
+              "command": "git diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py",
+              "exit": 0,
+              "output": "403:            m.update(next_step=\"parked\", park_reason=f\"Correction limit {d['cap']}: {reason}\")\n/bin/sh: 1: base: not found\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5": {
+              "id": "c5",
+              "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:149: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:237: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:215: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:216: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:252: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:506: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:109: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 49 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n...................................................................implement.carry_discarded reason=no_entry key=k-new\n................................................................................................................/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc61a97a60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619e04f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................................................................................................................................{\"time\":\"2026-12-20T02:06:40.103810+00:00\",\"event\":\"controller.started\",\"pid\":874,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T02:06:40.104567+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-bohavtfm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:06:40.108747+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-2lanbd0q/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T02:06:40.109273+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T02:06:40.212110+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-bohavtfm/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:06:40.212286+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T02:06:40.413251+00:00\",\"event\":\"controller.stopped\",\"pid\":874,\"error\":null}\n.........................................................{\"time\":\"2026-12-20T02:06:40.804660+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpq03tjnzo/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T02:06:40.805038+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpvgfxaz28/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T02:06:40.805226+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpvgfxaz28/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n............................................................................................................................................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a96c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................................................................../usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619aa020>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a9a80>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619aa3e0>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619aa6b0>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a9c60>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:90: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a9d50>\n  for ateof in reversed(self._eofstack):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................<frozen importlib._bootstrap>:162: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a9d50>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:162: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619aa2f0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:162: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619a9990>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:162: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x78cc619aa110>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-412d8350252e5ce276bbbd94fc139b0b/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-412d8350252e5ce276bbbd94fc139b0b/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-412d8350252e5ce276bbbd94fc139b0b/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n............................\n----------------------------------------------------------------------\nRan 867 tests in 22.005s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])"
+          },
+          {
+            "id": "c2",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "                    self.assertEqual(m[\"next_step\"], \"parked\")\n                    self.assertEqual(\"Correction limit 2: unit failure\", m[\"park_reason\"])\n                    self.assertEqual(m[\"delivery\"][\"round\"], 2)\n                    self.assertEqual(delivery.ledger.calls[-1], (\"sofa-test-loop\", \"3\", 2))\n                    self.assertEqual(m[\"delivery\"][\"history\"][-1][\"cap_source\"], \"delivery\")"
+          },
+          {
+            "id": "c3",
+            "path": "tests/sofa/test_delivery.py",
+            "excerpt": "class DeliveryCorrectionPolicy(unittest.TestCase):"
+          },
+          {
+            "id": "c4",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "park_reason=f\"Correction limit {d['cap']}: {reason}\""
+          },
+          {
+            "id": "c5",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          }
+        ]
       },
       "remediation": {
         "actions": [
           "protect-tests"
         ],
         "last": "protect-tests"
+      },
+      "decision": {
+        "id": "sofa-zbkax5bs25oottjp",
+        "run": "sofa-412d8350252e5ce276bbbd94fc139b0b",
+        "owner": "vscode",
+        "question": "Guard/test repair made no progress for sofa-412d8350252e5ce276bbbd94fc139b0b; a human must decide. Resume cursor: protect-tests. Last failure: criterion c4 has no executed guard proof | criterion c5 has no executed guard proof",
+        "deadline": "2026-12-27T02:06:58+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "protect-tests"
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> test_correction_cap_parks_at_risk_rounds_and_counter_never_resets passes with assertEqual against 'Correction limit 2: unit failure'\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery.DeliveryCorrectionPolicy -v -> suffix pinned in current test: :169 assertEqual full string; :186 assertEqual full string\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -v -> 7 tests, OK\ngit diff --name-only $(base) ; grep -n 'Correction limit' src/sofa/delivery.py -> no change under src/\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit zero",
-  "master_sha256": "f7d27c5f0aef56481d33f2533dfca146e69fdfd8cf3f9577d20ae60a6e1b761e"
+  "master_sha256": "69e3cac37d31aa5e4234f74fa055bae25917da7f93257375f2434cfb7232fe69"
 }

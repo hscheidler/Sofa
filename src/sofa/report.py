@@ -12,7 +12,7 @@ import re
 import sqlite3
 import subprocess
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,76 @@ def _meta(issue):
 
 def _labels(issue):
     return issue.get("labels") or []
+
+
+# The cached states the block lists, plus the one bucket the report derives itself: parking an item does not
+# close its pull request, so a parked item's PR is reported under PARKED_OPEN instead of vanishing from the block.
+_PR_STATES = ("in_review", "gated", "abandoned")
+_PR_PARKED_OPEN = "parked_open"
+_PR_SHOWN_MAX = 12
+
+
+def _pr_sort_key(record):
+    """Oldest instant first: a cached stamp may render one instant several ways (``Z`` versus
+    ``+00:00``, differing fraction precision), so comparing strings would order 09:00:00.5Z before
+    09:00:00Z. A stamp that cannot be parsed keeps a raw-string order after the parseable ones, so a
+    malformed record renders last instead of raising out of a report.
+    """
+    raw = record.get("updated_at") or ""
+    if not raw:
+        return (1, 0.0, "")
+    try:
+        instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return (1, 0.0, raw)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    return (0, instant.timestamp(), raw)
+
+
+def _pr_bucket(issue, state):
+    """The bucket a local PR record lands in, or None when the record is not shown.
+
+    Parking an item does not close its pull request: a parked item's PR is still open
+    (``parked_open``) unless the cached record already reads ``abandoned``. Hiding a parked item's
+    PR would report the item as having no pull request at all, which is the failure this seam
+    prevents. The decision lives in one named place so the parked_open bind is readable and the
+    bucket cannot drift from the state whitelist beside it.
+    """
+    if is_parked(issue) and state != "abandoned":
+        return _PR_PARKED_OPEN
+    if state in _PR_STATES:
+        return state
+    return None
+
+
+def _pull_requests(issues):
+    """Local PR records only: no forge call, no network. Oldest updated first, capped."""
+    records = []
+    for issue in issues:
+        # A store that yields a non-mapping row must not raise out of the report: skip it, the same way a
+        # malformed sofa metadata mapping is skipped below.
+        if not isinstance(issue, dict):
+            continue
+        if issue.get("status") == "closed":
+            continue
+        meta = _meta(issue)
+        # Malformed sofa metadata (a string or list where a mapping belongs) must not raise out of the report:
+        # skip that record, so one bad item cannot blank every other figure build() computes.
+        if not isinstance(meta, dict):
+            continue
+        pr = meta.get("pull_request")
+        if not isinstance(pr, dict):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        bucket = _pr_bucket(issue, state)
+        if bucket is None:
+            continue
+        records.append({"id": issue.get("id"), "number": pr.get("number"),
+                        "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
+    # Ties break on the item id, so the block orders the same whatever order the store lists its issues in.
+    records.sort(key=lambda record: (_pr_sort_key(record), str(record.get("id") or "")))
+    return records[:_PR_SHOWN_MAX]
 
 
 # A step failure is transient when retrying without operator action is the right response (a provider rate
@@ -72,13 +142,16 @@ OUTCOMES = (
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("not-a-defect", ("not-a-defect", "not a defect")),
-    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit",
+                        "completed directly by operator")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
-    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+    ("done", ("planned tasks completed", "planned tasks are closed", "merged pull request",
+              "accepted experiment revision")),
 )
 GATE_STATES = ("approved", "denied", "expired")
+COLON_CODE_ALIASES = {"completed": "done"}
 
 
 def outcome(issue):
@@ -99,6 +172,11 @@ def outcome(issue):
     if not reason:
         return "closed-without-reason"
     low = reason.lower()
+    # Operator closures prepend who closed the item to the outcome text. Strip that framing before reading the
+    # outcome so "Closed by operator: all N planned tasks are closed" classifies by the outcome it records.
+    operator_prefix = "closed by operator: "
+    if low.startswith(operator_prefix):
+        low = low[len(operator_prefix):]
     if low.startswith("duplicate"):
         return "duplicate"
     # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
@@ -106,10 +184,15 @@ def outcome(issue):
     # reason; keep them in the same category unless a real terminal close reason supersedes it.
     if low.startswith("other work class"):
         return "other"
-    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
-            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
-                                    "duplicate", "superseded"))):
-        return "other"
+    # The judgement is the dedupe *decision*, never the presence of dedupe metadata: a genuine duplicate close of
+    # an other-class item still reads "duplicate", and only a "unique" decision falls back to "other".
+    if meta.get("work_class") == "other":
+        terminal = ("abandoned", "not reproduced", "not reproducible", "fixed directly", "superseded")
+        decision = (meta.get("dedupe") or {}).get("decision")
+        if decision == "duplicate" and not low.startswith(terminal):
+            return "duplicate"
+        if decision == "unique" and not low.startswith(terminal + ("duplicate",)):
+            return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
@@ -124,7 +207,7 @@ def outcome(issue):
     # slicing a file extension or sentence fragment out of the explanation.
     head, sep, tail = low.partition(":")
     if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
-        return head
+        return COLON_CODE_ALIASES.get(head, head)
     return reason.split(". ")[0][:60]
 
 
@@ -209,8 +292,19 @@ def _ledger(path):
             # the half it can read and never blanks a readable cost table.
             return {}
         runs = {}
-        if has_runs and "state" in _table_columns(db, "PRAGMA table_info(runs)"):
-            runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        if has_runs:
+            run_columns = _table_columns(db, "PRAGMA table_info(runs)")
+            if "state" in run_columns:
+                if "progress" in run_columns:
+                    # Waste is a failed run that stopped before any step made progress; a failed run that had
+                    # made progress was resumed and failed later, so it is not waste.
+                    runs = {s: n for s, n in db.execute(
+                        "SELECT state, COUNT(*) FROM runs"
+                        " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
+                        " GROUP BY state")}
+                else:
+                    # A ledger written before step runs carried a progress mark has no `progress` column.
+                    runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = []
         if {"route", "input", "output", "cost"} <= request_columns:
             cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
@@ -247,11 +341,17 @@ def recent_runs(ledger_path, limit):
     negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
     for no rows gets none, never the whole history.
     """
+    # as_uri() in the shared opener needs an absolute path, so only a relative caller path
+    # is resolved: recent_runs('ledger.db', 5) yields rows instead of ValueError, while an
+    # absolute path reaches the opener unchanged, so the URI a ledger test pins is not
+    # rewritten by symlink resolution (macOS /var, /tmp). The resolve stays out of the
+    # shared opener, whose one-line body the dashboard sensor guard mutates to prove the
+    # read-only pin.
     path = Path(ledger_path)
     limit = max(0, int(limit))
     if not path.is_file() or not limit:
         return []
-    with closing(_read_only(path)) as db:
+    with closing(_read_only(path if path.is_absolute() else path.resolve())) as db:
         if not _has_runs_table(db):
             return []
         db.row_factory = sqlite3.Row
@@ -388,6 +488,8 @@ def build(store, ledger_path, log_dir, project):
         budget = cached(Path(store.workspace))
     except (AttributeError, OSError):
         budget = None
+    pull_requests = _pull_requests(issues)
+    pr_field: dict[str, object] = {"pull_requests": pull_requests} if pull_requests else {}
     data = _Report(dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
@@ -398,6 +500,7 @@ def build(store, ledger_path, log_dir, project):
                  "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
+        **pr_field,
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
@@ -475,12 +578,20 @@ def render(data):
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
         lines.append("")
+    pull_requests = data.get("pull_requests") or []
+    if pull_requests:
+        lines.append("PULL REQUESTS (open; oldest first)")
+        for pr in pull_requests:
+            lines.append("  %-36s #%s %-11s %s" % (
+                pr.get("id") or "", pr.get("number") or "?", pr.get("state") or "",
+                pr.get("updated_at") or ""))
+        lines.append("")
     stalled = data.get("stalled") or []
     if stalled:
         # A dependent blocked by a parked or held prerequisite is attributed here, with full copyable ids: the
         # ready count alone reported it as blocked with no way to see which failed item held it.
         lines += ["STALLED DEPENDENTS (%d)" % len(stalled),
-                  *["  %-38s waits on %-38s %-6s \u2014 %s" % (entry["dependent"], entry["prerequisite"],
+                  *["  %-38s waits on %-38s %-6s — %s" % (entry["dependent"], entry["prerequisite"],
                                                              entry["state"], entry["reason"])
                     for entry in stalled[:12]]]
         if len(stalled) > 12:

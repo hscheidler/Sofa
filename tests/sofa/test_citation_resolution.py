@@ -37,6 +37,11 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertTrue(resolve(tree, "missing.py:~740-741").startswith("cited path absent"))
+        self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
+        self.assertEqual(resolve(tree, "see ./f.py"), "")
+        self.assertEqual(resolve(tree, "/etc/passwd"),
+                         "cited path absent at base revision: /etc/passwd")
 
 
 class PastEofCase(unittest.TestCase):
@@ -50,6 +55,11 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:~1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3:"), "")
+        self.assertEqual(resolve(tree, "f.py:1-3: and more"), "")
+        self.assertEqual(resolve(tree, "f.py:1,3"), "")
+        self.assertTrue(resolve(tree, "f.py:1,9999").startswith("cited range past EOF: "))
 
 
 class SymbolCase(unittest.TestCase):
@@ -158,7 +168,70 @@ class ExemptAndLimitCase(unittest.TestCase):
         self.assertEqual(resolve(tree, ".sofa/issues/42"), "")
         self.assertEqual(resolve(tree, ".sofa/history/x"), "")
         self.assertEqual(resolve(tree, ".sofa/attachments/a"), "")
+        self.assertEqual(resolve(tree, "private/operator.json"), "")
         self.assertEqual(resolve(tree, "README"), "")
+
+
+class ProseSlashTokenCase(unittest.TestCase):
+    def test_relative_prose_word_pairs_and_existing_dirs_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
+                     "ValueError/OSError/yaml.YAMLError is caught here",
+                     "see src/", "touch src/sofa/",
+                     "GET /api/control returns the panel", "POST /api/snapshot refresh"):
+            with self.subTest(text=text):
+                self.assertEqual(resolve(tree, text), "")
+
+    def test_real_unsafe_and_dotted_paths_still_refuse(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for token in ("/etc/passwd", "x/.git/config", "src/absent.py"):
+            with self.subTest(token=token):
+                self.assertEqual(resolve(tree, token), "cited path absent at base revision: " + token)
+
+    def test_negated_absent_paths_are_not_citations(self):
+        tree = _make_tree({"src/sofa/x.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "Chosen approach: no new memories-ADRs.md; no docs/adr/ directory instead."), "")
+        self.assertEqual(
+            resolve(tree, "Do not create a new memories-ADRs.md or docs/adr/ directory."), "")
+        self.assertEqual(
+            resolve(tree, "see memories-ADRs.md"),
+            "cited path absent at base revision: memories-ADRs.md")
+
+    def test_existing_directories_and_unique_basenames_resolve(self):
+        tree = _make_tree({"src/sofa/sub/x.py": "a\nb\n", "tests/sofa/test_x.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "edit src/sofa"), "")
+        self.assertEqual(resolve(tree, "see test_x.py:1-2"), "")
+        self.assertTrue(resolve(tree, "see test_x.py:9999").startswith("cited range past EOF: "))
+        self.assertEqual(resolve(tree, "at 6e345a26a901f31f84bea996d140a076e7d4dd66:tests/sofa/test_x.py:1"), "")
+        self.assertEqual(resolve(tree, "add src/new_module.py:1-5"), "")
+        self.assertEqual(resolve(tree, "glob test_*.py and template .sofa/memory/<key>.md and w.decode('utf-8')"), "")
+        ambiguous = _make_tree({"a/dup.py": "x\n", "b/dup.py": "y\n",
+                                "config/a/SKILL.md": "x\n", "config/b/SKILL.md": "y\n"})
+        self.addCleanup(shutil.rmtree, ambiguous, True)
+        # An ambiguous shared basename names a file kind, not one path claim; a unique bare
+        # filename still resolves and a missing one still refuses.
+        self.assertEqual(resolve(ambiguous, "see dup.py"), "")
+        self.assertEqual(resolve(ambiguous, "mention SKILL.md and .py"), "")
+        self.assertEqual(resolve(ambiguous, "see absent.py"),
+                         "cited path absent at base revision: absent.py")
+        memory = _make_tree({".sofa/memory/design-decisions.md": "x\n",
+                             "config/skills/process/verify-done/SKILL.md": "\n".join(
+                                 f"line {i}" for i in range(1, 65))})
+        self.addCleanup(shutil.rmtree, memory, True)
+        self.assertEqual(resolve(memory, "see design-decisions.md"), "")
+        self.assertEqual(resolve(memory, "verify-done/SKILL.md:41-50"), "")
+        self.assertEqual(resolve(memory, "other/absent.md"), "cited path absent at base revision: other/absent.md")
+        self.assertEqual(resolve(memory, "add tests/sofa/test_new_guard.py"), "")
+        self.assertEqual(resolve(memory, "create .sofa/memory/new-note.md"), "")
+        self.assertEqual(resolve(memory, "see docs/adr/NNNN.md for example"), "")
+        old_layout = _make_tree({"config/process/process.mvp.yaml": "x\n"})
+        self.addCleanup(shutil.rmtree, old_layout, True)
+        self.assertEqual(resolve(old_layout, "Project Configuration/process.mvp.yaml"), "")
 
 
 class NullBytePathCase(unittest.TestCase):

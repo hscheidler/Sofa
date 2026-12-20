@@ -346,6 +346,25 @@ class DifferentialGuardProofTests(unittest.TestCase):
         self.assertEqual(proofs[0]["proof"], "weak")
         self.assertIn("not on the guard's own case", proofs[0]["detail"])
 
+    def test_weak_detail_says_check_the_guard_reaches_its_assertion(self):
+        m = self.state({"case": "tests.test_guard.GuardTests.test_always_green",
+                        "path": "tests/test_guard.py"})
+        proofs = self.w.prove_guards(self.repo, m)
+        self.assertEqual(proofs[0]["proof"], "weak")
+        self.assertIn("not on the guard's own case", proofs[0]["detail"])
+        self.assertIn("check the guard reaches its assertion", proofs[0]["detail"])
+        self.assertIn("the guard test itself may be broken", proofs[0]["detail"])
+
+    def test_green_on_revert_detail_stays_distinct_from_weak_guidance(self):
+        m = self.state({"case": "tests.test_guard.GuardTests.test_always_green",
+                        "path": "tests/test_guard.py"})
+        with mock.patch("sofa.checks.run",
+                        return_value={"passed": True, "checks": [{"name": "unit-tests"}]}):
+            proofs = self.w.prove_guards(self.repo, m)
+        self.assertEqual(proofs[0]["proof"], "fail")
+        self.assertIn("stayed green with the implementation reverted", proofs[0]["detail"])
+        self.assertNotIn("check the guard reaches its assertion", proofs[0]["detail"])
+
 
 class GuardOnlyRoutingTests(unittest.TestCase):
     def _worker(self):
@@ -371,15 +390,18 @@ class GuardOnlyRoutingTests(unittest.TestCase):
             self.assertEqual(w.advance(t), "protect-tests")
             self.assertEqual(m["impl"].get("corrections", 0), 0)
             self.assertNotIn("sofa:q-failed-work", store.calls[-1]["add"])
-            # Same failure state again: no progress -> human gate, never failed-work.
+            # Same failure state again: no progress -> referee first, never failed-work.
             t["labels"] = ["sofa:q-ready-for-implementation", "sofa:next-check-build"]
             m["next_step"] = "check-build"
-            self.assertEqual(w.advance(t), "human-gate")
-            self.assertEqual(m["next_step"], "human-gate")
-            self.assertEqual(store.calls[-1]["add"], ["sofa:waiting"])
+            self.assertEqual(w.advance(t), "referee")
+            self.assertEqual(m["next_step"], "referee")
+            self.assertIn("sofa:next-referee", store.calls[-1]["add"])
             self.assertNotIn("sofa:q-failed-work", store.calls[-1]["add"])
             self.assertNotIn("park_reason", m)
             self.assertEqual(m["impl"].get("corrections", 0), 0)
+            # The same stalled guard question repeated opens the human gate, never failed-work.
+            self.assertEqual(w.repair_guard(t, m, m["impl"]["last_correction"], nxt="protect-tests"), "human-gate")
+            self.assertEqual(m["decision"]["state"], "waiting")
 
     def test_changed_failure_state_continues_guard_repair_without_fixed_budget(self):
         w, _store = self._worker()
@@ -389,6 +411,21 @@ class GuardOnlyRoutingTests(unittest.TestCase):
         self.assertEqual(w.repair_guard(t, m, "guard B failed", nxt="protect-tests"), "protect-tests")
         self.assertNotIn("corrections", m["impl"])
         self.assertEqual(m["impl"]["corrections"] if "corrections" in m["impl"] else 0, 0)
+
+    def test_guard_state_progress_with_same_failure_message_continues_until_state_repeats(self):
+        w, _store = self._worker()
+        t = task("check-build")
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"guards": [{"criterion": "A9", "case": "tests.t.Guard.test_a9"}]}
+        self.assertEqual(w.repair_guard(t, m, "guard A9 failed", nxt="protect-tests"), "protect-tests")
+        # protect-tests changed the guard declaration state; the same failure text is progress now.
+        m["impl"]["guards"] = [{"criterion": "A9", "case": "tests.t.Guard.test_a9",
+                                "mutation": {"path": "docs/x.md", "old": "x", "new": "y"}}]
+        self.assertEqual(w.repair_guard(t, m, "guard A9 failed", nxt="protect-tests"), "protect-tests")
+        # No state change since the last repair: repeated state goes to the referee first.
+        self.assertEqual(w.repair_guard(t, m, "guard A9 failed", nxt="protect-tests"), "referee")
+        # Asking the same referee question again without progress opens the human gate.
+        self.assertEqual(w.repair_guard(t, m, "guard A9 failed", nxt="protect-tests"), "human-gate")
 
     def test_verify_done_guard_gap_routes_gate_on_repeat_not_failed_work(self):
         w = worker(FakeStore())
@@ -400,6 +437,7 @@ class GuardOnlyRoutingTests(unittest.TestCase):
         out = {"integrity": "sensors-intact", "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"}]}
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         self.assertEqual(m["impl"].get("corrections", 0), 0)
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
         self.assertNotIn("park_reason", m)
 

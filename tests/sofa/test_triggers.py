@@ -445,6 +445,31 @@ class PullIntakeEdgeTests(unittest.TestCase):
         self.assertEqual(store.issue(second).get("labels"),
                          ["sofa:q-internal-issues"])
 
+    def test_pull_item_carries_trusted_intake_metadata_when_source_is_supplied(self) -> None:
+        import hashlib
+
+        from sofa.triggers import PULL_INTAKE_BODY, pull_intake
+
+        class Recorder:
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+
+            def create(self, **fields: object) -> None:
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        store = Recorder()
+        iid = pull_intake(store, "sofa-test-project", "edge-1", 1000.0,
+                          source={"path": "internal", "revision": "a" * 40})
+        meta = store.issue(iid)["metadata"]["sofa"]
+        self.assertEqual(meta["schema_version"], 1)
+        self.assertEqual(meta["source"], {
+            "path": "internal", "revision": "a" * 40,
+            "entry_sha256": hashlib.sha256(PULL_INTAKE_BODY.encode()).hexdigest()})
+        self.assertEqual(meta["origin"], {"kind": "pull-intake", "edge": "edge-1"})
+
 
 class PullEdgeRestartTests(unittest.TestCase):
     """The pull edge sequence survives a controller restart.
@@ -1924,4 +1949,268 @@ class RefusedRecordReplyTests(unittest.TestCase):
         # Startup completes and names the corruption instead of dying on it.
         self.assertEqual(controller.trigger_requests, [])
         self.assertEqual(events, ["trigger.state_unreadable"])
+
+
+class QualityScanScheduleGuardTests(unittest.TestCase):
+    """Done criteria c3, c4 and c8 (task sofa-c20a7eb6f04a5b7d74383a79e9bef34a).
+
+    Added before the change lands: the pre-implementation guard the implement
+    step is measured against, so it is red until scheduling.triggers gains
+    the three quality-scan schedule entries.
+
+    Pinned contract:
+
+    - scheduling.triggers gains monthly-heatmap (at '01:00', processes
+      [code-quality-heatmap]), monthly-cross-cutting-scan (at '02:00',
+      processes [cross-cutting-review-scan]) and daily-quality-scan (at
+      '06:00', processes [quality-review-scan]), each kind: schedule with a
+      unique name (c3)
+    - parse_triggers over the named schedule entries yields inert False with
+      `at` set, and the names stay unique (c3)
+    - monthly cadence is carried as a note, never as an `every` key or a new
+      key: the interval units are s/m/h/d only (src/sofa/triggers.py:139),
+      so a month has no interval expression (c4)
+    - the historical inert producer declaration (kind: schedule, processes
+      [ktlo-producer, refactoring-producer, self-improvement], note: not
+      scheduled in this build) stays present and inert (c8)
+    """
+
+    def test_historical_inert_producer_declaration_is_kept(self) -> None:
+        """Done criterion c8: the inert producer entry survives unchanged.
+
+        Dedicated case so criterion c8 carries its own executed guard proof:
+        the producer declaration must still parse as the one inert, unnamed,
+        at-less schedule entry beside the three named quality-scan entries.
+        """
+        import yaml
+
+        from sofa.triggers import parse_triggers
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        schedule = [
+            entry
+            for entry in config["scheduling"]["triggers"]
+            if entry.get("kind") == "schedule"
+        ]
+        parsed, diagnostics = parse_triggers(schedule)
+        producers = [
+            trigger
+            for trigger in parsed
+            if trigger.processes
+            == ["ktlo-producer", "refactoring-producer", "self-improvement"]
+        ]
+        self.assertEqual(len(producers), 1)
+        self.assertTrue(producers[0].inert)
+        self.assertIsNone(producers[0].name)
+        self.assertIsNone(producers[0].at)
+        # The kept producer entry is the only inert declaration, so its
+        # missing `at` stays the single trigger.unconfigured diagnostic.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
+    def test_named_schedule_entries_parse_non_inert_with_unique_names(self) -> None:
+        import yaml
+
+        from sofa.triggers import parse_triggers
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        schedule = [
+            entry
+            for entry in config["scheduling"]["triggers"]
+            if entry.get("kind") == "schedule"
+        ]
+        parsed, diagnostics = parse_triggers(schedule)
+        named = [trigger for trigger in parsed if trigger.name is not None]
+        self.assertEqual(
+            sorted(trigger.name for trigger in named),
+            ["daily-quality-scan", "monthly-cross-cutting-scan", "monthly-heatmap"],
+        )
+        # Four schedule declarations: the three named scans plus the kept
+        # historical inert producer entry.
+        self.assertEqual(len(parsed), 4)
+        # Every named schedule entry fires: inert False and `at` set.
+        self.assertTrue(all(not trigger.inert for trigger in named))
+        self.assertTrue(all(trigger.at is not None for trigger in named))
+        # The three names are unique across the schedule set.
+        self.assertEqual(len({trigger.name for trigger in named}), len(named))
+        by_name = {trigger.name: trigger for trigger in named}
+        self.assertEqual(by_name["monthly-heatmap"].at, "01:00")
+        self.assertEqual(
+            by_name["monthly-heatmap"].processes, ["code-quality-heatmap"]
+        )
+        self.assertEqual(by_name["monthly-cross-cutting-scan"].at, "02:00")
+        self.assertEqual(
+            by_name["monthly-cross-cutting-scan"].processes,
+            ["cross-cutting-review-scan"],
+        )
+        self.assertEqual(by_name["daily-quality-scan"].at, "06:00")
+        self.assertEqual(
+            by_name["daily-quality-scan"].processes, ["quality-review-scan"]
+        )
+        # c8: the historical inert producer declaration is kept unchanged.
+        producers = [
+            trigger
+            for trigger in parsed
+            if trigger.processes
+            == ["ktlo-producer", "refactoring-producer", "self-improvement"]
+        ]
+        self.assertEqual(len(producers), 1)
+        self.assertTrue(producers[0].inert)
+        self.assertIsNone(producers[0].name)
+        self.assertIsNone(producers[0].at)
+        # Its single inert entry is the only diagnostic the set emits.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
+    def test_monthly_cadence_is_a_note_not_an_interval_key(self) -> None:
+        import yaml
+
+        from sofa.triggers import _INTERVAL_UNITS
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        triggers = config["scheduling"]["triggers"]
+        schedule = [entry for entry in triggers if entry.get("kind") == "schedule"]
+        new_names = {
+            entry.get("name")
+            for entry in schedule
+            if entry.get("name")
+            in ("monthly-heatmap", "monthly-cross-cutting-scan", "daily-quality-scan")
+        }
+        self.assertEqual(
+            new_names,
+            {"monthly-heatmap", "monthly-cross-cutting-scan", "daily-quality-scan"},
+        )
+        for entry in schedule:
+            if entry.get("name") in new_names:
+                # The interval vocabulary has no month unit (s/m/h/d only,
+                # src/sofa/triggers.py:139), so the monthly cadence is a note
+                # beside `at`, never an `every` key and never a new key.
+                self.assertNotIn("every", entry)
+                self.assertIn("note", entry)
+                self.assertLessEqual(
+                    set(entry), {"kind", "at", "name", "processes", "note"}
+                )
+        # The interval unit map itself stays s/m/h/d.
+        self.assertEqual(set(_INTERVAL_UNITS), {"s", "m", "h", "d"})
+        self.assertEqual(_INTERVAL_UNITS["d"], 86400)
+        # The monthly interval trigger is untouched by the extension.
+        intervals = [entry for entry in triggers if entry.get("kind") == "interval"]
+        self.assertEqual(
+            [(entry.get("name"), entry.get("every")) for entry in intervals],
+            [("improvement-review", "30d")],
+        )
+
+
+class QualityScheduleParserGuardTests(unittest.TestCase):
+    """Guard proof for c3, c4 and c8 through src/sofa/triggers.py itself.
+
+    The declarations live in the profile, but c3 and c4 bind to the parser, and
+    a case that only reads config/process/process.sofa.yaml stays green when
+    src/sofa/triggers.py is reverted: the base parser already accepts `at`.
+    Every case here calls named_schedules, so reverting the parser makes the
+    guard red instead of silently passing.
+    """
+
+    def _schedule_entries(self) -> list[dict]:
+        import yaml
+
+        with CONFIG_PATH.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        return [
+            entry
+            for entry in config["scheduling"]["triggers"]
+            if entry.get("kind") == "schedule"
+        ]
+
+    def test_named_schedules_are_the_three_quality_scans(self) -> None:
+        """c3: three named, at-carrying, non-inert schedule entries."""
+        from sofa.triggers import named_schedules
+
+        named, diagnostics = named_schedules(self._schedule_entries())
+        self.assertEqual(
+            [(t.name, t.at, t.processes) for t in named],
+            [
+                ("monthly-heatmap", "01:00", ["code-quality-heatmap"]),
+                (
+                    "monthly-cross-cutting-scan",
+                    "02:00",
+                    ["cross-cutting-review-scan"],
+                ),
+                ("daily-quality-scan", "06:00", ["quality-review-scan"]),
+            ],
+        )
+        self.assertTrue(all(not trigger.inert for trigger in named))
+        self.assertTrue(all(trigger.at is not None for trigger in named))
+        self.assertEqual(len({trigger.name for trigger in named}), len(named))
+        # c8: the kept producer declaration is the one inert schedule entry.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
+    def test_duplicate_schedule_name_is_refused(self) -> None:
+        """c3 names-unique: one window per name, or the duplicate is refused."""
+        from sofa.triggers import named_schedules
+
+        with self.assertRaises(TriggerConfigError):
+            named_schedules(
+                [
+                    {"kind": "schedule", "at": "01:00", "name": "same"},
+                    {"kind": "schedule", "at": "02:00", "name": "same"},
+                ]
+            )
+
+    def test_inert_producer_entry_is_kept_and_nameless(self) -> None:
+        """c8: the historical producer declaration survives, still inert."""
+        from sofa.triggers import named_schedules, parse_triggers
+
+        entries = self._schedule_entries()
+        named, diagnostics = named_schedules(entries)
+        producers_processes = [
+            "ktlo-producer",
+            "refactoring-producer",
+            "self-improvement",
+        ]
+        self.assertNotIn(producers_processes, [t.processes for t in named])
+        parsed, _diagnostics = parse_triggers(entries)
+        producers = [t for t in parsed if t.processes == producers_processes]
+        self.assertEqual(len(producers), 1)
+        self.assertTrue(producers[0].inert)
+        self.assertIsNone(producers[0].name)
+        self.assertIsNone(producers[0].at)
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
+
+    def test_non_schedule_kinds_are_not_returned_as_named_schedules(self) -> None:
+        """c3: the kind filter of named_schedules is executed, not assumed.
+
+        A future caller hands the whole profile trigger list to
+        ``named_schedules``; the ``trigger.kind != "schedule"`` skip is what
+        keeps the named interval and event entries out of the result. Without
+        this case a regression that returned every named entry would keep the
+        suite green, because every other guard feeds schedule-only lists.
+        """
+        from sofa.triggers import named_schedules
+
+        entries = self._schedule_entries() + [
+            {
+                "kind": "interval",
+                "every": "30d",
+                "name": "improvement-review",
+                "processes": ["improvement-review"],
+            },
+            {
+                "kind": "event",
+                "name": "cve-match",
+                "processes": ["ktlo-producer"],
+            },
+        ]
+        named, diagnostics = named_schedules(entries)
+        # Only the schedule entries survive, and their names stay the three scans.
+        self.assertTrue(all(trigger.kind == "schedule" for trigger in named))
+        self.assertEqual(
+            [trigger.name for trigger in named],
+            ["monthly-heatmap", "monthly-cross-cutting-scan", "daily-quality-scan"],
+        )
+        self.assertNotIn("improvement-review", [t.name for t in named])
+        self.assertNotIn("cve-match", [t.name for t in named])
+        # The mixed list adds no inert entry: the producer stays the only one.
+        self.assertEqual(diagnostics, [TRIGGER_UNCONFIGURED])
 
