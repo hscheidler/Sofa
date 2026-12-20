@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-706c976fc432e6beebdcf47deaf5bfed",
-  "rev": 47,
+  "rev": 72,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c3a6ae83ff945e28ecc5da3c",
-    "expires": 1797731453.9769914
+    "token": "f1675f6d9898e7b0de064612",
+    "expires": 1797734256.3498006
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-706c976fc432e6beebdcf47deaf5bfed",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.check-build:14",
-    "sofa:deferred:implement.implement:1",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:2",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-20T00:51:37Z",
+  "updated": "2026-12-20T01:38:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,7 +65,7 @@
         "tests/sofa/test_memory_graph.py `notes()`",
         "tests/sofa/test_memory_note_copyright_guard.py"
       ],
-      "next_step": "implement",
+      "next_step": "human-gate",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
@@ -2665,12 +2664,12 @@
           "criteria": [
             {
               "id": "C6",
-              "evidence": "Blocked, not satisfied. tests/sofa/test_memory_note_copyright_guard.py fixes HEADER = \"<!-- Copyright (C) 2026 Hannes Scheidale; SPDX-License-Identifier: Apache-2.0 -->\" while task title/description says \"Hannes Scheidler\"; the 44 .sofa/memory/*.md files and their contents are not supplied, so no exact old substring can be matched and no header inserted."
+              "state": "unmet-at-head",
+              "evidence": "guard at tests/sofa/test_memory_note_copyright_guard.py MemoryNoteCopyrightGuard.test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter fails on b'\\r' (architecture.md) and on 'exactly once, found 0' (build-and-check-commands.md) per previous_attempt_failed; no executable edit form in this step to clear it"
             }
           ]
         },
-        "corrections": 2,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter (tests.sofa.test_memory_note_copyright_guard.MemoryNoteCopyrightGuard.test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter) (note='architecture.md') | AssertionError: b'\\r' unexpectedly found in b\"---\\r\\nschema: 1\\r\\nkey: architecture\\r\\ncreated: '2026-12-12T07:38:34Z'\\r\\nexpires: nul",
+        "corrections": 3,
         "scope_expansions": [
           {
             "path": "tests/sofa/test_memory_note_copyright_guard.py",
@@ -2680,11 +2679,54 @@
             "at": "2026-12-20T00:48:47Z"
           }
         ],
-        "implement_head": "1b449349b68269dafce2eed1331687af091cb8a3"
+        "implement_head": "1b449349b68269dafce2eed1331687af091cb8a3",
+        "referee_rounds": 2,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Two file-state causes, both inside existing touchpoints .sofa/memory/*.md:\n- 14 notes carry CRLF; guard assertNotIn b'\\r' fails (architecture.md, budget-model.md, component-*.md, inventory.md, labels-and-cursors.md, schema-diwan.md, schema-ottoman.md). .gitattributes marks .sofa/** -text, so committed CRLF stays CRLF in the worktree; task criteria say keep LF.\n- 8 notes LF but headerless, 'exactly once, found 0' (build-and-check-commands.md, conventions.md, design-decisions.md, documentation.md, process.md, project.md, scope.md, triggers.md).\nGuard logic itself correct: count assertion 22==22 passed, exactly-once and after-closing-delimiter assertions match criteria. Both causes fixable without any new path; prior attempts fixed only the guard literals, never the notes' line endings or the 8 missing headers.",
+            "instruction": "Rewrite every .sofa/memory/*.md note with LF line endings only (strip every \\r byte) and place the exact line <!-- Copyright (C) 2026 Hannes Scheidler; SPDX-License-Identifier: Apache-2.0 --> immediately after the closing frontmatter --- in every note still missing it (at least build-and-check-commands.md, conventions.md, design-decisions.md, documentation.md, process.md, project.md, scope.md, triggers.md), keeping lines[0] as --- and never editing the guard test.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter (tests.sofa.test_memory_note_copyright_guard.MemoryNoteCopyrightGuard.test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter) (note='architecture.md') | AssertionError: b'\\r' unexpectedly found in b\"---\\r\\nschema: 1\\r\\nkey: architecture\\r\\ncreated: '2026-12-12T07:38:34Z'\\r\\nexpires: nul",
+            "at": "2026-12-20T01:21:24Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Retry-1 instruction never reached the note bytes: all 22 failures identical to round 1. 14 notes still CRLF (assertNotIn b'\\r'): architecture.md, budget-model.md, component-config.md, component-controller.md, component-delivery.md, component-gateway.md, component-ledger.md, component-planner.md, component-runner.md, component-store.md, inventory.md, labels-and-cursors.md, schema-diwan.md, schema-ottoman.md. 8 notes still headerless, 'exactly once, found 0': build-and-check-commands.md, conventions.md, design-decisions.md, documentation.md, process.md, project.md, scope.md, triggers.md. Guard test no longer the cause: scope_expansions at head 1b44934 fixed EXPECTED_NOTES=22 and HEADER spelling 'Hannes Scheidler'; count assertion 22==22 passes. Both causes are bytes-level state inside declared touchpoint .sofa/memory/*.md; mechanical fix, no new path needed, previous loop failed to act on the real cause.",
+            "instruction": "Rewrite all 22 .sofa/memory/*.md in one scripted pass \u2014 read bytes, remove every b'\\r', insert the exact line '<!-- Copyright (C) 2026 Hannes Scheidler; SPDX-License-Identifier: Apache-2.0 -->' immediately after the closing '---' frontmatter line where absent \u2014 then run 'PYTHONPATH=src python -m unittest tests.sofa.test_memory_note_copyright_guard' and keep correcting notes until exit 0 before ending the step.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter (tests.sofa.test_memory_note_copyright_guard.MemoryNoteCopyrightGuard.test_every_memory_note_carries_the_copyright_after_the_closing_frontmatter) (note='architecture.md') | AssertionError: b'\\r' unexpectedly found in b\"---\\r\\nschema: 1\\r\\nkey: architecture\\r\\ncreated: '2026-12-12T07:38:34Z'\\r\\nexpires: nul",
+            "at": "2026-12-20T01:30:13Z"
+          }
+        ],
+        "noop": [
+          {
+            "id": "C6",
+            "path": "tests/sofa/test_memory_note_copyright_guard.py",
+            "excerpt": "HEADER = \"<!-- Copyright (C) 2026 Hannes Scheidler; SPDX-License-Identifier: Apache-2.0 -->\"",
+            "line_hint": "26",
+            "note": "guard-side literals already correct at head; the note-side bytes are what remains"
+          }
+        ],
+        "last_correction": "the edit(s) .sofa/memory/architecture.md are outside the task's permitted files (.sofa/memory/*.md, tests/sofa/test_memory_graph.py `notes()`, tests/sofa/test_memory_note_copyright_guard.py); implement only the linked criteria there, or add a new test file"
+      },
+      "decision": {
+        "id": "sofa-4vgr5c4u3pycgtd3",
+        "run": "sofa-706c976fc432e6beebdcf47deaf5bfed",
+        "owner": "vscode",
+        "question": "Correction limit 2 reached and the referee retry limit is exhausted for sofa-706c976fc432e6beebdcf47deaf5bfed. Resume cursor: implement. Last failure: Correction limit 2 reached: the edit(s) .sofa/memory/architecture.md are outside the task's permitted files (.sofa/memory/*.md, tests/sofa/test_memory_graph.py `notes()`, tests/sofa/test_memory_note_copyright_guard.py); implement only the linked criteria there, or add a new test file. Approve with operator direction to resume this step, or deny to park the task.",
+        "deadline": "2026-12-27T01:38:41+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "implement"
       }
     }
   },
   "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; exit 0 on all three. -> exit 0: full unfiltered suite passes, zero failures, no new ruff or mypy diagnostic",
-  "master_sha256": "70f10e3f77c06f511cd74c0dd65fcc81d9094e72777fb374c7047285540b9d67",
-  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 11; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 12; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 13; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 14; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged"
+  "master_sha256": "2bc3c152c19dc2c27c8beafe1cc1d519a22879736d977e5f35754656aff23bee",
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 11; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 12; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 13; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 14; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 2; no retry charged"
 }

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-79e73406ae479c266242c2db2dc3e472",
-  "rev": 31,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 49,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0aecfd3a104bc45f811439a1",
-    "expires": 1797731522.9995637
+    "token": "b6f27dcd725be9c61989522a",
+    "expires": 1797732784.6610675
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-79e73406ae479c266242c2db2dc3e472",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:2",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-20T00:52:02Z",
+  "updated": "2026-12-20T01:14:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +73,7 @@
         "src/install/install.py",
         "src/sofa/citations.py `__doc__` / `resolve.__doc__`"
       ],
-      "next_step": "implement",
+      "next_step": "human-gate",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
@@ -2623,36 +2623,34 @@
           }
         ],
         "implement_head": "0c443b2febe60ca41509d23d24101547be7efc35",
-        "corrections": 2,
+        "corrections": 3,
         "acknowledgement": {
           "criteria": [
             {
               "id": "C4",
-              "state": "not-satisfied",
-              "evidence": "src/install/install.py:1-3 shows header present; no other tracked module body supplied in this step's inputs, so placement cannot be verified or produced"
+              "evidence": "No edit made, so tests/sofa/test_citation_resolution.py `DocstringStrictCase` needles (\"``strict=True`` turns the skips\", \"``strict=True``\", resolve docstring text) and the README visitor headings in README.md `## What this project does` / `## Why it is useful` / `## Getting started` / `## Contributing` / `## Support` stay byte-identical to head; src/sofa/citations.py body was not supplied so it could not be touched."
             },
             {
               "id": "C6",
-              "state": "not-satisfied",
-              "evidence": "tests/sofa/test_copyright_header_guard.py `CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie` stays red: ~59 modules lack the two lines"
+              "evidence": "Head still red on the two new sensors: tests/sofa/test_copyright_header_guard.py `CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie` and `...test_header_removal_reproduces_the_base_module_ast`; only src/install/install.py carries `# Copyright (C) 2026 Hannes Scheidler` / `# SPDX-License-Identifier: Apache-2.0` above its docstring. pyproject.toml pins untouched: `select = [\"E4\", \"E9\", \"F\"]`, `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]`."
             }
           ]
         },
         "noop": [
           {
             "id": "C4",
-            "path": "tests/sofa/test_readme_visitor_guards.py",
-            "excerpt": "r'^#{1,3} (What this project does|Why|Getting started|Contributing|Support)'",
-            "note": "visitor guard intact; README.md still opens '## What this project does' / '## Why it is useful' / '## Getting started' / '## Contributing' / '## Support'"
+            "path": "README.md",
+            "excerpt": "## What this project does",
+            "note": "Head already carries the five visitor headings (README.md `## What this project does` ... `## Support`); tests/sofa/test_readme_visitor_guards.py `ReadmeVisitorGuards` and tests/sofa/test_citation_resolution.py `DocstringStrictCase` were green in the round-2 check log (2295 pass, only the two copyright-header cases red)."
           },
           {
             "id": "C6",
             "path": "pyproject.toml",
             "excerpt": "select = [\"E4\", \"E9\", \"F\"]",
-            "note": "pin intact; files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"] intact; three check legs unchanged by this step"
+            "note": "Gate pins intact at head; the suite leg is NOT green here: tests/sofa/test_copyright_header_guard.py `CopyrightHeaderGuard` reports the missing-header list for src/sofa, src/ottoman, src/diwan. The fix cannot be expressed in this step."
           }
         ],
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -2663,6 +2661,16 @@
             "allowed_paths": [],
             "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_tracked_module_starts_with_the_header_after_any_cookie (tests.sofa.test_copyright_header_guard.CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie) | AssertionError: Lists differ: ['src/sofa/__init__.py', 'src/sofa/activit[1412 chars].py'] != [] | FAIL: test_header_removal_reproduces_the_base_module_ast (tests.sofa.test_copyright_head",
             "at": "2026-12-20T00:47:53Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Two rounds, identical failure. Diff base 2a2ff53..head 0c443b2: only src/install/install.py headered, plus new tests/sofa/test_copyright_header_guard.py. Check log: 2295 pass, 2 fail, both CopyrightHeaderGuard cases. Misplaced list: src/sofa/__init__.py plus ~58 more paths (~1412 chars). Headers absent, not wrong-placed \u2014 both guard cases fail on same missing-header list. No permission gap: touchpoints cover src/sofa/*.py (53), src/ottoman/*.py (5), src/diwan/*.py (1), src/install/install.py. Root cause: implement attempts skip bulk edit, touch one literal file only; round-1 retry restated the goal without procedure, so next attempt repeated same shortfall.",
+            "instruction": "Edit every module enumerated by tracked_modules() in tests/sofa/test_copyright_header_guard.py that still lacks the header \u2014 start with src/sofa/__init__.py, then all remaining files under src/sofa, src/ottoman and src/diwan (~59 total) \u2014 inserting the two lines `# Copyright (C) 2026 Hannes Scheidler` and `# SPDX-License-Identifier: Apache-2.0` immediately after any coding-cookie line (else at line 1) and before the module docstring, completing all of them in this one attempt before running any check.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_tracked_module_starts_with_the_header_after_any_cookie (tests.sofa.test_copyright_header_guard.CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie) | AssertionError: Lists differ: ['src/sofa/__init__.py', 'src/sofa/activit[1412 chars].py'] != [] | FAIL: test_header_removal_reproduces_the_base_module_ast (tests.sofa.test_copyright_head",
+            "at": "2026-12-20T00:59:01Z"
           }
         ],
         "last_correction": "check-build failed: unit-tests: FAIL: test_every_tracked_module_starts_with_the_header_after_any_cookie (tests.sofa.test_copyright_header_guard.CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie) | AssertionError: Lists differ: ['src/sofa/__init__.py', 'src/sofa/activit[1412 chars].py'] != [] | FAIL: test_header_removal_reproduces_the_base_module_ast (tests.sofa.test_copyright_head"
@@ -2672,9 +2680,20 @@
           "protect-tests"
         ],
         "last": "protect-tests"
+      },
+      "decision": {
+        "id": "sofa-ms6qvc32a5jahzxp",
+        "run": "sofa-79e73406ae479c266242c2db2dc3e472",
+        "owner": "vscode",
+        "question": "Correction limit 2 reached and the referee retry limit is exhausted for sofa-79e73406ae479c266242c2db2dc3e472. Resume cursor: implement. Last failure: Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_tracked_module_starts_with_the_header_after_any_cookie (tests.sofa.test_copyright_header_guard.CopyrightHeaderGuard.test_every_tracked_module_starts_with_the_header_after_any_cookie) | AssertionError: Lists differ: ['src/sofa/__init__.py', 'src/sofa/activit[1412 chars].py'] != [] | FAIL: test_header_removal_reproduces_the_base_module_ast (tests.sofa.test_copyright_head. Approve with operator direction to resume this step, or deny to park the task.",
+        "deadline": "2026-12-27T01:14:03+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "implement"
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards tests.sofa.test_citation_resolution; exit 0. -> exit 0: README visitor topics still lead; module docstring content unchanged\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; exit 0 on all three. -> exit 0: full unfiltered suite passes, zero failures, no new ruff or mypy diagnostic",
-  "master_sha256": "fcfc7b28dc3431027f6035c41b0fe1a93bfe02c524a4694426e0660d020af69b"
+  "master_sha256": "f6d6c563549c0a2e50a0655afd9df06b3a45a910eadabe8836626acadc64bc36",
+  "notes": "Planning paused: Refused: Your last reply was rejected: noop names an unknown done criterion: C4b. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C6. Return the whole answer again.; deferred 2; no retry charged"
 }
