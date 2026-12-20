@@ -873,11 +873,17 @@ class Worker:
             self.ledger.published(run)
 
     # --- git and checks ------------------------------------------------------------------
+    @staticmethod
+    def _forbid_force_push(args):
+        """Refuse every destructive or broad push shape, not only literal force flags."""
+        forbid_destructive_git(args)
+
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
         # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
         # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
+        Worker._forbid_force_push(args)
         try:
             p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                                 "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
