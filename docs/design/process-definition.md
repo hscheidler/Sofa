@@ -665,8 +665,8 @@ The quality processes are implemented in
 [quality.py](../../src/sofa/quality.py) as scheduled compute workers. On the first UTC day of each month:
 - `monthly-heatmap` queues `compute-heatmap`, which discovers/loads the project's components, runs the
   existing smell-mapping skills over bounded component slices, writes a project-relative component heatmap
-  snapshot and a human-readable report under `.sofa/quality/`, and closes successfully without filing work
-  issues.
+  snapshot and human-readable Markdown/HTML reports under `.sofa/quality/` (committed with the live store),
+  and closes successfully without filing work issues.
 - `monthly-cross-cutting-scan` queues `cross-cutting-review-scan` right after it. It runs the project-wide
   review perspectives (`review-architecture`, build/release, journeys, privacy, protocol and
   production-operation perspectives) and files the most impactful refactoring improvements as
@@ -680,7 +680,13 @@ The quality processes are implemented in
 Complete review evidence is stored in the issue metadata as `intake_evidence` (and the full review record
 under `quality_review`), so refactoring intake can fast-track from evidence the review already produced.
 The snapshot is exposed as the `statistics` input of `rank-quality-areas`. On-demand runs use
-`sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. The three
+`sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. Each scan
+also writes a self-contained presentation, `.sofa/quality/report.html`, with the current heatmap, score
+and family-density changes since the previous snapshot, growth/decline summaries, trends and component
+drill-downs. The same presentation can be printed with `sofa quality report --format=html` or regenerated
+from the saved JSON with `PYTHONPATH=src python -m sofa.quality_html .sofa/quality/latest.json -o
+heatmap.html`; the script can also take a project root or quality directory and selects the previous
+snapshot automatically. The three
 processes are selected by the default workflow materialized by `sofa init`; Chufu MVP excludes them. The
 declared `rank-quality-areas`, `select-review-skill`, `review-quality-area`,
 `monthly-cross-cutting-review` and `file-quality-issue` model steps stay as process contracts while the

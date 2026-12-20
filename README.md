@@ -37,7 +37,13 @@ deterministic ones - claims, worktrees, checks, gates, budgets and the ledger.
 The [requirements](docs/design/requirements.md) state what the factory must do,
 and the [process definition](docs/design/process-definition.md) gives the
 concrete form: the queues, the step registry, the graphs, the gates and the
-budgets. 
+budgets.
+
+Sofa also measures its own code quality. The scheduled quality scan writes the
+[current quality heatmap report](.sofa/quality/report.html), showing per-component
+scores, smell families and changes since the previous scan; the report is
+committed with the live store. Regenerate it on demand with
+`sofa quality report --format=html`. 
 
 ## Why it is useful
 
