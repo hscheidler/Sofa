@@ -1,17 +1,17 @@
 # Quality review first run — grouped daily perspectives for `runner`
 
-Status as of **2026-12-20 04:32 UTC**: **in progress**, 8 of 14 perspectives completed.
+**Status: completed** at **2026-12-20T04:41:00Z**.
 
 Run item: `sofa-03257ef9ed15e05e380a34a8069614c4` (`quality-review-scan.rank-quality-areas`,
-started `2026-12-20T04:15:06Z`, timeout `9600s`).
+started `2026-12-20T04:15:06Z`, completed `2026-12-20T04:41:00Z`, timeout `9600s`).
 Heatmap snapshot: revision `f80fa52cec3b…`, generated `2026-12-20T02:57:34Z`.
 Component: `runner` (lowest composite score `0.0`, rank 13).
 
-This is the first execution of the grouped schedule: one daily run reviews all 14
+This was the first execution of the grouped schedule: one daily run reviews all 14
 component/class/function/file perspectives for the next lowest-quality component instead of one
 perspective per day.
 
-## Perspective results so far
+## Perspective results
 
 Times are UTC from `.sofa/quality/review-state.json`; duration is from the previous completion
 (first duration measured from the run start at `04:15:06`).
@@ -26,62 +26,70 @@ Times are UTC from `.sofa/quality/review-state.json`; duration is from the previ
 | `review-api-consumer-fit` | component | 04:25:55 | 97s | 2 | 3 | 0 |
 | `review-documentation` | component | 04:28:33 | 158s | 1 | 7 | 0 |
 | `review-test-evidence` | component | 04:30:01 | 88s | 0 | 5 | 0 |
+| `review-readability` | file | 04:32:18 | 137s | 0 | 7 | 0 |
+| `review-error-handling` | function | 04:34:38 | 140s | 0 | 7 | 0 |
+| `review-performance` | function | 04:36:11 | 93s | 0 | 5 | 0 |
+| `review-security-input-handling` | function | 04:37:41 | 90s | 0 | 5 | 0 |
+| `review-security-access-control` | component | 04:39:26 | 105s | 0 | 6 | 0 |
+| `review-security-memory-concurrency` | class | 04:41:00 | 94s | 0 | 6 | 0 |
 
-Still pending at this snapshot:
+Totals: **14/14 perspectives completed**, **21 filed events**, **67 reuse events**, **88 total
+finding references**, **21 unique issues**, **0 leads**. Wall time from run start to final
+completion: **25m54s** (mean 111s per perspective; max 159s), well inside the configured
+`9600s` chore timeout.
 
-- `review-readability` (file)
-- `review-error-handling` (function)
-- `review-performance` (function)
-- `review-security-input-handling` (function)
-- `review-security-access-control` (component)
-- `review-security-memory-concurrency` (class)
+## How well grouping worked
 
-## Grouping and deduplication results (8/14 perspectives)
+- **All perspectives completed in one run.** The grouped schedule finished all 14 perspectives for
+  `runner` in one chore, carrying the same component heatmap snapshot and cumulative review state
+  across the run. There were no timeouts, schema failures or dropped perspectives.
+- **Strong deduplication.** 88 finding references were reduced to 21 unique issues (~76%
+  reduction). Later perspectives repeatedly reused earlier issues, e.g.:
+  - `sofa-325q3k45dnc37cr4` (decompose `dispatch`) was referenced by 9 perspectives.
+  - `sofa-6zviskxtkalxb4cq` (stale module docstring) was referenced by 8 perspectives.
+  - `sofa-643zwqnffbde64hj` (raw SQL in `_prior_model_session`) was referenced by 5 perspectives.
+  - `sofa-6vzkkzpovmtpamzd` (`publish` non-atomic check-then-act) was referenced by 4 perspectives.
+- **Intake dedupe also caught semantic duplicates.** Of the 21 quality-review issues, 4 were later
+  closed as duplicates by the normal intake dedupe step (`sofa-of3lo5…` and `sofa-3xpdvjf…`
+  duplicate of `sofa-z2srvacy…`, `sofa-nm7cz44…` duplicate of `sofa-usvkxqkbf…`, and
+  `sofa-glwtyy…` duplicate of `sofa-yvns7sap…`), confirming that grouping + intake handling
+  resolves overlapping findings even when the raw titles differ.
+- **Repeated reuse within one perspective is noisy.** Some perspectives reused the same issue ID
+  many times inside one response (e.g. `review-documentation` and `review-test-evidence` reused
+  `sofa-6zviskxtkalxb4cq` repeatedly; `review-api-contract` reused two issues twice each). The
+  location-first matcher in `_find_existing_quality_issue` is collapsing multiple distinct findings
+  at the same location into one issue and appending repeated occurrences. Narrowing dedupe identity
+  or deduplicating reused IDs per perspective would make the notes and counts cleaner.
+- **Some duplicates were still filed before intake dedupe.** The duplicate pairs above are examples:
+  two step-taxonomy items, two planning-shim items, two symlink-test items and two delivery-flag
+  validator items. During the run the controller moved some issues to `in_progress`, while
+  `_find_existing_quality_issue` considered only `open` issues; that race can let a later
+  perspective file a duplicate when an earlier issue has already been claimed. This wake changed
+  quality dedupe to consider both `open` and `in_progress` quality issues.
+- **Controller ingestion started while the review was still running.** New quality issues entered
+  intake immediately in parallel with the remaining perspectives; the grouped run still completed
+  cleanly, and the intake dedupe step handled four overlaps. If filing bursts become a problem,
+  collecting all perspective results for a component before filing would make dedupe fully
+  deterministic in-memory.
 
-- 8 perspectives produced **52 finding references**: 21 filed events and 31 reuse events.
-- Those 52 references resolved to **21 unique quality-review issues** — a 60% reduction through
-  grouping and cross-perspective reuse.
-- Reuse across perspectives is working: for example the dispatch-orchestration issue
-  `sofa-325q3k45dnc37cr4` was filed by `review-component-design` and reused by
-  `review-api-consumer-fit`, `review-state-resources`, `review-api-contract` and
-  `review-documentation`; the raw-SQL issue `sofa-643zwqnffbde64hj` and state-resources issues
-  were similarly reused by later perspectives.
-- All completed perspectives finished in 74–159 seconds (mean ≈ 112s). At that pace the full
-  14-perspective batch should finish in roughly 25–28 minutes, well within the configured
-  `9600s` chore timeout.
-- No perspective has reported `leads > 0`, and no timeout/error is visible in the review state so
-  far.
+## Root causes found and fixed this wake
 
-## Observations and follow-ups
+- **Referee criteria amendments were rejected by the runner's generic criteria validator.** The
+  validator assumed every `criteria` array was an acknowledgement/verdict (`id/evidence` or
+  `id/verdict/evidence`) and rejected the referee's replacement criterion definitions
+  (`id/kind/check/expected/artifact`). Referee steps `sofa-428e…` and `sofa-a84e…` looped on
+  `invalid amended criteria: invalid criterion: C3-inventory-parity` / `C1`. The runner now validates
+  the definition shape for `referee` responses, and the referee prompt states the required
+  criterion-fields shape.
+- **Corrections amended commits after they had already been published.** Six held tasks had local
+  heads diverged from their PR branch heads because a post-review correction rewrote the published
+  implement commit; the plain fast-forward push was then rejected as non-fast-forward. The implement
+  step now amends only an unpublished implement commit, and makes a fast-forward child commit once
+  a PR head is recorded.
 
-1. **Duplicate/overlapping issues still slip through.** `review-behavior` filed
-   `sofa-of3lo5omvmayn434` (step taxonomy re-encoded in six places) while
-   `review-component-design` filed `sofa-z2srvacy4ffd4lol` (centralize step taxonomy); both
-   describe the same refactoring. Similarly `sofa-nm7cz44luympytlc` and
-   `sofa-usvkxqkbfj6en7ny` overlap on `_tree_checked_output`/`checked_output` signature sniffing,
-   and `sofa-glwtyy4efk2rfg7h` vs `sofa-yvns7sapbpjzy435` both target the same symlinked-source
-   worktree test. Tightening cross-perspective identity beyond exact location/title similarity
-   would reduce these duplicates.
-2. **Same-perspective reuse repeats the same issue ID.** `review-documentation` reused
-   `sofa-6zviskxtkalxb4cq` five times and `review-test-evidence` four times in one response;
-   `review-api-contract` reused `sofa-nwoa4l7ib5d2xyew` and `sofa-643zwqnffbde64hj` twice each.
-   Location-only matching (`_find_existing_quality_issue`) collapses distinct findings on the
-   same location into one issue and can append repeated occurrences. Per-perspective
-   deduplication of reused IDs (or richer finding identity) would keep the issue notes cleaner.
-3. **Deduplication can miss issues that left `open` during the run.** The controller is already
-   processing filed quality issues while the daily review continues; `_find_existing_quality_issue`
-   considers only `open` issues, so an issue claimed into `in_progress` can be missed and a
-   duplicate filed by a later perspective (likely explanation for the symlink-test duplicate).
-   Dedupe should consider in-progress quality-review issues too, or filing should wait until the
-   component's 14 perspectives finish.
-4. **Grouping itself is working.** All completed perspectives ran in one chore against the same
-   component context and shared store, making cross-perspective reuse observable and reducing
-   repeated full-component context assembly. The remaining risk to watch is the 6 pending
-   perspectives and whether any later perspective exposes a timeout or schema failure.
+## Recommendation
 
-## Status to update on later wakes
-
-The Sofa overnight watch keeps this file current from
-`.sofa/quality/review-state.json` and the `metadata.sofa.quality_review` issue records until the
-`runner` batch completes, then records the final per-perspective totals and whether the grouped
-schedule should be kept or adjusted.
+Keep the grouped daily schedule. It produces one coherent issue set per component, completes in
+under half an hour, and makes cross-perspective reuse and intake deduplication work. Follow up on
+the two residual quality-dedupe issues above if next runs show repeated same-perspective reuse or
+duplicate filings after concurrent intake claims.

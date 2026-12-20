@@ -336,6 +336,20 @@ class ReviewHookupTests(unittest.TestCase):
             self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
             self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
 
+    def test_quality_issue_dedupe_includes_in_progress_intake_issues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000, model_call=review_model())
+            store = ReviewStore()
+            quality.run_daily_review(
+                repo, now=1_700_000_100,
+                model_call=review_model(issue=sample_review_issue(location="src/alpha/a.py:dispatch")),
+                store=store)
+            self.assertEqual(len(store.items), 1)
+            store.items[0]["status"] = "in_progress"
+            self.assertEqual(quality._find_existing_quality_issue(
+                store, "same", "same", "src/alpha/a.py:dispatch")["id"], store.items[0]["id"])
+
     def test_daily_review_runs_all_perspectives_for_one_component_per_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)

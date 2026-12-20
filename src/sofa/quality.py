@@ -1933,14 +1933,16 @@ def _find_existing_quality_issue(store, title, description, location):
     if found:
         return found
     try:
-        rows = store.list(status="open")
+        rows = []
+        for status in ("open", "in_progress"):
+            rows.extend(store.list(status=status))
     except Exception:
         try:
             rows = store.list()
         except Exception:
             rows = []
     for row in rows or []:
-        if row.get("status", "open") != "open":
+        if row.get("status", "open") not in ("open", "in_progress"):
             continue
         labels = set(row.get("labels") or [])
         if not ({"sofa:q-internal-issues", "sofa:q-refactoring"} & labels):
