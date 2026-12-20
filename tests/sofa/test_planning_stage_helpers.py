@@ -202,6 +202,23 @@ class ExtractionContractGuards(unittest.TestCase):
         self.assertIn('nxt.startswith("closed")', segment)
         self.assertIn("_project_dispatch(", segment)
 
+    def test_the_research_carry_explanation_survives_the_project_rebuild(self):
+        # Rework finding b616ad39: the project() rebuild kept the m.pop("research_carry", None) but dropped
+        # the one-line explanation of why a settled step spends an earlier attempt's carried evidence.
+        # Wrong change: a later rewrite deletes or strands that explanation away from the pop it justifies,
+        # so a maintainer reads the pop with no reason and may treat carried evidence as still live.
+        segment = _segment("project")
+        lines = segment.splitlines()
+        at = next((i for i, line in enumerate(lines)
+                   if "carried inspection evidence is spent" in line), None)
+        self.assertIsNotNone(
+            at,
+            "project() no longer explains why a settled step spends research_carry: wrong change - the "
+            "pop kept its mechanics and lost its reason")
+        self.assertIn(
+            'm.pop("research_carry", None)', lines[at + 1],
+            "the research_carry explanation is stranded away from the pop it justifies")
+
     def test_the_classify_helper_return_arity_matches_the_caller_unpack(self):
         # C7: a different arity between _project_classify's return and
         # project()'s unpack is the signature drift the pinned mypy command

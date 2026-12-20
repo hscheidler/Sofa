@@ -1405,6 +1405,7 @@ def project(store, iid, run, actor, trace, pin, out):
             question, resume, reason, park, q, nxt = _project_classify(
                 m, out, q, nxt, step, store, item, run, pin, policy)
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
+            # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
             # A close-variant cursor from the step's own route carries no reason: spell the close reason out and
             # normalize the cursor before the labels are chosen. Guarded on question/park/reason so a gate or a
