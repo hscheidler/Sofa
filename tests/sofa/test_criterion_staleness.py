@@ -334,6 +334,42 @@ class ContextCase(unittest.TestCase):
             self.assertIn(key, block)
         self.assertEqual(block["notes"], [])
 
+    def test_count_only_drift_reaches_the_context_pass(self):
+        """Review finding ctx-staleness-wiring-underpinned: the criterion literal matches head, so the
+        runner's own check counts are the only note source; dropping the records= wiring leaves notes empty.
+
+        Red at base via the missing ctx key, and red on a head that calls staleness() without records=,
+        because the literal and range legs both stay silent for this criterion.
+        """
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6n", "mod.py:1 keeps FLOOR = 2 per token; expect 1127 passed at head"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        kinds = [note["kind"] for note in ctx["criterion_staleness"]["notes"]]
+        self.assertIn("count", kinds)
+
+    def test_guard_paths_reach_the_context_pass(self):
+        """Review finding ctx-staleness-wiring-underpinned: impl guards are inspected at context level, so a
+        declared guard path adds a checked file; dropping the guards= wiring leaves checked at 1.
+
+        Red at base via the missing ctx key, and red on a head that calls staleness() without guards=.
+        """
+        tree = _make_tree({"mod.py": "value = 1\n", "guard.py": "g = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6g", "mod.py:1 owns the value")]
+        meta = self._sofa_meta(criteria, {"passed": True, "checks": []})
+        meta["impl"]["guards"] = [{"criterion": "c6g", "path": "guard.py", "case": "GuardCase.test_value"}]
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        block = self._worker().context(task, meta, "verify-done", tree)["criterion_staleness"]
+        self.assertEqual(block["checked"], 2)
+        self.assertEqual(block["notes"], [])
+
 
 class VerificationPersistenceCase(unittest.TestCase):
     """Review finding verification-persistence-unpinned: a verify-done turn stores the staleness block
