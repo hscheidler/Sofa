@@ -196,12 +196,33 @@ def _step_spec_for(name: str, contract: str = "", delivery: bool = False) -> Ste
         extra_keys=("drive_by",) if name == "implement" else ())
 
 
-def _build_step_registry() -> dict[str, StepSpec]:
+# A name both contract tables carry is resolved by the process-derived delivery flag bundle_for_step computes:
+# 'reproduce' is planned in the internal-defect graph and delivered in the same process, so one row per name
+# cannot describe it. Any other shared name is a conflict the registry refuses by name, because a silent winner
+# would report delivery=False while bundle_for_step still ships that step a delivery checklist.
+SHARED_CONTRACT_STEPS = frozenset({"reproduce"})
+
+
+def _contract_tables():
     from .delivery import DELIVERY_CONTRACTS
     from .planning import CONTRACTS
 
-    table = {name: _step_spec_for(name, contract) for name, contract in CONTRACTS.items()}
-    for name, contract in DELIVERY_CONTRACTS.items():
+    unresolved = set(CONTRACTS) & set(DELIVERY_CONTRACTS) - SHARED_CONTRACT_STEPS
+    if unresolved:
+        raise Refused("step contract tables disagree on: " + ", ".join(sorted(unresolved)))
+    return CONTRACTS, DELIVERY_CONTRACTS
+
+
+def _build_step_registry() -> dict[str, StepSpec]:
+    """One row per step name: a shared name keeps its planning row here, its delivery row beside it."""
+    contracts, delivery_contracts = _contract_tables()
+    table = {name: _step_spec_for(name, contract) for name, contract in contracts.items()}
+    # A name only a delivery contract table carries still needs its own row here:
+    # the surface constants below must not replace it with a contractless row, and
+    # the registry's coverage has to match the union those tables ship. A shared
+    # name is first refused by _contract_tables unless SHARED_CONTRACT_STEPS rules
+    # it, so setdefault cannot hide an unresolved conflict.
+    for name, contract in delivery_contracts.items():
         table.setdefault(name, _step_spec_for(name, contract, True))
     table["separate-defects"] = _step_spec_for(
         "separate-defects", "Mode: category-only. Return work_class, disposition, evidence (nonempty text).")
@@ -214,16 +235,30 @@ def _build_step_registry() -> dict[str, StepSpec]:
     return table
 
 
+def _build_delivery_registry() -> dict[str, StepSpec]:
+    """The delivery row per name, kept beside the planning row a shared name also has."""
+    _, delivery_contracts = _contract_tables()
+    return {name: _step_spec_for(name, contract, True) for name, contract in delivery_contracts.items()}
+
+
 class _StepRegistry(Mapping[str, StepSpec]):
     """Lazy mapping so importing runner does not import delivery or planning contracts at module load."""
 
     def __init__(self) -> None:
         self._table: dict[str, StepSpec] | None = None
+        self._delivery: dict[str, StepSpec] | None = None
 
     def _load(self) -> dict[str, StepSpec]:
         if self._table is None:
+            self._delivery = _build_delivery_registry()
             self._table = _build_step_registry()
         return self._table
+
+    def delivery_row(self, name: str) -> StepSpec | None:
+        """The delivery row for a name, or None when no delivery contract table carries it."""
+        self._load()
+        table = self._delivery
+        return table.get(name) if table is not None else None
 
     def __getitem__(self, key: str) -> StepSpec:
         return self._load()[key]
@@ -235,12 +270,16 @@ class _StepRegistry(Mapping[str, StepSpec]):
         return len(self._load())
 
 
-STEP_REGISTRY: Mapping[str, StepSpec] = _StepRegistry()
+STEP_REGISTRY: _StepRegistry = _StepRegistry()
 
 
-def _step_spec(step: str) -> StepSpec:
+def _step_spec(step: str, delivery: bool = False) -> StepSpec:
+    """A step's row: the delivery row when the caller's process runs it as delivery, else the planning row."""
+    row = STEP_REGISTRY.delivery_row(step) if delivery else None
+    if row is not None:
+        return row
     spec = STEP_REGISTRY.get(step)
-    return spec if spec is not None else _step_spec_for(step)
+    return spec if spec is not None else _step_spec_for(step, delivery=delivery)
 
 
 def internal_style(step):
@@ -254,7 +293,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     delivery = process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce")
     if process not in PLANNING_PROCESSES and not delivery:
         raise Refused("unsupported process")
-    step_spec = STEP_REGISTRY[step]
+    step_spec = _step_spec(step, delivery)
     if not step_spec.contract:
         # A surface-only row: the step is named by HUMAN_FACING or EDIT_SURFACE but
         # no contract table carries it. Refuse by name, as the contract-table

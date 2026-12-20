@@ -62,6 +62,14 @@ class StepRegistryAgreement(unittest.TestCase):
             )
 
     def test_registry_contract_and_delivery_mode_agree(self):
+        # The elif chain below tests the planning branch first, so a shared key
+        # would pass it unnoticed. Pin the shared set exactly: a shared name with
+        # no resolution rule is the conflict the registry must refuse.
+        self.assertEqual(
+            set(planning.CONTRACTS) & set(delivery.DELIVERY_CONTRACTS),
+            {"reproduce"},
+            "planning and delivery contract tables share a step name",
+        )
         specs = registry()
         for step in sorted(specs):
             spec = specs[step]
@@ -83,6 +91,34 @@ class StepRegistryAgreement(unittest.TestCase):
                     step, set(runner.HUMAN_FACING) | set(runner.EDIT_SURFACE), step)
                 self.assertEqual(spec.contract, "", step)
                 self.assertFalse(spec.delivery, step)
+        # A shared name keeps one row per mode: the planning row above, and the
+        # delivery row the caller's process-derived flag selects. Reproduce is
+        # planned in internal-defect and delivered in the same process, so both
+        # rows must exist and each must carry its own table's contract.
+        for step in sorted(runner.SHARED_CONTRACT_STEPS):
+            planned = runner._step_spec(step)
+            shipped = runner._step_spec(step, delivery=True)
+            self.assertEqual(planned.contract, planning.CONTRACTS[step], step)
+            self.assertFalse(planned.delivery, step)
+            self.assertEqual(shipped.contract, delivery.DELIVERY_CONTRACTS[step], step)
+            self.assertTrue(shipped.delivery, step)
+
+    def test_registry_refuses_a_shared_contract_table_key(self):
+        # A shared key must fail the build, never be silently resolved to the
+        # planning row with delivery=False.
+        from diwan import Refused
+        original = delivery.DELIVERY_CONTRACTS
+        shared = dict(original)
+        # A name with no resolution rule: a resolved shared name is excluded so
+        # this case pins the refusal, not the allowed exception.
+        shared[next(n for n in planning.CONTRACTS if n not in runner.SHARED_CONTRACT_STEPS)] = "Mode: shared key"
+        delivery.DELIVERY_CONTRACTS = shared
+        try:
+            with self.assertRaises(Refused) as raised:
+                runner._build_step_registry()
+        finally:
+            delivery.DELIVERY_CONTRACTS = original
+        self.assertIn("contract tables disagree", str(raised.exception))
 
     def test_registry_human_facing_flags_agree_with_prompt_style(self):
         specs = registry()
