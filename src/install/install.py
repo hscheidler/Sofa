@@ -103,6 +103,13 @@ def install(source, prefix, gateway=False):
 
     for src, destination in package_files(source):
         put(src, lib / destination)
+    # Static dashboard assets (vendored Chart.js, local CSS and JS) live beside the module so
+    # the loopback server serves them without any CDN or release-time network fetch.
+    assets = source / "src" / "sofa" / "assets"
+    if assets.is_dir():
+        for src in sorted(assets.iterdir()):
+            if src.is_file() and not src.name.startswith("."):
+                put(src, lib / "sofa" / "assets" / src.name)
     # The isolated /usr/bin/python3 launcher does not inherit the installer's venv.
     # Vendor the installed pure-Python reader and its license, not a relocatable virtualenv.
     yaml_files = []

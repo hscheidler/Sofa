@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-yqk67vgpnz34owrc",
-  "rev": 3,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "351546c75069e4c878fd0313",
-    "expires": 1797750640.3776002
+    "token": "5707c42e5a1f7c36e2458bc8",
+    "expires": 1797755517.1922646
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-20T06:12:59Z",
+  "updated": "2026-12-20T07:35:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -57,15 +56,79 @@
         "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "heatmap_generated_at": "2026-12-20T02:57:34Z"
       },
-      "disposition": "evidence-needed",
+      "disposition": "clarification-needed",
       "evidence": "Verified tests/sofa/test_runner.py:568 `test_strata_contention_and_independent_counters`: helper `offer` wraps `Ledger(self.path).admit([row])` in try/except `Refused`, asserts inside except. Confirmed. Same test asserts `assertNotEqual(bool(a), bool(b))` after `pool.map(offer, range(2))`. Reporter claim holds here. tests/sofa/test_runner.py:595 `test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs`: plain `pool.map(lambda p: Ledger(self.path).admit([p]), (a, b))`, no manual Refused catch, no conditional assert. Item overstates this location. src/diwan/__init__.py `Ledger.__init__` uses `sqlite3.connect(..., isolation_level=None, timeout=30)` and `transaction` issues `BEGIN IMMEDIATE` (lines ~113, ~179, ~189). Concurrent admits serialize in SQLite, so flakiness claim unproven from source. tests/sofa/test_runner.py:677 `test_structured_output_required` and :712 `test_reporting_blocks_accept_extra_fields_and_blank_free_text` do assert whole-dict equality `assertEqual(result(json.dumps(value), bundle), value)` against fixture `answer()` at :382. Whole-object equality may be intentional round-trip contract, not a defect. No test execution performed; no run tool in sandbox. Missing check: repeated runs of `python -m unittest tests.sofa.test_runner.AccountingTests` to observe intermittent failures of the two concurrency tests, plus CI history for the same.",
       "step_runs": [
-        "a18abfb88c5c4e0e8acfeea8a16f6799"
+        "a18abfb88c5c4e0e8acfeea8a16f6799",
+        "72d06534ef6246d0bdbc08a2bfe3d236",
+        "587af570147e442cb752608fb7503afa"
       ],
-      "last_step_run": "b3cbcb73bbe64b928879870bdb93c7b7",
+      "last_step_run": "21abc79a96174802a31db4bca18fd907",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "dedupe"
+      "next_step": "human-gate",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool 3x via search_issues wording queries; 8 matches each, truncated=false; window covers open plus closed within 30d. Inspected tests/sofa/test_runner.py:568 and :595, fixtures at :382.\n\nClosest: sofa-4xwfg5nurwsqs43i\n- overlap: same class AccountingTests; names test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs and test_structured_output_required.\n- reject: root problem differs. sofa-4xwfg5nurwsqs43i wants split one-behavior-per-test plus msg=, named literals. Current item wants thread determinism (barriers), structured refusals, targeted field compare.\n- reject: one fix does not resolve both. Splitting methods leaves ThreadPoolExecutor(pool.map(...)) race and whole-dict assertEqual at test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text in place.\n- reject: sofa-4xwfg5nurwsqs43i claims conditional assert at test_pool_admission...; source :595 has plain pool.map of Ledger.admit, no Refused catch. Its location claim overstated; mine owns the actual conditional branch at :568 offer helper.\n\nOther candidates, all different component concern:\n- sofa-525i6ktqmsumgq62: fixture duplication, worktree/completion scaffold; no race.\n- sofa-nwoa4l7ib5d2xyew: src/sofa/runner.py:result double REPORT_CONTRACT loop; source not test.\n- sofa-lnrevn3caygpa3on: ambient mock fan-out in dispatch tree-wiring tests.\n- sofa-yvns7sapbpjzy435: symlink test platform gate at WorktreeTests.\n- sofa-6vzkkzpovmtpamzd, sofa-dhynymvehitbmdrc: publish and metadata read-modify-write races in source.\n\nSource check: :568 offer() wraps admit in try/except Refused with assertIn inside except, then assertNotEqual(bool(a), bool(b)). :677/:712 assertEqual(result(...), value) whole-dict.\nUnknown: intermittent failure rate not measured; no test run tool here. That unknown does not create a duplicate candidate.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-4xwfg5nurwsqs43i",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-c2rf5fxiqzfqv37k",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-g6jxynblz6inobsk",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-p23spagvnjomfbqh",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-rx4pykxm3rbxxcwo",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-v6synokymga3jxen",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-ypjzdfnochnuodgm",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "assessment": {
+        "basis": "tests/sofa/test_runner.py `test_strata_contention_and_independent_counters`: helper `offer` wraps `Ledger(self.path).admit([row])` in `except Refused: self.assertIn(\"already has an active run\", str(exc))`, then `assertNotEqual(bool(a), bool(b))` after `pool.map(offer, range(2))` \u2014 confirms the item's conditional-assert claim (sofa-yqk67vgpnz34owrc dedupe note matched this). Item's second location is overstated: `test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs` uses plain `pool.map(lambda p: Ledger(self.path).admit([p]), (a, b))`, no Refused catch, no conditional branch. Race is not proven from source: src/diwan/__init__.py `Ledger.connection` uses `isolation_level=None, timeout=30` and `transaction` issues `BEGIN IMMEDIATE`, so concurrent admits serialize under SQLite locking. Whole-dict equality at test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text against fixture `answer()` may be an intentional round-trip contract, so part of the requested change is a semantics decision, not cleanup. Missing check: repeated runs of the named sensor. Attempted 3x in sandbox: `PYTHONPATH=/source/src python -m unittest tests.sofa.test_runner.AccountingTests.test_strata_contention_and_independent_counters ...` \u2014 all 3 runs error in setUp, `Ledger.create` -> `PRAGMA synchronous=NORMAL` -> `sqlite3.OperationalError: disk I/O error`; a bare `Ledger.create` on a fresh temp dir fails the same way, so the failure is environmental (WAL/file-locking unavailable), not the item's flake. Flake rate therefore stays unknown. Thresholds that named the item: the review reports `impact: medium`, `effort: m`, `confidence: high` with no numeric threshold \u2014 no duplication rate, cycle count, kill rate or defect density was supplied, and no measurement period is stated beyond `daily`. Heatmap context `component score 0.0 (status provisional, coverage 0.0737)` at revision f80fa52 is a provisional score, not evidence. Severity matched `minor` indirect criterion 'dead test coverage / localized to one component': the assert can be skipped by construction and nothing outside tests/sofa/test_runner.py is affected; not `trivial` (not a typo/format), not `major` (no multi-caller product defect). Priority matched `low` (optional local cleanup, one secondary path); refactoring class default `normal` not applied because a stronger match exists. Evidence strength `confirmed-by-check`: the conditional-assert structure and the absent catch at the second location were read directly. Cost band `m`, not `s`: four test touchpoints, and equality assertions must change, so tests are extended rather than locally rewritten. Risk `medium`, not `low`: the tests being pinned are the tests being changed and could not be executed in this environment, so nothing yet shows behavior was preserved.",
+        "change_risk": "medium",
+        "cost_band": "unknown",
+        "disposition": "clarification-needed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Is whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text an intentional round-trip contract? Narrow scope (two concurrency tests only) prices at s; including the equality change prices at m and alters what the tests assert.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: `git revert` of the test-only commit; no migration, no data file, no consumer outside the test suite. Affected data: none \u2014 ledgers are per-test `tempfile.TemporaryDirectory`. Recovery evidence: none obtained; the sensor `python -m unittest tests.sofa.test_runner.AccountingTests` cannot run in this sandbox (`sqlite3.OperationalError: disk I/O error` from `PRAGMA synchronous=NORMAL`), so post-change verification is unproven here. Residual: a weakened admission assertion could persist unnoticed once reverted only in git history.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: medium. `offer()` at tests/sofa/test_runner.py test_strata_contention_and_independent_counters asserts inside `except Refused`; reader must trace admission order to know when the assert fires. surface = 2 helpers, 4 test methods, 1 file. | later_work_cheaper: medium. Named sensor `python -m unittest tests.sofa.test_runner.AccountingTests` is the guard for every runner change; opaque failure costs a triage round each occurrence. | component_weight: medium-low. tests/sofa/test_runner.py holds 118 `def test`; runner is the component other open items touch (sofa-4xwfg5nurwsqs43i, sofa-525i6ktqmsumgq62, sofa-nwoa4l7ib5d2xyew all name runner). | confusion_cost: medium. Conditional assert reads as a covered branch, is not; whole-dict `assertEqual(result(...), value)` at test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text makes any normalization change look like a contract break. | spread: low. Helper is test-local, no fixture reuse; no other module copies `try/except Refused` + inline assert (grep of test_runner.py shows assertRaisesRegex is the dominant pattern, 8 uses). | fix_risk: medium-low. Test-only edit, no product code; but no runnable check here, so a wrong rewrite silently weakens the admission test. | unmeasured: intermittent failure rate of both concurrency tests; CI history."
+      },
+      "decision": {
+        "id": "sofa-6rmarerduwypswju",
+        "run": "21abc79a96174802a31db4bca18fd907",
+        "owner": "vscode",
+        "question": "Is whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text an intentional round-trip contract? Narrow scope (two concurrency tests only) prices at s; including the equality change prices at m and alters what the tests assert.",
+        "deadline": "2026-12-27T07:35:08+00:00",
+        "state": "waiting",
+        "queue": "refactoring",
+        "resume": "classify-indirect"
+      }
     }
   },
-  "master_sha256": "930c3edba2e41f4faab41a8fe85e33273fc433041e8070e7363fd23b6c35cbbb"
+  "master_sha256": "bad9f2d0ae6f9d73ac43d058758bdb57864503742becf2273107a73a907a140c"
 }

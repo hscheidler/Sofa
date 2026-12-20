@@ -35,7 +35,7 @@ from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
-from .runner import answer_schema, bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, operator_boundary_note, reserve_classes, result
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -1175,6 +1175,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
+        bundle["prompt"] += operator_boundary_note(meta)
         if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
@@ -2122,7 +2123,10 @@ class Worker:
         records = {"counts": counts} if counts else None
         guards = tuple(str(guard.get("path")) for guard in impl.get("guards") or []
                        if isinstance(guard, dict) and guard.get("path"))
-        return staleness(tree, m.get("done_criteria") or [], records=records, guards=guards)
+        # ``citations.staleness`` echoes its tree argument into a JSON-serializable context;
+        # the worktree path is a Path here, so stringify it before it reaches encode(context).
+        return staleness(str(tree) if tree is not None else None, m.get("done_criteria") or [],
+                         records=records, guards=guards)
 
     def test_files(self, tree):
         base = tree / "tests"
@@ -2349,6 +2353,10 @@ class Worker:
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
             ctx["operator_answer"] = m["operator_answer"]
+        if m.get("operator_guidance"):
+            ctx["operator_guidance"] = m["operator_guidance"]
+        if m.get("operator_retrospective"):
+            ctx["operator_retrospective"] = m["operator_retrospective"]
         if m.get("parent") and step in ("verify-done", "implement"):
             # A criterion may bind a decision recorded on the parent item rather than on this task.
             try:
