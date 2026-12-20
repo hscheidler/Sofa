@@ -1355,12 +1355,8 @@ class Worker:
     # --- git and checks ------------------------------------------------------------------
     @staticmethod
     def _forbid_force_push(args):
-        """Refuse any push carrying a force flag: remote history must only ever advance fast-forward."""
-        if "push" not in args:
-            return
-        tail = args[args.index("push") + 1:]
-        if any(token in ("--force", "-f") or token.startswith("--force-with-lease") for token in tail):
-            raise Refused("force push is forbidden: remote history may only advance fast-forward")
+        """Refuse every destructive or broad push shape, not only literal force flags."""
+        forbid_destructive_git(args)
 
     def git(self, cwd, *args):
         if not args:
