@@ -43,8 +43,10 @@ class SameStepPriorityOrder(_QueueBase):
         from sofa.tasklist import build_queue
 
         store = self._store()
-        low = self._task(store, "low prio first", 0, ("sofa:q-alpha",))
-        high = self._task(store, "high prio second", 2, ("sofa:q-alpha",))
+        # Priority-2 is created FIRST so record arrival order contradicts the claim key: a queue that
+        # returns ready rows without applying _order yields [high, low] and fails the assertion below.
+        high = self._task(store, "high prio created first", 2, ("sofa:q-alpha",))
+        low = self._task(store, "low prio created second", 0, ("sofa:q-alpha",))
         with mock.patch("sofa.controller.step_selector", _fake_selector, create=True), \
                 mock.patch("sofa.tasklist.step_selector", _fake_selector, create=True):
             rows = build_queue(store, ["alpha"])
@@ -67,8 +69,10 @@ class StepFirstOrder(_QueueBase):
 class StoreReadyOrderedMatchesClaimOrder(_QueueBase):
     def test_ready_ordered_matches_ready_from_and_priority_key(self):
         store = self._store()
-        low = self._task(store, "low prio", 0, ("sofa:q-alpha",))
-        high = self._task(store, "high prio", 2, ("sofa:q-alpha",))
+        # Priority-2 created first: only an implementation that applies the claim key returns [low, high],
+        # so dropping _order (a ready_from passthrough) flips this case red instead of matching by luck.
+        high = self._task(store, "high prio created first", 2, ("sofa:q-alpha",))
+        low = self._task(store, "low prio created second", 0, ("sofa:q-alpha",))
         records = store.records()
         labels = ("sofa:q-alpha",)
         ready_ordered = getattr(Store, "ready_ordered", None)
@@ -76,7 +80,9 @@ class StoreReadyOrderedMatchesClaimOrder(_QueueBase):
             self.fail("Store.ready_ordered is absent at this revision (protection base)")
         ordered = [row["id"] for row in ready_ordered(store, records, labels=labels)]
         self.assertEqual(ordered, [low["id"], high["id"]])
-        self.assertEqual(ordered, [row["id"] for row in store.ready_from(records, labels=labels)])
+        # Row set, not arrival order: ready_from is the filter, ready_ordered adds the claim key.
+        self.assertEqual(sorted(ordered),
+                         sorted(row["id"] for row in store.ready_from(records, labels=labels)))
         claimed = store.claim_ready_from(records, "guard-actor", labels=labels)
         self.assertEqual(claimed["id"], low["id"])
 
