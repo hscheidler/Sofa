@@ -1,7 +1,8 @@
-"""M3 dashboard guards: charts, metrics, experiments, alarms, settings and Copilot bridge."""
+"""M3 dashboard guards: charts, metrics, experiments, alarms, settings and Assistant bridge."""
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import re
@@ -439,7 +440,7 @@ class AgentTests(unittest.TestCase):
         control = FakeControl()
         agent = DashboardAgent(control=control, runner=lambda prompt, context: {
             "reply": "Paused request", "proposal": {"action": "pause",
-                                                    "payload": {"reason": "from copilot"},
+                                                    "payload": {"reason": "from assistant"},
                                                     "summary": "Pause"}})
         agent.send("pause it")
         deadline = time.monotonic() + 3
@@ -448,7 +449,7 @@ class AgentTests(unittest.TestCase):
         proposal = agent.state()["proposals"][0]
         result = agent.confirm(proposal["id"], True)
         self.assertTrue(result["ok"])
-        self.assertEqual(control.calls, [("pause", "from copilot")])
+        self.assertEqual(control.calls, [("pause", "from assistant")])
         self.assertEqual(agent.state()["proposals"][0]["status"], "confirmed")
 
         failing = DashboardAgent(control=FakeControl(fail=Refused("nope")),
@@ -474,6 +475,7 @@ class AgentTests(unittest.TestCase):
             "reply": "Hello operator", "proposal": {"action": "pause",
                                                     "payload": {"reason": "http"},
                                                     "summary": "HTTP pause"}})
+        self.assertIn("assistant", agent._prompt("hello", {}).lower())
         server, thread = _start_server(_snapshot(), control=control, agent=agent,
                                        token="agent-token")
         try:
@@ -524,6 +526,234 @@ class AgentTests(unittest.TestCase):
         finally:
             _stop_server(server, thread)
             agent.stop()
+
+
+class FeedbackUiTests(unittest.TestCase):
+    def test_filters_are_enumeration_dropdowns(self):
+        html = dashboard._html(_snapshot(), "inputs", csrf_token="tok").decode("utf-8")
+        for name in ("queue", "status", "step", "type", "priority"):
+            self.assertIn(f'<select name="{name}">', html)
+            self.assertNotIn(f'<input name="{name}"', html)
+        self.assertIn('<option value="ready">ready</option>', html)
+        self.assertIn('<option value="">All</option>', html)
+
+    def test_top_bar_status_is_on_all_tabs_and_assistant_branding(self):
+        server, thread = _start_server(_snapshot(controller="controller stopped"))
+        try:
+            port = server.server_address[1]
+            for path in ("/", "/inputs", "/in-progress", "/completed", "/inbox",
+                         "/experiments", "/settings"):
+                status, _headers, body = _request(port, "GET", path)
+                text = body.decode("utf-8")
+                self.assertEqual(status, 200, path)
+                self.assertIn("controller stopped", text, path)
+                self.assertIn("status-chip", text, path)
+                self.assertNotIn("Copilot", text, path)
+                self.assertNotIn("data-agent-toggle", text, path)
+                self.assertIn("Sofa Assistant", text)
+        finally:
+            _stop_server(server, thread)
+
+    def test_inputs_waiting_column_counts_blocked_dependents(self):
+        issues = [
+            {"id": "sofa-prereq", "title": "Prerequisite task", "status": "open",
+             "type": "task", "priority": 2, "labels": ["sofa:q-ready"], "links": []},
+            {"id": "sofa-a", "title": "Dependent A", "status": "open", "type": "task",
+             "priority": 2, "labels": ["sofa:q-ready"],
+             "links": [{"type": "blocks", "target": "sofa-prereq"}]},
+            {"id": "sofa-b", "title": "Dependent B", "status": "open", "type": "task",
+             "priority": 2, "labels": ["sofa:q-ready"],
+             "links": [{"type": "blocks", "target": "sofa-prereq"}]},
+        ]
+        counts = dashboard._blocked_counts(issues)
+        rows = dashboard._item_rows(issues, counts)
+        prereq = next(row for row in rows if row["id"] == "sofa-prereq")
+        self.assertEqual(prereq["waiting_count"], 2)
+        html = dashboard._html(_snapshot(items=rows), "inputs", csrf_token="tok").decode("utf-8")
+        self.assertIn('<td class="num">2</td>', html)
+        self.assertNotIn("<td>False</td>", html)
+
+    def test_completed_work_shows_closing_reason_and_parent_task_progress(self):
+        issues = [
+            {"id": "sofa-parent", "title": "Parent feature", "status": "open", "type": "enhancement",
+             "priority": 1, "labels": ["sofa:q-ready"], "links": []},
+            {"id": "sofa-t1", "title": "Finished task", "status": "closed", "type": "task",
+             "priority": 2, "labels": ["sofa:q-ready"],
+             "metadata": {"sofa": {"parent": "sofa-parent"}},
+             "close_reason": "Merged pull request #9", "closed_at": "2026-12-20T01:00:00Z"},
+            {"id": "sofa-t2", "title": "Remaining task", "status": "open", "type": "task",
+             "priority": 2, "labels": ["sofa:q-ready"],
+             "metadata": {"sofa": {"parent": "sofa-parent"}}, "links": []},
+            {"id": "sofa-t3", "title": "Second finished task", "status": "closed", "type": "task",
+             "priority": 2, "labels": ["sofa:q-ready"],
+             "metadata": {"sofa": {"parent": "sofa-parent"}}, "links": [],
+             "close_reason": "Merged pull request #10", "closed_at": "2026-12-20T02:00:00Z"},
+        ]
+        completed = dashboard._completed_rows(issues)
+        row = next(entry for entry in completed if entry["id"] == "sofa-t1")
+        self.assertEqual(row["close_reason"], "Merged pull request #9")
+        self.assertEqual(row["parent_title"], "Parent feature")
+        self.assertEqual((row["tasks_completed"], row["tasks_total"], row["tasks_left"]), (2, 3, 1))
+        html = dashboard._html(_snapshot(completed_rows=completed), "completed", csrf_token="tok").decode("utf-8")
+        self.assertIn("Merged pull request #9", html)
+        self.assertIn("Parent feature", html)
+        self.assertIn("2/3 done, 1 left", html)
+        for unwanted in ("<th>status</th>", "<th>queue</th>", "<th>waiting</th>",
+                         "<th>step</th>", "<th>type</th>"):
+            self.assertNotIn(unwanted, html)
+
+    def test_inbox_card_summarises_situation_problem_question_and_recommendation(self):
+        issues = [{
+            "id": "sofa-decide", "title": "Deflake ledger tests", "status": "open",
+            "description": "Observed: two tests race SQLite.\nExpected: deterministic barriers.\n"
+                           "Evidence: thread pool race.\nSuggested change: use explicit outcome assertions.",
+            "labels": ["sofa:waiting"],
+            "metadata": {"sofa": {
+                "next_step": "human-gate",
+                "assessment": {"basis": "The concurrency race is unproven from source."},
+                "decision": {
+                    "id": "gate-hidden", "state": "waiting", "owner": "vscode",
+                    "question": "Should whole-dict equality stay?",
+                    "deadline": "2099-01-01T00:00:00+00:00", "resume": "classify-indirect",
+                },
+            }},
+        }]
+        rows = dashboard._decision_rows(issues)
+        row = rows[0]
+        self.assertEqual(row["situation"], "two tests race SQLite.")
+        self.assertEqual(row["problem"], "deterministic barriers.")
+        self.assertEqual(row["recommendation"], "use explicit outcome assertions.")
+        self.assertEqual(row["recommendation_source"], "assessment")
+        self.assertTrue(row["deadline_left"].endswith("days"))
+        html = dashboard._html(_snapshot(decisions=rows), "inbox", csrf_token="tok").decode("utf-8")
+        for text in ("Current situation", "Problem to solve", "Question", "Recommendation",
+                     "Why:", "Should whole-dict equality stay?", "days left", "Approve", "Deny"):
+            self.assertIn(text, html)
+        self.assertNotIn('name="actor"', html)
+        self.assertNotIn("<th>owner</th>", html)
+        self.assertNotIn("No matching items", html)
+
+    def test_referee_history_populates_inbox_recommendation(self):
+        issues = [{
+            "id": "sofa-r", "title": "Refereed task", "status": "open",
+            "description": "Observed: guard loop.\nExpected: fix guard.",
+            "metadata": {"sofa": {
+                "next_step": "human-gate",
+                "impl": {"referee_history": [{
+                    "decision": "park", "instruction": "Ask the operator for scope approval.",
+                    "root_cause": "The needed path is outside declared touchpoints."}]},
+                "decision": {"id": "gate-r", "state": "waiting", "owner": "operator",
+                             "question": "Approve the broader scope?",
+                             "deadline": "2026-12-20T00:00:00+00:00"},
+            }},
+        }]
+        row = dashboard._decision_rows(issues)[0]
+        self.assertEqual(row["recommendation_source"], "referee")
+        self.assertIn("Park for an operator decision", row["recommendation"])
+        self.assertIn("outside declared touchpoints", row["recommendation_reason"])
+        html = dashboard._html(_snapshot(decisions=[row]), "inbox", csrf_token="tok").decode("utf-8")
+        self.assertIn(">Referee</span>", html)
+
+    def test_status_controller_controls_start_stop_update_and_no_hero(self):
+        stopped = dashboard._html(_snapshot(controller="controller stopped"), "status",
+                                  csrf_token="tok").decode("utf-8")
+        self.assertIn('name="action" value="start"', stopped)
+        self.assertNotIn('name="action" value="stop"', stopped)
+        self.assertNotIn('name="action" value="update"', stopped)
+        self.assertNotIn('name="action" value="pause"', stopped)
+        self.assertNotIn('name="action" value="resume"', stopped)
+        self.assertNotIn("Live operations", stopped)
+        self.assertNotIn("Open inbox", stopped)
+        running = dashboard._html(_snapshot(controller="controller running"), "status",
+                                  csrf_token="tok").decode("utf-8")
+        self.assertIn('name="action" value="stop"', running)
+        self.assertIn('name="action" value="update"', running)
+        self.assertNotIn('name="action" value="start"', running)
+        self.assertNotIn('name="action" value="pause"', running)
+        self.assertNotIn('name="action" value="resume"', running)
+
+    def test_control_route_supports_start_and_update_without_pause_resume_ui(self):
+        class Controls:
+            def __init__(self):
+                self.calls = []
+
+            def start(self, reason):
+                self.calls.append(("start", reason))
+                return {"state": "running"}
+
+            def stop(self, reason):
+                self.calls.append(("stop", reason))
+                return {"state": "stopped"}
+
+            def update(self, reason):
+                self.calls.append(("update", reason))
+                return {"state": "running", "deployed_revision": "abc"}
+
+        controls = Controls()
+        server, thread = _start_server(_snapshot(), control=controls, token="tok")
+        try:
+            port = server.server_address[1]
+            origin = f"http://127.0.0.1:{port}"
+            for action in ("start", "stop", "update"):
+                body = json.dumps({"action": action, "reason": "operator"}).encode()
+                status, _headers, payload = _request(
+                    port, "POST", "/api/control", body=body,
+                    headers={"Content-Type": "application/json",
+                             "X-Sofa-Control-Token": "tok", "Origin": origin})
+                self.assertEqual(status, 200, payload)
+            self.assertEqual([call[0] for call in controls.calls], ["start", "stop", "update"])
+        finally:
+            _stop_server(server, thread)
+
+
+class ControlUpdateTests(unittest.TestCase):
+    def test_update_stops_deploys_installs_then_starts_and_decide_defaults_to_owner(self):
+        from sofa.dashboard_control import ControlSurface
+
+        calls = []
+
+        class FakeController:
+            @staticmethod
+            def blocked_state(current):
+                return None
+
+        with mock.patch("sofa.controller.blocked_state", FakeController.blocked_state), \
+                mock.patch("sofa.controller.request", return_value={"state": "running"}), \
+                mock.patch("sofa.controller.stop_controller", side_effect=lambda *a, **k: calls.append("stop") or {"state": "stopped"}), \
+                mock.patch("sofa.controller.launch", side_effect=lambda *a, **k: calls.append("launch") or {"pid": 5}):
+            surface = ControlSurface(
+                "/repo", request=lambda repo, action: calls.append("status") or {"state": "running"},
+                stop_controller=lambda repo, current, force=False: calls.append("stop") or {"state": "stopped"},
+                launch=lambda repo, env, profile, step_logs, log, progress: calls.append("launch") or {"pid": 5},
+                deploy_latest=lambda repo: calls.append("deploy") or {"deployed_revision": "newrev"},
+            )
+            result = surface.update("refresh")
+            self.assertEqual([call for call in calls if call != "status"],
+                             ["stop", "deploy", "launch"])
+            self.assertEqual(result["pid"], 5)
+            self.assertEqual(result["deployed_revision"], "newrev")
+
+        store = mock.Mock()
+        store.issue.return_value = {
+            "id": "sofa-w", "type": "gate",
+            "metadata": {"sofa": {"waiter": "sofa-w",
+                                  "decision": {"owner": "vscode", "id": "gate-w"}}},
+        }
+        waiter = {"id": "sofa-w", "metadata": {"sofa": {
+            "decision": {"owner": "vscode", "id": "gate-w", "state": "waiting"}}}}
+        store.issue.side_effect = lambda iid: store.issue.return_value if iid == "sofa-w" else waiter
+        captured = {}
+
+        @contextlib.contextmanager
+        def serving(repo, env):
+            yield store
+
+        surface = ControlSurface(
+            "/repo", serving=serving,
+            decide=lambda *args: captured.setdefault("args", args) or {"state": "approved"},
+        )
+        surface.decide("sofa-w", "approved", "", "go")
+        self.assertEqual(captured["args"][4], "vscode")
 
 
 if __name__ == "__main__":

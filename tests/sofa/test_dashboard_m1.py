@@ -170,7 +170,8 @@ class DashboardM1RouteTests(unittest.TestCase):
             _status, _headers, body = _get(port, "/completed")
             self.assertIn("Done", body.decode("utf-8"))
             _status, _headers, body = _get(port, "/inbox")
-            self.assertIn("Waiting", body.decode("utf-8"))
+            self.assertIn("Inbox", body.decode("utf-8"))
+            self.assertIn("No open decisions", body.decode("utf-8"))
         finally:
             _stop_server(server, thread)
 
@@ -290,6 +291,7 @@ class DashboardM1RebuildTests(unittest.TestCase):
         self.assertEqual(data["items"], [{
             "id": "sofa-a", "title": "Map issue", "status": "open", "type": "defect",
             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+            "waiting_count": 0,
         }])
 
 

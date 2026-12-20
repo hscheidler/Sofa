@@ -94,7 +94,7 @@ class OpenCodeRunner:
         if binary is None:
             raise RuntimeError("OpenCode is not installed on this host")
         command = [binary, "run", "--standalone", "--format", "json",
-                   "--session", self.session, "--title", "Sofa dashboard copilot"]
+                   "--session", self.session, "--title", "Sofa dashboard assistant"]
         if self.model:
             command += ["--model", self.model]
         command.append(prompt)
@@ -237,7 +237,7 @@ class DashboardAgent:
 
     def _prompt(self, text: str, context: Mapping[str, Any]) -> str:
         return (
-            "You are the Sofa dashboard copilot. Explain the current Sofa state to the operator, "
+            "You are the Sofa dashboard assistant. Explain the current Sofa state to the operator, "
             "draft issues or workflow suggestions, and never claim a change was performed. "
             "A written change must wait for operator confirmation. If you want to propose one "
             "control action, include one line `PROPOSE {\"action\": ..., \"payload\": {...}, "

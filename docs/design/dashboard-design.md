@@ -6,15 +6,15 @@ URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/complete
 `/experiments`, `/settings`), per-request snapshot rebuild through a provider callable, the
 paged/filterable `/api/items` read API, `/api/snapshot`, `/transcript/<basename>`, and read panels
 derived from the current store/controller/ledger projections. The M2 control slice ships the
-`/api/control` route, its delegated pause/resume/stop/restart/decide/guidance/retrospective
-actions, per-process origin/CSRF token binding, the Inbox decision and In Progress item-control
-forms, and the formatting rules (thousands separators, decimal/currency formatting, titles instead
-of ids in tables). The M3 slice ships the dark responsive console theme, locally vendored
-Chart.js with a local goal-line/event-annotation plugin and accessible data-table fallbacks,
-ledger series and budget attribution/forecast cards, alarm and quality-review panels, the
-experiment read path over `experiment_report.summarize`, settings/budget inventory, and the
-dashboard-managed OpenCode sidebar bridge with context updates, SSE replies and confirmed
-control proposals. No line number is cited below, for a code pointer or for a document pointer:
+`/api/control` route, its delegated start/stop/update/pause/resume/restart/decide/guidance/
+retrospective actions, per-process origin/CSRF token binding, the Inbox decision and In Progress
+item-control forms, and the formatting rules (thousands separators, decimal/currency formatting,
+titles instead of ids in tables). The M3 slice ships the dark responsive console theme, locally
+vendored Chart.js with a local goal-line/event-annotation plugin and accessible data-table
+fallbacks, ledger series and budget attribution/forecast cards, alarm and quality-review panels,
+the experiment read path over `experiment_report.summarize`, settings/budget inventory, and the
+dashboard-managed OpenCode Assistant sidebar bridge with context updates, SSE replies and
+confirmed control proposals. No line number is cited below, for a code pointer or for a document pointer:
 each pointer names a file and a symbol or a section heading.
 `tests/sofa/test_dashboard_control_contract_guard.py` pins the delegation targets under "Control
 semantics" and the shipped `build` and `serve` symbols in `src/sofa/dashboard.py` as a `def` in
@@ -119,17 +119,18 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   and `overlays.events`), every chart has a type selector, and every canvas is paired with an
   accessible data-table fallback. Plain server-rendered SVG is not the target renderer for
   configurable charts.
-- **Sidebar agent (shipped in M3):** the sidebar is a browser frontend for an OpenCode session
-  managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the read-only
-  handler. `OpenCodeRunner` tracks the managed OpenCode CLI child and reuses one session id; the
-  bridge starts/stops it with the server lifetime and reports unavailable state as text when the
-  CLI is missing. A same-origin panel talks to the bridge: every page load/filter change POSTs an
-  allow-listed context update (`tab`, `path`, `title`, `filters`, `visible`, `selected`, bounded
-  values; secret-like keys are dropped), assistant messages stream over Server-Sent Events at
-  `/api/agent/events`, and the agent may propose a control action only as a pending card. A
-  delegated write runs only through `/api/agent/confirm` after explicit operator confirmation.
-  The bridge keeps model credentials and session state server-side and sends no credentials to
-  the browser.
+- **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
+  OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
+  read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child and reuses one
+  session id; the bridge starts/stops it with the server lifetime and reports unavailable state as
+  text when the CLI is missing. A same-origin panel talks to the bridge: every page load/filter
+  change POSTs an allow-listed context update (`tab`, `path`, `title`, `filters`, `visible`,
+  `selected`, bounded values; secret-like keys are dropped), assistant messages stream over
+  Server-Sent Events at `/api/agent/events`, and the agent may propose a control action only as a
+  pending card. A delegated write runs only through `/api/agent/confirm` after explicit operator
+  confirmation. The bridge keeps model credentials and session state server-side and sends no
+  credentials to the browser. The panel is always present in the layout (no top-bar toggle
+  button).
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or schema change is added. The dashboard keeps bounded in-process memoized
   read projections keyed by the ledger main/WAL file stat (and the ledger_dashboard projection
@@ -274,9 +275,9 @@ is a name from the fixed table below, or the request is rejected.
 ### no execution
 
 The handler runs no command and starts no process from request data. An action is a call to a
-named Python entry point, never a shell string and never text a model wrote. Stop, restart and
-resume reach the controller and the ledger directly, and a relaunch they trigger is the one
-`launch` in `src/sofa/controller.py` performs, not a command assembled from the request body.
+named Python entry point, never a shell string and never text a model wrote. Start, stop, update,
+restart and resume reach the controller and the ledger directly, and a launch they trigger is the
+one `launch` in `src/sofa/controller.py` performs, not a command assembled from the request body.
 
 ## Control semantics
 
@@ -290,13 +291,21 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 
 | Action | Delegates to |
 | --- | --- |
+| `start` | `launch` in `src/sofa/controller.py` — start a stopped controller |
+| `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
+| `update` | `stop_controller` in `src/sofa/controller.py`, deploy sync/install in `src/sofa/deploy.py`, then `launch` in `src/sofa/controller.py` — drain, deploy the latest build, then start |
 | `pause` | `pause` in `src/diwan/__init__.py` — the ledger `pause`; the handler passes the operator's reason only |
 | `resume` | `resume` in `src/diwan/__init__.py` — the ledger `resume`, called only when `paused_reason` reports `operator pause`, so the console lifts the pause it set and no other |
-| `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
 | `restart` | `stop_controller`, then `launch`, both in `src/sofa/controller.py` — drain, then relaunch |
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
+
+The System Status controls expose only the lifecycle choices an operator needs: when the
+controller is stopped (or unreachable) the panel shows a vertical Start form; when it is running
+the same vertical panel shows Stop and Update (drain, deploy latest build, start). Pause/resume
+and restart remain accepted by `/api/control` for API compatibility, while the console UI no
+longer shows them.
 
 The control surface records the console's pause as an `operator pause: <reason>` ledger pause so
 `resume` can distinguish it from a budget or reconciliation pause, and `resume` refuses any pause
@@ -317,13 +326,14 @@ Restart is a launch, and a launch is a gated action: the console returns what `l
 ## User interface and screens
 
 The shipped console has a dark responsive glass theme in `src/sofa/assets/dashboard.css`, a
-common server-rendered header with a horizontal tab list, URL-addressable Python tab pages,
-configurable Chart.js panels with local goal lines/event markers and accessible data tables,
-and a persistent Copilot sidebar. M2 ships controller controls on System Status, waiting-decision
-forms on Inbox, guidance and retrospective forms on In Progress, and plain POST controls (forms
-POST directly to `/api/control`). M3 ships all read panels below plus the sidebar bridge; future
-write-capable screen edits (settings mutation, inline item editing, alarm worker channels) remain
-out of scope for this slice.
+common server-rendered header with a horizontal tab list and a persistent controller-status
+signal visible on every tab, URL-addressable Python tab pages, configurable Chart.js panels with
+local goal lines/event markers and accessible data tables, and a persistent Sofa Assistant
+sidebar. M2 ships controller controls on System Status, waiting-decision forms on Inbox,
+guidance and retrospective forms on In Progress, and plain POST controls (forms POST directly to
+`/api/control`). M3 ships all read panels below plus the sidebar bridge; future write-capable
+screen edits (settings mutation, inline item editing, alarm worker channels) remain out of scope
+for this slice. Enumeration filters are dropdown selections, never free-text boxes.
 
 - **Formatting and identity (shipped):** numeric table cells are right-aligned with tabular
   figures and thousands separators; decimal values are aligned by right-aligned tabular digits;
@@ -331,35 +341,47 @@ out of scope for this slice.
   precision requires; tables show the title and never task or issue ids as visible content
   (ids carry only hidden form fields or API keys).
 
-- **Current System Status (shipped):** controller running/stopped/unreachable chip, metric cards
-  for work items, in-progress/waiting, done/failed runs, ledger spend, remaining provider budget
-  and runway, open alarms, code-review progress and throughput; controller controls; daily
-  spend/outcome chart with burn goal line and ledger event markers; queue/step charts; provider
-  mix chart; active-step transcripts; recent runs with titles; alarms card; live snapshot tables.
-- **Inputs (shipped):** queue/type charts, filtered/paged input list with URL state, and a
-  snapshot of input queues. Inline item editing is deferred to its own audited write delegate.
-- **In Progress (shipped):** priority/step charts, filtered/paged in-progress list, guidance and
-  observer-retrospective controls per item (delivered at the next step boundary), and active-step
-  visibility.
-- **Completed Work (shipped):** daily spend/outcome chart, provider/model spend doughnut,
-  workflow-step cost attribution, throughput, waste/retry counts, spend per closed run, age
-  summary and item-level cost rows; revert/coverage/follow-up series still lack a recorded field
-  and remain deferred below.
-- **Inbox (shipped read + one-action answers):** waiting decisions ordered by deadline with title,
-  question, owner and deadline, plus Approve/Deny/Revise forms delegated through `/api/control`;
-  richer blocked-work ordering, reminders/escalation and multi-channel delivery remain deferred.
+- **Current System Status (shipped):** controller running/stopped/unreachable chip in the top bar
+  on every tab, metric cards for work items, in-progress/waiting, done/failed runs, ledger spend,
+  remaining provider budget and runway, open alarms, code-review progress and throughput;
+  vertically aligned controller controls (Start when stopped; Stop and Update when running — no
+  pause/resume controls); daily spend/outcome chart with burn goal line and ledger event markers;
+  queue/step charts; provider mix chart; active-step transcripts; recent runs with titles; alarms
+  card; live snapshot tables. The former hero/Live Operations box is removed; navigation is in the
+  tab header.
+- **Inputs (shipped):** dropdown enumeration filters, queue/type charts, filtered/paged input
+  list with URL state, and a snapshot of input queues. The `waiting` column shows the count of
+  open tasks blocked by that item (tasks waiting for it to finish), not a boolean self-waiting
+  flag. Inline item editing is deferred to its own audited write delegate.
+- **In Progress (shipped):** dropdown filters, priority/step charts, filtered/paged in-progress
+  list, guidance and observer-retrospective controls per item (delivered at the next step
+  boundary), and active-step visibility.
+- **Completed Work (shipped):** dropdown filters and a completed table with title, priority,
+  closed time, closing reason, parent issue and parent task progress (`completed/total done, left`),
+  instead of the internal status/queue/waiting/step/type columns; daily spend/outcome chart,
+  provider/model spend doughnut, workflow-step cost attribution, throughput, waste/retry counts,
+  spend per closed run, age summary and item-level cost rows; revert/coverage/follow-up series
+  still lack a recorded field and remain deferred below.
+- **Inbox (shipped single decision inbox):** one card per waiting decision ordered by deadline;
+  each card summarises Current situation, Problem to solve, Question, keeps a compact relative
+  deadline (`7days`), and shows a Recommendation with justification and its source badge
+  (`Referee` when referee history exists, otherwise the recorded assessment suggestion). Cards
+  have Approve/Deny/Revise forms delegated through `/api/control` with no actor input or owner
+  column (local single-operator console); the duplicate waiting-items list is removed. Richer
+  blocked-work ordering, reminders/escalation and multi-channel delivery remain deferred.
 - **Experiments (shipped read path):** checkpoint summaries over `experiment_report.summarize`
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
 - **Settings (shipped read-only):** paths/project table, provider and ledger-pool budget cards
   with burn/runway, project configuration inventory, provider spend chart/table. Mutation of
   providers, budgets, models and workflow graphs still has no write contract.
-- **Sidebar agent (shipped M3 bridge + UI):** a browser panel for the server-managed OpenCode
-  session in `src/sofa/dashboard_agent.py`. It answers operator questions, receives automatic
-  allow-listed page-context updates on load/filter changes, streams replies over SSE, and puts
-  proposed control actions in confirmation cards; only an explicit confirmation delegates a
-  write through `ControlSurface`. Proposal actions are allow-listed and rejected proposals make
-  no call.
+- **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
+  for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator
+  questions, receives automatic allow-listed page-context updates on load/filter changes, streams
+  replies over SSE, and puts proposed control actions in confirmation cards; only an explicit
+  confirmation delegates a write through `ControlSurface`. Proposal actions are allow-listed and
+  rejected proposals make no call. It is named Assistant rather than Copilot to avoid trademark
+  confusion.
 
 Cross-cutting UI gaps that must be resolved before these screens are designed in detail:
 
@@ -406,11 +428,11 @@ These are open decisions or missing capabilities, not silently assumed behavior:
    rendered control forms answer `303` to the local previous page so refresh/Back do not replay
    writes, while JSON API callers receive `200`. Non-idempotent agent proposals stay pending
    until an explicit confirmation call.
-6. **OpenCode sidebar bridge (shipped M3).** `src/sofa/dashboard_agent.py` owns the allow-listed
-   context schema (`tab`, `path`, `title`, `filters`, `visible`, `selected`, bounded values),
-   SSE event stream, managed OpenCode runner/session tracking, and confirmation-only proposal
-   execution. Still open: OpenCode host/model credential placement beyond the operator's CLI
-   environment, session retention across dashboard restarts, and multi-client session sharing.
+6. **OpenCode Assistant sidebar bridge (shipped M3).** `src/sofa/dashboard_agent.py` owns the
+   allow-listed context schema (`tab`, `path`, `title`, `filters`, `visible`, `selected`, bounded
+   values), SSE event stream, managed OpenCode runner/session tracking, and confirmation-only
+   proposal execution. Still open: OpenCode host/model credential placement beyond the operator's
+   CLI environment, session retention across dashboard restarts, and multi-client session sharing.
 7. **Screens and read projections (shipped read panels).** System Status, Inputs, In Progress,
    Completed Work, Inbox, Experiments and Settings render M3 projections. Fields still not
    recorded remain deferred: per-agent/model concurrency state, review success-rate series,
@@ -542,7 +564,7 @@ named scope replaces it. No bullet is silently dropped.
 | §3c look at a running agent and enter steering guidance | corrected | inspection is met by active-step descriptors, `/transcript/<basename>` and the M3 sidebar; M2 records guidance on the item through `record_operator_guidance` and carries it at the next step boundary; mid-turn injection remains the steering gap |
 | §3c inspect past steps | met | shipped `/transcript/<basename>` serves one confined plain-text step transcript from `<state_dir>/steps`; active-step descriptors name the log path |
 | §3c trigger observer retrospectives, leave a human retrospective | met | M2 ships the `retrospective` control action (`request_operator_retrospective`) and carries the request plus optional human retrospective in the next step prompt; a separately scheduled observer step remains M4 |
-| §3c pause, stop or restart a running agent | met | M2 ships `/api/control` with delegated `pause`, `resume`, `stop` and `restart` actions and controller controls on the System Status tab |
+| §3c pause, stop or restart a running agent | met | M2 ships `/api/control` with delegated lifecycle actions; the System Status controls expose vertical Start (when stopped) and Stop/Update (when running), while pause/resume and restart remain API-compatible |
 | §3d tasks and issues per priority per hour, day, week, month | deferred | no historical rollup exists in the shipped read paths; owner: M3 metrics work item |
 | §3d waste reporting at issue level | deferred | report has failed/transient counts but no issue-level rework/waste cost projection; owner: M3 metrics work item |
 | §3d dollars per issue, workflow and task | deferred | ledger cost is read only by provider/model; per-issue/workflow/task attribution needs an M3 projection |
@@ -551,8 +573,8 @@ named scope replaces it. No bullet is silently dropped.
 | §3d unit test coverage | deferred | no recorded coverage field is verified; owner: M3 metrics work item |
 | §3d time from intake to merge, and the share of merged changes that later needed a fix | deferred | no verified field pair for intake time and later fix; owner: M3 metrics work item |
 | §3e running and completed experiments with measures, sample size and result | met | M3 ships the `/experiments` read path over `src/sofa/experiment_report.py`; checkpoints under `.sofa/experiments/` render measures, accepted merges, spend, sample/run counts and quality cohorts |
-| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | corrected | M2 ships waiting-decision rows and one-action `decide` through `/api/control`; M3 keeps the deadline-ordered decision view. Consequences/blocked-work ordering, reminders/escalation, multi-channel adapters and richer inbox projections remain deferred |
-| §4b Explore the system in a model conversation; sidebar agent | met | M3 ships the browser sidebar and `src/sofa/dashboard_agent.py` bridge with allow-listed page-context POSTs, SSE replies and operator-confirmed delegated control proposals; credential placement beyond the operator CLI environment remains a deployment note |
+| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | corrected | M2/M3 ship one deadline-ordered decision inbox with situation/problem/question/recommendation cards and one-action `decide` through `/api/control` (no actor or owner columns until multiuser auth exists); reminders/escalation, multi-channel adapters and richer blocked-work ordering remain deferred |
+| §4b Explore the system in a model conversation; sidebar agent | met | M3 ships the always-visible Assistant sidebar and `src/sofa/dashboard_agent.py` bridge with allow-listed page-context POSTs, SSE replies and operator-confirmed delegated control proposals; credential placement beyond the operator CLI environment remains a deployment note |
 
 A met row names the read path or delegate that carries it; a deferred row names its owner; a
 corrected row names the scope that replaces the requirement. The guard files under "Contract

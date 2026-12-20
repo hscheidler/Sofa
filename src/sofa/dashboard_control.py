@@ -1,10 +1,10 @@
 """Runtime delegates behind the dashboard's ``/api/control`` route.
 
 The HTTP handler validates the request and calls one method here. Each method delegates to the
-project's existing entry point: the ledger owns pause/resume, the controller owns stop/launch,
-the decision module owns gate decisions and operator notes, and the store owns their durable
-records. Keeping the state changes outside ``src/sofa/dashboard.py`` preserves the handler's
-stateless, no-writes boundary.
+project's existing entry point: the ledger owns pause/resume, the controller owns start/stop/launch,
+the deploy module owns the update install, the decision module owns gate decisions and operator
+notes, and the store owns their durable records. Keeping the state changes outside
+``src/sofa/dashboard.py`` preserves the handler's stateless, no-writes boundary.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from diwan import Ledger, Refused
 
 
 class ControlSurface:
-    """One project's delegates for pause, resume, stop, restart, decide and operator notes."""
+    """One project's delegates for start/stop/update, pause/resume, decisions and operator notes."""
 
     def __init__(
         self,
@@ -33,6 +33,7 @@ class ControlSurface:
         decide: Any = None,
         record_guidance: Any = None,
         request_retrospective: Any = None,
+        deploy_latest: Any = None,
     ) -> None:
         self.repo = Path(repo)
         self.env = dict(env or {})
@@ -45,6 +46,7 @@ class ControlSurface:
         self._decide = decide
         self._record_guidance = record_guidance
         self._request_retrospective = request_retrospective
+        self._deploy_latest = deploy_latest
 
     def _ledger(self) -> Any:
         if self._ledger_factory is not None:
@@ -108,11 +110,53 @@ class ControlSurface:
         ledger.resume(operator=operator + ": " + message)
         return {"paused": ledger.paused_reason()}
 
+    def start(self, reason: str) -> dict[str, Any]:
+        self._operator_text(reason, "reason")
+        result = self._launch_controller()
+        return result if isinstance(result, dict) else {"state": str(result)}
+
     def stop(self, reason: str) -> dict[str, Any]:
         self._operator_text(reason, "reason")
         current = self._request_status()
         result = self._stop(current)
         return result if isinstance(result, dict) else {"state": str(result)}
+
+    def _deploy_build(self) -> dict[str, Any]:
+        if self._deploy_latest is not None:
+            result = self._deploy_latest(self.repo)
+            return result if isinstance(result, dict) else {"deployed": result}
+        from . import deploy
+        repo = Path(self.repo)
+        try:
+            deploy._git(repo, "fetch", "origin", "main")
+            deploy._git(repo, "merge", "--ff-only", "origin/main")
+        except Exception as exc:  # noqa: BLE001 - surfaced as a named refusal
+            raise Refused("update could not sync origin/main: " + (str(exc) or type(exc).__name__)) from exc
+        lib = Path(deploy.LIB)
+        prefix = lib.parent.parent if lib.name == "sofa" and lib.parent.name == "libexec" else None
+        try:
+            if prefix is None:
+                deploy.install(repo)
+            else:
+                deploy.install(repo, prefix)
+        except Exception as exc:  # noqa: BLE001 - surfaced as a named refusal
+            raise Refused("update install failed: " + (str(exc) or type(exc).__name__)) from exc
+        return {"deployed_revision": deploy.installed_revision(lib)}
+
+    def update(self, reason: str) -> dict[str, Any]:
+        """Stop gracefully, install the latest build, then start the controller."""
+        self._operator_text(reason, "reason")
+        from . import controller as controller_module
+        current = self._request_status()
+        if current and not controller_module.blocked_state(current):
+            result = self._stop(current)
+            blocked = controller_module.blocked_state(result)
+            if blocked:
+                raise Refused(blocked)
+        deployed = self._deploy_build()
+        result = self._launch_controller()
+        state = result if isinstance(result, dict) else {"state": str(result)}
+        return {**deployed, **state}
 
     def restart(self, reason: str) -> dict[str, Any]:
         self._operator_text(reason, "reason")
@@ -133,17 +177,28 @@ class ControlSurface:
             metadata = item.get("metadata")
             sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
             sofa = sofa if isinstance(sofa, dict) else {}
+            raw_record = sofa.get("decision")
+            record = raw_record if isinstance(raw_record, dict) else {}
             if item.get("type") == "gate":
                 gate_id, waiter = gate, sofa.get("waiter")
                 if not waiter:
                     raise Refused("gate has no waiting item")
+                try:
+                    waiter_meta = store.issue(waiter).get("metadata")
+                    waiter_sofa = waiter_meta.get("sofa") if isinstance(waiter_meta, dict) else None
+                    waiter_record = waiter_sofa.get("decision") if isinstance(waiter_sofa, dict) else None
+                    if isinstance(waiter_record, dict):
+                        record = waiter_record
+                except Exception:
+                    pass
             else:
                 waiter = gate
-                record = sofa.get("decision")
-                record_id = record.get("id") if isinstance(record, dict) else None
+                record_id = record.get("id")
                 if not isinstance(record_id, str) or not record_id:
                     raise Refused("item has no waiting decision")
                 gate_id = record_id
+            if not (isinstance(actor, str) and actor.strip()):
+                actor = str(record.get("owner") or "operator")
             writer = self._decide or decisions_module.decide
             result = writer(store, waiter, gate_id, decision, actor, answer)
         return result if isinstance(result, dict) else {"decision": result}

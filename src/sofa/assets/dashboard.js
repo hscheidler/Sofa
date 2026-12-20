@@ -347,11 +347,6 @@
       });
     }
 
-    const toggle = document.querySelector("[data-agent-toggle]");
-    if (toggle) {
-      toggle.addEventListener("click", () => panel.classList.toggle("hidden"));
-    }
-
     pollState();
     syncContext();
     connectEvents();
