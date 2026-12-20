@@ -261,6 +261,19 @@ class Tracker:
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
+    def _history_or_problem(self, iid, problems):
+        """Read an id's history for the issues loop, naming a damaged log instead of raising.
+
+        An unreadable log is damage the health sweep must survive: treating it as an empty log would adopt,
+        import over, or recreate state from bytes that are the evidence. The caller gets None and the problem
+        is reported; history() itself keeps raising, so planning and storage keep their failure mode.
+        """
+        try:
+            return self.history(iid)
+        except (OSError, ValueError, TypeError):
+            problems.append(f"unreadable history for {iid}")
+            return None
+
     def _records(self):
         for path in sorted(self.issues.glob("*.md")):
             front, body = _split_master(path.read_text(encoding="utf-8"))
@@ -474,8 +487,11 @@ class Tracker:
                 if self._master_path(iid).is_file():
                     problems.append(f"duplicate id {iid}: {path.name} claims it; "
                                     f"kept {self._master_path(iid).name}")
-                    if self._state_path(iid).is_file() and not self.history(iid):
-                        self._adopt(iid)
+                    if self._state_path(iid).is_file():
+                        history = self._history_or_problem(iid, problems)
+                        # An unreadable log is damage, not an empty log: never adopt a pair over it.
+                        if history is not None and not history:
+                            self._adopt(iid)
                     self._park(iid, path.name)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
@@ -484,7 +500,11 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                if self.history(iid):
+                history = self._history_or_problem(iid, problems)
+                if history is None:
+                    # Reported unreadable; creating or adopting state here would write over evidence.
+                    continue
+                if history:
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
@@ -497,10 +517,15 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif not self.history(iid):
-                    self._adopt(iid)
                 else:
-                    problems.extend(self._drift(iid, state, path))
+                    history = self._history_or_problem(iid, problems)
+                    if history is None:
+                        # Reported unreadable; never adopt or drift-check over a damaged log.
+                        continue
+                    if not history:
+                        self._adopt(iid)
+                    else:
+                        problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
