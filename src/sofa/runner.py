@@ -1,4 +1,35 @@
-"""M1.2 one-step coordinator. No live provider, store or credential defaults."""
+"""The one-step coordinator: freeze a step's bundle, dispatch it, publish its result.
+
+Public seams, in call order:
+
+- `freeze` / `bundle_for_step`: pin the reviewed skill, policy and budget for one graph step; the
+  bundle key set is the contract shared by the caller and the step prompt.
+- `dispatch`: reserve on the ledger, claim the item, cut the worktree, run the pinned routes, and
+  complete or cancel the run.
+- `publish`: project a settled (`publishing`) ledger run into the store.
+- `result` / `validate_step`: parse the model answer and re-check the step's own contract inside the
+  corrective loop.
+- `worktree`: create and verify the bare repo and the detached sparse worktree under `state`.
+- `issue_detail_suppliers` / `tracker_for`: read-only tools handed to the model; they copy plain data
+  out of the store, the ledger and this attempt's step log.
+
+Side effects and row ownership:
+
+- ledger rows belong to `diwan`: `dispatch` admits, cancels, pauses and defers local attempts, and
+  `publish` records the published run; this module never writes a ledger row itself.
+- store rows belong to `ottoman`: `publish` is the single `store.project_step` call that teaches the
+  store a step's output; `dispatch` claims and releases items.
+- git: `worktree` writes `source.git` and per-item worktrees under the private runner state.
+
+Raised errors callers must handle: `ValueError` for a malformed answer, route or worktree argument,
+`diwan.Refused` for a refusal a caller can act on, and `diwan.HardLimit`, `gateway.BudgetExceeded`,
+`gateway.NotDispatched` propagated from admission and inference.
+
+Settings keys this module reads or requires: `budget_classes`, `strata_model`, `copilot_variants`,
+`gate_timeout`, `step_timeout`, `host_limits`, `stall_timeout`, `recent_closed_window`, plus the
+optional `planner_rates`, `context_tokens` and `diagnostic_task_limit`. Credentials are never
+defaulted here: every metered route comes from the pinned operator settings and the provider catalog.
+"""
 
 import hashlib
 import inspect
@@ -25,6 +56,33 @@ FIELDS = {
     "handover": ("done", "remains", "next", "decided", "invariants", "verified", "assumed"),
     "retrospective": ("fit", "missing", "wanted", "cost", "friction", "cheaper", "notes"),
 }
+
+
+def operator_boundary_note(meta):
+    """Step-boundary operator notes: recorded steering guidance and retrospective requests.
+
+    Both are delivered only when a new step prompt is built, never injected into an already
+    running turn. The context is plain item metadata, so a prompt builder can call this without
+    touching the store.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    parts = []
+    guidance = meta.get("operator_guidance")
+    if isinstance(guidance, list):
+        texts = [str(entry.get("text")).strip() for entry in guidance
+                 if isinstance(entry, dict) and entry.get("text")]
+        texts = [value for value in texts if value][-5:]
+        if texts:
+            parts.append("Operator steering guidance recorded for this step boundary: " +
+                         " | ".join(texts))
+    retro = meta.get("operator_retrospective")
+    if isinstance(retro, dict) and (retro.get("reason") or retro.get("human")):
+        note = "Operator requested an observer retrospective for this step: " + str(retro.get("reason") or "")
+        if retro.get("human"):
+            note += " Human retrospective: " + str(retro["human"])
+        parts.append(note)
+    return ("\n\n" + "\n".join(parts)) if parts else ""
 
 
 def operator_answer_note(step, answer):
@@ -76,6 +134,7 @@ def _report_note():
 
 
 def report_prompt():
+    """The shared instruction that asks for the retrospective and hand-over JSON blocks."""
     return ("Return one raw JSON object including " + " and ".join(reversed(tuple(FIELDS))) +
             "; their fields must be nonempty strings. Required keys: " + encode(FIELDS) + _report_note())
 
@@ -108,7 +167,11 @@ def stall_seconds(settings):
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
-    """Return the reviewed skill, policy and budget for one graph step."""
+    """Return the reviewed skill, policy and budget for one graph step.
+
+    Raises Refused when the operator file is inconsistent with host capacity, or when a pinned
+    resource changed between the digest pass and the freeze itself.
+    """
     from .operator import blockers, resolve
     from .profile import ROOT, digest, load_profile, resource
     p, versions = load_profile()
@@ -191,7 +254,8 @@ def _step_spec_for(name: str, contract: str = "", delivery: bool = False) -> Ste
         unrated=name in ("dedupe", "scope-check"),
         review_verdict=name == "adversarial-review",
         schema_keys=_STEP_SCHEMA_KEYS.get(name, ()),
-        criteria_fields=("id", "evidence") if name == "implement"
+        criteria_fields=("id", "kind", "check", "expected", "artifact") if name == "referee"
+        else ("id", "evidence") if name == "implement"
         else ("id", "verdict", "evidence"),
         extra_keys=("drive_by",) if name == "implement" else ())
 
@@ -283,10 +347,15 @@ def _step_spec(step: str, delivery: bool = False) -> StepSpec:
 
 
 def internal_style(step):
+    """The terse internal-communication paragraph for a step, or "" for a human-facing one."""
     return INTERNAL_STYLE if not _step_spec(step).human_facing else ""
 
 
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
+    """The pinned bundle one step runs from: prompt, routes, budget, policy and timeout.
+
+    Raises Refused for an unknown process or a `context_tokens` that is not a positive integer.
+    """
     from .operator import duration
     from .profile import load_yaml
     from .planning import PLANNING_PROCESSES
@@ -361,6 +430,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
 
 
 def worktree(state, checkout, revision, name, source_file=None):
+    """Create and verify this item's bare repo and detached sparse worktree under `state`.
+
+    Raises ValueError for a malformed revision or name, or for a state directory that overlaps the
+    checkout, and Refused when the existing worktree is unsafe or differs from the pinned revision.
+    """
     if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
@@ -377,8 +451,10 @@ def worktree(state, checkout, revision, name, source_file=None):
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
     if not tree.exists():
+        from .git_guard import worktree_admin_lock
         git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+        with worktree_admin_lock(repo):
+            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
         # Routing needs at most the profile's source document, never executable repo-local OpenCode
         # configuration. A project with no source document gets an empty worktree; the model reads the
         # real revision through the read-only /source snapshot, not this directory.
@@ -501,6 +577,7 @@ def answer_schema(bundle):
 
 
 def classification_schema(bundle):  # backwards-compatible name
+    """Backwards-compatible alias for `answer_schema`."""
     return answer_schema(bundle)
 
 
@@ -509,6 +586,11 @@ def classification_schema(bundle):  # backwards-compatible name
 
 
 def result(text, bundle):
+    """Parse the assistant's final text into the step's JSON answer, or raise ValueError.
+
+    Raises ValueError for a Markdown-wrapped non-JSON reply, for tool-call markup leaked as text, and
+    for a delivery answer whose nested step keys are malformed.
+    """
     step = bundle.get("step", "separate-defects")
     spec = _step_spec(step)
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
@@ -687,8 +769,9 @@ def _delivery_result(value, step=""):
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
-    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
-    # verdicts carry the extra verdict field.
+    # An implement acknowledgement names each criterion and its evidence; verify-done's criterion
+    # verdicts carry the extra verdict field; a referee's optional criteria replacement carries the
+    # criterion-definition shape the runner later applies.
     criteria_keys = spec.criteria_fields
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
@@ -723,6 +806,11 @@ def _delivery_result(value, step=""):
 
 
 def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
+    """Project one durably completed (`publishing`) run into the store.
+
+    Raises Refused when the run holds no durable completion, so a caller never publishes a run the
+    ledger has not settled.
+    """
     row = ledger.get(run)
     if row["state"] == "done":
         return
@@ -1020,36 +1108,45 @@ def _prior_model_session(ledger, state, pin, run, index):
     OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
     reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
     prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+
+    The prior-run lookup belongs to the ledger: `diwan.prior_runs_of` asks `ledger.prior_runs(item, step, run)`
+    for already-decoded records newest first (`id`, `error_class`, decoded `pin`), and falls back to the
+    ledger's public transaction only when the handed-in ledger carries no such method.
     """
     from .failure import NON_WORK_CLASSES
+    from diwan import prior_runs_of
+    # The lookup runs inside the ledger package, which owns the runs table, its state literals and the pin
+    # serialization: this coordinator then names none of them, so a schema or state-vocabulary change there
+    # cannot stop a resume without a test noticing.
     try:
-        with ledger.transaction() as db:
-            rows = db.execute(
-                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
-                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
-                (pin.get("item"), pin.get("step"), run)).fetchall()
+        rows = prior_runs_of(ledger, pin.get("item"), pin.get("step"), run)
     except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
         return None
     resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
-    for row in rows:
-        if row["error_class"] not in resumable:
+    for row in rows or ():
+        # A record the ledger could not decode carries no pin and names no resumable session.
+        if not isinstance(row, dict) or row.get("error_class") not in resumable:
             continue
-        try:
-            old = json.loads(row["pin"])
-        except (TypeError, ValueError):
-            continue
+        old = row.get("pin")
         session = old.get("session") if isinstance(old, dict) else None
         if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
             continue
-        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        prior = row.get("id")
+        home = Path(state) / ("home-" + str(prior) + "-" + str(index))
         if home.is_dir():
-            return session, home, str(row["id"])
+            return session, home, str(prior)
     return None
 
 
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
+    """Reserve, claim, run and settle one step against the ready queue.
+
+    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
+    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
+    gateway.NotDispatched reach the caller.
+    """
     if (not routes or any(r not in bundle["routes"] for r in routes) or
             (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
         raise ValueError("expected pinned routes and a positive output cap if supplied")
@@ -1207,6 +1304,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
+        prompt += operator_boundary_note(item["metadata"].get("sofa") or {})
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 
