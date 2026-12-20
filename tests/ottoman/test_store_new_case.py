@@ -142,6 +142,11 @@ class MemoryGetFailFastTests(unittest.TestCase):
             "no front matter here\n", encoding="utf-8")
         with self.assertRaises(IssueError):
             self.tracker.memory_get("broken-note")
+        # Fail-fast is a read, not a repair: the corrupt note's bytes stay as
+        # the operator wrote them, so the refusal can never hide a rewrite.
+        self.assertEqual(
+            (self.tracker.memory_dir / "broken-note.md").read_text(encoding="utf-8"),
+            "no front matter here\n")
 
 
 if __name__ == "__main__":
