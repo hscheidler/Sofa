@@ -137,6 +137,9 @@ steps:
   implement:           { mechanism: model, role: work, skill: implement-chufu,
                          requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.chufu, project_facts.agents_md],
                          cost: l }
+  referee:             { mechanism: model, role: route, skill: referee,
+                         requires: [task.done_criteria, task.work_description, workspace, project_checks.chufu],
+                         cost: s }
   check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu,   # all checks enabled, every task at every level
                          requires: [workspace, project_checks.chufu],
                          signals: [pass, fail, inconclusive] }
@@ -246,7 +249,7 @@ processes:
   - name: implement                    # 1f
     in: [ready-for-implementation, operations, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
-           -> verify-done -> verify-quality -> review-prepare
+           -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
     resume_at: { rework: implement }    # same task, workspace, evidence and counters
     model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
@@ -377,6 +380,7 @@ scheduling:
     - internal-defect.reproduce
     - validate-and-merge.merge
     - validate-and-merge.adversarial-review
+    - implement.referee
     - implement.review-prepare
     - implement.verify-quality
     - implement.verify-done

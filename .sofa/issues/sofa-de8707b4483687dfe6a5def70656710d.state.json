@@ -1,18 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-de8707b4483687dfe6a5def70656710d",
-  "rev": 21,
-  "status": "open",
+  "rev": 32,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-de8707b4483687dfe6a5def70656710d",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:retry:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-14T20:26:52Z",
-  "closed": null,
+  "updated": "2026-12-17T02:21:38Z",
+  "closed": {
+    "at": "2026-12-15T07:59:23Z",
+    "reason": "Merged pull request #161: Declare price_floors for priced openrouter routes in the gateway catalog"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -68,18 +70,6 @@
         [
           "sofa-tqgwlhchavyzwnkp",
           "parent-child"
-        ],
-        [
-          "sofa-83fcd99aed2ac8904777fab871e94851",
-          "validates"
-        ],
-        [
-          "sofa-940d6cbaf8071a662331a297f3447b52",
-          "validates"
-        ],
-        [
-          "sofa-e77c15226e1c1d3a3212dba0a041ec44",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -87,14 +77,13 @@
         "src/sofa/gateway_admin.py:52-67 (build_config, unchanged)",
         "tests/sofa/test_gateway_admin.py:12-25 (ConfigTests, regression evidence)"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "1f84b91217404365b03261df0b15ee8e",
       "approval_required": false,
       "impl": {
         "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
         "branch": "sofa/task-sofa-de8707b4483687dfe6a5def70656710d",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-de8707b4483687dfe6a5def70656710d",
-        "head": "b87e8ae40fded2d5183d588a65aa968f2b09a57e",
+        "head": "1f04ce6f045da07491e4874c1052a4081b58a0e8",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -799,10 +788,141 @@
           "opened": true,
           "number": 161,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/161"
+        },
+        "adversarial_review": {
+          "head": "b87e8ae40fded2d5183d588a65aa968f2b09a57e",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "ce2d94c06b6a73f95209d35f88e41ba84abb7fff3bd6d201fc5a481ff78d0d02": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gateway_admin.py:41-43 (early return in test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates)",
+              "scenario": "A future change removes or renames the top-level price_floors map in config/gateway/strata.yaml and the suite runs.",
+              "expected": "A guard carrying the promise 'every declared floor stays at or below the route's declared ledger rate' should pin the presence of price_floors in the catalog, so that deleting or renaming the map fails a test instead of degrading silently to the early return.",
+              "observed": "The case returns early when installed_catalog().get(\"price_floors\") is None, so deleting or renaming the top-level price_floors key in strata.yaml leaves the suite green; only the static trace (mutation b, the 0.74 typo) covers the value assertions, not removal.",
+              "evidence": "tests/sofa/test_gateway_admin.py:41-43 (new case): floors = gw.installed_catalog().get(\"price_floors\"); if floors is None: return. guards[].wrong_change lists (a) forwarding, (b) value typo, (c) row nesting \u2014 silent top-level removal is not in any kill list. At head the branch runs (installed catalog carries the map), so the values are not currently unchecked; the gap is only against future removal.",
+              "impact": "If a later edit drops the price_floors map from strata.yaml, the guard passes via its early return and the ledger-reserve invariant loses its sensor until noticed otherwise. No current behavioral damage: at head the catalog declares the map and the numbers satisfy floor <= rate.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Harden the case to fail when the source catalog is expected to declare price_floors but installed_catalog() lacks it (drop the bare early return, or branch on the source catalog rather than the installed copy). Not required for this merge: the primary C6 property (build_config isolation) is executed-proven live, the floor values and floor<=rate relation are verified by static read at head (strata.yaml:64-68; rates re-checked arithmetically), and wrong_change (c) is caught by the executed row-shape assertion.",
+              "signature": "ce2d94c06b6a73f95209d35f88e41ba84abb7fff3bd6d201fc5a481ff78d0d02"
+            },
+            "9d375164cdb7007b56913e3f0eb5f26c8c94b732755db97b9259221c29b54714": {
+              "attribution": "introduced",
+              "location": "config/gateway/strata.yaml:64-66 (comment above price_floors)",
+              "scenario": "A reader of config/gateway/strata.yaml reads the comment documenting price_floors.",
+              "expected": "One-line comment stating the map pins the model's external list price so ledger reserve (declared rate) stays >= real price, per the task description.",
+              "observed": "Three-line comment carrying the full required meaning (list price pinning, reserve >= real price), plus a loosely worded parenthetical 'it reads model_list only' that understates build_config's other inputs (router_settings, litellm_settings, general_settings \u2014 the latter asserted by the new test itself).",
+              "evidence": "config/gateway/strata.yaml:64-66 (new comment); task description 'Add a one-line comment stating the map pins the model's external list price so ledger reserve (declared rate) stays >= real price'; verify design_promises record the same deviation as cosmetic.",
+              "impact": "None behavioral; documentation shape only.",
+              "likelihood": "once",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "None required. Optionally, a later doc pass can collapse the comment to one line and tighten the parenthetical to 'it reads model_list/router_settings/litellm_settings' for accuracy.",
+              "signature": "9d375164cdb7007b56913e3f0eb5f26c8c94b732755db97b9259221c29b54714"
+            },
+            "6bd1a37bfbfe75cef249adaff282452c91d2ab09d48cbe73a183e0b898b5631f": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gateway_admin.py:44-46 (ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates early return)",
+              "scenario": "A future change removes or renames the price_floors map from config/gateway/strata.yaml (or the guard runs against a catalog copy that lacks it); the case then returns early and the exact-map and floor<=rate assertions are silently skipped, so the ledger-reserve pin (reserve >= real price) loses its test without any red suite.",
+              "expected": "The reserve>=real-price pin either fails loudly when the pinned map disappears, or its conditional skip is a documented, deliberate boundary.",
+              "observed": "The case returns early when installed_catalog().get('price_floors') is None, with a comment saying the checks apply once the map is declared. At head the map is present in the same change, so the floor assertions do execute \u2014 the runner-executed value-typo mutation (glm prompt 0.74) was killed via the exact-map assertEqual and the assertLessEqual rate check, proving liveness. The unconditional part of C6 (build_config key set, model_list row bodies) runs before the early return and is unaffected. Removal of the map would itself be a reviewed diff, and the map is documentation-as-data: build_config ignores it, so its removal breaks no runtime behavior.",
+              "evidence": "tests/sofa/test_gateway_admin.py:44-46 (early return, read in supplied test file); guard_proofs entry for C6 showing the 0.74 mutation killed by the post-return assertions; suite 769/769 with the case collected; build_config untouched at src/sofa/gateway_admin.py:52-67.",
+              "impact": "If the map is later deleted, this guard no longer pins external list prices; the reserve>=real-price invariant keeps holding only as long as the declared rates are not also lowered, and the loss is visible only to a human reading the catalog, not to the suite.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of any future change that removes or renames price_floors",
+              "fix": "None for this merge: at head the map exists and the sensor is live and mutation-proven, so the conditional needs no further action. When a future change removes or renames the map, it must either restore it or tighten this case to assert the map's presence instead of skipping.",
+              "signature": "6bd1a37bfbfe75cef249adaff282452c91d2ab09d48cbe73a183e0b898b5631f"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "e9a092935bcc579986f0d58f1f6e4a19cb2e10f8c9222e5e563c5cf49188bb83": {
+              "attribution": "pre-existing-unrelated",
+              "location": "runner test-inventory pass (input field test_inventory) \u2014 e.g. entries unittest.loader._FailedTest.tests.sofa.test_gateway_admin and unittest.loader._FailedTest.tests.sofa.test_model_timing",
+              "scenario": "The runner's test-inventory pass records unittest.loader._FailedTest for roughly forty modules (test_gateway_admin, test_model_timing, test_gateway_context, test_runner, test_recovery, several test_controller_* and others) that the executed unit-tests command (PYTHONPATH=src python -m unittest discover) imports and passes in the same revision; any verification that cross-checks criterion cases against the inventory instead of the executed suite sees false collection failures.",
+              "expected": "The inventory pass and the executed suite resolve imports in the same environment, so a module that runs green in the suite is listed by its real test cases in the inventory.",
+              "observed": "The supplied inventory lists those modules as _FailedTest placeholders while the runner-executed suite passes 769/769 including the new case in tests.sofa.test_gateway_admin, and the C6 mutation proof ran that exact case id successfully. The diff (a YAML map plus one test method) cannot change import behavior, so the mismatch is not caused by this change; frequency across runs is not established from a single observation.",
+              "evidence": "Supplied test_inventory entries (unittest.loader._FailedTest.tests.sofa.test_gateway_admin, unittest.loader._FailedTest.tests.sofa.test_model_timing, and dozens more); runner_executed record 'unit-tests: 769/769, exit 0' at head b87e8ae4; guard_proofs C6 case id under tests.sofa.test_gateway_admin with proof pass.",
+              "impact": "Reviewers and verification steps that treat the inventory as the authoritative case list lose evidence for a large fraction of the suite and must fall back to executed-suite deltas, costing re-derivation on every task (the implementer hit exactly this in this round).",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "process/runner maintainer",
+              "fix": "File as its own work item: re-run the inventory pass with the suite's environment (PYTHONPATH=src, same interpreter) and diff the module list; if the _FailedTest entries persist, inspect one failing module's import (tests/sofa/test_gateway_admin) for the missing dependency or path and fix the inventory pass env. Must not hold this pull request.",
+              "signature": "e9a092935bcc579986f0d58f1f6e4a19cb2e10f8c9222e5e563c5cf49188bb83"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-mbj6hvgoj42l5hvl",
+              "title": "File as its own work item: re-run the inventory pass with the suite's\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 911,
+                "passed": 911
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "Regression guard: gateway_admin.build_config({}) keys and model_list row bodies unchanged after price_floors added -> same model_list content as at 0b0c935; price_floors absent from returned dict\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite -> all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
-  "master_sha256": "7a487d9b4949c9694291f2f208005f37c45d26a04a4f7b5c0fd798ff6c176c9f"
+  "master_sha256": "7823a0cc93e4170f7d10d37489f6a5e2b26fd5e6be903e321a09a885068ebd1f",
+  "notes": "Sofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry"
 }

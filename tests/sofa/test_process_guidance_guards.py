@@ -26,6 +26,75 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("not by adding a stub", text)
         self.assertIn("is that surface's own item's work", text)
 
+    def test_define_done_forbids_absolute_suite_count(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn(
+            "State the expected result as the pass condition - exit zero, the full "
+            "unfiltered suite, zero failures, no new compiler, analyzer or sanitizer "
+            "diagnostic - and never as an absolute suite count.",
+            text,
+        )
+        self.assertIn(
+            "An absolute count drifts with every added test and turns a correct pass "
+            "into a recorded fail; the runner records the counts, so the prose never "
+            "pins one.",
+            text,
+        )
+        self.assertIn(
+            "Quote a count only as a counter-example that avoids the unittest output "
+            "form the guard test forbids, never as the expected result.",
+            text,
+        )
+        self.assertNotRegex(text, r"Ran [0-9]+ tests")
+
+    def test_define_done_guidance_carries_no_pinned_suite_count(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertNotRegex(text, r"Ran [0-9]+ tests")
+
+    def test_sofa_project_checks_block_stays_pinned(self):
+        """config/process/process.sofa.yaml keeps the full unfiltered suite check."""
+        config = self._norm("config/process/process.sofa.yaml")
+        self.assertIn(
+            'name: unit-tests, cmd: "PYTHONPATH=src python -m unittest discover '
+            "-s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed",
+            config,
+        )
+
+    def test_define_done_contract_states_pass_condition(self):
+        """CONTRACTS["define-done"] states the pass condition, never a count."""
+        from sofa import planning
+
+        contract = " ".join(planning.CONTRACTS["define-done"].split())
+        self.assertIn("pass condition", contract)
+        self.assertIn("exit 0", contract)
+        self.assertIn("full unfiltered suite", contract)
+        self.assertIn("zero failures", contract)
+        self.assertIn("no new diagnostic", contract)
+        self.assertIn("never an absolute suite count", contract)
+        self.assertNotRegex(contract, r"\b\d+ tests\b")
+
+    def test_define_done_criteria_shape_stays_documented(self):
+        """criteria() requires nonempty id/kind/check/expected/artifact, nothing more."""
+        from sofa import planning
+
+        found = planning.criteria([
+            {"id": "c2", "kind": "executable", "check": "echo ok",
+             "expected": "exit 0", "artifact": "src/x.py"},
+        ])
+        self.assertEqual(list(found), ["c2"])
+        self.assertEqual(found["c2"]["expected"], "exit 0")
+
+    def test_define_done_criteria_validation_stays_untightened(self):
+        """criteria() keeps the documented shape: checklist kind and digit-bearing ids stay accepted."""
+        from sofa import planning
+
+        found = planning.criteria([
+            {"id": "c7", "kind": "checklist", "check": "read src/x.py",
+             "expected": "validation unchanged", "artifact": "src/x.py"},
+        ])
+        self.assertEqual(list(found), ["c7"])
+        self.assertEqual(found["c7"]["kind"], "checklist")
+
     def test_review_rejects_an_unexecuted_change(self):
         text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
         self.assertIn("the change's own new path is not executed by any check", text)
