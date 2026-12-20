@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9ff5924c5e206a7989b93f8959361a76",
-  "rev": 147,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "53912662003015ac24bb7555",
-    "expires": 1797734464.657343
-  },
+  "rev": 153,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-9ff5924c5e206a7989b93f8959361a76",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.merge:2"
   ],
-  "updated": "2026-12-20T01:41:04Z",
-  "closed": null,
+  "updated": "2026-12-20T01:45:48Z",
+  "closed": {
+    "at": "2026-12-20T01:45:48Z",
+    "reason": "Merged pull request #398: Add deterministic staleness() to citations.py"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -109,13 +107,12 @@
         "tests/sofa/test_criterion_staleness.py",
         "tests/sofa/test_citation_resolution.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "af673cc7d3c04e97bfc86aca4360baa1",
       "approval_required": false,
       "impl": {
         "base": "a24f168d5271edb2eb2fab87a19abd0202b40355",
         "branch": "sofa/task-sofa-9ff5924c5e206a7989b93f8959361a76",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-9ff5924c5e206a7989b93f8959361a76",
         "head": "062ce17dae569e3d4c4402ca952595b66d57d13c",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
@@ -3192,103 +3189,6 @@
         },
         "review_pending_key": "140fc218750291b35ddb8bea476fbd5903a8e511548f58dcf141e8fab33adce2",
         "review_posted_key": "140fc218750291b35ddb8bea476fbd5903a8e511548f58dcf141e8fab33adce2",
-        "polish": {
-          "docstring/behavior mismatch on the checked counter": {
-            "attribution": "introduced",
-            "location": "src/sofa/citations.py, staleness docstring, added staleness section after _read_text (formerly line 379+); line numbers a hint",
-            "scenario": "gate integrator reads the returned checked value against the docstring to decide whether cited sources were actually read",
-            "expected": "docstring matches the pinned counter semantics: paths attempted (read or reasoned-skip), not only paths read",
-            "observed": "checked counts attempted paths including skipped ones, so with one read and one skipped guard path it returns 2 while the docstring promises only read paths are counted",
-            "evidence": "diff hunk in staleness docstring ('checked counts the distinct cited paths read') vs _inspect_once appending to inspected unconditionally; GuardsParamCase checked==2 assertion at head ce019762",
-            "impact": "a future gate author reading the docstring could misread a skip-heavy run as a read-heavy one; no runtime effect at head since the test pins the actual behavior",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "none",
-            "fix": "reword the docstring to 'checked counts the distinct cited paths attempted' or equivalent; one-line docs edit",
-            "cause": "docstring/behavior mismatch on the checked counter",
-            "signature": "944d366db37e657c119b2326d0d3409407a110ce0e21c74e4a457a2e59f81c27"
-          },
-          "checked-counts-unread-paths": {
-            "attribution": "introduced",
-            "location": "src/sofa/citations.py staleness docstring ('``checked`` counts the distinct cited paths read'); pinned by tests/sofa/test_criterion_staleness.py GuardsParamCase.test_an_unreadable_guard_path_skips_with_a_reason",
-            "scenario": "A caller or gate reads the docstring to learn what checked means while at least one cited path is absent or unreadable.",
-            "expected": "The docstring and the returned checked agree: either checked counts only paths whose source was read, or the docstring says it counts distinct cited paths inspected including those that were skipped.",
-            "observed": "Implementation returns len(inspected); _inspect_once appends the path before the read attempt, and the executed GuardsParamCase record asserts checked == 2 with absent.py never read, contradicting the docstring's 'read' wording.",
-            "evidence": "result['checked'] = len(inspected) in staleness; GuardsParamCase.test_an_unreadable_guard_path_skips_with_a_reason checked==2 assertion in the executed criterion_records for c1 (exit 0); docstring text verbatim in the diff.",
-            "impact": "A gate trusting the docstring misinterprets how much of the cited surface the pass actually read (degraded diagnostics only).",
-            "likelihood": "regular",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-9ff5924c5e206a7989b93f8959361a76",
-            "fix": "Reword the docstring to '``checked`` counts the distinct cited paths inspected, whether or not they could be read'; behavior and tests unchanged.",
-            "cause": "checked-counts-unread-paths",
-            "signature": "a2d11b452592550a7d6f27c297a0a173f77e29a13d982e94d280425732dd4813"
-          },
-          "count-pair-total-drift-message": {
-            "attribution": "introduced",
-            "location": "src/sofa/citations.py _count_note (message and head carry passed figures only) and _count_claim's _COUNT_PAIR_RE branch",
-            "scenario": "A criterion quotes an X/Y claim without the word 'passed', e.g. 'suite at 918/1000 at head', and records counts carry the same passed total but a drifted total.",
-            "expected": "The count note names the figures that actually drifted so the gate can see the mismatch.",
-            "observed": "stale is detected from the total comparison, but the note reads 'criterion claims 918 passed, records count 918' with head 'passed=918' \u2014 the drifted total appears nowhere and the two named numbers are identical, so the note is self-contradictory.",
-            "evidence": "_count_note builds detail = f\"criterion claims {claimed_passed} passed, records count {passed}\" and head f\"passed={passed}\" regardless of which comparison set stale; no test or guard exercises _COUNT_PAIR_RE \u2014 CountDriftCase covers only the '1127 passed' form (executed c1 record).",
-            "impact": "During total-only drift a gate receives a count note whose two named numbers match, which can mis-triage the revision request (degraded diagnostics).",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-9ff5924c5e206a7989b93f8959361a76",
-            "fix": "Carry the totals in the note (message e.g. 'criterion claims 918/1000, records count 918/1875') and add a CountDriftCase companion exercising an 'X/Y' claim with matching passed and drifted total.",
-            "cause": "count-pair-total-drift-message",
-            "signature": "2515070e4120a7141a84e1c59a1953afefd2d4832e3a5dfd19d88bbee5883d31"
-          },
-          "past-eof-range-silence-unpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/citations.py _range_note past-EOF branch ('Past-EOF is resolve()'s refusal; staleness reports only drift'); tests/sofa/test_criterion_staleness.py RangeDriftCase",
-            "scenario": "A criterion cites a range ending past EOF, e.g. 'mod.py:1-9999 declares late_symbol', while head defines the symbol inside the file.",
-            "expected": "Silence per the documented branch: no note and no skip, deferring the refusal to resolve(); a companion case pins it so the documented no-op cannot drift.",
-            "observed": "The head behavior is silent (end > total returns None), but no case executes the branch: the executed c2 record ran only the inside-range and outside-range cases, and the inventory's PastEofCase covers resolve only. Related context: _range_note re-implements the two-line bound rule instead of calling _check_range, which the task's reuse list names but the accepted guard scope pins only to continued existence (ReuseContractCase).",
-            "evidence": "_range_note loop 'if start < 1 or end < start or end > total: return None'; tests.sofa.test_citation_resolution.PastEofCase exists only for resolve; RangeDriftCase executed for c2 contains no past-EOF case.",
-            "impact": "A future edit that emits a drift note for unresolvable past-EOF ranges would duplicate resolve()'s refusal and confuse gates; today no incorrect behavior is observable.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of task sofa-9ff5924c5e206a7989b93f8959361a76",
-            "fix": "Add a RangeDriftCase companion asserting notes == [] for a past-EOF range (or delegate the bound check to _check_range and pin that delegation).",
-            "cause": "past-eof-range-silence-unpinned",
-            "signature": "5efdb815bf584c050eb6a57b0da595cacd11b88fcdbf3e78235db7f47b4c1a48"
-          },
-          "staleness-docstring-misstates-checked-and-skipped-semantics": {
-            "attribution": "introduced",
-            "location": "src/sofa/citations.py, staleness docstring ('checked counts the distinct cited paths read... skipped carries a reason for every citation the pass could not read') with result['checked'] = len(inspected)",
-            "scenario": "A gate consumer reads the summary fields of a staleness result in which some cited paths could not be read. GuardsParamCase.test_an_unreadable_guard_path_skips_with_a_reason pins checked==2 when guard absent.py was skipped unread, and the CapCase size-cap branch likewise counts a skipped path, so checked counts distinct cited paths examined, including failed ones; and because _inspect_once records one skip per distinct path attributed to the first citing criterion while the cap branch dedupes by path, two criteria citing the same unreadable path produce a single skip entry, not one per citation.",
-            "expected": "The docstring should state what the pinned behavior is: checked counts distinct cited paths examined (read or skipped), and skipped carries one reasoned entry per distinct unread path, attributed to the first citing criterion.",
-            "observed": "The docstring claims checked counts paths read and a reason for every citation, so a consumer trusting the docstring over the skipped list reads failed citations as verified and cannot tell which criterion a shared skip entry belongs to.",
-            "evidence": "Docstring text vs staleness body (result['checked'] = len(inspected), inspected.append in _inspect_once before the read attempt) vs pinned assertions GuardsParamCase.test_an_unreadable_guard_path_skips_with_a_reason (checked==2 with absent.py skipped) and SkippedCase; static reading of head ce019762845e53c0f8345c4c3ccfa85fe13713ad.",
-            "impact": "A gate consumer relying on the docstring rather than iterating skipped treats unread citations as checked; degraded diagnostics quality only, since the skipped list itself carries path and reason and the pass never guesses.",
-            "likelihood": "regular",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-9ff5924c5e206a7989b93f8959361a76",
-            "fix": "Reword the staleness docstring to match the pinned behavior: checked = distinct cited paths examined (including ones that ended in skipped), skipped = one reasoned entry per distinct unread path attributed to the first citing criterion. Do not change the counted behavior; GuardsParamCase and CapCase pin it.",
-            "cause": "staleness-docstring-misstates-checked-and-skipped-semantics",
-            "signature": "87fd3e226100961985fdaf37120d7722d7ae10cf95e507983751c8db09972843"
-          }
-        },
         "review_findings_to_address": {
           "docstring/behavior mismatch on the checked counter": {
             "attribution": "introduced",
@@ -3411,6 +3311,41 @@
           "944d366db37e657c119b2326d0d3409407a110ce0e21c74e4a457a2e59f81c27": "already at head: same docstring reword ('examined, including paths that ended in skipped') matches the pinned len(inspected) counter; no runtime change.",
           "5efdb815bf584c050eb6a57b0da595cacd11b88fcdbf3e78235db7f47b4c1a48": "already at head: RangeDriftCase.test_range_past_eof_stays_silent pins notes == [] and checked == 1 for 'mod.py:1-9999', keeping silence in _range_note's past-EOF branch and the refusal with resolve().",
           "87fd3e226100961985fdaf37120d7722d7ae10cf95e507983751c8db09972843": "already at head: docstring states checked = distinct cited paths examined including skipped, and skipped = one reasoned entry per distinct unread path attributed to the first citing criterion; matches _inspect_once and CapCase/SkippedCase pins."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2364,
+                "passed": 2364
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "decision": {
@@ -3457,5 +3392,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.CountDriftCase -v -> count note emitted: criterion quoting '1127 passed' against record counts 918 yields kind=count naming both numbers; no exception\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.RangeDriftCase -v -> range note emitted when cited path:start-end resolves but the declared symbol appears only outside the range at head; head excerpt included\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.LiteralDriftCase -v -> literal note emitted when criterion says 'BYTES_PER_TOKEN_FLOOR = 3' and cited file assigns 2; head value quoted\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.CleanCase -v -> clean criterion yields notes == [] and keys head, notes, checked, skipped all present\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.NoRewriteCase -v -> done_criteria list deep-equals its input after the pass (notes only, no semantic edit)\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.SkippedCase -v -> absent, symlinked or undecodable cited path lands in skipped with a reason; no exception raised\nPYTHONPATH=src python -m unittest tests.sofa.test_citation_resolution tests.sofa.test_criterion_checks tests.sofa.test_implement_sources -v -> all green; resolve() never-raises contract and cited-body attachment unchanged",
   "master_sha256": "8918cf31373299630f057697c917c4ca31f0a88eb011def9b3e4256bc0fc2ced",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 2; no retry charged"
 }
