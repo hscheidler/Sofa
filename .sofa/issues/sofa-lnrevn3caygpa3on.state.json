@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lnrevn3caygpa3on",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f7c7ab134ffca2eb02c215c4",
-    "expires": 1797749081.9938579
+    "token": "63a625390834cb23ab8452e7",
+    "expires": 1797750474.4007263
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-20T05:46:05Z",
+  "updated": "2026-12-20T06:10:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,11 +61,34 @@
       "disposition": "assessed",
       "evidence": "Verified at /source. src/sofa/runner.py:dispatch signature takes ledger/store/traces/gateway/bundle as params, but planning and research are resolved inside the body at call time: `from .planning import step_context`, `from .planning import checked_output`, `from .research import snapshot`. Reporter's observation confirmed: tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once wraps the call in five patches \u2014 sofa.planning.checked_output, sofa.planning.step_context, sofa.runner.planning_input, sofa.research.snapshot, sofa.runner.bridge \u2014 and passes bare `Mock()` for ledger-adjacent gateway/store, so no test asserts gateway.health/claim/admit call order or the cancel/defer reasons. No existing test injects fake collaborators with the documented interface, so the requested change (seam object or params + fake-injection test, keeping the five-patch test as regression guard) is an internal structure change with no behavior change: refactoring. Unknown: how many production callers of dispatch would need signature updates, and whether ledger.cancel/defer_local_attempt reasons are asserted anywhere else in the suite \u2014 not checked here.",
       "step_runs": [
-        "c69ef13db4eb4b46a1856d1fb314ac72"
+        "c69ef13db4eb4b46a1856d1fb314ac72",
+        "96a02726d6a4497c926daa455d6f25d4"
       ],
-      "last_step_run": "9c33ebd2bea3477dac47198031f9052c",
+      "last_step_run": "1a4ee88d33fe40bd94a1dd576959d2e9",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is the same work. sofa-325q3k45dnc37cr4 shares component+file and notes the five patches, but its root problem is dispatch's parameter count and interleaved phases, fixed by a DispatchRequest dataclass plus phase extraction; that leaves the untested seam in place. This item's root problem is missing fake-injection evidence that pins gateway.health/claim/admit call order and the cancel('missing planning input: ...')/defer_local_attempt reasons at src/sofa/runner.py:dispatch; fix is one test with injected fakes, keeping the five-patch test. Different required fixes, so related (not duplicate). sofa-usvkxqkbfj6en7ny targets _tree_checked_output inspect.signature sniffing, not the collaboration seam. sofa-jybknwkzdimz7k6n is module splitting. sofa-d72jcbgfdbwgpjhh is fixture/global isolation in the same test file, different root problem. Verified premise partly stale: dispatch already takes ledger/store/traces/gateway/bundle as params (src/sofa/runner.py:900) and imports planning/research in the body (step_context ~:977, health loop ~:987, cancel/defer ~:983-992); DispatchTreeGuard.dispatch_once passes bare Mock() for traces/gateway and patches five seams (tests/sofa/test_runner_tree_wiring.py:219-226), so no test asserts health routes or cancel/defer reasons. Production callers: src/sofa/project_planner.py:664 and src/sofa/decisions.py:789. Search: 3 queries (dispatch collaborators/request/phases; keyword search of candidate pool); pool 8 matches, open+closed.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-dn3yub4frj4bex6m",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-slrafc7qssnp6mjr",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      }
     }
   },
   "master_sha256": "1a6380d506425dac9716f7b0c8e014172fd5116fcdea425d65c5bf0584a2c437"

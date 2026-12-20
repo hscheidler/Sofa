@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-fzdmhdxk374vjhmz",
-  "rev": 13,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "46a6869fe0cd0a612c8f52bf",
-    "expires": 1797748585.2753718
+    "token": "73aa453d7d232f33e3ed96ad",
+    "expires": 1797750377.5059977
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:4",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-diagnostic-coverage"
   ],
-  "updated": "2026-12-20T05:42:46Z",
+  "updated": "2026-12-20T06:10:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -42,11 +42,127 @@
       "disposition": "evidence-needed",
       "evidence": "Reporter observation: verify criterion record status not-run, reason 'no shell command to run: check is empty or prose', while check field was a `PYTHONPATH=src python -c '...assert...'` shell command (criterion c2-skill-caveat on task sofa-cb8742d58500b7f5513ce03de8d01dd2). My checks at /source HEAD == 47b7be85 (the item's base revision, confirmed by `git rev-parse HEAD`): sole emit site of that reason is src/sofa/checks.py `run_criteria` -> `record[\"reason\"] = \"no shell command to run: check is empty or prose, a human must confirm it\"` (guards `if not _is_shell_command(command)`); reason text in the item is truncated relative to source (missing ', a human must confirm it'), so the quoted record is a paraphrase. Classifier shape (`_is_shell_command` + `_SHELL_SYNTAX`, `_COMMANDS`) already accepts the quoted shape: probe run against /source/src printed `_is_shell_command(\"PYTHONPATH=src python -c 'import pathlib; ... assert \\\"revision\\\" in t ...'\") -> True` (first word `PYTHONPATH=src` hits the \"./-=_:\" head test), and `\"python -c 'assert 1'\" -> True`; control prose `\"Confirm the report by hand.\" -> False`. So on this revision the described misread does not reproduce from the quoted shape. Existing tests read, not run: tests/sofa/test_criterion_checks.py `ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason` (empty/blank/PROSE only) and tests/sofa/test_criterion_checks_guard.py `ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run`; neither covers a `python -c` check, so the item's acceptance case is unclaimed by tests. `git log -S \"check is empty or prose\" -- src/sofa/checks.py` gives one commit 3cd366a 'chore: Execute executable done-criteria checks and record status'; reason string unchanged since. Unknown: exact check text of c2-skill-caveat (no c2-skill-caveat or task sofa-cb8742d5 manifest in checkout; grep found no match), so a trailing `.`/`?`/`!` or an unquoted/whitespace variant that legitimately yields prose cannot be excluded. Missing check that decides it: run `checks.run_criteria` with the verbatim c2-skill-caveat check string (or the task's verify result record JSON) and record whether status is executed or not-run; plus `python3 -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard`. Class: reporter states observed record contradicts expected executed record -> defect; rejected enhancement, since no new contract is proposed beyond the runner's own 'executable criteria run' rule. Disposition: intent clear, but the cited reproduction conflicts with my probe -> evidence-needed; rejected assessed (probe contradicts the claim) and clarification-needed (scope question is a code fact, not a human decision).",
       "step_runs": [
-        "9351b353922140a8b857c67a93992a60"
+        "9351b353922140a8b857c67a93992a60",
+        "9efefd14c3dc417aa4ca8a5b872e0c8e",
+        "7b9e9f660c0c49708aa5a17ac490ac1d"
       ],
-      "last_step_run": "53c32a977d304f5d8c264ee148f26387",
+      "last_step_run": "1919ca2e2489469ebcb28d6cd6b3a3d3",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "dedupe"
+      "next_step": "diagnostic-coverage",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (search_issues, window 2592000s, 2 queries: 'criterion-check classifier python -c executable command recorded not-run prose'; 'criterion check classifier prose detection false negative executed criterion record not-run'); 8 matches each, plus the 11 runner candidates. Checked /source at HEAD 47b7be85 (= item base_revision). src/sofa/checks.py `_is_shell_command` returns True for the quoted shape 'PYTHONPATH=src python -c \\'import pathlib; ... assert \"revision\" ...\\'' and for \"python -c 'assert 1'\" (probe run against /source/src), False for 'Confirm the report by hand.' and ''. So the cited not-run-with-prose-reason does not reproduce from the quoted check at this revision. Candidates rejected: sofa-sqrhs4zoeobqpfab (closed) = runner did not execute criteria at all, fixed by commit 3cd366a 'chore: Execute executable done-criteria checks and record status' \u2014 different root from a classifier that rejects an executable command; sofa-q5eq5yiezxlnvsik = criterion authoring fix (rewrite prose embedding a command to an executable case), other side of the same symptom, different fix; sofa-taacsu5w444lndkw = re-declare C3's prose check, authoring not classifier; sofa-myis5k7mnyjmsu2v / sofa-6soail7ayfjkvuuh / sofa-45is7ccd2zauqihk = guard-proof execution, mutation proofs and verify-done gate, different components. No candidate shares the classifier-as-prose root problem. Remaining unknown: verbatim c2-skill-caveat check text is absent from the checkout (grep found none), so a variant with trailing '.', '?', '!' or trailing prose would be legitimately rejected; that is a reproduce question, not a duplicate.",
+        "compared": [
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-f5vxia6iizzuggg2",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-ibgsaoq54sw4lcdb",
+          "sofa-kborwh6yndy4pg5k",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-nqnxb2doox5y5uwq",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q5eq5yiezxlnvsik",
+          "sofa-r2te5afinngtobey",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-stgadygcjzuhi7gw",
+          "sofa-taacsu5w444lndkw",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-z46om5mufww6tuns"
+        ]
+      },
+      "impl": {
+        "base": "1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b",
+        "branch": "sofa/task-sofa-fzdmhdxk374vjhmz",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-fzdmhdxk374vjhmz",
+        "head": "1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_prose_check_stays_not_run (tests.sofa.test_criterion_check_c_style.CStyleCheckExecutionTests.test_prose_check_stays_not_run)",
+                "AssertionError: criterion-check executor not found in sofa.runner, sofa.criterion_checks",
+                "FAIL: test_python_dash_c_check_records_an_executed_record (tests.sofa.test_criterion_check_c_style.CStyleCheckExecutionTests.test_python_dash_c_check_records_an_executed_record)",
+                "AssertionError: criterion-check executor not found in sofa.runner, sofa.criterion_checks",
+                "FAILED (failures=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2496,
+                "passed": 2494,
+                "failed": 2
+              },
+              "failures": [
+                "test_prose_check_stays_not_run",
+                "test_python_dash_c_check_records_an_executed_record"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_criterion_check_c_style.py",
+        "observation": "the new test fails: test_prose_check_stays_not_run, test_python_dash_c_check_records_an_executed_record",
+        "scenario": "tests.sofa.test_criterion_check_c_style.CStyleCheckExecutionTests.test_python_dash_c_check_records_an_executed_record \u2014 verify step criterion check shaped 'PYTHONPATH=src python -c ...assert...' must be recognized as executable and record an executed record with the real in-tree result. Runner command: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_check_c_style -v",
+        "expected": "python -c style criterion check (env-prefixed) records status executed with real in-tree result; prose/empty checks still record not-run. Source: work-item acceptance, verify criterion-check contract.",
+        "observed": "status not-run, reason 'no shell command to run: check is empty or prose' for a manifest python -c check. Source: criterion record in verify result of task sofa-cb8742d58500b7f5513ce03de8d01dd2, criterion c2-skill-caveat (PR #417, pre-existing-unrelated).",
+        "diagnostic_gaps": [
+          "criterion record omits check text and classifier decision; not-run reason cannot be checked against input (criterion record, runner seam)",
+          "one reason string covers empty, prose and unparsed command; add parse-outcome field to criterion record",
+          "no guard test pins classifier acceptance of env-prefixed shell commands (PYTHONPATH=...); prose guards only cover the refusal side"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "not-determinable",
+        "evidence": "Bounds reached: 3cd366a 'chore: Execute executable done-criteria checks and record status' (2026-12-14) is the sole commit that added `_is_shell_command`, `_SHELL_SYNTAX`, `_COMMANDS` and the reason `no shell command to run: check is empty or prose, a human must confirm it` in src/sofa/checks.py (`run_criteria`, source:218-221) \u2014 `git log -L:'_is_shell_command':src/sofa/checks.py` and `git log -S '_SHELL_SYNTAX'` both return only 3cd366a. Before that commit the classifier and reason did not exist, so the earliest testable bound for this behaviour is 3cd366a. Base revision 47b7be85 (= item base_revision, `git rev-parse HEAD`) carries 3cd366a unchanged: `git show 3cd366a:src/sofa/checks.py` and the working tree agree line for line in `_is_shell_command`. Oracle probe at 47b7be85 (`PYTHONPATH=src python` against /source/src): quoted shape `PYTHONPATH=src python -c 'import pathlib; ... assert \"revision\" ...'` -> `_is_shell_command` True; `\"python -c 'assert 1'\"` -> True; prose control `'Confirm the report by hand.'` -> False; only a trailing-period variant `'... assert 1'`'.` -> False. So the claimed not-run-with-prose-record does not occur at either bound for the quoted shape: no revision bisected shows the defect. The failing reproduction `tests.sofa.test_criterion_check_c_style.CStyleCheckExecutionTests` (test_ref tests/sofa/test_criterion_check_c_style.py per the reproduction artifact) is absent from /source at 47b7be85 (`ls tests/sofa` shows only test_criterion_checks.py, test_criterion_checks_guard.py; `git log --all --` on that path empty; computed tree /\u2026/work/sofa-fzdmhdxk374vjhmz not present in sandbox), so the new test cannot be run at a bound revision. The verbatim c2-skill-caveat check text (task sofa-cb8742d58500b7f5513ce03de8d01dd2, PR #417) is absent from the checkout (`grep -rn 'skill-caveat|c2-skill'` finds nothing; origin/sofa/task-sofa-fzdmhdxk374vjhmz absent, `git rev-parse --verify --quiet` empty), so a variant carrying a trailing `.`, `?`, `!` or trailing prose \u2014 which the text function legitimately rejects \u2014 cannot be excluded. No blamed change: attribution for the classifier shape is 3cd366a but no evidenced line makes the quoted shape record not-run.",
+        "handover": {
+          "assumed": "That the item's quoted check is near-verbatim and lacks trailing punctuation or trailing prose. That c0b308eca7db7e175630757e33ac859f528145be (origin head_revision) contains no classifier change: `git show` reports 'bad object', so the diff could not be read. That the reproduction test's expected executor seam (`tests.sofa.test_criterion_check_c_style`) matches `checks.run_criteria` rather than a new module.",
+          "decided": "Decision not-determinable, rejected blamed: at both reachable bounds the quoted PYTHONPATH `python -c` shape is classified executable, so no bisected revision reproduces the not-run record; blaming 3cd366a would attribute a behaviour its classifier does not have. Rejected reported 3cd366a attribution because the probe contradicts the claim for the quoted shape. Rejected re-running the reproduction test: tests/sofa/test_criterion_check_c_style.py absent at base revision and origin branch absent, so it is branch-local artifact, not a bisectable oracle.",
+          "done": "Bisected classifier history in /source at 47b7be85. Bounds established: 3cd366a introduced src/sofa/checks.py `_is_shell_command`, `_COMMANDS`, `_SHELL_SYNTAX` and reason string in `run_criteria`; parent predates the classifier. Probed `_is_shell_command` at 47b7be85 for the quoted shape (True), `python -c 'assert 1'` (True), prose control (False), trailing-period variant (False). Read tests/sofa/test_criterion_checks.py ExecutionTests and tests/sofa/test_criterion_checks_guard.py ProseShapeTests.",
+          "invariants": "Do not weaken `_is_shell_command` prose refusal (`text[-1] in '.?!'` False, `_COMMANDS` head test) to satisfy an unverified variant. Keep reason string in `run_criteria` as the only emit site. Do not ask a human for the missing branch: absence is a sandbox limit.",
+          "next": "Run `PYTHONPATH=src python -c 'from sofa import checks; print(checks._is_shell_command(\"<verbatim c2-skill-caveat check>\"))'` in /source with the exact string from the task sofa-cb8742d5 verify record.",
+          "remains": "1) Obtain verbatim c2-skill-caveat check string or verify-result JSON (task sofa-cb8742d58500b7f5513ce03de8d01dd2, PR #417). 2) Feed it to `checks.run_criteria` at 47b7be85 and record status/reason. 3) Only if that input is not-run, blame with bounds 3cd366a..47b7be85. 4) Re-file or close sofa-fzdmhdxk374vjhmz accordingly.",
+          "verified": "By shell: `git rev-parse HEAD` = 47b7be85; `git log -L` and `git log -S` scoping `_is_shell_command` to 3cd366a; `git show 3cd366a:src/sofa/checks.py` equals current function; probe printed True/True/False/False for the four shapes; `ls tests/sofa` and `git log --all -- tests/sofa/test_criterion_check_c_style.py` confirm the reproduction file is absent; `git rev-parse --verify --quiet origin/sofa/task-sofa-fzdmhdxk374vjhmz` empty; grep for skill-caveat text empty."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Effort went to locating the missing reproduction test and origin branch, and to a probe run that first failed with ModuleNotFoundError because the sandbox tmp path is read-only.",
+          "fit": "Right-sized: bounded history read plus one classifier probe; the blocking gap is data, not scope.",
+          "friction": "Skill requires an oracle at each mid revision, but the only oracle (reproduction test) and the failing input (criterion check text) are outside the checkout, making a true bisect impossible.",
+          "missing": "Verbatim c2-skill-caveat check text and the reproduction test file tests/sofa/test_criterion_check_c_style.py; neither is in /source, and the item's impl tree /\u2026/work/sofa-fzdmhdxk374vjhmz is absent.",
+          "notes": "Probe rerun used /source/src directly after the tmp probe dir failed on read-only filesystem.",
+          "wanted": "Runner should inject the task's verify-result criterion record JSON and commit the reproduce test to origin so the oracle exists at a bound revision."
+        }
+      }
     }
   },
   "master_sha256": "62eb26e48b09b6bca5bc46fb51d539af3f42f9de011bf1dc8fbb82763ce9232e",
