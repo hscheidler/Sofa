@@ -37,10 +37,19 @@ class TrackerPromptPoolWindowGuard(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_gateway_scanning_sensor_modules_stay_green_in_the_full_suite(self):
-        """Criterion c7: the gateway-scanning sensor set inside the full unfiltered suite stays green."""
+        """Criterion c7: the gateway-scanning sensor set inside the full unfiltered suite stays green,
+        and this case fails on its own assertion when gateway.py reverts to the removed open-only claim."""
         import os
         import subprocess
         import sys
+        # Discriminating revert-leg pin: the base sentence repeats "look for other open issues" and
+        # never names the dedupe pool, so the reverted implementation fails here, before the nested
+        # sensor subrun — green on both legs — can mask the guard.
+        text = _GATEWAY.read_text(encoding="utf-8")
+        self.assertNotIn("look for other open issues", text,
+                         "tracker sentence reverted to the open-only claim this change removes")
+        self.assertIn("searches the dedupe", text,
+                      "tracker sentence must name the dedupe pool the search_issues tool searches")
         if os.environ.get("_GATEWAY_SENSOR_SUBRUN"):
             self.skipTest("nested sensor subrun")
         env = dict(os.environ, PYTHONPATH="src", _GATEWAY_SENSOR_SUBRUN="1")
