@@ -1,0 +1,281 @@
+"""Sensors for sofa.citations.staleness (task sofa-9ff5924c5e206a7989b93f8959361a76).
+
+Each case pins one documented note kind or one documented non-effect: notes are
+additive observations, the criteria list is never rewritten, and a citation the
+pass cannot read becomes a skip with a reason rather than an exception. The
+module is new, so these guards are red at base and green once staleness() lands.
+"""
+
+import copy
+import os
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+
+from sofa.citations import staleness
+
+
+def _make_tree(files):
+    root = tempfile.mkdtemp(prefix="staleness-guard-")
+    for rel, content in files.items():
+        path = os.path.join(root, rel)
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+    return root
+
+
+def _criterion(cid, text):
+    return {
+        "id": cid,
+        "kind": "executable",
+        "check": text,
+        "expected": "exit 0",
+        "artifact": "mod.py",
+    }
+
+
+class CountDriftCase(unittest.TestCase):
+    def test_count_claim_against_records_names_both_numbers(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c1", "expect 1127 passed at head")]
+        result = staleness(tree, criteria, records={"counts": {"passed": 918}})
+        counts = [note for note in result["notes"] if note["kind"] == "count"]
+        self.assertEqual(len(counts), 1)
+        self.assertIn("1127", counts[0]["message"])
+        self.assertIn("918", counts[0]["message"])
+
+    def test_absent_counts_skips_instead_of_guessing(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c1b", "expect 1127 passed at head")]
+        result = staleness(tree, criteria)
+        self.assertEqual(result["notes"], [])
+        reasons = [entry["reason"] for entry in result["skipped"]]
+        self.assertTrue(any("counts" in reason for reason in reasons))
+
+    def test_pair_claim_names_the_drifted_total(self):
+        """An X/Y claim whose passed figure agrees still names the drifted total."""
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c1c", "suite at 918/1000 at head")]
+        result = staleness(
+            tree, criteria, records={"counts": {"passed": 918, "total": 1875}}
+        )
+        counts = [note for note in result["notes"] if note["kind"] == "count"]
+        self.assertEqual(len(counts), 1)
+        self.assertIn("918/1000", counts[0]["message"])
+        self.assertIn("918/1875", counts[0]["message"])
+        self.assertIn("1875", counts[0]["head"])
+
+
+class RangeDriftCase(unittest.TestCase):
+    def test_symbol_outside_the_cited_range_emits_a_range_note(self):
+        body = "".join(f"filler_{index} = {index}\n" for index in range(1, 40))
+        body += "\n\ndef late_symbol():\n    return 1\n"
+        tree = _make_tree({"mod.py": body})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c2", "mod.py:1-5 declares late_symbol for the gate"),
+        ]
+        result = staleness(tree, criteria)
+        notes = [note for note in result["notes"] if note["kind"] == "range"]
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0]["symbol"], "late_symbol")
+        self.assertEqual(notes[0]["path"], "mod.py")
+        self.assertIn("late_symbol", notes[0]["head"])
+
+    def test_symbol_inside_the_cited_range_emits_no_note(self):
+        tree = _make_tree({"mod.py": "def kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c2b", "mod.py:1-2 defines kept")]
+        self.assertEqual(staleness(tree, criteria)["notes"], [])
+
+    def test_range_past_eof_stays_silent(self):
+        """Past-EOF is resolve()'s refusal; staleness reports drift only."""
+        tree = _make_tree({"mod.py": "def kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c2c", "mod.py:1-9999 declares kept")]
+        result = staleness(tree, criteria)
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(result["checked"], 1)
+
+
+class LiteralDriftCase(unittest.TestCase):
+    def test_literal_differs_from_head_emits_a_literal_note(self):
+        tree = _make_tree({"mod.py": "BYTES_PER_TOKEN_FLOOR = 2\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c3", "mod.py:1 keeps BYTES_PER_TOKEN_FLOOR = 3 per token"),
+        ]
+        result = staleness(tree, criteria)
+        literals = [note for note in result["notes"] if note["kind"] == "literal"]
+        self.assertEqual(len(literals), 1)
+        self.assertEqual(literals[0]["claimed"], 3)
+        self.assertEqual(literals[0]["head_value"], 2)
+        self.assertIn("BYTES_PER_TOKEN_FLOOR = 2", literals[0]["head"])
+
+    def test_literal_that_head_agrees_with_emits_no_note(self):
+        tree = _make_tree({"mod.py": "BYTES_PER_TOKEN_FLOOR = 2\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c3b", "mod.py:1 keeps BYTES_PER_TOKEN_FLOOR = 2 per token"),
+        ]
+        self.assertEqual(staleness(tree, criteria)["notes"], [])
+
+
+class CleanCase(unittest.TestCase):
+    def test_clean_criterion_returns_the_four_keys_and_no_notes(self):
+        tree = _make_tree({"mod.py": "def kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c4", "mod.py:1-2 defines kept")]
+        result = staleness(tree, criteria)
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, result)
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(result["head"], tree)
+        self.assertEqual(result["checked"], 1)
+
+
+class NoRewriteCase(unittest.TestCase):
+    def test_criteria_list_is_unchanged_after_the_pass(self):
+        tree = _make_tree({
+            "mod.py": "BYTES_PER_TOKEN_FLOOR = 2\n\ndef kept():\n    return 1\n",
+        })
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c5a", "mod.py:1-1 quotes BYTES_PER_TOKEN_FLOOR = 3"),
+            _criterion("c5b", "mod.py:2-3 defines kept; expect 1127 passed"),
+        ]
+        before = copy.deepcopy(criteria)
+        result = staleness(tree, criteria, records={"counts": {"passed": 918}})
+        self.assertEqual(criteria, before)
+        kinds = [note["kind"] for note in result["notes"]]
+        self.assertIn("literal", kinds)
+        self.assertIn("count", kinds)
+
+
+class GuardsParamCase(unittest.TestCase):
+    """The signature promises guards=(): cited guard paths are inspected."""
+
+    def test_guard_paths_are_inspected_and_counted(self):
+        tree = _make_tree({"mod.py": "value = 1\n", "guard.py": "g = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        result = staleness(
+            tree,
+            [_criterion("cg", "mod.py:1 owns the value")],
+            guards=("guard.py",),
+        )
+        self.assertEqual(result["checked"], 2)
+        self.assertEqual(result["notes"], [])
+
+    def test_an_unreadable_guard_path_skips_with_a_reason(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        result = staleness(
+            tree,
+            [_criterion("cg2", "mod.py:1 owns the value")],
+            guards=("absent.py",),
+        )
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("absent.py", reasons)
+        self.assertEqual(result["checked"], 2)
+
+
+class SkippedCase(unittest.TestCase):
+    def test_absent_and_symlinked_paths_skip_with_a_reason(self):
+        tree = _make_tree({"real.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        os.symlink(os.path.join(tree, "real.py"), os.path.join(tree, "link.py"))
+        criteria = [
+            _criterion("c8", "absent.py:1-2 and link.py:1-2 own the value"),
+        ]
+        result = staleness(tree, criteria)
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("absent.py", reasons)
+        self.assertIn("link.py", reasons)
+        self.assertTrue(reasons["absent.py"])
+        self.assertTrue(reasons["link.py"])
+        self.assertEqual(result["notes"], [])
+
+    def test_unreadable_source_skips_without_raising(self):
+        tree = _make_tree({"real.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            result = staleness(tree, [_criterion("c8b", "real.py:1-1 owns value")])
+        self.assertIsInstance(result, dict)
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("real.py", reasons)
+        self.assertIn("unreadable", reasons["real.py"])
+        self.assertEqual(result["notes"], [])
+
+
+class ReuseContractCase(unittest.TestCase):
+    """Design boundary: staleness sits beside resolve and reuses the helpers."""
+
+    def test_staleness_reuses_the_scanner_helpers(self):
+        import sofa.citations as citations_module
+
+        for helper in (
+            "_tokens",
+            "_is_citation",
+            "_is_safe",
+            "_RANGE_RE",
+            "_check_range",
+            "_read_text",
+        ):
+            self.assertTrue(hasattr(citations_module, helper), helper)
+        self.assertTrue(callable(citations_module.staleness))
+
+
+class ScannerReuseCase(unittest.TestCase):
+    """The reuse promise is call-level: helpers are called, not copied."""
+
+    def test_staleness_section_references_the_scanner_helpers(self):
+        import inspect
+
+        import sofa.citations as citations_module
+
+        source = inspect.getsource(citations_module.staleness)
+        source += inspect.getsource(citations_module._staleness_tokens)
+        source += inspect.getsource(citations_module._inspect)
+        source += inspect.getsource(citations_module._range_note)
+        source += inspect.getsource(citations_module._literal_note)
+        source += inspect.getsource(citations_module._count_note)
+        needles = (
+            "_tokens(",
+            "_is_citation(",
+            "_is_safe(",
+            "_RANGE_RE",
+            "_read_text(",
+        )
+        for needle in needles:
+            self.assertIn(needle, source, needle)
+
+
+class CapCase(unittest.TestCase):
+    """Design boundary: cited paths cap at CITATION_MAX and 200KB per file."""
+
+    def test_paths_past_the_cap_and_oversized_files_skip_not_checked(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations.CITATION_MAX", 1):
+            result = staleness(
+                tree, [_criterion("c40a", "mod.py:1 and absent.py:1 own the value")]
+            )
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("citation cap reached", reasons["absent.py"])
+        with mock.patch("sofa.citations._CITATION_MAX_BYTES", 4):
+            over = staleness(tree, [_criterion("c40b", "mod.py:1 owns the value")])
+        over_reasons = {entry["path"]: entry["reason"] for entry in over["skipped"]}
+        self.assertIn("over size cap", over_reasons["mod.py"])
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(over["notes"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-  "rev": 17,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "66a54252ffcd20242ffdaf6c",
+    "expires": 1797736037.9825077
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-19T23:10:28Z",
+  "updated": "2026-12-20T02:09:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,14 +76,14 @@
         "src/sofa/project_planner.py:37/60 (stamp/stamp_bytes surface, read-only)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
         "base": "edb8410c80dc090ea070ab494b93812ae34d23d1",
         "branch": "sofa/task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-        "head": "76736c5e9170ac2c6039d7da6ebe8b591555a763",
+        "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -213,25 +217,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_relaxed_guard_accepts_direct_and_single_argument_chains (tests.sofa.test_stamp_guard_relaxation_pin.StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains)",
-                "AssertionError: <ast.List object at 0x7a6e62fc0750> is not an instance of <class 'ast.Call'>",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 2145,
-                "passed": 2144,
-                "failed": 1
+                "passed": 2145
               },
-              "failures": [
-                "test_relaxed_guard_accepts_direct_and_single_argument_chains"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -272,7 +268,7 @@
         "pending_guard_cases": [
           "test_relaxed_guard_accepts_direct_and_single_argument_chains"
         ],
-        "protection_head": "76736c5e9170ac2c6039d7da6ebe8b591555a763",
+        "protection_head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2420,23 +2416,102 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "76736c5e9170ac2c6039d7da6ebe8b591555a763",
+        "test_inventory_revision": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
         "guards": [
           {
             "criterion": "C5",
             "path": "tests/sofa/test_stamp_guard_relaxation_pin.py",
             "case": "StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains",
-            "wrong_change": "relaxed matcher still demands the strict digest(stamp_bytes(encode([template, op, versions]))) wrapper, so an inlined stamp read (direct encode, trailing .encode(), or any single-argument chain ending in the List) false-fails the stamp guard",
-            "evidence": "case executes the real BindingsStampGuard case on synthetic bindings() returns via a scoped inspect.getsource patch; fails on the strict base (direct-encode leg raises AssertionError), passes at head once the matcher accepts DIRECT_ENCODE, CHAINED_STAMP_BYTES and ENCODED_CHAIN; sibling cases test_relaxed_guard_still_rejects_list_drift, test_relaxed_guard_still_rejects_return_position_reorder and test_sibling_stamp_guard_cases_survive_the_relaxation pin the kept rejections and non-weakening (green at base and head, catch over-relaxation at head)"
+            "wrong_change": "relaxed matcher still demands the strict digest(stamp_bytes(encode([template, op, versions]))) wrapper, so an inlined stamp read (direct digest(encode([...])), trailing .encode(), or any single-argument chain ending in the List) false-fails the stamp guard",
+            "evidence": "case executes the real BindingsStampGuard matcher on synthetic bindings() returns via a scoped inspect.getsource patch; the direct-encode leg raises AssertionError against the reverted strict matcher and passes at head. Sibling cases in the same file pin kept rejections and non-weakening: test_relaxed_guard_still_rejects_list_drift (drifted [template, op, versions, stamp] list must fail), test_relaxed_guard_still_rejects_return_position_reorder (digest moved out of stamp position 5 must fail), test_sibling_stamp_guard_cases_survive_the_relaxation (both [:5] unpack pins, seven-position promise, kept case names present in the guard file)",
+            "mutation": {
+              "path": "tests/sofa/test_bindings_stamp_guard.py",
+              "old": "        listed = _chain_end(encoded)\n        self.assertIsInstance(listed, ast.List)",
+              "new": "        listed = encoded.args[0]\n        self.assertIsInstance(listed, ast.Call)\n        listed = listed.args[0]\n        self.assertIsInstance(listed.args[0], ast.List)"
+            }
           },
           {
             "criterion": "C6",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate",
-            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: all three commands exit 0, unit-tests 2141/2141"
+            "wrong_change": "a check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate",
+            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: all three commands exit 0, unit-tests 2145/2145"
           }
-        ]
+        ],
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_bindings_stamp_guard.py",
+            "reason": "Task target is this guard file: the strict digest(stamp_bytes(encode([...]))) shape assertion is the expectation C5 makes wrong; relax the chain walk only, keep list, digest-position and [:5] unpack pins.",
+            "step": "implement",
+            "head": "76736c5e9170ac2c6039d7da6ebe8b591555a763",
+            "at": "2026-12-20T01:53:33Z"
+          }
+        ],
+        "implement_head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+        "criterion_records": {
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+          "records": {
+            "C6": {
+              "id": "C6",
+              "command": "Project build at candidate revision (config/process/process.sofa.yaml:330-334). Lint select E4,E9,F (pyproject.toml:20); mypy py3.10, untyped bodies unchecked (pyproject.toml:25-32); full unfiltered suite.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C5",
+            "case": "StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains",
+            "path": "tests/sofa/test_bindings_stamp_guard.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
+          },
+          {
+            "criterion": "C6",
+            "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": null,
+            "proof": "fail",
+            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "0d03720b3d97abc267af3a1b1f3efdb5f744084f3c39ceda4edc7da1cfd263f7",
+          "1f77f9337fcfa63623d71d733079f716fcdaf401b50b2d99e5578bc5da6d7543"
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C5",
+              "evidence": "tests/sofa/test_bindings_stamp_guard.py defines _chain_end and uses `listed = _chain_end(encoded)` with `self.assertIsInstance(listed, ast.List)` and `[elt.id for elt in listed.elts] == [\"template\", \"op\", \"versions\"]`; the digest-at-return pin `self.assertIs(positions[4], digest_calls[0])` and both bindings()[:5] unpack pins (`node.value.slice.upper.value, 5`, `[\"op\", \"p\", \"files\", \"versions\", \"stamp\"]`) remain; tests/sofa/test_stamp_guard_relaxation_pin.py holds DIRECT_ENCODE/CHAINED_STAMP_BYTES/ENCODED_CHAIN accepts plus DRIFTED_LIST and REORDERED_DIGEST AssertionError cases."
+            },
+            {
+              "id": "C6",
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa keeps `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; the three commands are run by check-build on the candidate revision (not run in this workspace: no ruff, mypy or pyyaml)."
+            }
+          ]
+        },
+        "guard_proof_carry": {
+          "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609",
+          "digest": "90285f8fe7f82cb26ded906eef58fecb1db9c7b53a22afc9abe47357211c6918",
+          "proofs": [
+            {
+              "criterion": "C5",
+              "case": "StampGuardRelaxationPin.test_relaxed_guard_accepts_direct_and_single_argument_chains",
+              "path": "tests/sofa/test_bindings_stamp_guard.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
+            }
+          ]
+        },
+        "last_correction": "guard proof failed: C6 (ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
       }
     }
   },

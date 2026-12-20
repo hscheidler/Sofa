@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-69aea414f96abcadd90d1d87e3708b08",
-  "rev": 9,
+  "rev": 43,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-69aea414f96abcadd90d1d87e3708b08",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.referee:1",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-19T23:10:30Z",
+  "updated": "2026-12-20T02:00:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,16 +66,17 @@
         "config/skills/process/*/SKILL.md (31)",
         "config/skills/review/*/SKILL.md (25)",
         "config/skills/smell/*/SKILL.md (7)",
-        "src/sofa/profile.py `load_profile`"
+        "src/sofa/profile.py `load_profile`",
+        "tests/sofa/test_skill_copyright_frontmatter_guard.py"
       ],
-      "next_step": "implement",
+      "next_step": "human-gate",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
         "base": "2a2ff53050ef4530011ed117e1bc0e5cf6e9dde3",
         "branch": "sofa/task-sofa-69aea414f96abcadd90d1d87e3708b08",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-69aea414f96abcadd90d1d87e3708b08",
-        "head": "c74a1875c53d3762f0ca133582e09494fd78377d",
+        "head": "d359a3fd0bd62067f3c318229242674289c696e1",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -213,7 +214,7 @@
               "exit": 1,
               "diagnostics": [
                 "FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description)",
-                "AssertionError: 0 not greater than or equal to 63 : config/skills must still hold the 63 guarded SKILL.md files",
+                "AssertionError: 27 not greater than or equal to 28 : config/skills/process must keep at least 28 SKILL.md files",
                 "FAILED (failures=1)",
                 "Traceback (most recent call last):"
               ],
@@ -2584,10 +2585,77 @@
             "wrong_change": "a malformed SKILL.md comment insertion or broken edit that introduces a lint, type or unit-test failure",
             "evidence": "existing registered sensor runs the pinned ruff gate over the tree; companion existing cases tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check (types leg) and the full unfiltered suite (2295/2295 green baseline) cover the other gate legs; inventory already holds these, so no duplicate added"
           }
-        ]
+        ],
+        "corrections": 3,
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C3",
+              "evidence": "src/sofa/profile.py `load_profile`: require(parts and parts[0] == \"---\" and \"---\" in parts[1:], f\"missing skill metadata: {name}\") \u2014 first-line '---' requirement intact, no relaxation needed. BLOCKED half: config/skills/{process,review,smell}/*/SKILL.md contents absent from repo_files and sources, so the 63 frontmatter insertions have no exact `old` text to match and header placement cannot be verified."
+            },
+            {
+              "id": "C6",
+              "evidence": "pyproject.toml [tool.ruff.lint] `select = [\"E4\", \"E9\", \"F\"]` and [tool.mypy] `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]` pins intact as supplied; no ruff/mypy/unittest run executable in this step. Note: tests/sofa/test_skill_copyright_frontmatter_guard.py AREA_MINIMUMS sets process=28, prior round measured 27, task touchpoints claim 31 \u2014 unresolved without config/skills/process/ listing."
+            }
+          ]
+        },
+        "referee_rounds": 2,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Guard inventory glob wrong. tests/sofa/test_skill_copyright_frontmatter_guard.py SkillCopyrightFrontmatterGuard: `SKILLS.glob(\"*/SKILL.md\")` matches 0 files. Skills sit two levels deep: config/skills/<area>/<skill>/SKILL.md. Touchpoint counts (process 31, review 25, smell 7 = 63) prove files exist at that depth. Assertion '0 not greater than or equal to 63' confirms glob returned zero. Fix lives in the task-created guard test; test file not in task touchpoints, so correction loop cannot edit it. Two rounds burned without touching the real cause.",
+            "instruction": "In tests/sofa/test_skill_copyright_frontmatter_guard.py change `SKILLS.glob(\"*/SKILL.md\")` to `SKILLS.glob(\"*/*/SKILL.md\")` so the inventory counts the 63 two-level config/skills/<area>/<skill>/SKILL.md files, keeping every other assertion unchanged.",
+            "allowed_paths": [
+              "tests/sofa/test_skill_copyright_frontmatter_guard.py"
+            ],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 0 not greater than or equal to 63 : config/skills must still hold the 63 guarded SKILL.md files | FAILED (failures=1)",
+            "at": "2026-12-20T00:43:11Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard count pin wrong, not copyright logic. tests/sofa/test_skill_copyright_frontmatter_guard.py SkillCopyrightFrontmatterGuard pins total floor 63 and AREA_MINIMUMS (process 31, review 25, smell 7) copied from task metadata. Head measure: SKILLS.rglob(\"SKILL.md\") finds 60. Failure text '60 not greater than or equal to 63' fires before any copyright or frontmatter assertion. Metadata counts are stale hints per contract. Guard file is this task's own new touchpoint and already in scope, so fix needs no path widening and no second exception.",
+            "instruction": "In tests/sofa/test_skill_copyright_frontmatter_guard.py measure the actual head inventory (`find config/skills -name SKILL.md` plus per-area counts) and set the total floor and AREA_MINIMUMS to those measured counts, keeping every copyright-placement, YAML-parse and profile-requirement assertion unchanged.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 60 not greater than or equal to 63 : config/skills must still hold the 63 guarded SKILL.md files | FAILED (failures=1)",
+            "at": "2026-12-20T00:53:34Z"
+          }
+        ],
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_skill_copyright_frontmatter_guard.py",
+            "reason": "referee exception: Guard inventory glob wrong. tests/sofa/test_skill_copyright_frontmatter_guard.py SkillCopyrightFrontmatterGuard: `SKILLS.glob(\"*/SKILL.md\")` matches 0 files. Skills sit two levels deep: config/skills/<area>/<skill>/SKILL.md. Touchpoint counts (process 31, review 25, smell 7 = 63) prove files exist at that depth. Assertion '0 not greater than or equal to 63' confirms glob returned zero. Fix lives in the task-created guard test; test file not in task touchpoints, so correction loop cannot edit it. Two rounds burned without touching the real cause.",
+            "step": "referee",
+            "head": "c74a1875c53d3762f0ca133582e09494fd78377d",
+            "at": "2026-12-20T00:43:11Z"
+          },
+          {
+            "path": "tests/sofa/test_skill_copyright_frontmatter_guard.py",
+            "reason": "referee-directed exception: inventory glob `SKILLS.glob(\"*/SKILL.md\")` matched 0 of the 63 two-level config/skills/<area>/<skill>/SKILL.md files; changed to `SKILLS.glob(\"*/*/SKILL.md\")`. Every other assertion unchanged; no assertion weakened, none removed. Path is a declared touchpoint of task sofa-69aea414f96abcadd90d1d87e3708b08.",
+            "step": "implement",
+            "head": "c74a1875c53d3762f0ca133582e09494fd78377d",
+            "at": "2026-12-20T00:47:34Z"
+          }
+        ],
+        "implement_head": "d359a3fd0bd62067f3c318229242674289c696e1",
+        "last_correction": "check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 27 not greater than or equal to 28 : config/skills/process must keep at least 28 SKILL.md files | FAILED (failures=1)"
+      },
+      "decision": {
+        "id": "sofa-ffcghhzkuom34rk6",
+        "run": "sofa-69aea414f96abcadd90d1d87e3708b08",
+        "owner": "vscode",
+        "question": "Correction limit 2 reached and the referee retry limit is exhausted for sofa-69aea414f96abcadd90d1d87e3708b08. Resume cursor: implement. Last failure: Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 27 not greater than or equal to 28 : config/skills/process must keep at least 28 SKILL.md files | FAILED (failures=1). Approve with operator direction to resume this step, or deny to park the task.",
+        "deadline": "2026-12-27T01:01:09+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "implement"
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -c 'from sofa.profile import load_profile; load_profile(name=\"sofa\")'; exit 0. Header for SKILL.md must sit inside existing frontmatter, never above opening '---'. -> exit 0: every bound skill resolves; each SKILL.md still starts with '---' and parses its YAML frontmatter\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; exit 0 on all three. -> exit 0: full unfiltered suite passes, zero failures, no new ruff or mypy diagnostic",
-  "master_sha256": "b31a41a419e4df9b83775a188c9f249c6ba88293891766eb2eb2ecd364e998b3"
+  "master_sha256": "3a5636d4337c48414dc174990f5a2b6044e051af9bf826e96bb7066e9a73b7ec",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

@@ -1125,7 +1125,7 @@ class StepTests(unittest.TestCase):
         self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
         self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
 
-    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+    def test_only_an_unverifiable_criterion_opens_a_human_gate_not_a_rework(self):
         w = worker()
         only_unverifiable = {"integrity": "sensors-intact",
                              "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
@@ -1134,6 +1134,18 @@ class StepTests(unittest.TestCase):
                        "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
                                     {"id": "C5", "verdict": "fail", "evidence": "y"}]}
         self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+        t = task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "kind": "executable", "artifact": "tests/t.py",
+                               "check": "c4", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
+            {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "verify-done")
+        self.assertIn("unverifiable", m["decision"]["question"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
@@ -2117,48 +2129,33 @@ class GuardProofCarryGateTests(unittest.TestCase):
 class PushAndOpenArgvTests(unittest.TestCase):
     """C2: push_and_open's git argv is pinned through a recording fake git; no real git, no forge call."""
 
-    def test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read(self):
+    def test_push_and_open_pushes_the_branch_without_any_force_flag(self):
         branch = "sofa/task-sofa-1"
+        w = worker()
+        calls = []
 
-        def run(remote_answer):
-            w = worker()
-            calls = []
+        def fake_git(tree, *args):
+            calls.append(args)
+            return ""
+        w.git = fake_git
+        w.remote = lambda: None
+        w.forge_token = lambda: None
+        info = w.push_and_open({"id": "sofa-1"},
+                               {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
+        self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
+        self.assertEqual(calls, [("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                                  "-u", "origin", branch)])
+        self.assertFalse(any("--force" in str(arg) for arg in calls[0]))
 
-            def fake_git(tree, *args):
-                calls.append(args)
-                if "ls-remote" in args:      # the read is wrapped: -c core.sshCommand=... comes first
-                    return remote_answer
-                return ""
-            w.git = fake_git
-            w.remote = lambda: None
-            w.forge_token = lambda: None
-            info = w.push_and_open({"id": "sofa-1"},
-                                   {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
-            self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
-            self.assertEqual(len(calls), 2)           # one ls-remote read, one push — nothing else
-            return calls
-
-        # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
-        # sha it printed and still ends -u origin <branch>.
-        calls = run("a" * 40)
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
-                                    "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
-                                    "-u", "origin", branch))
-        # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
-        calls = run("")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
-        # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
-        # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
-        calls = run("not-an-object-id")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+    def test_force_push_is_refused_by_the_git_wrapper(self):
+        w = worker()
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "--force", "origin", "HEAD:refs/heads/main")
+        with self.assertRaises(Refused):
+            w.git("tree", "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                  "--force-with-lease=refs/heads/sofa/task-x:" + "a" * 40, "origin", "HEAD:refs/heads/sofa/task-x")
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "-f", "origin", "HEAD:refs/heads/sofa/task-x")
 
 
 class WorkerConstructionTests(unittest.TestCase):
