@@ -111,6 +111,68 @@ class WorktreeTests(unittest.TestCase):
             with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
                 worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
 
+    def test_a_poisoned_worktree_heals_instead_of_blocking_every_retry(self):
+        # c1 sensor for the poisoned-worktree finding (runner-worktree-poisoned-tree).
+        # Contract under protection: a worktree that fails verification must not be
+        # left in place -- worktree() either repairs it in place and returns a tree
+        # matching the pin, or removes it so the next attempt recreates it from the
+        # pinned revision. Wrong change guarded (the base behaviour): a failed
+        # verification leaves the tree on disk, so the next call sees tree.exists()
+        # true, skips recreation, re-runs the same verification against the same bad
+        # tree and raises Refused again -- every retry is blocked until manual
+        # cleanup. Red at base; green once a failed verification removes or repairs
+        # the tree.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("fixture\n")
+            git("add", "README.md")
+            git("commit", "-m", "fixture")
+            state = root / "state"
+            state.mkdir()
+            name = "1" * 32
+            tree = Path(worktree(state, repo, git("rev-parse", "HEAD"), name))
+            self.assertEqual(tree, state / name)
+
+            # Poison 1: an extra file makes the status and contents checks fail.
+            (tree / "extra.txt").write_text("poison\n")
+            healed = self._heals_or_cleans(state, repo, git("rev-parse", "HEAD"), name)
+            self.assertEqual({p.name for p in healed.iterdir()}, {".git"})
+
+            # Poison 2: the pinned revision moves on, so the tree's HEAD is wrong.
+            # The old revision is already an ancestor inside source.git, so healing
+            # needs no new fetch for poison 1 and the recreate path exercises the
+            # fetch of revision2 for poison 2.
+            (repo / "README.md").write_text("second\n")
+            git("commit", "-am", "second")
+            revision2 = git("rev-parse", "HEAD")
+            healed = self._heals_or_cleans(state, repo, revision2, name)
+            self.assertEqual(
+                subprocess.run(["git", "-C", str(healed), "rev-parse", "HEAD"],
+                               capture_output=True, text=True, check=True).stdout.strip(),
+                revision2)
+
+    def _heals_or_cleans(self, state, repo, revision, name):
+        """The documented self-healing contract for a call onto a poisoned tree."""
+        try:
+            return Path(worktree(state, repo, revision, name))
+        except Refused:
+            self.assertFalse(
+                (Path(state) / name).exists(),
+                "a failed verification left the poisoned worktree on disk; the next "
+                "attempt skips creation and raises the same Refused again")
+            return Path(worktree(state, repo, revision, name))
+
 
 class SnapshotBranchTests(unittest.TestCase):
     def test_a_named_task_branch_is_carried_into_the_snapshot(self):
