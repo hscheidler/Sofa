@@ -927,7 +927,9 @@ sofa launch .
 path `/workspaces/b-tree` defaults to Chufu; elsewhere `--workflow chufu` selects it
 explicitly), confirms the local OpenAI-compatible API base (default
 `http://host.docker.internal:8080/v1`), picks a model from its `/models` inventory, and confirms
-the decision owner, step timeout, final-answer reserve and soft/hard budget limits. Discovery
+the decision owner, step timeout, final-answer reserve and soft/hard budget limits. For
+`qwen3.8-flash-next-coder-iq1_m`, `sofa init` proposes **600 seconds per step,
+including 240 seconds for the final answer**. Both values are configurable for the selected model. Discovery
 sends neither an API key nor issue text. `sofa launch .`, not `init`, authorizes processing with
 the saved binding. No separate gateway virtualenv or manual ledger setup is needed.
 `sofa import-chufu-todo .` explicitly imports actionable `TODO.md` entries into
@@ -957,7 +959,9 @@ JSON stays on stdout. A fresh launch renames the previous controller log to
 Git, OpenCode and `unshare` versions. Symlinked paths and managed data locations are refused.
 
 `sofa status .` reports `log` (controller activity), `step_logs` (attempt files), and
-`active_steps[].step_log` (the file to follow now). In the devcontainer:
+`active_steps[].step_log` (the file to follow now). A running quality scan is reported under
+`quality_scan` with its process id, revision, last progress message and update time, whether it
+was started by the monthly schedule or by `sofa quality scan` on the command line. In the devcontainer:
 
 ```bash
 status=$(sofa status .)    # still prints JSON when a health check fails

@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "sofa-987e184d6033f33a29d651687553fde4",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-987e184d6033f33a29d651687553fde4",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-19T23:46:57Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "caf8265cd252462cbc3053b90cd73bfd",
+      "parent": "sofa-udn72c2f7jgqrtn6",
+      "base": "65285f920dde0ef64c921a75be2761bae369fb70",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Confirmed by reading project.py list dispatch and tasklist.py at 65285f9. Not run: full suite, protected-test manifest, workflow JSON, storage adapter link coverage. Ordering contradiction (global priority vs controller step-first) is a design decision already recorded in item design, not a rating blocker.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "open_questions\":[], ",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "/source HEAD 65285f9 read-only checks. project.py build_parser: `listing = actions.add_parser(\"list\", help=\"list project issues\")`; main() `if args.action == \"list\":` calls project_store(..., initialize=False) then `for path in sorted((repo/\".sofa\"/\"issues\").glob(\"*.md\")): print(path.stem)` \u2014 bare ids only, matches reporter. grep 'tasklist' over src/ returns nothing: src/sofa/tasklist.py unwired; only tests/sofa/test_tasklist.py imports it. tasklist.py already renders rows from controller-ready eligibility (module docstring: \"`sofa list` answers \\\"what would run next\\\" from the controller's own eligibility query\"), _flatten() flattens CR/LF/TAB. storage.py has ready_from/_order/records/links, so a claim-ordered queue query is local. Enhancement: new columns + new ordering on existing surface, not a defect. Risk high: `sofa list` stdout is a caller-visible contract (bare ids -> table); touches project.py, tasklist.py, storage.py; protected tests/sofa/test_tasklist.py must stay green. Cost m: four touchpoints, new tests/sofa/test_list_table.py, tests extended not rewritten, no persistent-format change. Priority normal: operator convenience on supported surface, no workflow broken, no high-impact dependency. Not performance work: no measurement claim, no throughput preservation, so the unmeasured-performance backlog override does not apply."
+      },
+      "pool": "chufu",
+      "process_version": "26203d4e7187b1b6ca4b6b840d0ba0f9a5c47be5f6f8eca9102f6027f316ba92",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/storage.py Store.ready_ordered; src/sofa/tasklist.py build_queue",
+          "check": "New test: create two tasks of same step, one priority 0, one priority 2; build_queue returns priority-0 first; two tasks across steps where second step has priority 0 and first step priority 2 -> first-step task precedes second-step task (controller step-first order), matching storage.claim_ready_from order.",
+          "expected": "row order equals controller claim order: step order first, then _order key (priority, started-issue, age, attempts, id) within step",
+          "id": "C3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-udn72c2f7jgqrtn6",
+          "parent-child"
+        ],
+        [
+          "sofa-31ff471c2f420c45a20883fc88bf2493",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/storage.py `Store.ready_ordered` after `claim_ready_from`",
+        "src/sofa/tasklist.py `build_queue`",
+        "tests/sofa/test_list_order.py (new)"
+      ],
+      "next_step": "human-gate",
+      "released_by": "caf8265cd252462cbc3053b90cd73bfd",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-z46n2c34i7s3jfsl",
+        "run": "caf8265cd252462cbc3053b90cd73bfd",
+        "owner": "vscode",
+        "question": "Approve high risk for Claim-ordered store query and step-first queue? Rollback: Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
+        "deadline": "2026-12-26T23:46:57+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "New test: create two tasks of same step, one priority 0, one priority 2; build_queue returns priority-0 first; two tasks across steps where second step has priority 0 and first step priority 2 -> first-step task precedes second-step task (controller step-first order), matching storage.claim_ready_from order. -> row order equals controller claim order: step order first, then _order key (priority, started-issue, age, attempts, id) within step",
+  "master_sha256": "23ffc6fe5c4373889bc1ca8abfb75263ee54c219a6b4e9183645780cb8ca75a4"
+}

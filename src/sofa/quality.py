@@ -36,6 +36,7 @@ LATEST_FILE = "latest.json"
 REPORT_FILE = "report.md"
 HEATMAP_DIR = "heatmaps"
 REVIEW_STATE_FILE = "review-state.json"
+SCAN_STATUS_FILE = "scan-status.json"
 TREND_MIN_POINTS = 3
 MAX_REVIEW_ISSUES = 10
 MAX_REVIEW_CHARS = 60000
@@ -176,6 +177,39 @@ def _unique_id(base, used):
 
 def _quality_root(repo):
     return Path(repo) / ".sofa" / QUALITY_DIR
+
+
+def _pid_alive(pid):
+    """Whether a recorded scan process still exists; POSIX-only liveness probe."""
+    if type(pid) is not int or pid <= 0 or os.name != "posix":
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def active_scan_status(repo):
+    """The running quality scan record for status, or None when no scan process is alive.
+
+    Both the on-demand CLI and the scheduled compute worker write this file while ``scan_project`` runs,
+    so status can report a scan that does not belong to the controller's worker table too.
+    """
+    path = _quality_root(repo) / SCAN_STATUS_FILE
+    if not path.is_file():
+        return None
+    try:
+        value = _read_json(path)
+    except QualityError:
+        return None
+    if not isinstance(value, dict) or not _pid_alive(value.get("pid")):
+        return None
+    return value
 
 
 def _atomic_write(path, text):
@@ -1418,7 +1452,8 @@ def scan_project(repo, *, now=None, model_call=None, refresh_components=False, p
 
     ``model_call`` receives a prompt string and returns a JSON object (or its text). When omitted the
     configured operator model binding is used. ``progress``, when supplied, receives short status messages
-    as the scan advances; callers print them to their terminal or step log.
+    as the scan advances; callers print them to their terminal or step log. The active scan record is
+    written under ``.sofa/quality`` so ``sofa status`` can report scans run outside the controller too.
     """
     repo = Path(repo)
     if not repo.is_dir():
@@ -1428,26 +1463,51 @@ def scan_project(repo, *, now=None, model_call=None, refresh_components=False, p
     files = list_repo_files(repo)
     if not files:
         raise QualityError(f"no source files to scan in {repo}")
-    _progress(progress, f"scanning revision {revision[:12]} ({len(files)} source/test files)")
-    component_map = _load_or_discover_map(repo, files, model_call=model_call,
-                                          refresh_components=refresh_components, progress=progress)
-    components = component_map["components"]
-    owners = _owner_map(files, components)
-    scan = _scan_slices(repo, component_map, owners, files, model_call, progress=progress)
-    observations = scan["observations"]
-    _progress(progress, f"found {len(observations)} smell observation"
-                        f"{'s' if len(observations) != 1 else ''} across {len(scan['slices'])} slices")
-    _progress(progress, f"scoring {len(components)} component{'s' if len(components) != 1 else ''}")
-    snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now)
-    previous, history = _previous_snapshot(repo)
-    _save_snapshot(repo, snapshot)
-    _progress(progress, "writing heatmap report")
-    report = render_report(snapshot, _strip_private(previous) if previous else None,
-                           [_strip_private(item) for item in history])
-    _atomic_write(_quality_root(repo) / REPORT_FILE, report)
-    _progress(progress, f"quality scan complete: {len(snapshot.get('components') or [])} components, "
-                        f"{len(observations)} observations")
-    return snapshot
+    status_path = _quality_root(repo) / SCAN_STATUS_FILE
+    status = {"schema": SCHEMA, "pid": os.getpid(), "started_at": _iso(_utc()),
+              "updated_at": _iso(_utc()), "revision": revision, "message": "starting quality scan"}
+
+    def report(message):
+        status["updated_at"] = _iso(_utc())
+        status["message"] = message
+        try:
+            _write_json(status_path, status)
+        except OSError:
+            pass
+        _progress(progress, message)
+
+    def finish_status():
+        try:
+            current = _read_json(status_path)
+            if current.get("pid") == os.getpid():
+                status_path.unlink(missing_ok=True)
+        except (OSError, QualityError):
+            pass
+
+    try:
+        _write_json(status_path, status)
+        report(f"scanning revision {revision[:12]} ({len(files)} source/test files)")
+        component_map = _load_or_discover_map(repo, files, model_call=model_call,
+                                              refresh_components=refresh_components, progress=report)
+        components = component_map["components"]
+        owners = _owner_map(files, components)
+        scan = _scan_slices(repo, component_map, owners, files, model_call, progress=report)
+        observations = scan["observations"]
+        report(f"found {len(observations)} smell observation"
+               f"{'s' if len(observations) != 1 else ''} across {len(scan['slices'])} slices")
+        report(f"scoring {len(components)} component{'s' if len(components) != 1 else ''}")
+        snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now)
+        previous, history = _previous_snapshot(repo)
+        _save_snapshot(repo, snapshot)
+        report("writing heatmap report")
+        rendered = render_report(snapshot, _strip_private(previous) if previous else None,
+                                 [_strip_private(item) for item in history])
+        _atomic_write(_quality_root(repo) / REPORT_FILE, rendered)
+        report(f"quality scan complete: {len(snapshot.get('components') or [])} components, "
+               f"{len(observations)} observations")
+        return snapshot
+    finally:
+        finish_status()
 
 
 def latest_snapshot(repo):
