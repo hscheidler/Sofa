@@ -1482,6 +1482,12 @@ class Promoter(Worker):
                    and self._normalized_reason(prev.get("reason")) == reason
                    for prev in history if isinstance(prev, dict))
 
+    @staticmethod
+    def _is_store_snapshot_path(path):
+        """True when a conflicted path is live store snapshot data, not source code."""
+        from .store_commit import SCOPE
+        return any(str(path).startswith(prefix) for prefix in SCOPE)
+
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
 
@@ -1494,6 +1500,11 @@ class Promoter(Worker):
         impl = m.setdefault("impl", {})
         conflict = impl.get("merge_conflict") or {}
         paths = [str(p) for p in conflict.get("paths") or [] if p]
+        # A legacy conflict record may contain only live-store snapshot paths. Those are not code:
+        # retrying integrate_main resolves them automatically by taking main's snapshot.
+        if paths and all(self._is_store_snapshot_path(path) for path in paths):
+            self.log("implement.merge_conflict_store_only", issue=task["id"], paths=paths)
+            return self.merge(task, m)
         need(paths, "no conflicted paths recorded to resolve")
         tree = self.tree_of(m)
         base, ours, theirs = conflict.get("base"), conflict.get("ours"), conflict.get("theirs")
@@ -1648,25 +1659,43 @@ class Promoter(Worker):
         except Refused:
             unmerged = {line.strip() for line in self.git(
                 tree, "diff", "--name-only", "--diff-filter=U").splitlines() if line.strip()}
-            if not unmerged or not unmerged <= {str(p) for p in paths}:
+            store_conflicts = {path for path in unmerged if self._is_store_snapshot_path(path)}
+            if store_conflicts:
+                # Live-store snapshots are not code; keep main's snapshot version.
+                resolved = sorted(store_conflicts)
+                self.git(tree, "checkout", "--theirs", "--", *resolved)
+                self.git(tree, "add", "--", *resolved)
+                unmerged -= store_conflicts
+            if not unmerged:
+                try:
+                    self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                             "commit", "--no-edit")
+                except Refused as exc:
+                    try:
+                        self.git(tree, "merge", "--abort")
+                    except Refused:
+                        pass
+                    raise Refused("merge commit after store-snapshot resolution failed: " + str(exc)) from exc
+            elif not unmerged <= {str(p) for p in paths}:
                 try:
                     self.git(tree, "merge", "--abort")
                 except Refused:
                     pass
                 raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
-            try:
-                self.git(tree, "merge", "--abort")
-            except Refused:
-                pass
-            try:
-                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
-                         "merge", "--no-edit", "-X", "ours", "origin/main")
-            except Refused as exc:
+            else:
                 try:
                     self.git(tree, "merge", "--abort")
                 except Refused:
                     pass
-                raise Refused("merge with main failed after resolution: " + str(exc)) from exc
+                try:
+                    self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                             "merge", "--no-edit", "-X", "ours", "origin/main")
+                except Refused as exc:
+                    try:
+                        self.git(tree, "merge", "--abort")
+                    except Refused:
+                        pass
+                    raise Refused("merge with main failed after resolution: " + str(exc)) from exc
         merged = self.git(tree, "rev-parse", "HEAD")
         try:
             self.verify_main_preserved(tree, before, merged, paths)
@@ -1880,14 +1909,31 @@ class Promoter(Worker):
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
         except Refused:
-            conflicts = self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines()
-            try:
-                self.git(tree, "merge", "--abort")
-            except Refused:
-                pass
+            conflicts = [line.strip() for line in self.git(
+                tree, "diff", "--name-only", "--diff-filter=U").splitlines() if line.strip()]
             if not conflicts:
                 raise
-            return False, conflicts
+            code_conflicts = [path for path in conflicts if not self._is_store_snapshot_path(path)]
+            store_conflicts = [path for path in conflicts if self._is_store_snapshot_path(path)]
+            if code_conflicts:
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                return False, code_conflicts
+            try:
+                # Live-store snapshot conflicts are not code: main's snapshot wins, and the
+                # merge is committed without sending hundreds of store files to the resolver.
+                self.git(tree, "checkout", "--theirs", "--", *store_conflicts)
+                self.git(tree, "add", "--", *store_conflicts)
+                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "commit", "--no-edit")
+            except Refused as exc:
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("store-snapshot conflict auto-resolution failed: " + str(exc)) from exc
         merged = self.git(tree, "rev-parse", "HEAD")
         if merged != before:
             try:

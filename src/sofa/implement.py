@@ -2122,7 +2122,10 @@ class Worker:
         records = {"counts": counts} if counts else None
         guards = tuple(str(guard.get("path")) for guard in impl.get("guards") or []
                        if isinstance(guard, dict) and guard.get("path"))
-        return staleness(tree, m.get("done_criteria") or [], records=records, guards=guards)
+        # ``citations.staleness`` echoes its tree argument into a JSON-serializable context;
+        # the worktree path is a Path here, so stringify it before it reaches encode(context).
+        return staleness(str(tree) if tree is not None else None, m.get("done_criteria") or [],
+                         records=records, guards=guards)
 
     def test_files(self, tree):
         base = tree / "tests"
