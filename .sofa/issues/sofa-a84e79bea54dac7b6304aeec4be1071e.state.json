@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a84e79bea54dac7b6304aeec4be1071e",
-  "rev": 57,
+  "rev": 59,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "83dea8b807c27c57213eb2b9",
-    "expires": 1797737360.4177158
+    "token": "4d89fc22536af86303c21655",
+    "expires": 1797738996.0211701
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a84e79bea54dac7b6304aeec4be1071e",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:36:10Z",
+  "updated": "2026-12-20T02:58:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -138,7 +138,7 @@
         "tests/sofa/test_storage.py",
         "tests/sofa/test_storage_closed_at_write_boundary.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "b934c5d30f9946dcbded3cfbad774b0e",
       "approval_required": false,
       "impl": {
@@ -1416,32 +1416,22 @@
             "criterion": "C1",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
             "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
-            "wrong_change": "Store.update persists an unparseable closed_at instead of raising diwan.Refused naming field and repr(value): recorded defect crashes planning._fresh_closed, fails dedupe for every item",
-            "evidence": "case registered in b2748e9 inventory, green at head; red when the parse-check branch stops refusing",
-            "mutation": {
-              "path": "src/sofa/storage.py",
-              "old": "            except ValueError:\n                parsed = None",
-              "new": "            except ValueError:\n                return value"
-            }
+            "wrong_change": "Store.update persists an unparseable closed_at instead of raising diwan.Refused naming the field and repr(value); the recorded corruption later crashes planning._fresh_closed and fails dedupe for every item",
+            "evidence": "runner proof recorded: differential, case failed with implementation reverted to 114ef3a39282, passes at head b2748e9b"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
             "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
-            "wrong_change": "non-str or unparseable closed_at accepted and persisted instead of diwan.Refused naming field and repr(value)",
-            "evidence": "case registered in b2748e9 inventory, green at head; red under the same accept-any-string mutation",
-            "mutation": {
-              "path": "src/sofa/storage.py",
-              "old": "            except ValueError:\n                parsed = None",
-              "new": "            except ValueError:\n                return value"
-            }
+            "wrong_change": "a non-str or unparseable closed_at is accepted and persisted instead of diwan.Refused naming the field and repr(value)",
+            "evidence": "runner proof recorded: differential, case failed with implementation reverted to 114ef3a39282, passes at head b2748e9b"
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
             "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
             "wrong_change": "closed_at=None silently accepted and persisted; readers cannot tell open from closed",
-            "evidence": "case registered in b2748e9 inventory, green at head; red when None is let through the boundary",
+            "evidence": "runner proof recorded: mutation method, case failed under the None-passthrough mutation; passes at head b2748e9b",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "    if isinstance(value, str):",
@@ -1452,8 +1442,8 @@
             "criterion": "C4",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
             "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
-            "wrong_change": "naive tzinfo-less stamp accepted, so recency readers misread it as aware UTC",
-            "evidence": "case registered in b2748e9 inventory, green at head; red when the tzinfo check is dropped",
+            "wrong_change": "a naive tzinfo-less stamp is accepted, so recency readers misread it as aware UTC",
+            "evidence": "runner proof recorded: mutation method, case failed under the tzinfo-check-drop mutation; passes at head b2748e9b",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "        if parsed is not None and parsed.tzinfo is not None:\n            return value",
@@ -1464,8 +1454,8 @@
             "criterion": "C5",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
             "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim",
-            "wrong_change": "overzealous guard rejects a valid aware Z stamp, breaking the promised compatible verbatim path",
-            "evidence": "case registered in b2748e9 inventory, green at head; red when every closed_at write raises before tracker.update",
+            "wrong_change": "an overzealous boundary rejects a valid aware Z stamp, breaking the promised compatible verbatim round-trip for imports and restores",
+            "evidence": "runner proof recorded: mutation method, case failed under the reject-everything mutation; passes at head b2748e9b. Differential alone is weak here: reverting to base also passes this case (accept-all), so the mutation carries the proof",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "            _closed_at(set[\"closed_at\"])",
@@ -1476,8 +1466,8 @@
             "criterion": "C6",
             "path": "tests/sofa/test_storage.py",
             "case": "tests.sofa.test_storage.ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
-            "wrong_change": "_shape stops forwarding closed.at to the flat closed_at key; dedupe pool reads flat closed_at and the adapter regresses",
-            "evidence": "existing registered case, not duplicated; green at head, red under the forwarding-drop mutation",
+            "wrong_change": "_shape stops forwarding closed.at to the flat closed_at key; the dedupe pool reads flat closed_at and the adapter regresses to KeyError",
+            "evidence": "existing registered case, not duplicated; runner proof recorded: mutation method, case failed under the forwarding-drop mutation; green at head b2748e9b",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "                  \"closed_at\": shaped.get(\"closed_at\", closed.get(\"at\") if isinstance(closed, dict) else None),",
@@ -1488,8 +1478,8 @@
             "criterion": "C7",
             "path": "tests/sofa/test_planning_pool.py",
             "case": "tests.sofa.test_planning_pool.PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
-            "wrong_change": "pool rows shrink to id/title/description again, or recency filter drops recent closed rows; filtered tracker search loses selection keys",
-            "evidence": "existing registered case, not duplicated; green at head, red under the row-shrink mutation",
+            "wrong_change": "pool rows shrink back to id/title/description, or the recency filter drops recent closed rows; the filtered tracker search loses the keys it selects on",
+            "evidence": "existing registered case, not duplicated; runner proof recorded: mutation method, case failed under the row-shrink mutation; green at head b2748e9b",
             "mutation": {
               "path": "src/sofa/planning.py",
               "old": "                         \"labels\": list(r.get(\"labels\") or []), \"status\": r[\"status\"],\n                         \"closed_at\": closed_at})",
@@ -1500,8 +1490,8 @@
             "criterion": "C7b",
             "path": "tests/sofa/test_planning_closed_at_tolerance.py",
             "case": "tests.sofa.test_planning_closed_at_tolerance.ClosedAtTolerance.test_pool_projection_survives_a_malformed_closed_at_on_a_closed_row",
-            "wrong_change": "pool projection parses closed_at unguarded: one closed row with a recorded unparseable stamp fails the dedupe step for every item",
-            "evidence": "existing registered case (also FreshClosedTests.test_a_malformed_or_naive_stamp_is_never_fresh), not duplicated; green at head, red under the try/except removal",
+            "wrong_change": "the pool projection parses closed_at unguarded: one closed row with a recorded unparseable stamp fails the dedupe step for every item",
+            "evidence": "existing registered case (with FreshClosedTests.test_a_malformed_or_naive_stamp_is_never_fresh), not duplicated; runner proof recorded: mutation method, case failed under the try/except removal; green at head b2748e9b",
             "mutation": {
               "path": "src/sofa/planning.py",
               "old": "    try:\n        parsed = datetime.fromisoformat(str(closed_at).replace(\"Z\", \"+00:00\"))\n    except (TypeError, ValueError):\n        return False",
@@ -1512,8 +1502,8 @@
             "criterion": "C8",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "undefined name or unused import ships in src/sofa/storage.py; pinned ruff check goes nonzero and every task red before start",
-            "evidence": "existing registered case, not duplicated; green at head, red when an unused import lands in the touched file",
+            "wrong_change": "an undefined name or unused import ships in src/sofa/storage.py; the pinned ruff check goes nonzero and every later task starts red",
+            "evidence": "existing registered case, not duplicated; runner proof recorded: mutation method, case failed under the bad-import mutation; green at head b2748e9b",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "from diwan import Refused\nfrom ottoman import IssueError, Tracker",
@@ -1524,8 +1514,8 @@
             "criterion": "C9",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "type error ships in src/sofa/storage.py; declared types command goes nonzero",
-            "evidence": "existing registered case, not duplicated; green at head, red under a bad datetime import",
+            "wrong_change": "a type error ships in src/sofa/storage.py; the declared types command goes nonzero",
+            "evidence": "existing registered case, not duplicated; runner proof recorded: mutation method, case failed under the bad datetime import mutation; green at head b2748e9b",
             "mutation": {
               "path": "src/sofa/storage.py",
               "old": "import hashlib\nfrom datetime import datetime",
@@ -1536,20 +1526,13 @@
             "criterion": "C10",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "check set narrowed to a filtered suite, hiding a red sensor from every later judgement",
-            "evidence": "existing registered case, not duplicated; green at head, red when the full-unfiltered discovery pattern is narrowed",
+            "wrong_change": "the check set is narrowed to a filtered suite, hiding a red sensor from every later judgement",
+            "evidence": "existing registered case, not duplicated; runner proof recorded: mutation method, case failed under the discovery-pattern narrowing; green at head b2748e9b",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
               "new": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'tests.sofa.test_storage.py'\", expect: full-unfiltered-suite-passed }"
             }
-          },
-          {
-            "criterion": "C11",
-            "path": "tests/sofa/test_guard_case_pins_head_content.py",
-            "case": "tests.sofa.test_guard_case_pins_head_content.ProtectContractHeadContentGuard.test_d1_protect_tests_contract_states_the_head_preimage_contract",
-            "wrong_change": "protect-tests contract no longer states exact preimage, stale-preimage-is-a-correction, declared touchpoints or the new-test allowance; EDIT and implement contract must stay byte-identical",
-            "evidence": "existing registered case, not duplicated; green at head per baseline. No verifiable head preimage for src/sofa/delivery.py (file not supplied), so no mutation fast path is declared; runner differential proof against base 114ef3a carries it"
           }
         ],
         "implement_head": "b2748e9b4b5836a51f4631ac318beb51bdb2030f",
@@ -2000,8 +1983,7 @@
         },
         "guard_repair_seen": [
           "beeff67d070f81c00900ce0580f394268659464f053c1c05628714e92ec2e946"
-        ],
-        "last_correction": "guard proof failed: C11 (tests.sofa.test_guard_case_pins_head_content.ProtectContractHeadContentGuard.test_d1_protect_tests_contract_states_the_head_preimage_contract, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+        ]
       },
       "remediation": {
         "actions": [

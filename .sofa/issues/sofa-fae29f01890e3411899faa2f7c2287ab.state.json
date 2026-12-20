@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-fae29f01890e3411899faa2f7c2287ab",
-  "rev": 53,
+  "rev": 55,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4ae47ab90655cb04518f806a",
-    "expires": 1797736912.1956336
+    "token": "dae8f4c832dd2a92ff628bb4",
+    "expires": 1797738674.8501892
   },
   "priority": 3,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:implement.review-prepare:1",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:22:20Z",
+  "updated": "2026-12-20T02:53:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -85,7 +85,7 @@
         "config/process/process.sofa.yaml:338-341 (build rule, C5)",
         "src/ottoman/store.py:136,:242,:424 (must stay untouched, C6)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "e0a0f283fa41402c89467142d9f3ad91",
       "approval_required": false,
       "impl": {
@@ -1398,11 +1398,11 @@
         "corrections": 1,
         "guards": [
           {
-            "criterion": "C4 tests/ottoman/test_store.py:161-170 reconcile report contract stays unchanged and passing",
+            "criterion": "C4",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_reports_a_missing_state",
-            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named; second registered case test_reconcile_returns_a_list_of_strings additionally pins list-of-strings so a reshaped report also fails",
-            "evidence": "existing registered case, no duplicate added; mutation applied to scratch copy and run: unit-tests 1110 total, 1 failed, tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state failed; reverted, tree byte-identical, full suite green again; runner re-proves differentially",
+            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named; a second registered case test_reconcile_returns_a_list_of_strings additionally pins the list-of-strings shape so a reshaped report also fails",
+            "evidence": "existing registered case, no duplicate added; mutation applied to a scratch copy and the case run: unit-tests 1110 total, 1 failed (tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state); reverted, tree byte-identical, full suite green again; runner re-proves differentially/by preimage",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    problems.append(f\"missing state for {iid}\")",
@@ -1410,11 +1410,11 @@
             }
           },
           {
-            "criterion": "C5 config/process/process.sofa.yaml:338-341 build rule stays lint+types+full unfiltered suite",
+            "criterion": "C5",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the unit-tests command is filtered to a subset pattern (or a check dropped) so a broken candidate hides behind a partial suite",
-            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to scratch copy and run: case failed on assertIn(UNIT); reverted, tree byte-identical, suite green again; runner re-proves differentially",
+            "wrong_change": "the unit-tests command is filtered to a subset pattern (or a check command dropped) so a broken candidate hides behind a partial suite",
+            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to a scratch copy and the case run: case failed on assertIn(UNIT); reverted, tree byte-identical, suite green again; runner re-proves by preimage/differential",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -1422,15 +1422,27 @@
             }
           },
           {
-            "criterion": "C6 src/ottoman/store.py:136,:242,:424 other state readers (_read, _records, reconcile state parse) show no change; loop-head edit stays confined",
+            "criterion": "C6",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_scope_leaves_the_other_state_readers_untouched",
             "wrong_change": "the loop-head guard leaks: the unreadable-master try/except or its guard call is duplicated onto the _read reader (:136), the _records reader (:242) or the reconcile state json.loads (:424), so unguarded readers silently swallow parse damage owned by other items",
-            "evidence": "case already at head a687400e, pins each reader as a full line (indent through trailing newline), so an appended guard kwarg breaks the exact-line assertion - bare assertIn superset matching is why the earlier proof stayed green; mutation applied to scratch copy and run: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again",
+            "evidence": "existing registered case at head a687400e pins each reader as a full line (indent through trailing newline), so an appended guard kwarg breaks the exact-line assertion - bare assertIn superset matching is why the earlier proof stayed green; mutation applied to a scratch copy and the case run: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body",
               "new": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"), guard=True)\n        return front, state, body"
+            }
+          },
+          {
+            "criterion": "review findings 87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f / ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da: the change's own new path (non-mapping front matter) is executed and its contract pinned - report row, list-of-strings, continuation, untouched master bytes",
+            "path": "tests/ottoman/test_store.py",
+            "case": "test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping",
+            "wrong_change": "the isinstance guard at the reconcile loop head is removed or weakened, so a master whose front matter parses to a non-mapping reaches front.get and reconcile aborts with AttributeError, losing the whole report instead of naming the file",
+            "evidence": "case already registered at head a687400e (inventory tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping), so referenced, not duplicated; it is differentially discriminative: with the implementation reverted to base 5a3f190 the branch is absent, front.get raises AttributeError and the case fails; at head it passes and pins both reaching shapes (flow sequence, bare scalar), the missing-state problem behind them and unchanged bytes; mutation fast path declared on the guarded condition",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            if not isinstance(front, dict):\n                # Front matter that parses to a scalar or a list carries no id to read: front.get below",
+              "new": "            if False and not isinstance(front, dict):\n                # Front matter that parses to a scalar or a list carries no id to read: front.get below"
             }
           }
         ],
@@ -1922,8 +1934,7 @@
         },
         "guard_repair_seen": [
           "501b2ae74e8e6bee91c2f1e096506d67236587fb7c9506d4412966d12554d5ba"
-        ],
-        "last_correction": "criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof"
+        ]
       },
       "remediation": {
         "actions": [

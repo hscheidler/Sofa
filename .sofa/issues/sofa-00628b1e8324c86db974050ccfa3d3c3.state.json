@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-00628b1e8324c86db974050ccfa3d3c3",
-  "rev": 75,
-  "status": "open",
-  "assignee": null,
+  "rev": 78,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "445441a51279f43f65484a7e",
-    "expires": 1797737972.9159832
+    "token": "638c851da931162e10df863f",
+    "expires": 1797739387.0330274
   },
   "priority": 3,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:retry:implement.related-tasks:1",
     "sofa:deferred:implement.implement:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T02:41:20Z",
+  "updated": "2026-12-20T03:03:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -109,7 +109,7 @@
         "tests/sofa/test_sofa_hvok4yaplgap6dqy_naming.py (new)",
         "tests/sofa/test_research_sandbox_failure_contract.py (protected, unedited)"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -1500,6 +1500,38 @@
               "reason": ""
             }
           }
+        },
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C1-boundary-diff",
+              "evidence": "src/sofa/research.py::check_sandbox is still `def check_sandbox():` (zero-arg, returns None on success); callers untouched: src/sofa/project_planner.py imports `from .research import RESEARCH_STEPS, check_sandbox` and calls `check_sandbox()` in check_research; src/sofa/controller.py keeps `ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)`."
+            },
+            {
+              "id": "C2-returncode-path-unchanged",
+              "evidence": "src/sofa/research.py::check_sandbox nonzero branch verbatim: `raise Refused(\"offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \" f\"and unprivileged namespaces: {p.stderr.strip() or p.returncode}\")` \u2014 only the two except clauses precede it."
+            },
+            {
+              "id": "C3-message-names-probe",
+              "evidence": "src/sofa/research.py::check_sandbox names the probe: `raise Refused(f\"sandbox probe timed out after {seconds} s; probe: {probe}\") from exc` and `raise Refused(f\"sandbox probe failed to spawn {binary}: {exc.strerror or exc}\") from exc` where `binary = exc.filename or probe[0]`."
+            },
+            {
+              "id": "C4-timeout-converts",
+              "evidence": "tests/sofa/test_research_sandbox_failure_contract.py::CheckSandboxFailureContract.test_timeout_surfaces_as_refused exists with side_effect=subprocess.TimeoutExpired and fails the run if TimeoutExpired escapes instead of diwan.Refused."
+            },
+            {
+              "id": "C5-spawn-converts",
+              "evidence": "tests/sofa/test_research_sandbox_failure_contract.py::CheckSandboxFailureContract.test_spawn_failure_surfaces_as_refused exists with side_effect=FileNotFoundError(2, \"No such file or directory\", \"/usr/bin/bwrap\") and fails the run if OSError escapes instead of diwan.Refused."
+            },
+            {
+              "id": "C6-sensor-asserts-naming",
+              "evidence": "tests/sofa/test_sofa_hvok4yaplgap6dqy_naming.py::SandboxProbeNamesProbe asserts `PROBE_TOKENS = (\"prlimit\", \"/bin/sh\", \"sandbox probe\", \"bwrap probe\")` plus `self.assertIn(\"bwrap\", message, ...)` and `self.assertIn(\"No such file or directory\", message, ...)`; tests/sofa/test_research_sandbox_failure_contract.py::test_timeout_message_names_probe_and_seconds asserts `\"5\"` and a probe token."
+            },
+            {
+              "id": "C8-build-and-full-suite",
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa commands intact and pinned by tests/sofa/test_process_check_commands_guard.py: `- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }`, `- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }`, `- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }`."
+            }
+          ]
         }
       },
       "remediation": {

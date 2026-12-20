@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-  "rev": 29,
-  "status": "open",
-  "assignee": null,
+  "rev": 32,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "e0568d2d9369ba656051c52c",
-    "expires": 1797738113.7745626
+    "token": "4a841aaaa97bd3befbcf4f03",
+    "expires": 1797739448.19315
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T02:44:07Z",
+  "updated": "2026-12-20T03:04:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "src/sofa/project_planner.py:37/60 (stamp/stamp_bytes surface, read-only)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
@@ -2493,11 +2493,19 @@
           "criteria": [
             {
               "id": "C5",
-              "evidence": "tests/sofa/test_bindings_stamp_guard.py defines _chain_end and uses `listed = _chain_end(encoded)` with `self.assertIsInstance(listed, ast.List)` and `[elt.id for elt in listed.elts] == [\"template\", \"op\", \"versions\"]`; the digest-at-return pin `self.assertIs(positions[4], digest_calls[0])` and both bindings()[:5] unpack pins (`node.value.slice.upper.value, 5`, `[\"op\", \"p\", \"files\", \"versions\", \"stamp\"]`) remain; tests/sofa/test_stamp_guard_relaxation_pin.py holds DIRECT_ENCODE/CHAINED_STAMP_BYTES/ENCODED_CHAIN accepts plus DRIFTED_LIST and REORDERED_DIGEST AssertionError cases."
+              "evidence": "tests/sofa/test_bindings_stamp_guard.py defines _chain_end(node) walking single-argument Calls and no-arg .encode() Attribute calls, and test_stamp_digest_reads_exactly_template_op_and_versions uses 'listed = _chain_end(encoded)' then asserts isinstance(listed, ast.List) with elt ids ['template','op','versions']"
+            },
+            {
+              "id": "C5",
+              "evidence": "tests/sofa/test_bindings_stamp_guard.py keeps return-position pin ('self.assertIs(positions[4], digest_calls[0])'), both [:5] unpack pins ('node.value.slice.upper.value, 5' and targets ['op','p','files','versions','stamp']), and seven-position assertion"
+            },
+            {
+              "id": "C5",
+              "evidence": "tests/sofa/test_stamp_guard_relaxation_pin.py exercises real matcher: accepts DIRECT_ENCODE, CHAINED_STAMP_BYTES, ENCODED_CHAIN; rejects DRIFTED_LIST and REORDERED_DIGEST with assertRaises(AssertionError)"
             },
             {
               "id": "C6",
-              "evidence": "config/process/process.sofa.yaml project_checks.sofa keeps `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; the three commands are run by check-build on the candidate revision (not run in this workspace: no ruff, mypy or pyyaml)."
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa commands: \"python -m ruff check .\", \"python -m mypy src/sofa src/ottoman src/diwan\", \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" (pinned also by tests/sofa/test_process_check_commands_guard.py)"
             }
           ]
         },

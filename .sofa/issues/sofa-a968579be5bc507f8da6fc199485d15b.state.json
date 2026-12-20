@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a968579be5bc507f8da6fc199485d15b",
-  "rev": 20,
+  "rev": 22,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fc5fe9ef2329d7651d4c23d0",
-    "expires": 1797737543.0732453
+    "token": "a128e4f171464a3464486148",
+    "expires": 1797739019.5803552
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a968579be5bc507f8da6fc199485d15b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:33:27Z",
+  "updated": "2026-12-20T02:58:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,7 +84,7 @@
         "tests/ottoman/test_store.py:171-181 reconcile tests",
         "config/process/process.sofa.yaml:339-341 build cmds"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "c359f81263b24d8c816fe8a84f8a5dbd",
       "approval_required": false,
       "impl": {
@@ -324,7 +324,7 @@
           ],
           "passed": true
         },
-        "protection_head": "0349ecb02b35ac337b0048ba1d64d899f584e491",
+        "protection_head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1783,29 +1783,28 @@
         "test_inventory_revision": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
         "guards": [
           {
-            "criterion": "c4-memory-get-still-raises",
-            "path": "tests/ottoman/test_store_new_case.py",
             "case": "tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error",
-            "wrong_change": "memory_get swallows a corrupt note's parse failure the way the new lenient memory_search does: it logs-and-skips or returns a silent miss instead of raising IssueError on a single-note read",
-            "evidence": "guard asserts the documented fail-fast contract (operator answer sofa-ighmdu5qu7wo3kta): assertRaises(IssueError) on memory_get('broken-note') after writing a no-front-matter note to memory/. No inventory case reads a corrupt note through memory_get (only TrackerTests.test_memory on a healthy note), so a guard is added, not duplicated. Runner proves it differentially: case passes at head, fails when memory_get reverts to swallow. No exact mutation fast path: src/ottoman/store.py outside this step's sources."
+            "criterion": "c4-memory-get-still-raises",
+            "evidence": "Guard asserts the documented fail-fast contract (operator answer sofa-ighmdu5qu7wo3kta): assertRaises(IssueError) on memory_get('broken-note') after writing a no-front-matter note to memory/, plus an assertion that the corrupt bytes stay untouched (no repair-on-read). No inventory case reads a corrupt note through memory_get (only TrackerTests.test_memory on a healthy note), so a guard is added, not duplicated. Runner proves it differentially: case passes at head, fails when memory_get reverts to swallow. No exact mutation fast path: src/ottoman/store.py is outside this step's supplied sources.",
+            "path": "tests/ottoman/test_store_new_case.py",
+            "wrong_change": "memory_get swallows a corrupt note's parse failure the way the new lenient memory_search does: it logs-and-skips or returns a silent miss instead of raising IssueError on a single-note read"
           },
           {
-            "criterion": "g3-reconcile-contract",
-            "path": "tests/ottoman/test_store.py",
             "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
-            "wrong_change": "reconcile() raises on a clean store, or returns a non-list (generator/tuple/None) or non-str rows after a refactor, breaking list[str] consumers",
-            "evidence": "existing registered case already pins it (tests/ottoman/test_store.py:176-181: assertIsInstance(report, list), all rows str on a clean store). Referenced per no-duplicate rule; no new test added."
+            "criterion": "g3-reconcile-contract",
+            "evidence": "Existing registered case already pins it (tests/ottoman/test_store.py:176-181: assertIsInstance(report, list), all rows str on a clean store). Referenced per the no-duplicate rule; no new test added.",
+            "path": "tests/ottoman/test_store.py",
+            "wrong_change": "reconcile() raises on a clean store, or returns a non-list (generator/tuple/None) or non-str rows after a refactor, breaking list[str] consumers"
           },
           {
-            "criterion": "g4-build-no-new-diagnostic",
-            "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the project_checks.sofa commands at config/process/process.sofa.yaml:339-341 are weakened: lint or mypy dropped, or the full unfiltered discovery swapped for a filtered subset that hides new ruff/mypy/unittest diagnostics",
-            "evidence": "existing registered case pins lint+types+full unfiltered suite in the shipped profile; tests.ottoman.test_reconcile_guard_pin.ReconcileGuardPinTest.test_the_design_doc_keeps_the_full_unfiltered_suite_command backs the design-doc side. Recorded head baseline (lint 0, types 0, 1452/1452) is the comparison point for 'no new diagnostic vs ce8be29'. Referenced, not duplicated."
+            "criterion": "g4-build-no-new-diagnostic",
+            "evidence": "Existing registered case pins lint+types+full unfiltered suite in the shipped profile; tests.ottoman.test_reconcile_guard_pin.ReconcileGuardPinTest.test_the_design_doc_keeps_the_full_unfiltered_suite_command backs the design-doc side. Recorded head baseline (lint 0, types 0, 1453/1453) is the comparison point for 'no new diagnostic vs ce8be29'. Referenced, not duplicated.",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "the project_checks.sofa commands at config/process/process.sofa.yaml:339-341 are weakened: lint or mypy dropped, or the full unfiltered discovery swapped for a filtered subset that hides new ruff/mypy/unittest diagnostics"
           }
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: c4-memory-get-still-raises (tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 2 more line(s)",
         "implement_head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
         "criterion_records": {
           "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",

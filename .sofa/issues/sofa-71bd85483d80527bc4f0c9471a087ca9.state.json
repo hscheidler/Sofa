@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-71bd85483d80527bc4f0c9471a087ca9",
-  "rev": 19,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 20,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "b03937c256c116271cd58e5d",
@@ -13,9 +13,9 @@
   "labels": [
     "sofa:task-sofa-71bd85483d80527bc4f0c9471a087ca9",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:44:43Z",
+  "updated": "2026-12-20T02:46:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +75,7 @@
         "tests/ottoman/test_store.py:161-200",
         "src/ottoman/store.py:433 reconcile"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "76151f1864a34f87893b0b580f0bec6c",
       "approval_required": false,
       "impl": {
@@ -294,7 +294,7 @@
           ],
           "passed": true
         },
-        "protection_head": "2e298bc233b5ad4b518920cd2bcc2ca56f577160",
+        "protection_head": "68b5c7740717596048263a8856bf283bd76081bd",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2020,19 +2020,28 @@
             "criterion": "C5",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_second_pass_keeps_problems_and_state_keys_stable",
-            "wrong_change": "A second reconcile() restacks the park note or park label on the canonical record, reports a different problem set than the first pass (duplicate line dropped or a new line appended once already parked), or rewrites the state half with a lost/renamed key \u2014 i.e. parking that is not idempotent or a state-format change at src/ottoman/store.py:433 reconcile.",
-            "evidence": "Guard added in tests/ottoman/test_store.py after the existing duplicate-park tests. It parks a duplicate master whose state file is present, records the problems list and the _read() state keys, runs reconcile() again, and asserts the second problem list equals the first, the state key set is unchanged, and the label sofa:needs-inspection and the sofa-dupe.md note each appear exactly once. The existing set pins parking and single-run idempotence (test_reconcile_parks_a_duplicate_id, test_reconcile_park_is_idempotent) but nothing compares the second pass's problem list or the state keys in the parked-duplicate scenario, so those promises were unpinned."
+            "wrong_change": "_park loses its already-parked early return, so a second reconcile restacks the park note and appends another updated history line; or the parked-duplicate second pass reports a different problem set or rewrites the disputed state half",
+            "evidence": "Case present at head in tests/ottoman/test_store.py (registered in inventory as tests.ottoman.test_store.TrackerTests.test_reconcile_second_pass_keeps_problems_and_state_keys_stable). It parks a duplicate master whose state file is present, then asserts: third-pass problems equal second-pass problems, _read state key set unchanged, sofa:needs-inspection label count exactly 1, sofa-dupe.md note count exactly 1, duplicate state bytes unchanged, history unchanged. Carries C5: duplicate claimant with state present parked exactly once, second reconcile idempotent, no state/history format change.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        if PARK in (row.get(\"labels\") or []) and note in (row.get(\"notes\") or \"\"):\n            return None  # A later launch must not stack the same note onto the record.\n        current = row.get(\"notes\") or \"\"",
+              "new": "        current = row.get(\"notes\") or \"\""
+            }
           },
           {
             "criterion": "C6",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "The gate loses lint, types or the full unfiltered suite command, or the new guard test is filtered out of discovery, so a broken tree reports pass.",
-            "evidence": "Existing registered case pins the gate commands (ruff, mypy, full unfiltered suite) as the sensor; no edit made. Baseline green at the supplied head 5aa34ba7: lint exit 0, mypy exit 0, unit-tests 1716/1716 passed (the old 936-passed/1-error reproduce-module wording is superseded; error already cleared). The C5 guard must stay green under the same three commands with no new diagnostics."
+            "wrong_change": "The gate loses the lint check or narrows its command so a broken tree reports pass; the pinned process.sofa.yaml check commands no longer name ruff over the whole tree",
+            "evidence": "Existing registered case pins the three documented gate commands verbatim in config/process/process.sofa.yaml; no edit made, no duplicate added. Runner proof applies the mutation to the config and expects this case to fail, then reverts.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }",
+              "new": "- { name: lint, cmd: \"python -m ruff check src/sofa\", expect: exit-zero }"
+            }
           }
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: C5 (test_reconcile_second_pass_keeps_problems_and_state_keys_stable, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)",
         "implement_head": "68b5c7740717596048263a8856bf283bd76081bd",
         "criterion_records": {
           "head": "68b5c7740717596048263a8856bf283bd76081bd",
