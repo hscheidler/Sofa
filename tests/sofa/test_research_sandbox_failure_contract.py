@@ -100,7 +100,7 @@ class CheckSandboxFailureContract(unittest.TestCase):
             else:
                 self.fail("check_sandbox raised nothing; contract requires diwan.Refused")
         self.assertIn("5", message, "timeout seconds missing from the refusal")
-        self.assertTrue(any(token in message for token in ("prlimit", "/bin/sh", "sandbox probe")),
+        self.assertTrue(any(token in message for token in ("prlimit", "/bin/sh")),
                         "probe name missing from the refusal")
 
     def test_spawn_failure_message_names_binary(self):

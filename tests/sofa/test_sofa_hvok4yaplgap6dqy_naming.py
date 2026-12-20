@@ -19,7 +19,7 @@ from diwan import Refused
 
 from sofa import research
 
-PROBE_TOKENS = ("prlimit", "/bin/sh", "sandbox probe", "bwrap probe")
+PROBE_TOKENS = ("prlimit", "/bin/sh")
 
 
 class SandboxProbeNamesProbe(unittest.TestCase):
