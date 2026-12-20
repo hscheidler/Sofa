@@ -440,6 +440,14 @@ def research_python(tools=None):
 
 
 def check_sandbox():
+    """Verify the offline sandbox can run read-only source research.
+
+    Failure contract: a nonzero returncode from the probe command, a timeout
+    of the probe, and a spawn OSError must surface as a diwan Refused naming
+    the failed step, so the controller defers and retires the attempt instead
+    of crashing. This docstring records that contract at the classification
+    gate, the last gate before source is read.
+    """
     p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
                         "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
                         "git --version >/dev/null"],
