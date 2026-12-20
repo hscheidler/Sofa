@@ -161,6 +161,22 @@ class DamageCallerSurvivalTest(unittest.TestCase):
             held = next(row for row in rows if row["id"] == utf8)
             self.assertIn(PARK, held["labels"])
 
+    def test_a_damaged_master_without_a_state_half_is_skipped_not_listed(self):
+        """An unreadable master whose state half is gone has no record to hold: skipped, never listed."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            healthy = tracker.create(title="healthy")["id"]
+            damaged = tracker.create(title="damaged")["id"]
+            path = Path(root) / "issues" / f"{damaged}.md"
+            path.write_bytes(b"\xff\xfe\x00broken master")
+            before = path.read_bytes()
+            (Path(root) / "issues" / f"{damaged}.state.json").unlink()
+            rows = tracker.list()
+            ids = [row["id"] for row in rows]
+            self.assertEqual(ids, [healthy])
+            self.assertNotIn(damaged, ids)
+            self.assertEqual(path.read_bytes(), before)
+
     def test_walks_survive_a_damaged_master_and_the_bytes_stay_put(self):
         """list, snapshot, reap and claim all survive one damaged master; nothing on disk is rewritten."""
         with tempfile.TemporaryDirectory() as root:
@@ -174,7 +190,8 @@ class DamageCallerSurvivalTest(unittest.TestCase):
             rows = tracker.list()
             self.assertIn(healthy, [row["id"] for row in rows])
             self.assertIn(damaged, [row["id"] for row in rows])
-            tracker.snapshot()
+            snap = tracker.snapshot()
+            self.assertIn(str(Path(root) / "issues" / f"{damaged}.state.json"), snap)
             self.assertEqual(tracker.reap(), [])
             claimed = tracker.claim("worker", ttl=60)
             self.assertIsNotNone(claimed)
