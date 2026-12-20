@@ -9,9 +9,11 @@ mutation before this file was kept, and all of them belong to the protected
 set the implementing agent may not edit.
 '''
 
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -131,10 +133,14 @@ class MypyConfigGuard(unittest.TestCase):
     def test_the_repository_passes_the_pinned_mypy_check(self):
         # The profile baseline runs mypy over the three source packages, so a stale path or a new type error
         # anywhere turns every task red before it starts. Run the same command here so it fails the unit suite.
-        result = subprocess.run(
-            [sys.executable, '-m', 'mypy', 'src/sofa', 'src/ottoman', 'src/diwan'],
-            cwd=ROOT, capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A shared .mypy_cache answers exit 0 from earlier runs without rechecking a mutated source, so the
+        # guard runs against a fresh cache and its assertion is reached on every execution.
+        with tempfile.TemporaryDirectory() as cache:
+            result = subprocess.run(
+                [sys.executable, '-m', 'mypy', 'src/sofa', 'src/ottoman', 'src/diwan'],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+                env={**os.environ, 'MYPY_CACHE_DIR': cache})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
