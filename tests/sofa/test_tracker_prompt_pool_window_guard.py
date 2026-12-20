@@ -25,7 +25,9 @@ class TrackerPromptPoolWindowGuard(unittest.TestCase):
         self.assertNotEqual(start, -1, "tracker sentence missing from " + str(_GATEWAY))
         end = text.find('else ""', start)
         self.assertNotEqual(end, -1, 'tracker conditional not closed by else ""')
-        words = " ".join(text[start:end].replace('"', " ").split())
+        # A slice ending at the first character of `else ""` drops the `else` token, so the
+        # capability-flag assertion below could never pass on any correct conditional: reach past it.
+        words = " ".join(text[start:end + len('else ""')].replace('"', " ").split())
         self.assertIn("if tracker else", words,
                       "capability-flag conditional left the tracker sentence")
         self.assertIn("if memory is not None else", text,
