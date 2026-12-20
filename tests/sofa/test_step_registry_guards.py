@@ -155,3 +155,17 @@ class StepRegistryAgreement(unittest.TestCase):
                 with self.assertRaises(ValueError) as raised:
                     runner._delivery_result(dict(entry), step)
                 self.assertIn("criteria", str(raised.exception), step)
+
+    def test_delivery_flag_without_a_delivery_contract_refuses(self):
+        # A delivery=True caller for a planning-only step is the flag disagreement the review
+        # finding names: refuse by name, never fall back to the planning row's contract.
+        from diwan import Refused
+        planning_only = next(n for n in sorted(planning.CONTRACTS)
+                             if n not in delivery.DELIVERY_CONTRACTS)
+        planned = runner._step_spec(planning_only)
+        self.assertEqual(planned.contract, planning.CONTRACTS[planning_only], planning_only)
+        self.assertFalse(planned.delivery, planning_only)
+        with self.assertRaises(Refused) as raised:
+            runner._step_spec(planning_only, delivery=True)
+        self.assertIn("no delivery contract", str(raised.exception))
+        self.assertIn(planning_only, str(raised.exception))

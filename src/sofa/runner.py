@@ -343,7 +343,15 @@ def _step_spec(step: str, delivery: bool = False) -> StepSpec:
     if row is not None:
         return row
     spec = STEP_REGISTRY.get(step)
-    return spec if spec is not None else _step_spec_for(step, delivery=delivery)
+    if spec is not None:
+        if delivery:
+            # A delivery caller naming a step no delivery contract table carries is a profile
+            # misconfiguration: base raised KeyError at (DELIVERY_CONTRACTS if delivery else
+            # CONTRACTS)[step], so refuse by name here instead of shipping the planning row's
+            # contract prose with a delivery checklist and delivery-result validation.
+            raise Refused("no delivery contract: " + step)
+        return spec
+    return _step_spec_for(step, delivery=delivery)
 
 
 def internal_style(step):
