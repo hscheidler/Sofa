@@ -858,14 +858,14 @@ runner described by [config/process/README.md](../../config/process/README.md).
 
 | Knob | Where it is read | Documented value | Enforced today |
 | --- | --- | --- | --- |
-| Ledger slot (`per-item`, not global) | `diwan.Ledger.admit` (`src/diwan/__init__.py`) | one active run per item, plus one active run per classifier slot | yes (unique partial indexes `active_item` and `active_model`) |
-| `scheduling.concurrency.per_project` | `concurrency_limits`/`concurrency` in `src/sofa/controller.py`; `launch` passes it as `SOFA_MAX_WORKERS`; `Controller.max_workers` caps total workers and `delivery_cap = max_workers - classifier_max` | Sofa 12; Chufu 1 | yes — total and delivery worker caps |
+| Ledger slot (`per-item`, not global) | claim query in `sofa/ledger.py` | one active run per item, plus one slot per classifier | yes |
+| `scheduling.concurrency.per_project` | read by `concurrency()` in `src/sofa/controller.py` (summed with `classifier` into `SOFA_MAX_WORKERS`), consumed by `Controller.max_workers` = `max(1, env SOFA_MAX_WORKERS or 1)`, which gates the claim loop | Sofa 12; Chufu 1 | yes — worker caps; catalog caps are read separately for route admission |
 | `classifier` | `concurrency_limits` in `src/sofa/controller.py`; `Controller.classifier_max` (raised to the size of the configured classification pool) | Sofa 4; Chufu 1 | yes — dedicated classifier slots |
 | `per_queue` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa 12; Chufu 1 | declared and validated only |
 | `per_provider` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: git_host 12; Chufu 1 | declared and validated only |
-| `agent_pool` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: max 16; Chufu max 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, strata 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller; the controller also reads the same catalog cap per alias for admission |
+| `agent_pool` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: max 16; Chufu 1 | declared and validated only |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, strata 8, other catalog routes 8 (fallback 1) | controller-enforced per-alias admission; a full alias is reported as `route_saturated` |
 
 Values are taken from `config/process/process.sofa.yaml` (`scheduling.concurrency`: `per_project` 12, `classifier` 4, `per_queue` 12, `per_provider` strata 4 / copilot 1, `per_resource` git_host 12, and `agent_pool` max 16), from `config/gateway/strata.yaml` (`model_list[].litellm_params.max_parallel_requests`: deepseek 8, glm 8 and strata 8; 1 is the fallback only for an entry with no cap), and from `config/process/process.mvp.yaml` (`scheduling.concurrency`: every knob 1, and `profile.validate_profile` requires exactly 1 in that profile).
 

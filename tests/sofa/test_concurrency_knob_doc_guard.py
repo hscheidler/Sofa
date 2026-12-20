@@ -4,8 +4,8 @@ The doc-table change edits the ``max_parallel_requests`` row and the prose under
 the concurrency-knob table in Process Definition.md section 6. These guards pin
 what must not change while that edit happens: the four-column table shape, the
 row's citation of ``gateway/strata.yaml`` as the single source of the documented
-deployment caps, the enforcement attribution (gateway-enforced, controller does
-not read the knob), and the profile values the per_provider row documents.
+deployment caps, the enforcement attribution (controller-enforced per-alias
+admission, reported as ``route_saturated``), and the profile values the per_provider row documents.
 
 Criterion: C5 (executable check on the full unfiltered suite). Each case
 asserts the documented contract, not the pre-change wording of the false
@@ -24,7 +24,7 @@ _HEADER = "| Knob | Where it is read | Documented value | Enforced today |"
 _SEPARATOR = "| --- | --- | --- | --- |"
 _ROW_MARKER = "`max_parallel_requests`"
 _ROW_SOURCE = "deployment entry in `gateway/strata.yaml`"
-_ROW_ENFORCEMENT = "enforced by the gateway, not by the controller"
+_ROW_ENFORCEMENT = "controller-enforced per-alias admission"
 _ROW_CAP = "deepseek 8"
 _ROW_FALSE_CLAIM = "other deployments 1"
 _ROW_CORRECTED_CLAIM = "other catalog routes 8"
@@ -86,6 +86,13 @@ class ConcurrencyKnobTableGuard(unittest.TestCase):
         self.assertIn(_ROW_ENFORCEMENT, row)
         self.assertNotIn(_ROW_FALSE_CLAIM, row)
         self.assertIn(_ROW_CORRECTED_CLAIM, row)
+
+    def test_max_parallel_requests_row_names_route_saturated(self) -> None:
+        block = _table_block()
+        row = next((line for line in block if _ROW_MARKER in line), None)
+        if row is None:
+            self.fail("max_parallel_requests row missing from the knob table")
+        self.assertIn("route_saturated", row)
 
     def test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values(
         self,
