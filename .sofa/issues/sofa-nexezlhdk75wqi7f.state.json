@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-nexezlhdk75wqi7f",
-  "rev": 10,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "236dd454d986912671e9f1d9",
@@ -12,11 +12,9 @@
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
     "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-20T04:26:52Z",
+  "updated": "2026-12-20T04:29:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,11 +69,12 @@
       "evidence": "Verified at /source/src/sofa/runner.py `_prior_model_session` (path, symbol; item cites line 867). Function opens `with ledger.transaction() as db` and runs \"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8\", then `json.loads(row[\"pin\"])`. Fault path is `except Exception: ... return None`, so a lookup failure silently disables session resume. Confirmed runner is not the schema owner: /source/src/diwan/__init__.py class `Ledger` (:82) holds `CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT...)` (:93), `transaction` (:187), and all other `runs` SQL lives inside diwan (`SELECT pin FROM runs WHERE state NOT IN ('done','failed','cancelled')` :230, `UPDATE runs SET state='failed'` :337/358). No `ledger.prior_runs` exists anywhere in /source/src (grep). Reporter's coupling claim matches source; reporter's 'a schema change cannot be caught by any test' partly holds: /source/tests/sofa/test_reliability_redesign.py `test_prior_logged_session_is_reused_for_interrupted_model_work` feeds a StubLedger whose Ctx.fetchall returns hand-built rows, so the test pins the SQL's row shape but not the ledger schema. No behavior change requested \u2014 query moves behind a ledger method, resume semantics unchanged \u2014 so refactoring, not defect. Intent and code fact both clear, so assessed; the sensor's `grep -n 'FROM runs' src/sofa/runner.py` and a new ledger-method unit test were not run by me.",
       "step_runs": [
         "974190286631455384d0806303c1bc68",
-        "379e1f7300074e76b7d50620aaa163fb"
+        "379e1f7300074e76b7d50620aaa163fb",
+        "8c6ced61b9b840779e95d75b8a1935f0"
       ],
-      "last_step_run": "ed5f498fa3cb43079c1f5ea9b476220b",
+      "last_step_run": "a6c34fa5925b42f38bf8c96a171d4fc2",
       "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (2 queries: `runner ledger runs table raw SQL _prior_model_session`; `ledger owns schema move SQL behind ledger method`; 8 matches each, truncated=false, 30-day window) plus grep of tests/ and src/ for `prior_runs` (none) and for raw `FROM runs` SQL. No candidate names `_prior_model_session`'s raw SQL or asks for a narrow ledger query decoded for the runner. Closest candidates rejected: sofa-jybknwkzdimz7k6n ('Split runner.py's unrelated responsibilities') lists `_prior_model_session` only as a member of a 1050-line god module and fixes it by file extraction (effort xl) \u2014 different change, same module; sofa-of3lo5omvmayn434 / sofa-z2srvacy4ffd4lol (step taxonomy) and sofa-nwoa4l7ib5d2xyew (duplicate report normalization) touch other functions in runner.py; the report.py half-created-ledger items (sofa-zgtxf6ehhft772zt, sofa-auonacxh7ajveprx, sofa-wrtn4bvemhq7qhqx) concern read-only ledger degradation, a different component and fix. Verified item is true against revision: src/sofa/runner.py `_prior_model_session` (~:867) opens `ledger.transaction()` and executes \"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8\" then `json.loads(row[\"pin\"])`, with `except Exception: return None`; src/diwan/__init__.py class `Ledger` (:82) owns `CREATE TABLE runs(...)` (:93) and `transaction` (:187) and has no prior-runs reader (grep `prior_runs` empty). Same query shape recurs in src/sofa/{delivery,decisions,controller,backup,experiment,recovery}.py, so the finding is a real one-off refactor, not a duplicate.",
@@ -118,7 +117,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "`_prior_model_session` opens `ledger.transaction()` and hand-writes SQL against the ledger's schema (table name, columns, state literals, rowid ordering) then JSON-decodes the pin itself. This couples the coordinator to persistence details; a schema or state-vocabulary change in the ledger cannot be caught by any test and the surrounding `except Exception` swallows the failure, so session resume silently stops working. Move the query behind a ledger method."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Verified in /source at revision f80fa52: grep -n 'FROM runs' src/sofa/runner.py -> src/sofa/runner.py:878 inside _prior_model_session; src/diwan/__init__.py class Ledger (:82) CREATE TABLE runs (:93), transaction (:187); grep 'prior_runs' src/ tests/ empty. Test tests/sofa/test_reliability_redesign.py:242 stubs ledger, pins row shape not schema. No threshold statistic named this item: origin is daily component quality review (perspective review-behavior, mode daily), so no duplication/defect-density threshold fired; heatmap gave component score 0.0, coverage 0.0737, status provisional \u2014 density evidence unknown. Unmeasured: defect count against runner component, test kill rate, caller counts of Ledger.transaction. Runner observation: value_threshold ledger-median-completed-item median_cost_usd 0.05694, sample 781, window 2592000s; expected benefit (removes silent-failure coupling across 7 modules) far exceeds that floor, so not not-worth-it. Sensor grep + new ledger test not run by me (pre-implementation). Candidate duplicate: open issue sofa-643zwqnffbde64hj 'Replace raw SQL over ledger.runs in _prior_model_session with a ledger-owned prior-attempt query' (same location, review-data-durability perspective) found via search_issues; dedupe pool marked this item unique earlier \u2014 leave merge decision to runner, flagged as candidate. Related candidates: sofa-jybknwkzdimz7k6n (runner.py split) touches same function; no blocking relation evidenced.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "ledger-median-completed-item",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Cost band l rests on 'API-compatible signature additions' plus cross-package touch (src/sofa + src/diwan); scope is small (3 touchpoints). Confirm whether plan step should price as m.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the single commit restores raw-SQL path in src/sofa/runner.py:_prior_model_session; no data migration, no persistent format change; residual effect only if Ledger.prior_runs was adopted by other modules first \u2014 revert then leaves dead method, harmless; consumers unaffected (resume is optimization, function returns None on failure).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: reader of _prior_model_session (src/sofa/runner.py:_prior_model_session, raw SQL at src/sofa/runner.py:878) must know runs schema, state literals 'failed'/'cancelled', rowid order, pin JSON shape; method behind ledger removes that surface. | later work cheaper: every schema or state-vocabulary change in src/diwan/__init__.py Ledger currently forces parallel edits at each raw-SQL site; one ledger.prior_runs query removes those touchpoints. | component weight: runner.py is 1155-line hub (wc -l verified); Ledger owns runs DDL (src/diwan/__init__.py:82,93) and all other runs SQL (delivery/decisions/controller/backup/experiment/recovery .py, grep 'FROM runs' shows 17 sites). | confusion cost: medium \u2014 except Exception: return None at src/sofa/runner.py makes schema drift indistinguishable from 'no prior attempt', so resume can silently stop. | spread: high and confirmed \u2014 same query shape recurs in src/sofa/{delivery,decisions,controller,backup,experiment,recovery}.py per grep; smell demonstrably copied, worth removing pattern here. | fix risk: low-medium \u2014 additive method plus one call-site swap; existing test tests/sofa/test_reliability_redesign.py:242 test_prior_logged_session_is_reused_for_interrupted_model_work pins resume behavior via StubLedger, will need extension not rewrite."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The ledger exposes one narrow query (e.g. `ledger.prior_runs(item, step, run)`) returning already-decoded records; runner never names tables or columns.\",\"location\":\"src/sofa/runner.py:_prior_model_session\",\"observed\":\"Runner owns knowledge of the `runs` table, its columns, its `failed`/`cancelled` state literals, its `rowid` ordering, and its pin serialization format; a lookup fault `return None` makes the defect invisible.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`_prior_model_session` opens `ledger.transaction()` and hand-writes SQL against the ledger's schema (table name, columns, state literals, rowid ordering) then JSON-decodes the pin itself. This couples the coordinator to persistence details; a schema or state-vocabulary change in the ledger cannot be caught by any test and the surrounding `except Exception` swallows the failure, so session resume silently stops working. Move the query behind a ledger method.\",\"sensor\":\"`grep -n 'FROM runs' src/sofa/runner.py` returns nothing, plus a unit test that `_prior_model_session` calls the new Ledger method and resumes a session for a prior failed run.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`grep -n 'FROM runs' src/sofa/runner.py` returns nothing, plus a unit test that `_prior_model_session` calls the new Ledger method and resumes a session for a prior failed run.",
+          "expected": "The ledger exposes one narrow query (e.g. `ledger.prior_runs(item, step, run)`) returning already-decoded records; runner never names tables or columns. (observed: Runner owns knowledge of the `runs` table, its columns, its `failed`/`cancelled` state literals, its `rowid` ordering, and its pin serialization format; a lookup fault `return None` makes the defect invisible.)",
+          "artifact": "`grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Runner queries the ledger's private `runs` table with raw SQL",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_prior_model_session\nObserved: Runner owns knowledge of the `runs` table, its columns, its `failed`/`cancelled` state literals, its `rowid` ordering, and its pin serialization format; a lookup fault `return None` makes the defect invisible.\nExpected: The ledger exposes one narrow query (e.g. `ledger.prior_runs(item, step, run)`) returning already-decoded records; runner never names tables or columns.\nEvidence: `with ledger.transaction() as db: rows = db.execute(\"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8\", (pin.get(\"item\"), pin.get(\"step\"), run)).fetchall()` followed by `json.loads(row[\"pin\"])`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `grep -n 'FROM runs' src/sofa/runner.py` returns nothing, plus a unit test that `_prior_model_session` calls the new Ledger method and resumes a session for a prior failed run.\nAffected paths: src/sofa/runner.py, src/diwan/__init__.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_prior_model_session` opens `ledger.transaction()` and hand-writes SQL against the ledger's schema (table name, columns, state literals, rowid ordering) then JSON-decodes the pin itself. This couples the coordinator to persistence details; a schema or state-vocabulary change in the ledger cannot be caught by any test and the surrounding `except Exception` swallows the failure, so session resume silently stops working. Move the query behind a ledger method.\nFinding key: runner-ledger-raw-sql\n\nPinned intake evidence: {\"expected\":\"The ledger exposes one narrow query (e.g. `ledger.prior_runs(item, step, run)`) returning already-decoded records; runner never names tables or columns.\",\"location\":\"src/sofa/runner.py:_prior_model_session\",\"observed\":\"Runner owns knowledge of the `runs` table, its columns, its `failed`/`cancelled` state literals, its `rowid` ordering, and its pin serialization format; a lookup fault `return None` makes the defect invisible.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`_prior_model_session` opens `ledger.transaction()` and hand-writes SQL against the ledger's schema (table name, columns, state literals, rowid ordering) then JSON-decodes the pin itself. This couples the coordinator to persistence details; a schema or state-vocabulary change in the ledger cannot be caught by any test and the surrounding `except Exception` swallows the failure, so session resume silently stops working. Move the query behind a ledger method.\",\"sensor\":\"`grep -n 'FROM runs' src/sofa/runner.py` returns nothing, plus a unit test that `_prior_model_session` calls the new Ledger method and resumes a session for a prior failed run.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6b32007014fbb0b4dd686d2dc257c26a"
+      ]
     }
   },
   "master_sha256": "5b2b8b5dabfe55a4650ad0b992cbff309aa3d3dbaadcb58ad3c2c7d3fb38ca2e",

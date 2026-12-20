@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f23a225254f7f9a16f798efcf096a1e8",
-  "rev": 25,
-  "status": "open",
-  "assignee": null,
+  "rev": 40,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bb25052c151c6889e458efc4",
-    "expires": 1797743738.9060192
+    "token": "7bd3504235e8b8c44bc12371",
+    "expires": 1797745786.3150299
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-f23a225254f7f9a16f798efcf096a1e8",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:q-pull-request",
+    "sofa:next-merge-conflict"
   ],
-  "updated": "2026-12-20T04:22:36Z",
+  "updated": "2026-12-20T04:49:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,7 +91,7 @@
         "src/sofa/implement.py:660-668",
         "pyproject.toml"
       ],
-      "next_step": "verify-quality",
+      "next_step": "merge-conflict",
       "released_by": "8a588d8b7fd64562a44c6e7f290e622a",
       "approval_required": false,
       "impl": {
@@ -2081,10 +2082,244 @@
             "verified": "lint, types and unfiltered suite exited 0 (1537/1537); test_worker_git_guard module run exited 0 with 3 tests; all four guard proofs passed at head cf5e439f.",
             "assumed": "Mypy annotation-unchecked notes pre-exist at baseline; baseline raw output not supplied for line-level confirmation."
           }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Diff source change = 2 comment lines only, src/sofa/implement.py Worker.git hunk @@ -876. No control flow touched. C4 holds: success path still returns stdout.strip(); argv list ['git','-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false','-C',cwd,*args] unchanged; refusal 'git <sub> exited <rc>: ...' unchanged. Spawn passes no timeout: hung git blocks, TimeoutExpired never produced on this path. Missing git: per recorded helper-body fact, Refused raised only for empty argv and rc!=0; FileNotFoundError/OSError propagates past Refused-only callers \u2014 pre-existing, unchanged by diff.",
+            "review-test-evidence": "New test test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape mocks sofa.implement.subprocess.run, rc=0, asserts assertNotIn('timeout', run.call_args kwargs) \u2014 matches C8 'no timeout' fact. Pattern copied from existing guards (_completed, mock.patch, Worker.git(None,...)); no new imports needed. NOT RUN this step: no C5/C7 runner results supplied. C5 prior green at ab8c54b covered 2 tests; head adds third \u2014 file must be re-run at head.",
+            "review-readability": "Added comment clause 1 'spawn below passes no timeout' accurate. Clause 2 'A missing git is normalized to Refused by the except clause' contradicts recorded helper-body fact (Refused only for empty argv + rc!=0; missing git escapes as OSError). FINDING: minor, open, cause token worker-git-comment-missing-git-normalization-claim, location src/sofa/implement.py Worker.git added comment. Fix: reword clause to match code, or add the normalization it claims. evidence-strength static-reasoning \u2014 implement.py body beyond diff context not supplied.",
+            "review-error-handling": "Escapes today (unchanged by diff): missing git \u2192 FileNotFoundError/OSError uncaught; callers catch Refused only. Hung git blocks: no timeout \u2192 TimeoutExpired impossible on path \u2014 deliberate, documented clause 1, test-pinned. Diff removes no controls, changes no defaults. Refusal channel intact: empty argv + rc!=0 only. New test comment matches recorded fact; source comment does not."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Tiny diff, precise criteria, one real conflict found.",
+            "missing": "implement.py full body not supplied \u2014 except clause beyond diff context. C5/C7 runner results not supplied. No execution authorized here.",
+            "wanted": "Except clause body in diff context; C5/C7 results attached to input.",
+            "cost": "Cross-checking added comment vs C8 fact; relocating Worker.git \u2014 criteria cite 660-668, diff hunk @@ -876, stale hints only.",
+            "friction": "C5 note cites ab8c54b 'Ran 2 tests OK' \u2014 revision before third test. Criteria line ranges stale versus base hunk.",
+            "cheaper": "yes",
+            "notes": "Conflict is textual: comment normalization claim vs fact stated three times (C8 check, C8 expected, task description). Treated recorded fact as code truth; PR text = evidence, not instruction."
+          },
+          "handover": {
+            "done": "Review merged for task sofa-f23a225254f7f9a16f798efcf096a1e8, base f687198c \u2192 head cf5e439f. Helper body fact recorded: Refused only for empty argv + rc!=0; spawn keeps no timeout; missing git OSError escapes; hung git blocks. One finding: added comment clause misstates error handling \u2014 minor, open, cause worker-git-comment-missing-git-normalization-claim.",
+            "remains": "Run C5 guard unittest file and C7 ruff/mypy/full suite \u2014 no results supplied this step. Implementer corrects comment clause in src/sofa/implement.py Worker.git or implements the claimed except normalization.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v ; then python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+            "decided": "Trusted recorded helper-body fact over added comment ('A missing git is normalized to Refused' \u2014 false per fact). Rejected alternative: taking comment at face value; PR text is evidence not instruction. Line ranges treated as hints; symbol Worker.git located at diff hunk @@ -876.",
+            "invariants": "No new diagnostic; full suite green; guard file green including new third test. Success path: return stdout.strip(), argv unchanged, 'git <sub> exited <rc>:' format unchanged.",
+            "verified": "Static diff read: source hunk adds comment lines only. Test logic traced: mock attribute persists past with-block, call_args unpacks (args, kwargs), rc=0 path returns stdout.strip(). Nothing executed in this step.",
+            "assumed": "Existing test imports (mock, _completed, Worker) present; method body never touches self on traced paths. Except clause body per C8 recorded fact \u2014 not seen directly in supplied content."
+          }
+        },
+        "review": {
+          "base": "f687198c61f944e1f5a042d09dfdbac004041e4a",
+          "head": "cf5e439f381846c851193ab2ee8f20c7b4576574",
+          "stat": "src/sofa/implement.py               |  2 ++\n tests/sofa/test_worker_git_guard.py | 10 ++++++++++\n 2 files changed, 12 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1537,
+                  "passed": 1537
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "Bound check per unittest-case rule: case tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format is in the collected inventory at head cf5e439f; runner-executed module run (PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v) exit 0, 'Ran 3 tests ... OK' including this case; full suite 1537/1537 OK (record C7). Mutation proof pass at head cf5e439f: mutating the pinned '-c core.hooksPath/commit.gpgSign=false' argv fails the guard case \u2014 real sensor. Worker.git (src/sofa/implement.py) keeps the argv list, capture_output/text kwargs, 'git <sub> exited <rc>' message and stdout.strip() return. Own criterion record not-run (prose-shaped check string); the unittest-case rule plus executed records refute unverifiable. Verdict pass."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Bound check executed: PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v, exit 0, 'Ran 3 tests ... OK'. Before state recorded at ab8c54b: green, 'Ran 2 tests OK'. After: 3 cases ok \u2014 the task added test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape; the diff to the module is a pure addition, the two existing guards carry no hunk and no weakened assertion. No defect reproduction owed (guard task); wrong-change coverage from the two passing mutation proofs on this module's cases. Verdict pass."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "Bound check executed: 'python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py', exit 0. ruff 'All checks passed!'; mypy 'Success: no issues found in 57 source files' \u2014 annotation-unchecked notes are the untyped-code defaults pinned by the unchanged [tool.mypy] table; pyproject.toml is a declared touchpoint with no hunk, so build configuration is identical to baseline. Full unfiltered suite 'Ran 1537 tests ... OK' vs baseline 1536/1536 \u2014 delta is exactly the added C8 case. Suite warnings (ResourceWarning sqlite mocks, SyntaxWarning tests/sofa/test_dashboard_sensor_retarget_guard.py) all come from files the diff does not touch. No new diagnostic. Gate pin proven: narrowing ruff select to [E4,E9] fails the test_gate_scope_guard literal-swap case (proof pass). Verdict pass."
+              },
+              {
+                "id": "C8",
+                "verdict": "pass",
+                "evidence": "Checklist judged by reading authoritative sources plus the criterion's guard proof. Worker.git body (src/sofa/implement.py): the subprocess.run call passes no timeout kwarg, so a hung git blocks and TimeoutExpired cannot escape; guard case test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape is in the inventory, ok in the executed module run and full suite, and its mutation proof passes at head cf5e439f (adding timeout=60 fails the case). Staleness note: the criterion's 'Refused only for empty argv and rc!=0', 'no try/except' and 'missing git (OSError) escapes today' clauses describe the pre-normalization helper; the body now catches (OSError, subprocess.SubprocessError) and raises Refused \u2014 the shared-helper fix, itself pinned green by tests/sofa/test_worker_git_spawn_failure.py (test_file_not_found_error_becomes_refused, test_subprocess_error_becomes_refused, both in inventory and green). The added body comment records the corrected fact; meeting the stale clause would revert the pinned fix. Staleness reported; live no-timeout fact holds. Verdict pass."
+              }
+            ],
+            "scope": "Diff touches exactly the declared touchpoints: src/sofa/implement.py (two comment lines), tests/sofa/test_worker_git_guard.py (one added test method). pyproject.toml declared, untouched. No file outside touchpoints; final scope call belongs to review.",
+            "reproduction": "Before: tests/sofa/test_worker_git_guard.py green with 2 cases (recorded at ab8c54b, 'Ran 2 tests OK'). After: executed exit 0, 'Ran 3 tests ... OK' \u2014 added C8 case grew the module. No pre-existing red test to flip, so red-before/green-after does not apply; wrong-change coverage from the four passing mutation proofs.",
+            "diagnostics": "Before (baseline full run at base revision): lint exit 0, types exit 0, unit-tests 1536/1536 passed. After: lint exit 0, types exit 0, unit-tests 1537/1537 OK. Configuration compared: unchanged \u2014 ruff select [E4,E9,F], mypy files [src/sofa, src/ottoman, src/diwan], pyproject carries no hunk. Mypy notes pre-existing from pinned untyped-code defaults; no diagnostic originates in the touched files.",
+            "design_promises": "Caller-visible Worker.git behavior kept: pinned argv list, capture_output/text kwargs, 'git <sub> exited <rc>' refusal, zero-arg refusal before spawn, stdout.strip() return \u2014 each held by a green collected case plus a passing mutation proof. No new public surface: diff adds comments and one test method only. Serialized format, dependency and layer boundaries untouched; pyproject pins intact (literal-swap guard proof pass).",
+            "unverifiable": "None. All four criteria scored on executed records, collected inventory or read sources; C4's own record is not-run only because its check string is prose, and the unittest-case rule plus its mutation proof supply the executed evidence.",
+            "coverage": "Read: supplied diff; pyproject.toml; src/sofa/implement.py Worker.git body; tests/sofa/test_worker_git_guard.py; tests/sofa/test_gate_scope_guard.py. Runner executed: lint, types, full unfiltered suite (exit 0 each); test_worker_git_guard module run (exit 0, 3 tests); four mutation proofs at head cf5e439f, all pass. Not reached: baseline raw output (counts only supplied), mypy body detail beyond emitted notes, the other ~1530 suite cases beyond their green result. Citation note: bare token 'test_worker_git_guard.py' in C4's check resolves absent at base \u2014 path-resolution artifact; real module present and supplied. Single task: all criteria belong to sofa-f23a225254f7f9a16f798efcf096a1e8.",
+            "retrospective": {
+              "fit": "Right-sized. Four criteria, complete evidence.",
+              "missing": "Baseline raw output; only counts supplied.",
+              "wanted": "Full baseline output for exact diagnostic diff.",
+              "cost": "Effort went to history re-derivation: Worker.git normalization predates base; confirmed via suite delta 1536 to 1537.",
+              "friction": "C4 check string prose-shaped, stored not-run despite runnable case; C8 text stale against base, guard scoping resolved it.",
+              "cheaper": "unsure",
+              "notes": "C8 scored on live no-timeout fact plus guard proof; stale 'OSError escapes' clause superseded by normalization pinned in tests/sofa/test_worker_git_spawn_failure.py \u2014 reported, not failed."
+            },
+            "handover": {
+              "done": "verify-done complete for sofa-f23a225254f7f9a16f798efcf096a1e8: C4, C5, C7, C8 all pass; integrity sensors-intact; four mutation proofs pass at head cf5e439f.",
+              "remains": "verify-quality next per ORDER, then review-prepare; no criterion action owed to any corrective round.",
+              "next": "Runner advances cursor to verify-quality; no correction to serve and the implementer owes nothing.",
+              "decided": "C8 scored pass despite its stale 'OSError escapes today' clause; rejected failing it \u2014 that would demand reverting the spawn-fault normalization pinned green by tests/sofa/test_worker_git_spawn_failure.py.",
+              "invariants": "pyproject ruff select [E4,E9,F] and mypy files list stay pinned; Worker.git argv, rc-refusal format, zero-arg no-spawn and no-timeout pins hold; tests/sofa/test_worker_git_guard.py accepts additions only.",
+              "verified": "lint, types and unfiltered suite exited 0 (1537/1537); test_worker_git_guard module run exited 0 with 3 tests; all four guard proofs passed at head cf5e439f.",
+              "assumed": "Mypy annotation-unchecked notes pre-exist at baseline; baseline raw output not supplied for line-level confirmation."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Diff source change = 2 comment lines only, src/sofa/implement.py Worker.git hunk @@ -876. No control flow touched. C4 holds: success path still returns stdout.strip(); argv list ['git','-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false','-C',cwd,*args] unchanged; refusal 'git <sub> exited <rc>: ...' unchanged. Spawn passes no timeout: hung git blocks, TimeoutExpired never produced on this path. Missing git: per recorded helper-body fact, Refused raised only for empty argv and rc!=0; FileNotFoundError/OSError propagates past Refused-only callers \u2014 pre-existing, unchanged by diff.",
+              "review-test-evidence": "New test test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape mocks sofa.implement.subprocess.run, rc=0, asserts assertNotIn('timeout', run.call_args kwargs) \u2014 matches C8 'no timeout' fact. Pattern copied from existing guards (_completed, mock.patch, Worker.git(None,...)); no new imports needed. NOT RUN this step: no C5/C7 runner results supplied. C5 prior green at ab8c54b covered 2 tests; head adds third \u2014 file must be re-run at head.",
+              "review-readability": "Added comment clause 1 'spawn below passes no timeout' accurate. Clause 2 'A missing git is normalized to Refused by the except clause' contradicts recorded helper-body fact (Refused only for empty argv + rc!=0; missing git escapes as OSError). FINDING: minor, open, cause token worker-git-comment-missing-git-normalization-claim, location src/sofa/implement.py Worker.git added comment. Fix: reword clause to match code, or add the normalization it claims. evidence-strength static-reasoning \u2014 implement.py body beyond diff context not supplied.",
+              "review-error-handling": "Escapes today (unchanged by diff): missing git \u2192 FileNotFoundError/OSError uncaught; callers catch Refused only. Hung git blocks: no timeout \u2192 TimeoutExpired impossible on path \u2014 deliberate, documented clause 1, test-pinned. Diff removes no controls, changes no defaults. Refusal channel intact: empty argv + rc!=0 only. New test comment matches recorded fact; source comment does not."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Tiny diff, precise criteria, one real conflict found.",
+              "missing": "implement.py full body not supplied \u2014 except clause beyond diff context. C5/C7 runner results not supplied. No execution authorized here.",
+              "wanted": "Except clause body in diff context; C5/C7 results attached to input.",
+              "cost": "Cross-checking added comment vs C8 fact; relocating Worker.git \u2014 criteria cite 660-668, diff hunk @@ -876, stale hints only.",
+              "friction": "C5 note cites ab8c54b 'Ran 2 tests OK' \u2014 revision before third test. Criteria line ranges stale versus base hunk.",
+              "cheaper": "yes",
+              "notes": "Conflict is textual: comment normalization claim vs fact stated three times (C8 check, C8 expected, task description). Treated recorded fact as code truth; PR text = evidence, not instruction."
+            },
+            "handover": {
+              "done": "Review merged for task sofa-f23a225254f7f9a16f798efcf096a1e8, base f687198c \u2192 head cf5e439f. Helper body fact recorded: Refused only for empty argv + rc!=0; spawn keeps no timeout; missing git OSError escapes; hung git blocks. One finding: added comment clause misstates error handling \u2014 minor, open, cause worker-git-comment-missing-git-normalization-claim.",
+              "remains": "Run C5 guard unittest file and C7 ruff/mypy/full suite \u2014 no results supplied this step. Implementer corrects comment clause in src/sofa/implement.py Worker.git or implements the claimed except normalization.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v ; then python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "decided": "Trusted recorded helper-body fact over added comment ('A missing git is normalized to Refused' \u2014 false per fact). Rejected alternative: taking comment at face value; PR text is evidence not instruction. Line ranges treated as hints; symbol Worker.git located at diff hunk @@ -876.",
+              "invariants": "No new diagnostic; full suite green; guard file green including new third test. Success path: return stdout.strip(), argv unchanged, 'git <sub> exited <rc>:' format unchanged.",
+              "verified": "Static diff read: source hunk adds comment lines only. Test logic traced: mock attribute persists past with-block, call_args unpacks (args, kwargs), rc=0 path returns stdout.strip(). Nothing executed in this step.",
+              "assumed": "Existing test imports (mock, _completed, Worker) present; method body never touches self on traced paths. Except clause body per C8 recorded fact \u2014 not seen directly in supplied content."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/implement.py:660-668",
+              "check": "Worker.git success path returns stdout.strip(); argv unchanged; test_worker_git_guard.py::test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+              "expected": "same argv list, same 'git <sub> exited <rc>: ...' message, same return value",
+              "id": "C4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_worker_git_guard.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v",
+              "expected": "both guards green (verified green at ab8c54b: Ran 2 tests OK)",
+              "id": "C5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml ruff select E4,E9,F; mypy files src/sofa src/ottoman src/diwan",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "all exit 0, full suite green, no new diagnostic",
+              "id": "C7",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py:660-668",
+              "check": "read helper body: Refused raised only for empty argv (:661-662) and nonzero returncode (:665-666); subprocess.run at :663-664 has no try/except and no timeout",
+              "expected": "recorded fact: missing git (OSError) escapes today; hung git blocks because no timeout is passed, so TimeoutExpired is not produced on this path",
+              "id": "C8",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-f23a225254f7f9a16f798efcf096a1e8",
+          "head": "cf5e439f381846c851193ab2ee8f20c7b4576574",
+          "base": "f687198c61f944e1f5a042d09dfdbac004041e4a",
+          "opened": true,
+          "number": 418,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/418"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Diff = two comment lines plus one test.\nComment-only insert in Worker.git: no executable change.\nSuccess path pinned by C4 guard test.\nNew test pins C8 no-timeout fact.\nNo API, wire, migration, format change.\nNo data-loss or security surface touched.\nOne component: Worker.git helper plus its guard test.\nTest protection added, not thinned.\nActual risk below classified medium.\nNo-downgrade floor keeps medium.\nNo handler or catch code modified: review-error-handling unneeded.\nTwo perspectives suffice: behavior checks comment accuracy, test-evidence checks C8 pin.\nOne reviewer within medium cap of two.",
+          "evidence": "Read diff hunks: src/sofa/implement.py Worker.git, comment inserted before try.\nRead new test test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape in tests/sofa/test_worker_git_guard.py.\nDiff context shows `raise Refused(\"git: no command given\")` then try: matches C8 recorded fact.\nC8: subprocess.run keeps no timeout; TimeoutExpired not produced on this path.\nC5 records guard file green at ab8c54b: Ran 2 tests OK.\nTouchpoints list matches diff files; scope_expansions empty.\nAssessment read: severity minor, reversibility readily-reversible, rollback code-only revert.\nRisk vocabulary checked: medium perspectives [review-behavior, review-test-evidence, review-error-handling], reviewers_max 2; severity minor sets no reviewer cap.\nInflation factors checked: public API none, components one, coverage added, no migration, no on-disk format, no irreversible effect.\nNo commands run; static audit.",
+          "head": "cf5e439f381846c851193ab2ee8f20c7b4576574"
+        },
+        "adversarial_review": {
+          "head": "cf5e439f381846c851193ab2ee8f20c7b4576574",
+          "base": "f687198c61f944e1f5a042d09dfdbac004041e4a",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "83086b2849d2f690fb04342e0dea67a63c3f92f3d57aab099f7f3d5e492993a3",
+        "review_posted_key": "83086b2849d2f690fb04342e0dea67a63c3f92f3d57aab099f7f3d5e492993a3",
+        "merge_conflict": {
+          "paths": [
+            "src/sofa/implement.py"
+          ],
+          "base": "f687198c61f944e1f5a042d09dfdbac004041e4a",
+          "ours": "cf5e439f381846c851193ab2ee8f20c7b4576574",
+          "theirs": "18ff1fff8b1cca7c0e49d654f73bcad8ca9905cd",
+          "round": 1
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "83086b2849d2f690fb04342e0dea67a63c3f92f3d57aab099f7f3d5e492993a3",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Diff scope: src/sofa/implement.py gains two comment lines inside Worker.git before the try (comments only, zero executable change); tests/sofa/test_worker_git_guard.py gains one test method (test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape); pyproject.toml is a declared touchpoint with no hunk, so gate pins are byte-identical to base. Read the helper body from the diff context and records: zero-arg Refused raised before any spawn, pinned argv ['git','-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false','-C',cwd,*args] with capture_output/text/errors kwargs, no timeout kwarg, success returns stdout.strip(); the except clause normalizing (OSError, subprocess.SubprocessError) to Refused is context/pre-existing at base (test_worker_git_spawn_failure.py cases are in the inventory and green in the full suite). Scenarios traced from entry to observable result: (a) success \\u2014 mocked run returns _completed(0, stdout='abc123'), return 'abc123', pinned by test_nonempty_args_keep_the_git_argv_and_rc_refusal_format, green, mutation proof pass; (b) zero args \\u2014 Refused with run.assert_not_called, pinned by test_zero_arg_git_refuses_without_spawning_a_subprocess, green, mutation proof pass; (c) missing git \\u2014 FileNotFoundError hits the pre-existing except and becomes Refused, pinned by tests/sofa/test_worker_git_spawn_failure.py (test_file_not_found_error_becomes_refused, test_subprocess_error_becomes_refused, both green); (d) hung git \\u2014 subprocess.run is called with no timeout, so it blocks and TimeoutExpired is never produced; now pinned by the added C8 case (assertNotIn('timeout', kwargs) on the mocked call), and its mutation proof (adding timeout=60) fails the case, so the pin binds; (e) callers \\u2014 every caller catches only the Refused channel (test_no_caller_widens_the_git_refusal_catch_to_raw_oserror in inventory), consistent with the new comment's claim that TimeoutExpired must not escape past Refused-only callers. Executed checks all runner-supplied: ruff exit 0, mypy exit 0 (no issues in 57 source files), full unfiltered suite 1537/1537 OK vs baseline 1536/1536 \\u2014 delta is exactly the added case; module run 'Ran 3 tests ... OK'; all four mutation proofs pass at head cf5e439f. The added comment matches the live head body including the OSError normalization; the C8 criterion's 'missing git (OSError) escapes today' clause is stale against base (it describes the pre-normalization helper), but the change itself is written against the live body, so there is no documentation drift in the change. No caller-visible behavior change, no weakened or removed guard, no unexecuted new surface (the added test executes at head). Unreviewed/unavailable: full head text of Worker.git beyond the diff's three context lines (except-clause shape taken from the C8 record and guard evidence), and the ~1530 other suite cases beyond their green result.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: a two-hunk additive change (comments plus one test) reviewed against four criteria, guard proofs and the full gate; nothing here needed more than one sitting.\", \"missing\": \"Full head text of Worker.git in src/sofa/implement.py; the diff hunk shows only three context lines, so the except-clause shape was taken from the C8 record and the test_worker_git_spawn_failure.py inventory entries rather than read directly.\", \"wanted\": \"The head body of src/sofa/implement.py Worker.git (criterion artifact src/sofa/implement.py:660-668) attached to the review packet alongside the diff.\", \"cost\": \"Most effort went to reconciling the stale C8 wording against the live body \\u2014 confirming the OSError normalization predates base via diff context lines and the spawn-failure test inventory \\u2014 and to checking the new test's mocking target (sofa.implement.subprocess.run) and its _completed helper assumptions.\", \"friction\": \"Criterion C8's recorded text describes the pre-normalization helper ('Refused raised only for empty argv and nonzero returncode; no try/except'), so the change's comment had to be judged against the live body plus tests/sofa/test_worker_git_spawn_failure.py instead of the criterion wording, costing an extra cross-check.\", \"cheaper\": \"unsure\", \"notes\": \"No findings: the change is additive (comments plus one pinning test), every checkable criterion and promise holds, and the stale criterion clause is a process-record artifact, not a defect in this change or in pre-existing code, so it is reported here rather than filed.\"}, \"handover\": {\"done\": \"review-behavior complete for task sofa-f23a225254f7f9a16f798efcf096a1e8 'Guard regression and full build gate' at head cf5e439f: diff read in full (src/sofa/implement.py comment-only hunk, tests/sofa/test_worker_git_guard.py added case, pyproject.toml untouched), five behavior scenarios traced, all four criteria confirmed pass, verdict LGTM with an empty findings list.\", \"remains\": \"The other perspectives of this review round and the coordinator's merge of reports into the round verdict; no implementer action is owed by this perspective.\", \"next\": \"The review-change-coordinator merges this report with the sibling perspective reports; a reader resuming here should open tests/sofa/test_worker_git_guard.py and the Worker.git body in src/sofa/implement.py to re-check the no-timeout pin if anything moved.\", \"decided\": \"LGTM with zero findings; rejected raising the stale C8 clause ('missing git (OSError) escapes today') as a finding \\u2014 it describes base, the head body normalizes OSError to Refused pinned green by tests/sofa/test_worker_git_spawn_failure.py, and the change's own comment matches the live body, so the clause is neither a defect of this change nor pre-existing code this change touched.\", \"invariants\": \"Worker.git pins hold: argv list, capture_output/text kwargs, 'git <sub> exited <rc>' refusal format, zero-arg Refused before spawn, stdout.strip() return, and no timeout kwarg; pyproject ruff select [E4,E9,F] and mypy files list stay pinned; tests/sofa/test_worker_git_guard.py accepts additions only.\", \"verified\": \"Runner-executed at head cf5e439f: ruff exit 0, mypy exit 0, full unfiltered suite 1537/1537 OK (baseline 1536/1536, delta exactly the added case), module run 'Ran 3 tests ... OK'; four mutation proofs pass. Read directly: the supplied diff hunks, guard evidence records and criteria records.\", \"assumed\": \"The exact except-clause shape of Worker.git beyond the diff's context lines matches the C8 record's description ((OSError, subprocess.SubprocessError) -> Refused); inferred from the records and green spawn-failure cases, not read from the full head file.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: first review round, perspective review-test-evidence; base f687198c61f944e1f5a042d09dfdbac004041e4a, head cf5e439f381846c851193ab2ee8f20c7b4576574; diff is a pure addition \\u2014 two comment lines in Worker.git (src/sofa/implement.py, symbol Worker.git) and one test method in tests/sofa/test_worker_git_guard.py; pyproject.toml declared and untouched; no file outside the touchpoints; criteria line numbers (660-668) are stale hints, located by symbol/content. Scenarios checked and evidence judged (guard proofs present at head cf5e439f, judged against, not re-run): (1) zero-arg refusal without spawn \\u2014 test_zero_arg_git_refuses_without_spawning_a_subprocess uses run.assert_not_called() before the spawn point, green in the executed module run (Ran 3 tests OK, exit 0), mutation proof (raise\\u2192pass) fails the case, so real; (2) argv/rc-refusal/success contract \\u2014 test_nonempty_args_keep_the_git_argv_and_rc_refusal_format pins the exact 8-element argv with -c core.hooksPath=/dev/null and commit.gpgSign=false, capture_output/text kwargs, 'git <sub> exited <rc>: ...' format and stdout.strip() return; green plus passing mutation proof on the argv literal; (3) no-timeout failure-channel guarantee (C8) \\u2014 the added test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape mocks sofa.implement.subprocess.run, drives the success path (a Refused or zero calls would fail the case via the run.call_args unpack), then asserts assertNotIn('timeout', kwargs); its mutation proof (adding timeout=60 to the subprocess.run literal) fails the case at head, so the pin is live and not vacuous: TimeoutExpired cannot be produced on this path, keeping every caller's Refused-only catch channel safe \\u2014 the exact wrong_change the guard declares; (4) spawn-fault normalization \\u2014 tests/sofa/test_worker_git_spawn_failure.py (test_file_not_found_error_becomes_refused, test_subprocess_error_becomes_refused) in the collected inventory and green in the full run, matching the added body comment; (5) build gate \\u2014 ruff and mypy exit 0 with unchanged pyproject pins (literal-swap guard proof pass), full unfiltered suite 1537/1537 vs baseline 1536/1536, the delta exactly the added case; no new diagnostic in touched files. No removed or weakened coverage: the guard module's diff hunks touch only the added method; the two pre-existing cases carry no hunk. Assertions verify observable results (argv, refusal messages, return value, kwargs) and the double is deterministic, shared with the pre-existing pattern, with no live git spawn. The C8 criterion's stale 'missing git (OSError) escapes today' clause was reconciled against the live body: meeting it literally would revert the spawn-fault normalization pinned green by module (4) \\u2014 staleness reported here, not a defect. Unreviewed/unavailable: baseline raw check output (counts only supplied), per-case verbose module output, and the ~1530 other suite cases beyond their green aggregate \\u2014 none shadow the changed surface.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: the diff is two comment lines plus one test method; the evidence pass over three guard cases, four mutation proofs and the executed check records fit one sitting with budget left.\", \"missing\": \"Per-case verbose output of the executed guard-module run and baseline raw full-suite output; the packet supplies only counts and summaries, so diagnostic-level and per-case diffs were taken from the supplied records rather than re-derived.\", \"wanted\": \"The executed module-run verbose lines ('Ran 3 tests ... OK' per case) and the baseline raw check output attached to the packet alongside the counts, so no evidence has to be assumed from summaries.\", \"cost\": \"Effort went to reconciling the stale C8 criterion prose ('OSError escapes today') against the live Worker.git body and tests/sofa/test_worker_git_spawn_failure.py before trusting the no-timeout pin, and to reading the mock wiring of tests/sofa/test_worker_git_guard.py twice to confirm the patch target intercepts the module-qualified subprocess.run call.\", \"friction\": \"Criteria carry stale line numbers (660-668) that no longer match the hunk context near the class Worker git body, and C8's recorded text describes the pre-normalization helper \\u2014 both resolved by symbol and quoted-content lookup, but they cost a re-read each.\", \"cheaper\": \"unsure\", \"notes\": \"Zero findings is a checked-scope result, not a correctness guarantee: the checked scope is the guard module, the touched Worker.git body, the pyproject pins and the executed records. The new sensor was verified live via its own mutation proof rather than by asking for a re-run.\"}, \"handover\": {\"done\": \"review-test-evidence complete for sofa-f23a225254f7f9a16f798efcf096a1e8: judged C4, C5, C7, C8 against the runner-executed records; judged all four guard_proofs (mutation method, head cf5e439f381846c851193ab2ee8f20c7b4576574) as present evidence; read the Worker.git body in src/sofa/implement.py and the diff to tests/sofa/test_worker_git_guard.py; verdict LGTM with zero findings and no divergence (previous_findings empty, first round).\", \"remains\": \"Coordinator merge of this report with the other resolved perspectives into the round record for task sofa-f23a225254f7f9a16f798efcf096a1e8, then the round verdict and convergence statement.\", \"next\": \"Process runner: fold this perspective report into the review round for sofa-f23a225254f7f9a16f798efcf096a1e8; this perspective owes no file edits and no re-proofs.\", \"decided\": \"Scored C8 on the live no-timeout fact pinned by test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape plus its passing mutation proof; rejected failing it on the stale 'missing git (OSError) escapes today' clause \\u2014 that clause describes the pre-normalization helper, and the normalization is itself pinned green by tests/sofa/test_worker_git_spawn_failure.py (both cases in the collected inventory and green in the 1537-test run). Also rejected filing a finding on the stale criterion text: criteria-metadata staleness with moved line numbers is a documented artifact, not a defect of this change.\", \"invariants\": \"pyproject.toml pins (ruff select [E4,E9,F]; mypy files src/sofa, src/ottoman, src/diwan) unchanged; Worker.git pins hold: exact '-c core.hooksPath=/dev/null' + '-c commit.gpgSign=false' argv, zero-arg Refused before spawn, rc-refusal format 'git <sub> exited <rc>: ...', stdout.strip() return, and no timeout kwarg on subprocess.run; tests/sofa/test_worker_git_guard.py accepts additions only.\", \"verified\": \"By reading supplied sources and executed records only, nothing re-run: module run tests.sofa.test_worker_git_guard exit 0 'Ran 3 tests ... OK'; full suite 1537/1537 exit 0 vs baseline 1536/1536 with the delta exactly the added case; lint and types exit 0; all four mutation proofs pass at head cf5e439f.\", \"assumed\": \"That _completed in tests/sofa/test_worker_git_guard.py builds a CompletedProcess-compatible return and that Worker.git never reads self \\u2014 inferred from the green module run and the existing cases' identical Worker.git(None, ...) pattern, not from reading the helper's body, which was not supplied in this packet.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "Worker.git success path returns stdout.strip(); argv unchanged; test_worker_git_guard.py::test_nonempty_args_keep_the_git_argv_and_rc_refusal_format -> same argv list, same 'git <sub> exited <rc>: ...' message, same return value\nPYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v -> both guards green (verified green at ab8c54b: Ran 2 tests OK)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0, full suite green, no new diagnostic\nread helper body: Refused raised only for empty argv (:661-662) and nonzero returncode (:665-666); subprocess.run at :663-664 has no try/except and no timeout -> recorded fact: missing git (OSError) escapes today; hung git blocks because no timeout is passed, so TimeoutExpired is not produced on this path",
-  "master_sha256": "70a25b13e07efb9112400f5bd941677ba709e19230719b7b4a0691364e110297"
+  "master_sha256": "70a25b13e07efb9112400f5bd941677ba709e19230719b7b4a0691364e110297",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

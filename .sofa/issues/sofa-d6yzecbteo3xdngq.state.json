@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d6yzecbteo3xdngq",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "342b76b0b769ec301ee829e2",
+    "expires": 1797745065.2567163
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:24:01Z",
+  "updated": "2026-12-20T04:39:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add unit tests for StepLogReader root escape, symlink, missing file, and tail truncation; run `python -m unittest tests.sofa.test_runner`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "issue_detail_suppliers.step_log_tail implements filesystem safety policy (symlink refusal, root containment, SOFA_STEP_LOG_DIR, tail caps) inside a nested tool closure, coupling orchestration to host path layout."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52: src/sofa/runner.py `issue_detail_suppliers` (line 617) holds nested closure `step_log_tail` (line 673) that owns the policy \u2014 imports READ_STEP_LOG_CAP/READ_STEP_LOG_TAIL from sofa.research (constants at src/sofa/research.py `READ_STEP_LOG_CAP=8000`, `READ_STEP_LOG_TAIL=6000`), reads env `SOFA_STEP_LOG_DIR` with fallback to `Path(step_log).parent`, refuses `path.is_symlink()` and non-`is_file()`, enforces `path.resolve().is_relative_to(Path(root).resolve())`, and applies `limit` = TAIL for pinned path vs CAP for the legacy attempt-log fallback. Same closure also does ownership check (`run_id not in owned` -> \"run belongs to another item\"), ledger fetch, pin JSON parse, and error mapping (\"log unavailable\", \"no such step log\", legacy \"text\" key). Reporter's observations match source. No `StepLogReader` or `read_tail` symbol exists in src or tests (grep returned nothing), so extraction is net-new structure, not a rename. Policy is currently only reachable indirectly: tests/sofa/test_research_issue_detail.py drives it through `issue_detail_suppliers` (including `_StepLogGuardStore`), and tests/sofa/test_runner.py has no step_log path-policy tests (its SOFA_STEP_LOG_DIR hits are Controller wiring tests). Item sensor names `tests.sofa.test_runner`, so a new StepLogReader test module or addition to test_research_issue_detail is the missing check, not a route question. Behavior-preserving extraction, so class is refactoring; evidence supports the stated scope, so assessed.",
+      "step_runs": [
+        "d7e3ae4c73ce490eaa1c8abb5264c101"
+      ],
+      "last_step_run": "a0d68e099c1c45a094a660859cbd546b",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7d18dbaf32fe2b757de75f84fb2afca1293531c7223948d7a920570b5cc46d9a",

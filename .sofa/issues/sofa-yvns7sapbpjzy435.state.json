@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-yvns7sapbpjzy435",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5cd4a4a71bc15c32a022ad1a",
+    "expires": 1797745130.852698
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:19:23Z",
+  "updated": "2026-12-20T04:41:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,18 @@
         "command": "Run `python -m unittest tests.sofa.test_runner.WorktreeTests.test_symlinked_source_file_is_refused` on a non-symlink platform; it should skip, not error.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "test_symlinked_source_file_is_refused assumes git checks out a mode-120000 entry as a real symlink; elsewhere the refusal path is unreachable and the test errors instead of skipping."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-glwtyy4efk2rfg7h": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component runner \u00b7 component level\nLocation: tests/sofa/test_runner.py:WorktreeTests.test_symlinked_source_file_is_refused\nObserved: Platform/environment-dependent test that fails rather than degrades when symlinks are unavailable.\nExpected: The test skips with a clear reason (or uses a portable fixture) when symlink checkout is unsupported, so CI results reflect behavior, not host config.\nEvidence: Test comment states it 'assumes a POSIX-like platform where git checks a mode-120000 entry out as a real symlink; elsewhere the refusal is unreachable, so the test errors loudly instead of passing silently.'\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run the test with `core.symlinks=false` / on a non-POSIX runner and assert it reports skip, not error; `python -m unittest tests.sofa.test_runner.WorktreeTests` in both environments.\nAffected paths: tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`test_symlinked_source_file_is_refused` builds a symlink fixture and its own comment admits it assumes a POSIX-like platform where git checks out a mode-120000 entry as a real symlink, erroring elsewhere. On a filesystem or git config without symlink mode it cannot reach the refusal path, producing a spurious failure in CI.\nFinding key: runner-symlink-test-flaky"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52: tests/sofa/test_runner.py::WorktreeTests.test_symlinked_source_file_is_refused builds fixture with `(repo / \"TODO.md\").symlink_to(\"README.md\")` then asserts `Refused` from `worktree(..., source_file=\"TODO.md\")`. Its own comment admits the mode-120000 checkout assumption: \"elsewhere the refusal is unreachable, so the test errors loudly instead of passing silently.\" Refusal check confirmed in src/sofa/runner.py::worktree: `(source_file and (tree / source_file).is_symlink())` -> Refused(\"unsafe or changed category-only worktree\"). Reporter's observation is platform-dependence of the fixture; my check: config/process/process.mvp.yaml `sandbox.platform_isolation: linux-in-container` (\"the Windows host never builds or tests Chufu natively\"), so no non-POSIX runner is configured. No production behavior change requested: guard/skip or build symlink directly after checkout. Test-artifact quality change only -> refactoring, not defect. Not clarification-needed: only code facts, no owner scope question.",
+      "step_runs": [
+        "437c5c79e9d94944bf3f79d883b9c267"
+      ],
+      "last_step_run": "68f91924620c42f4b1005b3ae6ff1fe9",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "8bb92a7b7ffeddd7c7c0425ca278a4e7e452ce82fc3a39ce794392d6c7c32c7d"
