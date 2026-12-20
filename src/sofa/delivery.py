@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
+from .review import finding_signature
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
@@ -107,7 +108,10 @@ DELIVERY_CONTRACTS = {
                           "previous round did not report, and call that out as divergence. When that previous "
                           "finding carries no `cause` (a round stored before this field existed), re-state it "
                           "without a cause so the signature falls back to attribution, location and scenario "
-                          "and reproduces the stored signature.",
+                          "and reproduces the stored signature. When the change you demand is a guard, "
+                  "state it machine-readably: `demands_guard` names the guard case or criterion, and "
+                  "`guard` (or `mutation`) carries the exact {path, old, new} edit, so a demanded guard "
+                  "already live at head marks the finding addressed instead of costing another round.",
 }
 
 
@@ -508,14 +512,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
             # finding on that signature even when its prose location was reworded; otherwise every restated
             # finding would look new and the rework loop would never converge.
-            provided = f.get("signature")
-            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
-                key = provided
-            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
-                key = cause
-            else:
-                key = digest([f["attribution"], f["location"],
-                              cause if cause is not None else f["scenario"]])
+            key = finding_signature(f)
             occurrences.setdefault(key, []).append(dict(f, signature=key))
     # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
     # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
@@ -525,7 +522,16 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     for key, items in occurrences.items():
         open_items = [f for f in items if finding_status(f) == "open"]
         pool = open_items or items
-        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
+        chosen = max(pool, key=lambda f: sev_rank(f["severity"]))
+        trail = []
+        for item in items:
+            for field in ("cause", "signature"):
+                value = item.get(field)
+                if isinstance(value, str) and value.strip() and value.strip() != key:
+                    trail.append(value.strip())
+        if len(items) > 1 and trail:
+            chosen = dict(chosen, reviewed_responses=sorted(dict.fromkeys(trail)))
+        findings[key] = chosen
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 

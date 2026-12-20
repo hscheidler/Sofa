@@ -326,6 +326,99 @@ class Promoter(Worker):
             annotated.append(guard)
         return annotated
 
+    @staticmethod
+    def demanded_guard(finding):
+        """The guard the finding itself asks for, or None: only its own {path, old} demand counts.
+
+        A live guard that happens to sit in the same file is not a demand, so it can never mark an
+        unrelated finding addressed.
+        """
+        if not isinstance(finding, dict):
+            return None
+        for key in ("guard", "mutation"):
+            value = finding.get(key)
+            if (isinstance(value, dict) and isinstance(value.get("path"), str) and value["path"].strip()
+                    and isinstance(value.get("old"), str) and value["old"]):
+                return value
+        return None
+
+    @staticmethod
+    def demanded_reference(finding):
+        """The criterion a finding declares it demands, or '' when it names none."""
+        value = finding.get("demands_guard") if isinstance(finding, dict) else None
+        return value.strip() if isinstance(value, str) and value.strip() else ""
+
+    def demanded_guard_at_head(self, finding, guards, tree, head):
+        """Whether the guard this finding itself demands is demonstrably live at head.
+
+        Two evidence-tied channels, both anchored on the finding's own demand. A declared
+        `demands_guard` criterion must match a live guard's case or criterion exactly. A finding's
+        own {path, old} demand counts as applied only when its preimage is *consumed* at head - the
+        demanded fix landed - so a still-applying preimage reads open, and a missing or unreadable
+        target never reads addressed. Sharing a file with a live guard is not evidence: an unrelated
+        open finding in a guarded file must keep blocking the merge.
+        """
+        if not isinstance(finding, dict):
+            return False
+        live = [g for g in guards or [] if isinstance(g, dict) and not g.get("stale")]
+
+        def live_guard(criterion):
+            return any(criterion == str(g.get("case") or "") or criterion == str(g.get("criterion") or "")
+                       for g in live)
+
+        reference = self.demanded_reference(finding)
+        if reference and not live_guard(reference):
+            return False
+        demanded = self.demanded_guard(finding)
+        if demanded is None:
+            return bool(reference)
+        wanted = self.demanded_reference(demanded) or reference
+        if not wanted or not live_guard(wanted):
+            # A demanded preimage without its declared live guard is not evidence the fix landed.
+            return False
+        raw = demanded.get("path")
+        path = touchpoint_path(raw) if isinstance(raw, str) and raw.strip() else ""
+        if not path or path.startswith("/") or ".." in path.split("/"):
+            return False
+        # Read the demanded path at the revision the caller named, so the at-head claim is anchored by
+        # the `head` argument itself instead of resting entirely on the caller handing over the right
+        # worktree. A refused head read is unreadable at-head evidence, never a licence to decide the
+        # claim from another revision's bytes: only a worker with no repository (a helper-only double)
+        # falls back to the working tree it was handed.
+        content = None
+        if head and getattr(self, "repo", None) is not None:
+            try:
+                content = self.git(tree, "show", "%s:%s" % (head, path))
+            except Refused:
+                return False
+        else:
+            target = Path(tree) / path
+            try:
+                content = (target.read_text(encoding="utf-8")
+                           if target.is_file() and not target.is_symlink() else None)
+            except (OSError, UnicodeDecodeError, ValueError):
+                content = None
+        if content is None:
+            return False
+        return demanded["old"] not in content
+
+    def mark_addressed_at_head(self, finding, guards, tree, head):
+        """Mark the finding addressed only when the guard it itself demands is live at head.
+
+        An explicit reviewer `open` status is never overwritten: the reviewer saw this head and said
+        the work is still needed, and no proximity to a live guard here may silence that.
+        """
+        if not isinstance(finding, dict):
+            return finding
+        if " ".join(str(finding.get("status") or "").lower().split()) == "open":
+            return finding
+        if not self.demanded_guard_at_head(finding, guards, tree, head):
+            return finding
+        marked = dict(finding)
+        marked["status"] = "addressed"
+        marked["deduped"] = True
+        return marked
+
     def resume_at_entry(self, task, m):
         """Reopen a pull request a park closed, before review or merge reads the record.
 
@@ -430,6 +523,10 @@ class Promoter(Worker):
                 except Exception as exc:  # noqa: BLE001 - carry is an optimisation; review still completes
                     self.log("implement.review_carry_failed", issue=task["id"], perspective=name,
                              error=str(exc)[:200])
+        for report in reports.values():
+            if isinstance(report, dict) and isinstance(report.get("findings"), list):
+                report["findings"] = [self.mark_addressed_at_head(f, impl.get("guards") or [], tree, head)
+                                      for f in report["findings"]]
         decision, in_scope, out_of_scope = self.decide(reports, names)
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
