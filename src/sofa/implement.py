@@ -1100,20 +1100,26 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
+        if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
-            # edits are exact-diff; short reasoning is the right trade.
-            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every edit is a "
+            # edits are exact-diff; short reasoning is the right trade. This line is about code edits: a guard
+            # is declared by the wrong change it names, not by an implementation preimage.
+            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every code edit is a "
                                  "minimal {path,old,new} diff that must match the file exactly once; keep your "
                                  "reasoning short and spend the budget on the answer, not on a long trace.")
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "protect-tests":
-            bundle["prompt"] += ("\nGuards are proven by the runner deterministically: the guard case must fail on "
-                                 "the implementation reverted to the protection base and pass at head. Do not spend "
-                                 "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
-                                 "fast path, and a stale one falls back to differential proof automatically.")
+            bundle["prompt"] += ("\nDeclare each guard by the wrong change it catches, in the shape "
+                                 "{criterion, path, case, wrong_change}: name wrong_change, never transcribe an "
+                                 "implementation preimage. Guards are proven by the runner deterministically: the "
+                                 "guard case must fail on the implementation reverted to the protection base and "
+                                 "pass at head. An exact {path,old,new} mutation is optional and only a fast path; "
+                                 "a stale one falls back to differential proof automatically. "
+                                 "Keep your reasoning short and spend the budget on the answer: a protection "
+                                 "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
+                                 "and stop there.")
         if step in ("implement", "protect-tests"):
             bundle["prompt"] += ("\nIf the work needs a path outside the task's declared touchpoints (including an "
                                  "existing protected test or pin), declare it explicitly in scope_expansion: an array "
@@ -2532,6 +2538,8 @@ class Worker:
             impl["related"] = related
             return "protect-tests"
         if step == "protect-tests":
+            # Guard shape: {criterion, path, case, wrong_change}; wrong_change names the sensor, and an exact
+            # mutation is optional fast path only, so no preimage is transcribed.
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
             declared_before = {touchpoint_path(str(t)) for t in m.get("touchpoints") or []}
