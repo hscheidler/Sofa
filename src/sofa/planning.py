@@ -1136,12 +1136,12 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
         if decision == "duplicate":
             original = store.issue(out["original"])
             decision, original = _project_dedupe_keep(store, item, original, m)
-            if decision == "duplicate":
-                reason = _project_dedupe_close(store, item, original, m, out)
-                if m.get("reversal_question"):
-                    # The close repeats a reversed action; the operator's accepted justification is part of
-                    # the action, so it lives in the close reason with the decision.
-                    reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
+        if decision == "duplicate":
+            reason = _project_dedupe_close(store, item, original, m, out)
+            if m.get("reversal_question"):
+                # The close repeats a reversed action; the operator's accepted justification is part of
+                # the action, so it lives in the close reason with the decision.
+                reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
         elif decision == "unresolved":
             question = out["question"]
         else:
