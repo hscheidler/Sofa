@@ -314,6 +314,14 @@ class Store:
         rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
         return self._claim_first(actor, self._order(rows, step, records), priority)
 
+    def ready_ordered(self, records, *, labels=(), exclude=(), type=None, step=None):
+        """The ready rows for one selector, in the order `claim_ready_from` would claim them.
+
+        A list that answers "what would run next" must not disagree with the claim after `_order` changes,
+        so it sorts with the claim key here instead of keeping a second copy of the key in the caller.
+        """
+        return self._order(self.ready_from(records, labels=labels, exclude=exclude, type=type), step, records)
+
     def claim_next(self, actor, queue):
         return self._claim_first(actor, self._ready(labels=["sofa:q-" + queue]), None)
 
