@@ -275,6 +275,9 @@ class ContextCase(unittest.TestCase):
         worker.citation_gaps = lambda tree, m: {}
         worker.test_inventory = lambda tree: []
         worker.test_inventory_revision = lambda tree: "head"
+        # The protect-tests leg drives the shared context leg, which also calls test_files(tree);
+        # a str fixture tree cannot take tree / "tests", so that supplier is stubbed like the rest.
+        worker.test_files = lambda tree: []
         return worker
 
     def _sofa_meta(self, criteria, last_check):
