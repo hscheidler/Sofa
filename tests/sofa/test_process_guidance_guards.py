@@ -19,6 +19,12 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("at least one criterion must EXECUTE that surface", text)
         self.assertIn("Every named surface gets a criterion that runs it.", text)
 
+    def test_define_done_caveat_sentences_stay_pinned(self):
+        """Both revision-pin caveat sentences stay in the define-done guidance."""
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn("a revision records which revision the check was pinned to", text)
+        self.assertIn("run_criteria still runs the check against the candidate tree", text)
+
     def test_define_done_forbids_stubbing_another_items_surface(self):
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertIn("A change that only makes a string or a contract truthful resolves by matching the "
