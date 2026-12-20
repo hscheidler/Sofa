@@ -39,7 +39,7 @@ class PostKillDrainTests(unittest.TestCase):
             started = time.monotonic()
             report = checks.run(tree, [{"name": "escapee",
                                         "cmd": "%s %s" % (sys.executable, "escapee.py"),
-                                        "expect": "exit-zero"}], timeout=1.0)
+                                        "expect": "exit-zero"}], commands=None, timeout=1.0)
             elapsed = time.monotonic() - started
         self.assertEqual(report["checks"][0]["exit"], 124)
         self.assertFalse(report["passed"])
