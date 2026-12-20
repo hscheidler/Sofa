@@ -1,6 +1,7 @@
 """Install the project CLI (Linux). No project data or services are created."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 import venv
@@ -42,8 +43,44 @@ def package_files(source=SOURCE):
     return files
 
 
+def _revision(source):
+    """Return the commit install() is copying, or "unknown" for a plain directory.
+
+    Recording a parent repository's HEAD would name a revision that does not hold
+    the copied code, so the checkout's toplevel must be source itself. A missing
+    git or a non-repository source records "unknown"; neither fails the install.
+    """
+    source = Path(source).resolve()
+    git = shutil.which("git")
+    if git is None:
+        return "unknown"
+
+    def probe(*argv):
+        # text=True decodes strict: an undecodable path raises UnicodeDecodeError,
+        # a ValueError, so it must degrade to "unknown" like any other bad probe
+        # instead of aborting an install that already copied part of the prefix.
+        try:
+            result = subprocess.run([git, "-C", str(source), *argv],
+                                    capture_output=True, text=True, check=False)
+        except (OSError, ValueError):
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout.strip() or None
+
+    revision = probe("rev-parse", "HEAD")
+    toplevel = probe("rev-parse", "--show-toplevel")
+    if revision is None or toplevel is None or Path(toplevel).resolve() != source:
+        return "unknown"
+    return revision
+
+
 def install(source, prefix, gateway=False):
     """Write the CLI and its data under prefix.
+
+    The only program under prefix/bin is the sofa launcher: host binaries are
+    never symlinked, because the task store is ottoman and the installer has no
+    external tool to find.
 
     gateway also creates the shared machine-level LiteLLM gateway venv; it
     needs network access, so it is opt-in and the default install stays offline.
@@ -109,13 +146,27 @@ def install(source, prefix, gateway=False):
     put(source / "config" / "models" / "static.json", share / "config" / "models/static.json")
     put(source / "config" / "models" / "planner-timing.json",
         share / "config" / "models/planner-timing.json")
+    registry = source / "config" / "models" / "models.yaml"
+    if registry.is_file():
+        put(registry, share / "config" / "models/models.yaml")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
         install_gateway(prefix)
+    # Written last: a self-deploy compares this marker with the wanted revision
+    # and skips the reinstall on a match, so the marker must not exist until every
+    # artifact above is on disk; an interrupted install then leaves no marker (or
+    # an old one) and the mismatch still forces the repair. write_text also keeps
+    # the marker out of the put() layout contract.
+    marker = lib / ".revision"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    if marker.is_symlink():
+        raise ValueError(f"refusing to overwrite symlink {marker}")
+    marker.write_text(_revision(source) + "\n", encoding="utf-8")
+    marker.chmod(0o644)
 
 
-def _note(message):
+def _log(message):
     """Write one diagnostic line to stderr; a skip never aborts the install."""
     print(f"install: {message}", file=sys.stderr)
 
@@ -124,31 +175,47 @@ GATEWAY_REQUIREMENT = "litellm[proxy]>=1.113,<2"
 
 
 def install_gateway(prefix):
-    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix."""
+    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix.
+
+    Every failure path - venv create, the import probe, or the pip install - is logged and
+    returns None, so a host without network or with a damaged venv python never aborts the
+    otherwise offline install. A probe that cannot even be executed degrades the same way.
+    A failed create also removes the half-built venv, so a later run recreates it instead of
+    the guard skipping creation forever.
+    """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
     if not python.is_file():
-        _note(f"creating the LiteLLM gateway venv: {target}")
+        _log(f"creating the LiteLLM gateway venv: {target}")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             venv.EnvBuilder(with_pip=True).create(target)
         except OSError as exc:
-            _note(f"gateway venv could not be created ({exc})")
+            _log(f"gateway venv could not be created ({exc})")
+            # Drop the half-built venv, else the guard above skips creation forever.
+            shutil.rmtree(target, ignore_errors=True)
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
-    if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
-                      capture_output=True).returncode == 0:
-        _note(f"gateway present: {binary}")
+    try:
+        probe = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
+                               capture_output=True)
+    except OSError as exc:
+        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a
+        # failed venv create, never reroute to a pip repair, and never abort the whole install.
+        _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
+        return None
+    if probe.returncode == 0:
+        _log(f"gateway present: {binary}")
         return target
-    _note(f"installing the LiteLLM gateway (needs network): {target}")
+    _log(f"installing the LiteLLM gateway (needs network): {target}")
     try:
         subprocess.run([str(python), "-m", "pip", "install", "--quiet", GATEWAY_REQUIREMENT],
                        check=True, timeout=1800)
     except (OSError, subprocess.SubprocessError) as exc:
-        _note(f"gateway install failed ({exc}); install '{GATEWAY_REQUIREMENT}' in {target} manually")
+        _log(f"gateway install failed ({exc}); install '{GATEWAY_REQUIREMENT}' in {target} manually")
         return None
-    _note(f"installed the LiteLLM gateway: {binary}")
+    _log(f"installed the LiteLLM gateway: {binary}")
     return target
 
 

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-325q3k45dnc37cr4",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:25:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a1c5e0e52d74b1c5177321cca6f6277363e2d2e5c4de703c068a5c68bef28bbc"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:dispatch",
+        "finding_key": "runner-dispatch-params"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:dispatch",
+        "finding_key": "runner-dispatch-params",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "The coordinator is hard to call and test, and each phase's preconditions are interleaved in one body.",
+        "expected": "A typed DispatchRequest and separate phases (validate/select, claim, admit, provision workspace, build context) with narrow collaborators.",
+        "evidence": "Signature: `dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport, observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None, classifier_slot=None)`. tests/sofa/test_runner_tree_wiring.py must patch five collaborators to reach it.",
+        "sensor": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner` after extraction; add a test constructing DispatchRequest without 17 positional/keyword arguments.",
+        "suggested_change": "Extract a DispatchRequest dataclass and phase methods; pass request object plus explicit collaborators.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner_tree_wiring.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:dispatch",
+        "expected": "A typed DispatchRequest and separate phases (validate/select, claim, admit, provision workspace, build context) with narrow collaborators.",
+        "observed": "The coordinator is hard to call and test, and each phase's preconditions are interleaved in one body.",
+        "command": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner` after extraction; add a test constructing DispatchRequest without 17 positional/keyword arguments.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "dispatch mixes input validation, capacity probing, queue selection, claim rechecks, ledger admission, planning context, route health, worktree creation, research suppliers, memory, and classifier metadata in one long function with 17 parameters."
+      }
+    }
+  },
+  "master_sha256": "ce67ab630953f8a210f2a8ac8c1f0a30fd95c04eae9ffb26f5e789bb15670142",
+  "notes": "Re-observed by quality daily review (review-state-resources) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:dispatch\nObserved: Only pooled classification dispatch holds the shared worktree lock. Every other step that provisions a worktree does so without that lock, against the same `state/source.git`.\nExpected: All worktree provisioning for a given runner state directory should share the same serialization, or the worktree code should use a repository-scoped lock rather than relying on the caller's `pooled` branch.\nEvidence: `if pooled: import fcntl; with (Path(state)/\"worktree.lock\").open(\"a\") as lock: fcntl.flock(lock, fcntl.LOCK_EX); tree = worktree(...) else: tree = worktree(...)`. The comment immediately above says \"Concurrent fetch/init/worktree-add share source.git and its lock files,\" but the lock is scoped to the pooled branch only.\nSuggested change: Move the `worktree.lock` flock into `worktree()` itself, or wrap every `worktree()` call in dispatch with the same lock, so the serialization is owned by the provisioning function rather than one caller branch.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a concurrency test that invokes two non-pooled `dispatch`/`worktree` paths with a fake git wrapper detecting overlapping execution; or inspect the lock scope against the comment in dispatch.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py, tests/sofa/test_runner_tree_wiring.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nConcurrent `git fetch`, `git init` and `git worktree add` share `state/source.git` and its lock files. The runner serializes worktree creation with `state/worktree.lock` only when `pooled` is true (classifier slot). Non-pooled planning, implement and merge-conflict dispatches call `worktree()` unlocked, so two dispatch paths can race on the same bare repository, producing failed fetches/worktree adds or lock-file contention.\nFinding key: runner-worktree-lock-scope\n\nRe-observed by quality daily review (review-state-resources) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:dispatch\nObserved: Both external commands can block forever; there is no subprocess timeout, no kill path and no bounded wait before admitting work. The pooled lock makes the blast radius of a hung git fetch larger than one dispatch.\nExpected: External commands used during dispatch should have bounded execution (timeout plus terminate/kill), and a timeout should surface as a normal dispatch refusal rather than an indefinite hang.\nEvidence: `capacity = json.loads(subprocess.check_output([sys.executable, \"-c\", CAPACITY_PROBE, str(state)]))` has no `timeout=`. In `worktree`, `subprocess.check_output([\"git\", \"-c\", \"core.hooksPath=/dev/null\", *args], ...)` also has no timeout, including `git(\"--git-dir\", str(repo), \"fetch\", ..., str(checkout), revision)`, which in the pooled branch is called under `fcntl.flock`.\nSuggested change: Add explicit timeouts to the capacity probe and every git subprocess call, translate `subprocess.TimeoutExpired` into a named refusal, and ensure the worktree lock is released on timeout via the existing context manager.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test that monkeypatches `subprocess.check_output` to sleep beyond the expected bound and asserts dispatch/worktree raises a timeout error; or inspect the `check_output` calls in runner for missing `timeout=` arguments.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`dispatch()` runs the host-capacity probe via `subprocess.check_output([...])` with no timeout, and `worktree()` runs `git init/fetch/worktree/checkout/rev-parse` via `subprocess.check_output` with no timeout. A hung probe or a git fetch blocked on a remote/local path stalls dispatch indefinitely. In the pooled path the git call runs while `worktree.lock` is held, so one hung fetch blocks every pooled dispatch.\nFinding key: runner-unbounded-subprocess\n\nRe-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:dispatch\nObserved: Callers must infer which optional keywords are compatible, what each exception means, and whether a refused call left ledger/store side effects. A return of None means both 'no ready work' and 'ledger admitted nothing'.\nExpected: A typed DispatchRequest (or separate dispatch_owned/dispatch_pooled/dispatch_research functions) declares legal modes, required fields and outcome values; side-effect and error behavior is documented and consistent.\nEvidence: Signature: `dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport, observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None, classifier_slot=None)`. Body derives `pooled = classifier_slot is not None`; validates `if pooled and (not owned or len(routes) != 1 ...)`; `if output_cap is None and any(...)`; `if planning and not bundle.get(\"policy\", {}).get(\"owner\")`; and calls ledger.pause/cancel and store.release at different points.\nSuggested change: Introduce a DispatchRequest dataclass with explicit mode and required collaborators, split the pooled/owned/research branches into small functions, and document the return/refusal side-effect contract.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add combination tests for pooled without owned, owned without classifier_slot, output_cap omitted for metered routes, and planning without policy.owner; assert one documented error type and no partial side effect. A type checker can then enforce the request shape.\nAffected paths: src/sofa/runner.py, src/sofa/controller.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndispatch's public signature is a 17-parameter function whose optional keyword combinations (owned, research, record, classifier_slot, reopen_store, step_log) select different validation and side-effect paths. Legal call sequences are implicit, and the function can pause/cancel/release before refusing.\nFinding key: dispatch-mode-matrix\n\nRe-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:dispatch\nObserved: One callable exposes a large boolean/keyword matrix plus implicit module-attribute collaborators; the consumer must reconstruct valid combinations and patch points by reading the body.\nExpected: Dispatch consumers pass one explicit request describing the mode and collaborators; invalid modes are rejected at construction, and tests patch only injected dependencies.\nEvidence: Signature: `dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport, observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None, classifier_slot=None)`. tests/sofa/test_runner_tree_wiring.py:dispatch_once patches sofa.runner.bridge, sofa.runner.planning_input, sofa.planning.checked_output, sofa.planning.step_context, and sofa.research.snapshot.\nSuggested change: Introduce a DispatchRequest dataclass (mode, owned issue/actor, research flags, classifier slot, step_log, record) and keep thin wrappers for existing callers; inject collaborators through the request rather than ambient module attributes.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: tests/sofa/test_runner_tree_wiring.py:dispatch_once - count the five patched modules; a request-object refactor should let the same scenario run with one injected dispatch context.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner_tree_wiring.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndispatch() is the runner's main orchestration API for controller/recovery/tests. Its 17 parameters mix required collaborators with flags (`owned`, `research`, `record`, `reopen_store`, `classifier_slot`, `step_log`) whose valid combinations are only enforced deep in the body, and the tree-wiring test must patch five separate modules to exercise one path. Consumers must know both the required ambient patch points and the legal flag combinations; mistakes fail late as Refused/ValueError. Expected: a named request/mode object or separate entry points for owned issue, classifier slot, and research runs.\nFinding key: dispatch-flag-matrix"
+}

@@ -8,6 +8,7 @@ The bd/dolt link checks (C1-C7) were removed with link_tools() when the store
 moved to ottoman; install() no longer links external tools.
 """
 
+import inspect
 import os
 import subprocess
 import sys
@@ -272,6 +273,158 @@ class InstallTests(unittest.TestCase):
             [sys.executable, '-m', 'ruff', 'check', 'src/install/install.py'],
             cwd=REPO_ROOT, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class NoToolLinkTest(unittest.TestCase):
+    """C1/C2/C5: install() links no bd/dolt tools and keeps install(source, prefix).
+
+    Added by the protect-tests step of task
+    sofa-3b8159eeb2bcda1fa6bf77fed1840257 after link_tools() left install.py:
+    a host keeping bd/dolt under ~/.sofa/tools gets no link under prefix/bin,
+    the sofa launcher stays executable, and install() keeps its two-argument
+    contract. Protected: do not edit, skip or delete.
+    """
+
+    def test_no_tool_links_are_created(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            home = root / "home"
+            for tool in ("bd", "dolt"):
+                _write(home / ".sofa" / "tools" / tool / "1.2.3" / tool,
+                       b"#!/bin/sh\n", 0o755)
+            prefix = root / "prefix"
+            with mock.patch.dict(os.environ, {"HOME": str(home)}):
+                installer.install(src, prefix)
+
+            for tool in ("bd", "dolt"):
+                self.assertFalse((prefix / "bin" / tool).exists())
+                self.assertFalse((prefix / "bin" / tool).is_symlink())
+            launcher = prefix / "bin" / "sofa"
+            self.assertTrue(launcher.exists())
+            self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
+            self.assertNotIn("home",
+                             inspect.signature(installer.install).parameters)
+
+    def test_install_keeps_the_two_argument_contract(self):
+        parameters = list(inspect.signature(installer.install).parameters)
+        self.assertNotIn("home", parameters)
+        self.assertEqual(parameters, ["source", "prefix", "gateway"])
+
+
+class RevisionMarkerTest(unittest.TestCase):
+    """C3-revision-marker: install() records the installed revision.
+
+    Added by the protect-tests step of task sofa-aa9b67add16c0999cd9000bdb157d23e
+    (acceptance test written before implementation, high risk):
+    install() into a prefix from a git checkout writes
+    prefix/libexec/sofa/.revision with `git rev-parse HEAD` of that source,
+    and "unknown" when the source is not a git checkout. The marker file path
+    is read directly, independent of deploy.py. ExistingArtifactsTest stays
+    untouched. Protected: do not edit, skip or delete.
+    """
+
+    def test_c3_revision_marker_is_the_git_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            git_env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="c3",
+                GIT_AUTHOR_EMAIL="c3@example.com",
+                GIT_COMMITTER_NAME="c3",
+                GIT_COMMITTER_EMAIL="c3@example.com",
+            )
+
+            def git(*argv):
+                return subprocess.run(
+                    ["git", *argv], cwd=src, env=git_env,
+                    capture_output=True, text=True, check=True)
+
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "c3")
+            head = git("rev-parse", "HEAD").stdout.strip()
+            self.assertTrue(head)
+
+            prefix = root / "prefix"
+            installer.install(src, prefix)
+            marker = prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text(encoding="utf-8").strip(), head)
+
+            plain_src = _source(root / "plain")
+            plain_prefix = root / "plain-prefix"
+            installer.install(plain_src, plain_prefix)
+            plain_marker = plain_prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(plain_marker.is_file())
+            self.assertEqual(plain_marker.read_text(encoding="utf-8").strip(), "unknown")
+
+
+class RevisionMarkerGuardTest(unittest.TestCase):
+    """Regression cases the review found unpinned around the revision marker.
+
+    Added by the implement step of task sofa-aa9b67add16c0999cd9000bdb157d23e
+    to answer review findings: the symlink refusal, the toplevel-mismatch branch
+    of _revision and the git-less fallback each need an executable case. The
+    protected RevisionMarkerTest and ExistingArtifactsTest stay untouched.
+    """
+
+    def test_marker_refuses_to_overwrite_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            prefix = root / "prefix"
+            sentinel = root / "sentinel.txt"
+            sentinel.write_bytes(b"keep\n")
+            marker = prefix / "libexec" / "sofa" / ".revision"
+            marker.parent.mkdir(parents=True)
+            marker.symlink_to(sentinel)
+            with self.assertRaises(ValueError) as ctx:
+                installer.install(src, prefix)
+            self.assertIn("refusing to overwrite symlink", str(ctx.exception))
+            self.assertEqual(sentinel.read_bytes(), b"keep\n")
+            self.assertTrue(marker.is_symlink())
+
+    def test_subdirectory_of_a_checkout_records_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            src = _source(repo)
+            git_env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="c3",
+                GIT_AUTHOR_EMAIL="c3@example.com",
+                GIT_COMMITTER_NAME="c3",
+                GIT_COMMITTER_EMAIL="c3@example.com",
+            )
+
+            def git(*argv):
+                return subprocess.run(
+                    ["git", *argv], cwd=repo, env=git_env,
+                    capture_output=True, text=True, check=True)
+
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "c3")
+            self.assertTrue(git("rev-parse", "HEAD").stdout.strip())
+
+            prefix = root / "prefix"
+            installer.install(src, prefix)
+            marker = prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text(encoding="utf-8").strip(), "unknown")
+
+    def test_missing_git_records_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            prefix = root / "prefix"
+            with mock.patch.object(install.shutil, "which", return_value=None):
+                installer.install(src, prefix)
+            marker = prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text(encoding="utf-8").strip(), "unknown")
 
 
 if __name__ == '__main__':
