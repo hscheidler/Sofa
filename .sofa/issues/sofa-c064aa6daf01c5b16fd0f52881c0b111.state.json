@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "sofa-c064aa6daf01c5b16fd0f52881c0b111",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-c064aa6daf01c5b16fd0f52881c0b111",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T05:50:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e98440314a414f9d8defd499c9179adc",
+      "parent": "sofa-dhynymvehitbmdrc",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Confirmed in code. src/sofa/runner.py:847 `_remember_research` reads `store.issue(item_id)`, sets `item[\"metadata\"][\"sofa\"][\"research_carry\"] = digest`, then `store.update(item_id, metadata=item[\"metadata\"])` inside try/except that swallows failure. Whole stale metadata dict is a full patch. src/ottoman/store.py:300-301 does `state[\"metadata\"] = merge_metadata(state.get(\"metadata\") or {}, metadata)` under lock. src/ottoman/model.py:10 `merge_metadata` is RFC 7386: objects merge, arrays replace, scalars overwrite. Stale patch therefore reverts any array a concurrent writer changed, notably step_runs written at src/sofa/storage.py:486 `meta.update(step_runs=[*meta.get(\"step_runs\", []), trace], last_step_run=run, ...)`. Same idiom, same swallow, second site: src/sofa/controller.py:577-581 `remember_research` (`_store(repo).update(item[\"id\"], metadata=metadata)`). Idiom repeats: src/sofa/planning.py:956, src/sofa/carry.py:95. No flock/`writer()` use in runner.py. Test coverage thin for concurrency: tests/sofa/test_research.py:60 fake `_Store.update` just does `self.item[\"metadata\"] = metadata` and only asserts digest persistence. Criteria applied. Severity: wrong-result is never minor (minor boundary), occurrence of interleaving unobserved and narrow \u2192 major by multi-caller-pattern criterion, not critical (no data corruption in b-tree, no no-workaround proof). Risk: additive ottoman store API plus two sofa call sites, thin concurrency coverage, medium boundary raises to high. Cost: m \u2014 four touchpoints (runner.py, controller.py, ottoman/store.py, tests); would be l if store gains an expected_revision/CAS parameter. Priority: impact indirect and rare lowers, m effort lowers, high risk lowers; recovery path reads step_runs so not backlog. Not performance-only, no measurement supplied; runner value_threshold basis ledger-median-completed-item (median_cost_usd 0.056174, 804 items) is overhead floor, expected benefit above it so not not-worth-it. Not checked: no production lost-update reproduced; no grep performed for an existing revision/CAS parameter in src/ottoman (item metadata claims none exists).",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Fix scope: this item's runner call site only, or also src/sofa/controller.py:577 remember_research and the other whole-metadata writers found by grep? And does the fix add a store CAS/field API (cost l) or stay runner-local re-read/merge/retry (cost m)? Related open item sofa-i2wvnpiur5h7gc2j covers controller failed_issue notes/metadata RMW \u2014 same cause, different fix site; decide whether one store-level fix closes both or three items are needed.",
+        "reversibility": "readily-reversible",
+        "rollback": "Evidence: change is code-only, git revert of runner/controller/store commits restores prior behavior; no on-disk format or migration introduced. Evidence: already-lost metadata keys are not repaired by revert; no check performed that any recovery path reconstructs dropped step_runs. Evidence: src/ottoman/store.py update holds threading.RLock per call, so revert reintroduces the race with no residual data effect beyond the pre-fix state.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "moderate"
+      },
+      "pool": "chufu",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner.",
+          "expected": "Updating a run-scoped research-carry field must not rewrite unrelated metadata. Either the store exposes an atomic field update, or the runner performs an explicit read/merge/compare-and-swap and retries on conflict. (observed: A read-modify-write of the whole issue metadata with no concurrency control. Between `store.issue` and `store.update`, another writer's metadata change is lost; exceptions from `store.update` are swallowed, so the loss is invisible.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-dhynymvehitbmdrc",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "e98440314a414f9d8defd499c9179adc",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-4y2pwiltqp4jjoqf",
+        "run": "e98440314a414f9d8defd499c9179adc",
+        "owner": "vscode",
+        "question": "Approve high risk for Research-carry write replaces whole issue metadata and can clobber concurrent updates? Rollback: Evidence: change is code-only, git revert of runner/controller/store commits restores prior behavior; no on-disk format or migration introduced. Evidence: already-lost metadata keys are not repaired by revert; no check performed that any recovery path reconstructs dropped step_runs. Evidence: src/ottoman/store.py update holds threading.RLock per call, so revert reintroduces the race with no residual data effect beyond the pre-fix state.",
+        "deadline": "2026-12-27T05:47:27+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: high-risk concurrency fix is accepted; rollback is a code-only git revert with no on-disk format or migration, and the change protects persisted step_runs/research metadata from lost updates. Revert would restore the prior race but no persistent format would need repair.",
+        "at": "2026-12-20T05:50:35.557133+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-4y2pwiltqp4jjoqf",
+          "run": "e98440314a414f9d8defd499c9179adc",
+          "owner": "vscode",
+          "question": "Approve high risk for Research-carry write replaces whole issue metadata and can clobber concurrent updates? Rollback: Evidence: change is code-only, git revert of runner/controller/store commits restores prior behavior; no on-disk format or migration introduced. Evidence: already-lost metadata keys are not repaired by revert; no check performed that any recovery path reconstructs dropped step_runs. Evidence: src/ottoman/store.py update holds threading.RLock per call, so revert reintroduces the race with no residual data effect beyond the pre-fix state.",
+          "deadline": "2026-12-27T05:47:27+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: high-risk concurrency fix is accepted; rollback is a code-only git revert with no on-disk format or migration, and the change protects persisted step_runs/research metadata from lost updates. Revert would restore the prior race but no persistent format would need repair.",
+          "at": "2026-12-20T05:50:35.557133+00:00"
+        }
+      ],
+      "operator_answer": "Approved: high-risk concurrency fix is accepted; rollback is a code-only git revert with no on-disk format or migration, and the change protects persisted step_runs/research metadata from lost updates. Revert would restore the prior race but no persistent format would need repair."
+    }
+  },
+  "acceptance_criteria": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner. -> Updating a run-scoped research-carry field must not rewrite unrelated metadata. Either the store exposes an atomic field update, or the runner performs an explicit read/merge/compare-and-swap and retries on conflict. (observed: A read-modify-write of the whole issue metadata with no concurrency control. Between `store.issue` and `store.update`, another writer's metadata change is lost; exceptions from `store.update` are swallowed, so the loss is invisible.)",
+  "master_sha256": "9bfbe2e3bc51761268975d08225e96c8c4596477a7f805488445e903eadaf0c1"
+}

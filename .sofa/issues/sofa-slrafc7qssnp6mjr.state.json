@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "sofa-slrafc7qssnp6mjr",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T05:41:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "aa5f0c2063186cd0c760829a96661a1c6d6f13d762bf691b2a2bde27ebd6ccab"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.step_log_tail",
+        "finding_key": "step-log-tail-branches"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.step_log_tail",
+        "finding_key": "step-log-tail-branches",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Five distinct refusal/degradation paths in one nested closure, none mapped to a named test in the supplied evidence; a regression that widens the containment check or drops the symlink test would not be distinguished from correct behaviour.",
+        "expected": "A table-driven test over the supplier proving, for each branch, the observable result: foreign id \u2192 'run belongs to another item'; ledger raise \u2192 'log unavailable'; unparseable pin with a foreign pinned path \u2192 'log unavailable' and no fallback outside the owned run; symlink / not-a-regular-file / out-of-root path \u2192 'log unavailable'; missing file \u2192 'log unavailable'; permission error \u2192 raises, so research.read_issue reports a read failure rather than absence.",
+        "evidence": "Branches in the closure: `if run_id not in owned: return {\"error\": \"run belongs to another item\"}`; ledger `except Exception: return {\"error\": \"log unavailable\"}`; `except ValueError: pin, readable = {}, False`; `if path.is_symlink() or not path.is_file(): return {\"error\": \"log unavailable\"}`; `inside = path.resolve().is_relative_to(Path(root).resolve())` else 'log unavailable'; `except FileNotFoundError: return {\"error\": \"log unavailable\"}` with other OSErrors left to propagate.",
+        "sensor": "New tests in tests/sofa/test_runner.py (or a dedicated test_runner_issue_suppliers.py): test_step_log_refuses_foreign_run, test_step_log_unavailable_on_ledger_fault, test_step_log_refuses_symlink_and_outside_root, test_step_log_propagates_non_filenotfound_oserror; run with `python -m unittest tests.sofa.test_runner`.",
+        "suggested_change": "Extract the path-safety decision into a small pure helper (root, pinned path, owned-run check \u2192 path or error) and test that helper exhaustively, then keep one end-to-end supplier test per error string.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      }
+    }
+  },
+  "master_sha256": "dfdd8df28d5c6abd7c7648d81c55c0960432f3df7573a7bc8d2d4866b260c49f"
+}

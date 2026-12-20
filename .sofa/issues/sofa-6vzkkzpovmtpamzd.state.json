@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6vzkkzpovmtpamzd",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "96e258541c8af82e19bd6f77",
-    "expires": 1797745413.124286
+    "token": "2df6d2d8967c7cd392cb4af1",
+    "expires": 1797748854.3610797
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-20T04:46:38Z",
+  "updated": "2026-12-20T05:42:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +69,52 @@
       "disposition": "evidence-needed",
       "evidence": "Checked at revision f80fa52. src/sofa/runner.py:publish reads row, returns on state=='done', raises Refused unless state=='publishing', then traces.publish, store.project_step, ledger.published. No lock or conditional claim there, as reporter says.\nReporter's 'no idempotency key' claim is partly stale. src/sofa/gateway.py Langfuse.publish builds event id as uuid.UUID(hex=run['id']) -> stable dedup key per run. src/sofa/storage.py project_step returns None when trace already in meta['step_runs']. src/diwan/__init__.py published() is a conditional UPDATE runs SET state='done' ... WHERE state IN ('publishing','done') with rowcount check.\ntests/sofa/step_conformance.py already replays publish after patching ledger.published to raise ConnectionError, then patches store.native to fail on duplicate write. Replay-idempotency case is covered, not missing.\nResidual unproven gap is only the concurrent-caller path: two callers reading the same 'publishing' row. I did not verify tracker.update/guard atomicity in the store backend, so duplicate projection under concurrency is not demonstrated by anything I ran.\nCheck needed: concurrent publish test with two callers on one 'publishing' row, plus a fake ledger whose published() raises before any Store write, asserting project_step runs once.",
       "step_runs": [
-        "7efd1aa414e345329544596f71b9c182"
+        "7efd1aa414e345329544596f71b9c182",
+        "38d58e4010f0464699b7d499ae6696f6"
       ],
-      "last_step_run": "06e52ee01e924c4fa6d6d0d108b84c4e",
-      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
-      "next_step": "dedupe"
+      "last_step_run": "98f72bf9554443c4b2235b756ac7e644",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (search_issues, 3 keyword queries: 'publish non-atomic check-then-act ledger state projection', 'publish duplicate projection traces.publish ledger.published concurrent publisher', 'atomic claim publishing run state idempotent projection'; 8 results per query, window 2592000s). Plus direct reads at revision f80fa52: src/sofa/runner.py 'def publish' body is get -> state=='done' return -> Refused unless 'publishing' -> traces.publish -> store.project_step -> ledger.published, no lock/claim; src/diwan/__init__.py quoted \"UPDATE runs SET state='done' WHERE id=? AND state IN ('publishing','done')\" with rowcount!=1 raising Refused; src/sofa/storage.py project_step returns None when trace already in meta['step_runs']. None of the 11 closest-wording candidates is this work: sofa-jybknwkzdimz7k6n / sofa-6zviskxtkalxb4cq (module split, docstring), sofa-325q3k45dnc37cr4 / sofa-lnrevn3caygpa3on (dispatch shape, test mocks), sofa-nexezlhdk75wqi7f / sofa-643zwqnffbde64hj (raw SQL in _prior_model_session), sofa-dhynymvehitbmdrc (whole-metadata RMW in _remember_research), sofa-xgduwp66dfxbj64r (worktree retry), sofa-t6ulonjhhpozrl2t (supplier failure shapes), sofa-nwoa4l7ib5d2xyew (double report normalization), sofa-gyjjmjqj7naxibmh (tracker_for _shown KeyError), sofa-yvns7sapbpjzy435 (symlink test). Shared theme of non-atomic write is not the same fix; each names a different function and a different change. Residual real gap here (concurrent caller on one 'publishing' row) is uncovered by any candidate and by tests/sofa/step_conformance.py, which only replays publish after ledger.published is patched to raise.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-5whtd6a2zavnihaa",
+          "sofa-643zwqnffbde64hj",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-lvwq2jyy44bscfqy",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-numu4qby5k3t5yvi",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-v6synokymga3jxen",
+          "sofa-vqm2v3ranldffc37",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:publish",
+          "sensor": "Add a test with a fake ledger whose `published()` raises after `store.project_step`; call `publish()` twice and assert `project_step`/`traces.publish` are not duplicated. Add a concurrent-call test with a fake ledger exposing the same `publishing` row to both callers.",
+          "expected": "Exactly one publisher should win the run and project it once. The ledger should expose an atomic claim (`UPDATE ... WHERE state='publishing'`) or the projection should be idempotent and keyed by run id, with a recovery path that republishes safely.",
+          "observed": "The state check and the state transition are separated by external side effects. A retry or concurrent caller can duplicate projection or trace publication, and a failure after projection leaves an unrecoverable `\"publishing\"` run unless every side effect is idempotent.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`publish()` reads the run row, checks `state == \"publishing\"`, then performs `traces.publish`, `store.project_step` and finally `ledger.published(run)`. There is no atomic claim transition. Two concurrent publishers can both observe `\"publishing\"` and both project the same run; a crash or failure between `store.project_step` and `ledger.published` leaves the run in `\"publishing\"`, so a retry repeats the trace/store side effects."
+        }
+      }
     }
   },
   "master_sha256": "0f5457e61ab9e9801c17cc6c4f69928e1dde0d1f8455fac21b10e90cca51bd61",

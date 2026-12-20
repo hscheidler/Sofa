@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-  "rev": 19,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "195d0a10207012daf07912a6",
-    "expires": 1797747927.0267737
+    "token": "1d333550130f69cde2c57879",
+    "expires": 1797749237.4516702
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
     "sofa:q-ready-for-implementation",
     "sofa:next-implement",
-    "sofa:deferred:implement.implement:4"
+    "sofa:deferred:implement.implement:5"
   ],
-  "updated": "2026-12-20T05:28:04Z",
+  "updated": "2026-12-20T05:49:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +62,11 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/runner.py"
+        "src/sofa/runner.py",
+        "src/sofa/runner_prompt.py",
+        "src/sofa/runner_answers.py",
+        "src/sofa/runner_tools.py",
+        "src/sofa/runner_worktree.py"
       ],
       "next_step": "implement",
       "released_by": "ad40d0b75d184cef89a7c059eb84b7c8",
@@ -100,7 +104,7 @@
         "base": "5e48db9dc0cb8dba3159164ebb2cdc191e866212",
         "branch": "sofa/task-sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-        "head": "a0594c154449fb940adc40f7a5afe741818645a4",
+        "head": "43c10ba3e50eea5ec86f9504379abeb8bab27d22",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -196,35 +200,27 @@
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "F811 Redefinition of unused `FIELDS` from line 31",
+                "--> src/sofa/runner.py:106:1",
+                "|",
+                "106 | FIELDS = {",
+                "| ^^^^^^ `FIELDS` redefined here",
+                "107 |     \"handover\": (\"done\", \"remains\", \"next\", \"decided\", \"invariants\", \"verified\", \"assumed\"),",
+                "108 |     \"retrospective\": (\"fit\", \"missing\", \"wanted\", \"cost\", \"friction\", \"cheaper\", \"notes\"),",
+                "::: src/sofa/runner.py:31:5",
+                "55 |     search_row,",
+                "56 |     tracker_for,",
+                "help: Remove definition: `referenced_branch_text`",
+                "Found 37 errors."
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "types",
-              "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 2450,
-                "passed": 2450
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2752,11 +2748,44 @@
               "new": "SEARCH_TEXT_CAP = 8"
             }
           }
-        ]
+        ],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/runner_prompt.py",
+            "reason": "New module for the prompt/bundle/report-policy cluster the finding names; the task's only touchpoint is src/sofa/runner.py, so the extraction target sits outside the declared touchpoints.",
+            "step": "implement",
+            "head": "a0594c154449fb940adc40f7a5afe741818645a4",
+            "at": "2026-12-20T05:38:20Z"
+          },
+          {
+            "path": "src/sofa/runner_answers.py",
+            "reason": "New module for the answer-schema, reply-parsing and step-contract-validation cluster the finding names.",
+            "step": "implement",
+            "head": "a0594c154449fb940adc40f7a5afe741818645a4",
+            "at": "2026-12-20T05:38:20Z"
+          },
+          {
+            "path": "src/sofa/runner_tools.py",
+            "reason": "New module for the issue tool suppliers and the bounded search projection cluster the finding names.",
+            "step": "implement",
+            "head": "a0594c154449fb940adc40f7a5afe741818645a4",
+            "at": "2026-12-20T05:38:20Z"
+          },
+          {
+            "path": "src/sofa/runner_worktree.py",
+            "reason": "New module for the worktree provisioning cluster the finding names (git safety checks, sparse checkout).",
+            "step": "implement",
+            "head": "a0594c154449fb940adc40f7a5afe741818645a4",
+            "at": "2026-12-20T05:38:20Z"
+          }
+        ],
+        "implement_head": "43c10ba3e50eea5ec86f9504379abeb8bab27d22",
+        "corrections": 1,
+        "last_correction": "check-build failed: lint: F811 Redefinition of unused `FIELDS` from line 31 | --> src/sofa/runner.py:106:1 | |"
       }
     }
   },
   "acceptance_criteria": "After extraction, `wc -l src/sofa/runner.py` should drop substantially and `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring` must stay green. -> Cohesive modules for prompt/bundle policy, result/schema validation, worktree provisioning, issue tool suppliers, and dispatch orchestration, with runner.py as a thin coordinator facade. (observed: At least ten separable responsibility clusters share one module, so changes for different reasons collide and the module is a high-fan-out hub.)",
   "master_sha256": "0415d09251a6b54afddf17226ba38ab1daab211b931f6e858565d5f0a3bca1b2",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged"
 }

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "sofa-lnrevn3caygpa3on",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "f7c7ab134ffca2eb02c215c4",
+    "expires": 1797749081.9938579
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-20T05:46:05Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "fe82e0f61f7185f23ef937bb5e044a927c37d02b7a7dfe73c03a41290499d39a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:dispatch (exercised as tests/sofa/test_runner_tree_wiring.py:dispatch_once)",
+        "finding_key": "dispatch-mock-fanout"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:dispatch (exercised as tests/sofa/test_runner_tree_wiring.py:dispatch_once)",
+        "finding_key": "dispatch-mock-fanout",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Collaborators are resolved as ambient module attributes at call time; a renamed module attribute or changed call order fails nothing in the suite as long as the patch targets still exist.",
+        "expected": "At least one dispatch test where the collaborators are supplied as fakes with the documented interface (claim/health/admit/step_context/checked_output), so shrinking or renaming the seam breaks a test rather than silently changing behaviour.",
+        "evidence": "Observed test setup patches five separate seams including `sofa.planning.checked_output` and `sofa.research.snapshot`, and the test cites src/sofa/runner.py:374 and `_tree_checked_output` as the sites whose omission breaks the guard.",
+        "sensor": "New test test_dispatch_with_injected_collaborators: fake gateway recording health(route) calls, fake planning module object with step_context/checked_output, fake research snapshot; assert the recorded call sequence and that cancellation paths (ledger.cancel on missing planning input, defer_local_attempt on health failure) receive the expected reasons.",
+        "suggested_change": "Give dispatch its planning/research/gateway collaborators as parameters or one small seam object and add one test that injects fakes, keeping the existing five-patch test as a regression guard.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner_tree_wiring.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source. src/sofa/runner.py:dispatch signature takes ledger/store/traces/gateway/bundle as params, but planning and research are resolved inside the body at call time: `from .planning import step_context`, `from .planning import checked_output`, `from .research import snapshot`. Reporter's observation confirmed: tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once wraps the call in five patches \u2014 sofa.planning.checked_output, sofa.planning.step_context, sofa.runner.planning_input, sofa.research.snapshot, sofa.runner.bridge \u2014 and passes bare `Mock()` for ledger-adjacent gateway/store, so no test asserts gateway.health/claim/admit call order or the cancel/defer reasons. No existing test injects fake collaborators with the documented interface, so the requested change (seam object or params + fake-injection test, keeping the five-patch test as regression guard) is an internal structure change with no behavior change: refactoring. Unknown: how many production callers of dispatch would need signature updates, and whether ledger.cancel/defer_local_attempt reasons are asserted anywhere else in the suite \u2014 not checked here.",
+      "step_runs": [
+        "c69ef13db4eb4b46a1856d1fb314ac72"
+      ],
+      "last_step_run": "9c33ebd2bea3477dac47198031f9052c",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "1a6380d506425dac9716f7b0c8e014172fd5116fcdea425d65c5bf0584a2c437"
+}

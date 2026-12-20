@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "sofa-rx4pykxm3rbxxcwo",
+  "rev": 4,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7930ac0f574e37d4a80987f0",
+    "expires": 1797749497.9149947
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1"
+  ],
+  "updated": "2026-12-20T05:51:37Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e1ea96402f1f99681585e22d7e12c3fa2c51316b74c0f23bace2c3c5d06f4557"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step",
+        "finding_key": "delivery-gate-untested"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step",
+        "finding_key": "delivery-gate-untested",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Two independent mode tests (a local boolean in the producer, an out-of-band dict key in the consumer) can disagree; the safety-relevant _delivery_result branches have no test that reaches them through a producer-built bundle.",
+        "expected": "Delivery mode is a single property set once by the bundle producer, and a test on a producer-built bundle proves the delivery normalizer is reached (and that a malformed edits array or an unsupported reject/LGTM combination fails).",
+        "evidence": "result(): `if bundle.get(\"delivery\"): return _delivery_result(value, step)`; bundle_for_step returns `{\"step\": ..., ..., **({...delivery facets...} if delivery else {})}` with no \"delivery\" key, while validate_step dispatches on `bundle[\"step\"] != \"separate-defects\"` and bundle_for_step computes `delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\", \"reproduce\")` only as a local.",
+        "sensor": "`grep -n '\"delivery\"' src/sofa/runner.py` to confirm no producer sets it; new test test_delivery_bundle_reaches_delivery_normalizer: build via freeze(..., process=\"implement\", step=\"implement\") then assert result('{\"edits\": [\"garbage\"]}', bundle) raises ValueError naming edits, and for adversarial-review assert reject with no blocking finding raises ValueError.",
+        "suggested_change": "Set `\"delivery\": delivery` in bundle_for_step's return (or dispatch on `bundle[\"step\"] in EDIT_SURFACE`/process) and add a test that exercises result()/validate_step() with a bundle produced by freeze for a delivery process, covering a malformed edits array, an empty-string edit member, a drive_by shape violation, and the reject-without-blocking-finding rule.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      }
+    }
+  },
+  "master_sha256": "4306cedf47e5bf61f9633ac80d0d3c43dea8dd2ca864944dd9546ecda8828ede",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

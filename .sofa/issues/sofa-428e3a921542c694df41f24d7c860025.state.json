@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 83,
+  "rev": 85,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "67a661a6a265758fa45cbe00",
-    "expires": 1797747146.4891965
+    "token": "d7df84fc274392e4cefa8ba1",
+    "expires": 1797749246.5816967
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.referee:11",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T05:12:59Z",
+  "updated": "2026-12-20T05:48:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +80,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -1353,7 +1353,44 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C3-inventory-parity",
+            "path": "tests/sofa/test_implement.py",
+            "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "wrong_change": "The collector snippet in Worker.test_inventory reads os.environ['SOFA_TREE_ROOT'] outright, so the C3 bare replay (cwd=/source, only PYTHONPATH set, SOFA_TREE_ROOT unset) dies on KeyError and an empty inventory is recorded as if it were parity.",
+            "evidence": "Case asserts the documented fallback 'os.environ.get(SOFA_TREE_ROOT) or os.getcwd()' stays in src/sofa/implement.py; runner applies the mutation in a scratch worktree, the substring is gone, assertIn fails; reverted to base the fallback line does not exist yet, so the case is red there and green at head 6c9af5b6.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()",
+              "new": "os.environ['SOFA_TREE_ROOT']"
+            }
+          },
+          {
+            "criterion": "C4-guard-in-tree-green",
+            "path": "tests/sofa/test_implement.py",
+            "case": "test_inventory_lists_real_cases_not_failed_placeholders",
+            "wrong_change": "The discovery top_level_dir in Worker.test_inventory is respelled from '.' to 'tests' (the base-revision failure mode the change's own comment warns about): tests/sofa imports as package 'sofa', src/sofa wins on sys.path, test_sample is not found and every id becomes a unittest.loader._FailedTest placeholder, so the in-tree guard module TestInventoryTests goes red when run directly.",
+            "evidence": "Case runs Worker.test_inventory on a synthetic tree and asserts real ids (tests.sofa.test_sample.SampleTests.test_f) and zero FailedTest ids; under the mutation discovery returns only placeholders so the case fails; at head it passes.",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "top_level_dir='.'",
+              "new": "top_level_dir='tests'"
+            }
+          },
+          {
+            "criterion": "C6-build-clean",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "A Path/str slip in Worker.test_inventory: src computed as root / \"src\" on a str instead of os.path.join(root, \"src\"), so mypy flags an unsupported operand and the configured types check (python -m mypy src/sofa src/ottoman src/diwan) stops exiting 0 on the candidate revision.",
+            "evidence": "Existing repository-wide mypy guard case runs the pinned mypy check and asserts clean; under the mutation mypy reports the operand error in src/sofa/implement.py, so the case fails; at head the check is clean (recorded types check exit 0).",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "src = os.path.join(root, \"src\")",
+              "new": "src = root / \"src\""
+            }
+          }
+        ],
         "implement_head": "b2dcf5d055bd5e6a3afe5fee4828ffc157c948e1",
         "guard_proofs": [],
         "verification": {
@@ -1522,12 +1559,6 @@
             "at": "2026-12-20T05:10:28Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Malformed criterion binding, not code failure. C3-inventory-parity kind 'executable' but check field prose: \"collect ids via ... and count\". Runner cannot execute prose. Record not-run: 'no shell command to run: check is empty or prose'. No path expansion needed. C4 pass, C6 pass, executed exit 0. Head checks 1041/1041. Guard proofs pass at head 6c9af5b6. Bare-replay contract already covered by code: snippet fallback \"os.environ.get('SOFA_TREE_ROOT') or os.getcwd()\", src/sofa/implement.py Worker.test_inventory. Fix is mechanical: replace check with executable heredoc replay, cwd=/source, env -u SOFA_TREE_ROOT, PYTHONPATH=src, asserting no FailedTest ids and tests.sofa.test_promote.* present, printing counts.",
-          "instruction": "Adopt the replacement C3-inventory-parity criteria and rerun verify-done, executing the C3 check command (cd /source, env -u SOFA_TREE_ROOT, PYTHONPATH=src heredoc replay of the Worker.test_inventory collector snippet) and recording the exit code plus printed total/FailedTest/test_promote counts as evidence.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9",
           "records": {
@@ -1561,8 +1592,7 @@
         },
         "guard_repair_seen": [
           "93d7acf65bdea7ff908c5c37d8da03d43ed6a2f5c15d657d04f28d3a0d507b7d"
-        ],
-        "last_correction": "criterion C3-inventory-parity has no executed guard proof | criterion C4-guard-in-tree-green has no executed guard proof | criterion C6-build-clean has no executed guard proof"
+        ]
       },
       "remediation": {
         "actions": [

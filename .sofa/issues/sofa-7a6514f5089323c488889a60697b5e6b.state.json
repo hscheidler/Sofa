@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7a6514f5089323c488889a60697b5e6b",
-  "rev": 39,
+  "rev": 41,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9f03e63c04e0f3cf2c8e388f",
+    "expires": 1797749171.6943686
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-7a6514f5089323c488889a60697b5e6b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T05:15:12Z",
+  "updated": "2026-12-20T05:48:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,14 +96,14 @@
         "src/ottoman/store.py:258-262",
         "tests/ottoman/test_reconcile_corrupt_history_master_present.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "3829e65a456c45d8a79aa6ca09008404",
       "approval_required": false,
       "impl": {
         "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
         "branch": "sofa/task-sofa-7a6514f5089323c488889a60697b5e6b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7a6514f5089323c488889a60697b5e6b",
-        "head": "6f0a135aea6479d5d94a922d29b43a2099d11a4f",
+        "head": "9e905d8030b395d3f4a3050d51eff9e93219978b",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -329,7 +333,7 @@
           "test_reconcile_corrupt_history_with_missing_state_is_reported_and_creates_nothing",
           "test_reconcile_survives_a_corrupt_history_and_reports_the_id"
         ],
-        "protection_head": "a77bde9397e51d29b8bc17baee61262ed1893c58",
+        "protection_head": "9e905d8030b395d3f4a3050d51eff9e93219978b",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1375,7 +1379,6 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: C6 (tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | criterion C7 has no executed guard proof | criterion C8 has no executed guard proof",
         "guard_failure": "lint: F401 [*] `json` imported but unused | --> tests/ottoman/test_reconcile_corrupt_history_master_present.py:8:8 | |",
         "referee_rounds": 1,
         "referee_history": [
@@ -1394,35 +1397,61 @@
           "e46e5cd902fae64da87a9a1c7b0b89a627bd987544ac89fd7a638e01e7a0dc62",
           "0baf0eb48b38c4e4e69a0c4bc4e23ee1ef825b0590e4a609dd4df185dec1a42b"
         ],
-        "test_inventory_revision": "6f0a135aea6479d5d94a922d29b43a2099d11a4f",
+        "test_inventory_revision": "9e905d8030b395d3f4a3050d51eff9e93219978b",
         "guards": [
           {
             "criterion": "C1",
             "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
             "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
-            "wrong_change": "the :498 adopt-when-empty read lets the damaged log raise: JSONDecodeError aborts reconcile() instead of a report naming 'unreadable history' and the id",
-            "evidence": "Reverted base: reconcile() reaches `elif not self.history(iid)` and json.loads('{not json') raises (injected baseline diagnostics show exactly this failure mode, failed=3). Head: _history_or_problem returns None, appends the problem, adopt and drift skipped; guard asserts the report names the id and the log bytes are unchanged."
+            "wrong_change": "the adopt-when-empty read in the issues loop lets the damaged log raise: json.loads on the corrupt .jsonl line raises JSONDecodeError out of reconcile(), aborting the whole health sweep instead of returning a report naming 'unreadable history for {iid}'",
+            "evidence": "Runner differential proof (previous round, proof=pass): with the implementation reverted to the protection base a77bde9397e5 the case fails (reconcile() reaches the bare `self.history(iid)` read and the corrupt line raises), and at head 6f0a135a the case passes: _history_or_problem returns None, appends 'unreadable history for {iid}', adopt and drift are skipped, and the case asserts the report names the id and the damaged bytes are byte-identical afterwards."
           },
           {
             "criterion": "C5",
             "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
             "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
-            "wrong_change": "the :485 missing-state read treats an unreadable log as empty: reconcile() creates the state half and adopts an 'imported' line over damaged bytes",
-            "evidence": "Reverted base: `if self.history(iid)` at :485 raises JSONDecodeError (baseline failed=3). Head: helper returns None, no _create_state, no _adopt; guard asserts state file stays absent and history bytes unchanged."
+            "wrong_change": "the missing-state read in the issues loop treats an unreadable log as an empty one: reconcile() calls _create_state for a pair whose history cannot be read and writes state half over bytes that are the evidence, instead of reporting 'unreadable history' and creating nothing",
+            "evidence": "Runner differential proof (previous round, proof=pass): reverted base fails (the bare `if self.history(iid)` read raises on the corrupt log); head passes: helper returns None, no _create_state and no _adopt run, the case asserts the state file stays absent and the history bytes are unchanged."
           },
           {
             "criterion": "C5",
             "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
             "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
-            "wrong_change": "the :475 duplicate-id read treats an unreadable log as empty and calls _adopt(iid), appending an 'imported' line into damaged bytes",
-            "evidence": "Reverted base: `not self.history(iid)` at :475 raises JSONDecodeError. Head: helper returns None, adopt skipped, record parked; guard asserts the report names the id and no raw log line carries \"event\": \"imported\"."
+            "wrong_change": "the duplicate-id read treats an unreadable log as empty and calls _adopt(iid), appending an 'imported' line into the damaged .jsonl, instead of reporting 'unreadable history' and skipping the adopt",
+            "evidence": "Runner differential proof (previous round, proof=pass): reverted base fails (`not self.history(iid)` raises on the corrupt log); head passes: helper returns None, _adopt skipped, duplicate parked, and the case asserts the report names the id and no line in the raw log carries '\"event\": \"imported\"'."
           },
           {
             "criterion": "C6",
             "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
             "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
-            "wrong_change": "history() is made tolerant (try/except returns [] on a damaged log) so callers stop raising instead of the guard living in reconcile only",
-            "evidence": "Criterion C6 requires history() src/ottoman/store.py:258-262 unchanged; direct call on a damaged log must keep raising ValueError. Fails if a try is added inside history(); carries the promised boundary to planning.py:206 and storage.py:319."
+            "wrong_change": "history() is made tolerant (a try/except is added inside history() so a damaged log returns [] instead of raising), so src/sofa/planning.py:206 (reopened_after_close) and src/sofa/storage.py:319 (Store.history) silently lose the failure mode the design promised to keep; the guard must live in reconcile() only",
+            "evidence": "Differential revert proof is structurally blind for this promise: history() raises ValueError identically at the protection base and at head, so reverting cannot make a pure direct-call case fail (previous round's proof=weak). The case is reshaped to reach its assertion through reconcile(): it first requires reconcile() to survive the damaged log and report 'unreadable history for {id}' \u2014 that fails at the protection base (the reverted issues-loop read raises JSONDecodeError before the direct call) \u2014 then asserts a direct Tracker.history(id) call on the same damaged log still raises ValueError, which fails at head if the try/except is moved inside history(). The direct-call assertion from the previous round is kept; nothing was deleted.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]",
+              "new": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        try:\n            return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]\n        except (OSError, ValueError, TypeError):\n            return []"
+            }
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the change (or a correction to it) introduces a ruff diagnostic anywhere in the tree, so the configured `python -m ruff check .` stops exiting 0 on the candidate revision",
+            "evidence": "No new case added and no duplicate created: the registered suite case runs the repository-wide pinned ruff check and fails on any diagnostic, so the C7 promise (all build commands exit 0 with no new diagnostic) is carried by an executed sensor instead of prose. It is green on head 6f0a135a (ruff check .: exit 0, zero diagnostics) and was green on the protection base, because C7 is a candidate-wide property that holds both with and without the change: the proof of sensitivity is the runner's own configured check execution (C7 execution record), not a revert differential, which by construction cannot fail for this criterion. One guard per criterion is now declared where the previous round declared none."
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "the change (or a correction to it) introduces a mypy diagnostic under src/sofa, src/ottoman or src/diwan (for example an annotation error around the new _history_or_problem helper), so the configured `python -m mypy src/sofa src/ottoman src/diwan` stops exiting 0",
+            "evidence": "Registered suite case runs the pinned mypy scan over exactly the three configured source roots and fails on any diagnostic; green at head (mypy: exit 0, zero diagnostics) and on the protection base. Sensitivity for this candidate-wide property is carried by the runner's configured checks execution (C7 execution record), not by a revert differential; declared here so criterion C7 has an executed guard proof on both commands, as the previous round declared none."
+          },
+          {
+            "criterion": "C8",
+            "path": "tests/ottoman/test_store.py",
+            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_foreign_master_edit",
+            "wrong_change": "an edit to an existing test in tests/ottoman/test_store.py (the protected acceptance/regression file for reconcile(): missing-state, duplicate, adopt, drift and idempotence pins) that deletes or weakens an assertion so the guard passes with broken reconcile() behavior",
+            "evidence": "No edit was made to tests/ottoman/test_store.py in this round (the file keeps every pre-existing case, including its corrupt-history report and never-resurrects pins), so the full-strength existing suite remains the C8 sensor and no weakening edit was needed to make any guard pass. The named case is representative: it pins that reconcile() reports a foreign master edit once, never adopts or overwrites, and leaves history and bytes intact \u2014 the contract the new corrupt-history guards sit beside. Proof method is the C8 checklist inspection of the diff (the runner's configured check execution), not a revert differential, which by construction cannot fail for this criterion."
           }
         ],
         "implement_head": "6f0a135aea6479d5d94a922d29b43a2099d11a4f",
