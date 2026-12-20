@@ -2947,7 +2947,12 @@ class Worker:
             # The runner executes the criteria in its own worktree at the verified head and this step re-runs
             # them in its tree, so a ``pass`` verdict rests on a real run, never on the verifier's word.
             defined = criteria(m["done_criteria"])
-            executions = run_criteria(tree, defined)
+            # The runner's own executor runs the criteria in this tree at the configured step timeout, the same
+            # call the check-build branch makes; a Worker built without __init__ (a test seam) names no profile,
+            # so the adapter's bounded default applies instead of raising on the missing key.
+            op = getattr(self, "op", None)
+            executions = run_criteria(tree, defined,
+                                      timeout=op.get("timeout") if isinstance(op, dict) else None)
             out = dict(out, executions=executions)
             # The candidate's staleness note was recorded before the criteria ran; storing the reply alone
             # dropped it, so the persisted verification lost the block a later run and the review read.
@@ -2966,9 +2971,15 @@ class Worker:
                 return "verify-quality"
             # One durable message: the verifier's own non-pass evidence, the refused row, and each criterion's
             # recorded not-run cause. A not-run cause that reached no message stayed invisible to both.
-            failures = self.verification_failures(out)
+            # The fresh run travels with the corrective text, so an executed nonzero exit behind a pass or an
+            # unverifiable verdict is named there instead of being folded into the refused row alone.
+            failures = self.verification_failures(out, records=executions)
             reason = " | ".join(part for part in (failures, refusal, execution_gaps(executions)) if part)[:1400]
-            if self.verification_unverifiable(out):
+            # The park-or-rework classification reads the run check-build stored for this head, exactly as it
+            # did before this change: a stored executed record refutes an unverifiable verdict and the round
+            # reworks, while a candidate whose stored run says nothing keeps the unverifiable referee route the
+            # pinned StepTests case requires. The fresh run stays evidence in the text and in the pass rule.
+            if self.verification_unverifiable(out, records=records):
                 # The verifier found no failed criterion; it could not obtain evidence. Ask the referee first
                 # (it may repair a malformed criterion binding or direct protection); only a repeated question
                 # or an explicit park opens the operator gate. The question keeps the recorded not-run causes

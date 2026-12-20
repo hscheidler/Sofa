@@ -178,6 +178,32 @@ class ImplementVerifyDoneNamesExecutionGap(unittest.TestCase):
         self.assertEqual(result, "verify-quality")
         self.assertEqual(found, [])
 
+    def test_executed_nonzero_record_reaches_the_implement_correction(self):
+        found = []
+        worker = object.__new__(Worker)
+        worker.log = lambda *_a, **_k: None
+        worker.op = {"timeout": 5}
+        worker.correct = lambda task, m, reason, **_k: (found.append(reason), "implement")[1]
+        defined = [dict(id="C1", kind="executable", check="python -m unittest tests.sofa.test_x")]
+        m = dict(next_step="verify-done", done_criteria=defined, assessment={"change_risk": "low"},
+                 impl=dict(guard_proofs=[dict(criterion="C1")]))
+        task = dict(id="sofa-x", metadata={"sofa": m})
+        records = {"C1": dict(id="C1", status="executed", exit=1,
+                              command="python -m unittest tests.sofa.test_x")}
+        out = dict(integrity="sensors-intact",
+                   criteria=[dict(id="C1", verdict="pass", evidence="looks green")])
+        # The record the run contradicts must reach the text: without forwarding the run, the correction named
+        # only the refused row and the executed exit never surfaced.
+        with mock.patch.object(implement_module, "run_criteria", return_value=records), \
+                mock.patch.object(implement_module, "criteria",
+                                  lambda rows: {r["id"]: r for r in rows}):
+            result = worker.apply_model_step(task, m, "verify-done", out, Path("/ws/ws"))
+        self.assertEqual(result, "implement")
+        self.assertEqual(len(found), 1)
+        self.assertIn("criterion passed without an executed check: C1", found[0])
+        self.assertIn("contradicted by the executed criterion run", found[0])
+        self.assertIn("exit 1", found[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -426,7 +426,10 @@ def _criteria_executor():
     return executor, "" if executor is not None else "checks.run_criteria is missing or renamed"
 
 
-def run_criteria(tree, defined, *, executor=None):
+CRITERION_TIMEOUT = 1800
+
+
+def run_criteria(tree, defined, *, executor=None, timeout=None):
     """Execute each executable criterion in ``tree`` and return ``{id: {id, status, exit, reason?}}``.
 
     A criterion's ``check`` is prose, never a command, so nothing here feeds it to a shell: the run goes through
@@ -443,14 +446,29 @@ def run_criteria(tree, defined, *, executor=None):
         run, failure = _criteria_executor()
     produced = None
     if run is not None:
+        # The run goes through the runner's own executor, never a shell: a criterion's ``check`` is prose. An
+        # injected executor is this adapter's test seam and keeps the local ``(tree, defined)`` shape, while the
+        # real ``checks.run_criteria`` is called exactly as the check-build branch calls it - the criterion-dict
+        # list plus a bounded timeout - because that is the shape it indexes. Handing it the id->criterion mapping
+        # recorded every executable criterion not-run, and the strict gate then refused every genuine pass.
+        listed = list(defined.values()) if isinstance(defined, dict) else defined
+        bound = timeout if isinstance(timeout, int) and timeout > 0 else CRITERION_TIMEOUT
         try:
-            produced = run(tree, defined)
+            if executor is not None:
+                produced = executor(tree, defined)
+            else:
+                produced = run(tree, listed, timeout=bound)
         except Exception as exc:
             # Fail closed, but name the cause: a deterministic executor fault must not read like a criterion that
             # simply was not executed, or the correction round carries nothing an implementer can act on.
             failure = "executor raised %s: %s" % (type(exc).__name__, str(exc)[:200])
             produced = None
-    produced = produced if isinstance(produced, dict) else {}
+    mapping = produced if isinstance(produced, dict) else {}
+    if isinstance(produced, list):
+        # The real executor answers with one row per criterion; key them by id so a refusal can address a row,
+        # which is the conversion the check-build branch performs on its own run.
+        mapping = {str(r["id"]): r for r in produced if isinstance(r, dict) and r.get("id") is not None}
+    produced = mapping
     records = {}
     # Only a mapping keyed by criterion id can say which criteria are executable; a set-shaped argument names
     # the criteria but not their kind, so it yields no record instead of a TypeError on a set lookup.
@@ -890,17 +908,12 @@ class Delivery:
         clean(tree, head)
         files = files_at(tree, head)
         # The execution records travel with the verification reply: a ``pass`` on an executable criterion is
-        # accepted only when the runner's own record shows that criterion executed and exited clean. It is asked
-        # before the other candidate evidence, so a verification that was never executed is refused with the
-        # reason that names it instead of a generic missing-evidence message.
-        # The execution records travel with the verification reply: a ``pass`` on an executable criterion is
-        # accepted only when the runner's own record shows that criterion executed and exited clean. A
+        # accepted only when the runner's own record shows that criterion executed and exited clean, and a stored
+        # check-build record from this same head is the run behind the reply when the reply carries none. A
         # verification nobody executed refuses with the reason that names it, and the stored verification stays
         # bound to this head, so no accepted pass rests on the verifier's word alone.
         verification = d.get("verification") or {}
         records = d.get("criterion_records") or {}
-        # The run records travel with the verification reply; a stored check-build record from the same head is
-        # the run behind it when the reply carries none, so acceptance never rests on the verifier's word alone.
         executions = verification.get("executions") if isinstance(verification, dict) else None
         if not isinstance(executions, dict) and isinstance(records, dict) and records.get("head") == head:
             stored = records.get("records")
@@ -1153,7 +1166,12 @@ class Delivery:
             records = (d.get("criterion_records") or {}).get("records")
             executions = records
             if not isinstance(executions, dict) or (d.get("criterion_records") or {}).get("head") != head:
-                executions = globals()["run_criteria"](tree, defined)
+                # The criteria are re-run through the runner's executor with the configured step timeout, the
+                # same call the check-build branch makes. A delivery object built without __init__ (a test seam)
+                # names no bundle, so the adapter's bounded default applies instead of raising here.
+                bundles = getattr(self, "bundles", None)
+                configured = (bundles.get("implement") or {}).get("timeout") if isinstance(bundles, dict) else None
+                executions = globals()["run_criteria"](tree, defined, timeout=configured)
                 records = executions
             context.update(checks=d["precheck"], guards=d["guards"], executions=executions)
             # The records travel with the verification reply so acceptance can re-read the run behind it.

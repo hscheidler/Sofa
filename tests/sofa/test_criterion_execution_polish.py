@@ -8,6 +8,7 @@ exception out of the projection.
 """
 
 import unittest
+from unittest import mock
 
 from diwan import Refused
 
@@ -40,10 +41,11 @@ class MissingExecutionsTests(unittest.TestCase):
 
 class CorruptedRecordTests(unittest.TestCase):
     def test_verdict_outside_the_done_criteria_is_refused_without_keyerror(self):
+        # C9 is deliberately absent from the defined mapping: the verdict cites a criterion the done criteria do
+        # not carry, so the refusal must be a named one, never a bare KeyError out of the projection.
         rows = [PASS_ROWS[0], {"id": "C9", "verdict": "pass", "evidence": "executed"}]
         with self.assertRaises(Refused):
-            check_verification(reply(rows), {**defined_mapping(), "C9": {"kind": "executable"}},
-                               executions=CLEAN)
+            check_verification(reply(rows), defined_mapping(), executions=CLEAN)
 
     def test_non_dict_record_value_refuses_instead_of_raising(self):
         with self.assertRaises(Refused):
@@ -81,6 +83,47 @@ class ExecutorFailureCauseTests(unittest.TestCase):
 
         self.assertTrue(check_verification(reply(PASS_ROWS), defined_mapping(),
                                            executions=run_criteria(".", defined_mapping(), executor=clean)))
+
+
+class ExecutorDelegationTests(unittest.TestCase):
+    """The adapter calls the runner's executor the way check-build does, and keys its rows by criterion id.
+
+    The delegated executor is a contract fake rather than checks.run_criteria itself: src/sofa/checks.py is not
+    part of this task's material, and the two in-repo call sites are what pin its shape (a criterion-dict list
+    plus a ``timeout`` keyword, answering with one row per criterion).
+    """
+
+    def test_delegation_passes_a_criterion_list_and_timeout_and_maps_rows(self):
+        defined = defined_mapping()
+        calls = []
+
+        def rows(tree, criteria, *, timeout=None):
+            calls.append((tree, criteria, timeout))
+            return [{"id": "C1", "status": "executed", "exit": 0},
+                    {"id": "C2", "status": "not-run", "reason": "prose criterion: no command"}]
+
+        with mock.patch("sofa.checks.run_criteria", rows):
+            records = run_criteria(".", defined, timeout=42)
+        self.assertEqual(calls, [(".", [defined["C1"], defined["C2"]], 42)],
+                         "the real executor is called with the criterion-dict list and the bounded timeout, "
+                         "never with the id-keyed mapping")
+        self.assertEqual(records["C1"], {"id": "C1", "status": "executed", "exit": 0})
+        self.assertIn("no command", records["C2"]["reason"],
+                      "the executor's own not-run reason survives the row-to-map conversion")
+        with self.assertRaises(Refused):
+            check_verification(reply(PASS_ROWS), defined, executions=records)
+
+    def test_delegated_clean_rows_still_let_a_real_pass_stand(self):
+        defined = defined_mapping()
+
+        def rows(tree, criteria, *, timeout=None):
+            return [{"id": "C1", "status": "executed", "exit": 0},
+                    {"id": "C2", "status": "executed", "exit": 0}]
+
+        with mock.patch("sofa.checks.run_criteria", rows):
+            records = run_criteria(".", defined, timeout=42)
+        self.assertTrue(check_verification(reply(PASS_ROWS), defined, executions=records),
+                        "a genuine executed run must still accept the pass the delegation exists to prove")
 
 
 if __name__ == "__main__":
