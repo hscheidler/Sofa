@@ -394,7 +394,7 @@ def validate_profile(p, voc):
                 require(outcome in declared,
                         f"invalid {step}.{outcome} route: {step} declares no {outcome} signal")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"
-            and routes_by_name["implement"]["loop_back"]["on_exhaustion"] == "failed-work",
+            and routes_by_name["implement"]["loop_back"]["on_exhaustion"] in ("human-gate", "failed-work"),
             "missing human approval or correction exhaustion gate")
     gate = p["human_gate"]
     require(gate["gate_type"] == "manual" and gate["on_timeout"] == "park-and-notify" and
