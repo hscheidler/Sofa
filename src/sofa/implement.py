@@ -318,6 +318,75 @@ def edit_in_scope(path, allowed, tree):
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
 
 
+NOT_NEEDED = frozenset({"none", "not needed", "not-needed", "n/a", "no edits needed"})
+
+
+def optional_edits(out):
+    """The reply's edit list, treating an omitted field or an explicit "not needed" statement as empty."""
+    raw = (out or {}).get("edits")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in NOT_NEEDED):
+        return []
+    return raw
+
+
+def parse_scope_expansion(out):
+    """Validate an explicit touchpoint expansion: ``scope_expansion: [{path, reason}, ...]``.
+
+    A task may need a path outside its planned touchpoints (including an existing protected test/pin).
+    The exception is never silent: each entry carries a nonempty path and the reason the work needs it.
+    Raises ValueError (so the model output loop re-asks) on malformed or unsafe entries.
+    """
+    raw = (out or {}).get("scope_expansion")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in NOT_NEEDED):
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("scope_expansion must be an array of {path, reason} objects")
+    entries, seen = [], set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError("each scope_expansion entry must be an object with path and reason")
+        raw_path, reason = entry.get("path"), entry.get("reason")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            raise ValueError("each scope_expansion entry needs a nonempty path")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("each scope_expansion entry needs a nonempty reason")
+        try:
+            path = safe_path(touchpoint_path(raw_path.strip()))
+        except Refused as exc:
+            raise ValueError(str(exc)) from exc
+        if path not in seen:
+            entries.append({"path": path, "reason": reason.strip()})
+            seen.add(path)
+    return entries
+
+
+def apply_scope_expansion(task, m, expansions, step):
+    """Record explicit scope expansions on the task and return the newly declared paths.
+
+    The expanded paths join ``touchpoints`` so implement/protect-tests/verify-done/review all see the
+    enlarged scope; ``impl.scope_expansions`` keeps the per-step path/reason audit trail. The caller
+    logs the event so an expansion is visible in the controller log and commit body too.
+    """
+    impl = m.setdefault("impl", {})
+    if not expansions:
+        return []
+    touchpoints = list(m.get("touchpoints") or [])
+    declared = {touchpoint_path(str(t)) for t in touchpoints}
+    added = []
+    records = list(impl.get("scope_expansions") or [])
+    for entry in expansions:
+        path = entry["path"]
+        if path not in declared:
+            touchpoints.append(path)
+            declared.add(path)
+            added.append(path)
+        records.append({"path": path, "reason": entry["reason"], "step": step,
+                        "head": impl.get("head"), "at": task.get("updated")})
+    m["touchpoints"] = touchpoints
+    impl["scope_expansions"] = records
+    return added
+
+
 def guard_cases(m):
     """The case names the protection step declared in its guards; a guard names one case or a ';'-separated
     list, and the runner may write it bare, Class.method or as a full dotted id."""
@@ -1008,6 +1077,12 @@ class Worker:
                                  "Keep your reasoning short and spend the budget on the answer: a protection "
                                  "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
                                  "and stop there.")
+        if step in ("implement", "protect-tests"):
+            bundle["prompt"] += ("\nIf the work needs a path outside the task's declared touchpoints (including an "
+                                 "existing protected test or pin), declare it explicitly in scope_expansion: an array "
+                                 "of {path, reason} objects naming the path and why the task needs it. The runner "
+                                 "records the expansion on the task, commit and review context; never hide an "
+                                 "out-of-scope edit, and never weaken or delete an assertion.")
         if step == "implement":
             bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
                                  "return edits as [] with a nonempty criteria array where each row names the "
@@ -2357,6 +2432,11 @@ class Worker:
         if step == "protect-tests":
             # Guard shape: {criterion, path, case, wrong_change}; wrong_change names the sensor, and an exact
             # mutation is optional fast path only, so no preimage is transcribed.
+            expansions = parse_scope_expansion(out)
+            expanded_paths = {entry["path"] for entry in expansions}
+            declared_before = {touchpoint_path(str(t)) for t in m.get("touchpoints") or []}
+            touchpoints_before = list(m.get("touchpoints") or [])
+            expansion_records_before = list(impl.get("scope_expansions") or [])
             verdict = verdict_of(out.get("verdict"))
             need(verdict in ("protected", "protected-after-additions", "unprotected-with-reasons"),
                  "unknown protection verdict")
