@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-69aea414f96abcadd90d1d87e3708b08",
-  "rev": 14,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 19,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "816b19f86aee959df91bd27a",
-    "expires": 1797728983.473108
+    "token": "15fc10de592c4f9fd2af03e4",
+    "expires": 1797729980.2862518
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-69aea414f96abcadd90d1d87e3708b08",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-20T00:09:43Z",
+  "updated": "2026-12-20T00:27:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +72,7 @@
         "config/skills/smell/*/SKILL.md (7)",
         "src/sofa/profile.py `load_profile`"
       ],
-      "next_step": "check-build",
+      "next_step": "referee",
       "released_by": "b617c2f3a2fa4da7b079dbc3c2b59312",
       "approval_required": false,
       "impl": {
@@ -2589,20 +2589,30 @@
             "evidence": "existing registered sensor runs the pinned ruff gate over the tree; companion existing cases tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check (types leg) and the full unfiltered suite (2295/2295 green baseline) cover the other gate legs; inventory already holds these, so no duplicate added"
           }
         ],
-        "corrections": 1,
+        "corrections": 3,
         "acknowledgement": {
           "criteria": [
             {
               "id": "C3",
-              "state": "unmet",
-              "evidence": "src/sofa/profile.py `load_profile` still holds `require(parts and parts[0] == \"---\" and \"---\" in parts[1:], ...)`; no SKILL.md carries the two comment lines yet - none of the 63 config/skills/*/SKILL.md bodies were supplied, so no exact-match anchor (each file's `description:` line) exists to insert after."
+              "state": "blocked",
+              "evidence": "tests/sofa/test_skill_copyright_frontmatter_guard.py `test_every_skill_front_matter_carries_the_copyright_after_description` reads each SKILL.md and requires COPYRIGHT_LINE and SPDX_LINE inside frontmatter after `description:`; no SKILL.md content supplied to insert them.",
+              "needed": "Per-file frontmatter text, or a tool run allowed to patch files, for 31 process, 25 review, 7 smell SKILL.md."
             },
             {
               "id": "C6",
-              "state": "unchanged",
-              "evidence": "No source edited this round; ruff/mypy/suite state is exactly the base state. tests/sofa/test_skill_copyright_frontmatter_guard.py is red-by-design until the 63 headers land (conventions.md: guard red before change, green after)."
+              "state": "blocked-by-C3",
+              "evidence": "Full suite will keep failing tests/sofa/test_skill_copyright_frontmatter_guard.py until C3 edits land. Previous run also saw tests/sofa/test_instance_guard.py `test_controller_claim_refresh_release` timing failure; not caused by supplied diff, likely flaky sensor, must be re-run.",
+              "needed": "C3 fixed, then ruff, mypy, unfiltered unittest re-run."
             }
           ]
+        },
+        "last_correction": "check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 0 not greater than or equal to 63 : config/skills must still hold the 63 guarded SKILL.md files | FAILED (failures=1)",
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_every_skill_front_matter_carries_the_copyright_after_description (tests.sofa.test_skill_copyright_frontmatter_guard.SkillCopyrightFrontmatterGuard.test_every_skill_front_matter_carries_the_copyright_after_description) | AssertionError: 0 not greater than or equal to 63 : config/skills must still hold the 63 guarded SKILL.md files | FAILED (failures=1)",
+          "resume": "implement",
+          "round": 1
         }
       }
     }

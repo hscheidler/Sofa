@@ -2683,8 +2683,8 @@ class ReanchorRefusalBranchTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
 
 
-class ReworkParkPersistenceTests(unittest.TestCase):
-    """A capped rework persists its park before freeing the worktree; a refused park keeps it."""
+class ReworkGatePersistenceTests(unittest.TestCase):
+    """A capped rework opens a human gate and keeps the branch, PR and worktree intact."""
 
     def capped_item(self):
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
@@ -2693,10 +2693,10 @@ class ReworkParkPersistenceTests(unittest.TestCase):
         m["impl"] = {"corrections": 4, "tree": "/tmp/sofa-tree", "branch": "sofa/task-sofa-1"}
         return t, m
 
-    def test_a_refused_park_keeps_the_worktree_for_intact_retry(self):
+    def test_a_refused_gate_projection_keeps_the_worktree_for_intact_retry(self):
         p = promoter(FakeStore())
         p.log = lambda event, **kw: None
-        p.cleanup = lambda *a, **kw: self.fail("cleanup must not run before the park persists")
+        p.cleanup = lambda *a, **kw: self.fail("cleanup must not run while opening the operator gate")
 
         def refuse(task, m, nxt, **kw):
             raise Refused("HTTP Error 405")
@@ -2706,18 +2706,25 @@ class ReworkParkPersistenceTests(unittest.TestCase):
         with self.assertRaises(Refused):
             p.send_to_rework(t, m, "review rejected: major x")
         self.assertEqual(m["impl"]["tree"], "/tmp/sofa-tree")
+        self.assertEqual(m["decision"]["state"], "waiting")
 
-    def test_the_park_persists_before_cleanup_clears_the_tree_field(self):
+    def test_a_capped_rework_opens_a_human_gate_without_cleaning_the_tree(self):
         store = FakeStore()
         p = promoter(store)
         p.log = lambda event, **kw: None
-        p.abandon_pull_request = lambda *a: None
-        p.cleanup = lambda m: m["impl"].__setitem__("tree", None)
+        p.abandon_pull_request = lambda *a: self.fail("a gated task keeps its pull request")
+        p.cleanup = lambda m: self.fail("a gated task keeps its worktree")
         t, m = self.capped_item()
-        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "parked")
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "human-gate")
         updates = [c for c in store.calls if c["op"] == "update"]
-        self.assertIn("sofa:q-failed-work", updates[0]["add"])
-        self.assertIsNone(updates[-1]["metadata"]["sofa"]["impl"]["tree"])
+        self.assertIn("sofa:waiting", updates[0]["add"])
+        self.assertNotIn("sofa:q-failed-work", updates[0]["add"])
+        self.assertEqual(m["next_step"], "human-gate")
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["queue"], "ready-for-implementation")
+        self.assertEqual(m["decision"]["resume"], "implement")
+        self.assertIn("Rework correction limit 2 reached", m["decision"]["question"])
+        self.assertEqual(m["impl"]["tree"], "/tmp/sofa-tree")
 
 
 class ReworkReanchorTests(unittest.TestCase):

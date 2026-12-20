@@ -2508,8 +2508,12 @@ class Worker:
                 "request": req.get("reason"), "at": task.get("updated")})
             if decision == "park":
                 impl["referee_request"] = None
-                m["park_reason"] = "referee: " + root_cause + " | " + instruction
-                return None
+                resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
+                          else "implement")
+                question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
+                            f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
+                            "Approve with the needed input to resume this step, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, resume)
             if decision == "allow_exception" and paths:
                 added = apply_scope_expansion(
                     task, m, [{"path": p, "reason": "referee exception: " + root_cause} for p in paths],
@@ -2801,8 +2805,11 @@ class Worker:
             if self.verification_unverifiable(out, records=records):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
                 # implementer can make, so it needs a person, not another blind corrective round.
-                m["park_reason"] = self.verification_failures(out, records=records)
-                return None
+                failure = self.verification_failures(out, records=records)
+                question = (f"Criterion verification is unverifiable for {task.get('id')}: {failure[:900]}. "
+                            "Provide the missing evidence or operator direction, then approve to resume "
+                            "verify-done, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, "verify-done")
             return self.correct(task, m, self.verification_failures(out, records=records))
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
@@ -2831,8 +2838,10 @@ class Worker:
             if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
                                                "resume": nxt}):
                 return "referee"
-            m["park_reason"] = full
-            return None
+            question = (f"Correction limit {limit} reached and the referee retry limit is exhausted for "
+                        f"{task.get('id')}. Resume cursor: {nxt}. Last failure: {full[:900]}. "
+                        "Approve with operator direction to resume this step, or deny to park the task.")
+            return self.open_operator_gate(task, m, question, nxt)
         return nxt
 
     def repair_guard(self, task, m, reason, *, nxt="protect-tests"):
@@ -2863,22 +2872,28 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_guard_gate(self, task, m, question, resume):
-        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+        """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
         from .decisions import open_decision
-        if resume not in CURSORS or resume == "worktree":
-            resume = "protect-tests"
+        if resume not in CURSORS or resume in ("worktree", "referee"):
+            resume = "implement"
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "guard", question, policy, QUEUE, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
             m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": QUEUE, "resume": resume, "answer": None, "actor": None}
+                             "queue": queue, "resume": resume, "answer": None, "actor": None}
         log = getattr(self, "log", None) or (lambda *a, **k: None)
-        log("implement.guard_gate", issue=task.get("id"), resume=resume, reason=question[:400])
+        log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
+
+    def open_guard_gate(self, task, m, question, resume):
+        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+        if resume not in CURSORS or resume == "worktree":
+            resume = "protect-tests"
+        return self.open_operator_gate(task, m, question, resume)
 
     @staticmethod
     def known_case(case, inventory):
