@@ -182,6 +182,47 @@ class DamageCallerSurvivalTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before)
             self.assertEqual((Path(root) / "history" / f"{damaged}.jsonl").read_bytes(), history_before)
 
+    def test_the_master_hold_coexists_with_the_state_half_hold_and_healthy_rows(self):
+        """The listing hold for a damaged master coexists with the state-half hold and healthy rows."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            healthy = tracker.create(title="healthy")["id"]
+            damaged_master = tracker.create(title="bad master")["id"]
+            master_path = Path(root) / "issues" / f"{damaged_master}.md"
+            master_path.write_bytes(b"\xff\xfe\x00broken master")
+            damaged_state = tracker.create(title="bad state")["id"]
+            state_path = Path(root) / "issues" / f"{damaged_state}.state.json"
+            state_path.write_bytes(b"{")
+            rows = tracker.list()
+            ids = [row["id"] for row in rows]
+            self.assertIn(healthy, ids)
+            self.assertIn(damaged_master, ids)
+            self.assertIn(damaged_state, ids)
+            master_row = next(row for row in rows if row["id"] == damaged_master)
+            state_row = next(row for row in rows if row["id"] == damaged_state)
+            for row in (master_row, state_row):
+                self.assertIn(PARK, row["labels"])
+                for invented in ("rev", "status", "lease"):
+                    self.assertNotIn(invented, row)
+            self.assertEqual(master_path.read_bytes(), b"\xff\xfe\x00broken master")
+            self.assertEqual(state_path.read_bytes(), b"{")
+
+    def test_reconcile_still_names_the_master_the_listing_holds(self):
+        """reconcile remains the single namer of the damaged master; the listing hold writes nothing."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            healthy = tracker.create(title="healthy")["id"]
+            damaged = tracker.create(title="damaged")["id"]
+            path = Path(root) / "issues" / f"{damaged}.md"
+            path.write_bytes(b"\xff\xfe\x00broken master")
+            before = path.read_bytes()
+            rows = tracker.list()
+            self.assertIn(damaged, [row["id"] for row in rows])
+            problems = tracker.reconcile()
+            self.assertIn(f"unreadable master: {damaged}.md", problems)
+            self.assertFalse(any(healthy + ".md" in problem for problem in problems), problems)
+            self.assertEqual(path.read_bytes(), before)
+
     def test_a_duplicate_over_a_non_object_state_is_named_and_reported(self):
         """A duplicate master over a canonical non-object state half names both problems and keeps the bytes."""
         with tempfile.TemporaryDirectory() as root:
