@@ -50,8 +50,10 @@ class RunnerDocstringGuard(unittest.TestCase):
         tree = ast.parse(source)
         module_doc = ast.get_docstring(tree)
         self.assertTrue(module_doc, "runner.py must carry a module docstring")
-        self.assertNotIn(STALE_TAG, module_doc)
-        self.assertNotIn(STALE_CLAIM, module_doc)
+        # Whole-file breadth, matching criterion c1's grep: a nested docstring or comment
+        # reintroducing the stale token must fail here, not only the module docstring.
+        self.assertNotIn(STALE_TAG, source)
+        self.assertNotIn(STALE_CLAIM, source)
         for seam in SEAMS:
             self.assertIn(seam, module_doc,
                           f"docstring must name the {seam} entry point")
