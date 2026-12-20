@@ -406,7 +406,21 @@ class Promoter(Worker):
         marked["deduped"] = True
         return marked
 
+    def resume_at_entry(self, task, m):
+        """Reopen a pull request a park closed, before review or merge reads the record.
+
+        A parked task's pull request was PATCHed to state=closed, so the forge refuses to merge it until it is
+        reopened. A refused reopen is not a reason to fail this step: Worker.resume_pull_request keeps the
+        abandoned marker on the record when the forge refuses, so the next attempt retries, and the step reports
+        the refusal instead of dying before it can do any work.
+        """
+        try:
+            self.resume_pull_request(m)
+        except Refused as exc:
+            self.log("implement.resume_refused", issue=task.get("id"), error=str(exc)[:200])
+
     def review(self, task, m):
+        self.resume_at_entry(task, m)
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
