@@ -136,6 +136,9 @@ class QualityScanTests(unittest.TestCase):
             report = quality.latest_report(repo)
             self.assertIn("Current quality heatmap", report)
             self.assertIn("baseline heatmap", report)
+            html_report = (repo / ".sofa" / "quality" / "report.html").read_text(encoding="utf-8")
+            self.assertIn("Code quality heatmap", html_report)
+            self.assertIn("Baseline heatmap", html_report)
 
     def test_scan_project_reports_progress_messages(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -333,7 +336,21 @@ class ReviewHookupTests(unittest.TestCase):
             self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
             self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
 
-    def test_daily_review_distributes_lowest_quality_component_first(self):
+    def test_quality_issue_dedupe_includes_in_progress_intake_issues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000, model_call=review_model())
+            store = ReviewStore()
+            quality.run_daily_review(
+                repo, now=1_700_000_100,
+                model_call=review_model(issue=sample_review_issue(location="src/alpha/a.py:dispatch")),
+                store=store)
+            self.assertEqual(len(store.items), 1)
+            store.items[0]["status"] = "in_progress"
+            self.assertEqual(quality._find_existing_quality_issue(
+                store, "same", "same", "src/alpha/a.py:dispatch")["id"], store.items[0]["id"])
+
+    def test_daily_review_runs_all_perspectives_for_one_component_per_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
             quality.scan_project(repo, now=1_700_000_000,
@@ -342,22 +359,60 @@ class ReviewHookupTests(unittest.TestCase):
             first = quality.run_daily_review(
                 repo, now=1_700_000_100,
                 model_call=review_model(issue=sample_review_issue()), store=store)
-            self.assertEqual(first["task"]["component"], "alpha")
+            self.assertEqual(first["component"], "alpha")
+            self.assertEqual(first["status"], "completed")
+            self.assertEqual(len(first["perspectives"]), len(quality.AREA_REVIEW_PERSPECTIVES))
             self.assertEqual(first["task"]["perspective"], quality.AREA_REVIEW_PERSPECTIVES[0])
             self.assertEqual(first["task"]["level"], "component")
+            # All perspectives ran for alpha; the repeated finding is deduplicated into one issue.
             self.assertEqual(len(store.items), 1)
-            # Subsequent daily runs advance through the worst component's distributed tasks, then beta.
-            for index in range(len(quality.AREA_REVIEW_PERSPECTIVES)):
-                quality.run_daily_review(repo, now=1_700_000_200 + index,
-                                         model_call=review_model(), store=store)
-            done = quality.run_daily_review(repo, now=1_700_001_000,
-                                            model_call=review_model(), store=store)
-            if done["status"] == "completed":
-                self.assertEqual(done["task"]["component"], "beta")
+            self.assertEqual(len(first["filed"]), 1)
+            self.assertEqual(len(first["reused"]), len(quality.AREA_REVIEW_PERSPECTIVES) - 1)
             state = json.loads((repo / ".sofa" / "quality" / "review-state.json").read_text())
             completed = state["daily"]["completed"]
-            alpha_keys = [key for key in completed if key.startswith("alpha::")]
-            self.assertEqual(len(alpha_keys), len(quality.AREA_REVIEW_PERSPECTIVES))
+            self.assertEqual(len([key for key in completed if key.startswith("alpha::")]),
+                             len(quality.AREA_REVIEW_PERSPECTIVES))
+            self.assertEqual(state["daily"]["last_run"]["component"], "alpha")
+            # The next daily run advances to the second-lowest component, beta.
+            second = quality.run_daily_review(repo, now=1_700_000_200,
+                                              model_call=review_model(), store=store)
+            self.assertEqual(second["component"], "beta")
+            self.assertEqual(len(second["perspectives"]), len(quality.AREA_REVIEW_PERSPECTIVES))
+            state = json.loads((repo / ".sofa" / "quality" / "review-state.json").read_text())
+            completed = state["daily"]["completed"]
+            self.assertEqual(len([key for key in completed if key.startswith("beta::")]),
+                             len(quality.AREA_REVIEW_PERSPECTIVES))
+            done = quality.run_daily_review(repo, now=1_700_001_000,
+                                            model_call=review_model(), store=store)
+            self.assertEqual(done["status"], "complete")
+            self.assertIsNone(done["component"])
+
+    def test_interrupted_daily_component_resumes_at_its_next_missing_perspective(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000,
+                                 model_call=smell_model(alpha_observations=3, beta_observations=0))
+            store = ReviewStore()
+            calls = []
+            failed_once = {"value": False}
+
+            def flaky(prompt):
+                if calls and not failed_once["value"]:
+                    failed_once["value"] = True
+                    raise RuntimeError("model unavailable")
+                calls.append(prompt)
+                return {"issues": [], "notes": ""}
+
+            with self.assertRaises(RuntimeError):
+                quality.run_daily_review(repo, now=1_700_000_100, model_call=flaky, store=store)
+            state = json.loads((repo / ".sofa" / "quality" / "review-state.json").read_text())
+            completed = state["daily"]["completed"]
+            self.assertEqual(list(completed), ["alpha::" + quality.AREA_REVIEW_PERSPECTIVES[0]])
+            calls.clear()
+            resumed = quality.run_daily_review(repo, now=1_700_000_200, model_call=flaky, store=store)
+            self.assertEqual(resumed["component"], "alpha")
+            self.assertEqual(len(resumed["perspectives"]), len(quality.AREA_REVIEW_PERSPECTIVES) - 1)
+            self.assertEqual(resumed["task"]["perspective"], quality.AREA_REVIEW_PERSPECTIVES[1])
 
     def test_refactoring_intake_evidence_fast_tracks(self):
         from sofa import improvements
@@ -451,6 +506,13 @@ class QualityCliTests(unittest.TestCase):
                     contextlib.redirect_stdout(report_out):
                 self.assertEqual(project.main(), 0)
             self.assertIn("Current quality heatmap", report_out.getvalue())
+            html_out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "quality", "report", str(repo), "--format=html"]), \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    contextlib.redirect_stdout(html_out):
+                self.assertEqual(project.main(), 0)
+            self.assertTrue(html_out.getvalue().startswith("<!doctype html>"))
+            self.assertIn("Code quality heatmap", html_out.getvalue())
             # A fresh project without a snapshot reports a clear refusal.
             empty = Path(tmp) / "empty"
             empty.mkdir()
@@ -553,6 +615,63 @@ class QualitySchedulingTests(unittest.TestCase):
         self.assertEqual(project["command"][-2:], ["--review", "project"])
         self.assertNotIn("queue", daily)
         self.assertNotIn("queue", project)
+
+    def test_daily_first_review_fires_immediately_on_the_heatmap_day(self):
+        from datetime import datetime, timezone
+
+        class Store:
+            def __init__(self):
+                self.items = {}
+
+            def issue(self, item_id):
+                if item_id not in self.items:
+                    raise KeyError(item_id)
+                return self.items[item_id]
+
+            def create(self, **fields):
+                self.items[fields["id"]] = fields
+
+        profile = {"scheduling": {"triggers": [
+            {"kind": "schedule", "at": "06:00", "name": "daily-quality-scan",
+             "processes": ["quality-review-scan"], "note": "daily until next heatmap"}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            quality_dir = repo / ".sofa" / "quality"
+            quality_dir.mkdir(parents=True)
+            (quality_dir / "latest.json").write_text(json.dumps({
+                "schema": 1, "revision": "a" * 40, "generated_at": "2023-11-14T02:57:34Z",
+                "component_map": {"origin": "structural", "components": 0, "hash": "h"},
+                "components": [], "observations": [], "scan": {"errors": []},
+            }), encoding="utf-8")
+            previous = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_STATE_HOME"] = str(Path(tmp) / "state")
+            try:
+                store = Store()
+                early_same_day = datetime(2023, 11, 14, 5, 0, tzinfo=timezone.utc).timestamp()
+                first = quality.fire_due_heatmap_scans(store, repo, profile, "a" * 40,
+                                                       processes=["quality-review-scan"],
+                                                       now=early_same_day)
+                self.assertEqual(len(first), 1)
+                self.assertIn("sofa:step:quality-review-scan.rank-quality-areas",
+                              store.items[first[0]]["labels"])
+                self.assertEqual(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"],
+                    now=early_same_day + 1800), [])
+                next_day_early = datetime(2023, 11, 15, 5, 0, tzinfo=timezone.utc).timestamp()
+                self.assertEqual(quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"],
+                    now=next_day_early), [])
+                next_day_scheduled = datetime(2023, 11, 15, 6, 0, tzinfo=timezone.utc).timestamp()
+                second = quality.fire_due_heatmap_scans(
+                    store, repo, profile, "a" * 40, processes=["quality-review-scan"],
+                    now=next_day_scheduled)
+                self.assertEqual(len(second), 1)
+                self.assertNotEqual(first[0], second[0])
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_STATE_HOME", None)
+                else:
+                    os.environ["XDG_STATE_HOME"] = previous
 
     def test_monthly_schedule_fires_once_per_month_first_day(self):
         class Store:

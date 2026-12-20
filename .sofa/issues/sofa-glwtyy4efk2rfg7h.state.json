@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-glwtyy4efk2rfg7h",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9f223dd965e5a9e650fd8a1c",
+    "expires": 1797744167.0434082
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-20T04:24:32Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f218330f4568d4439665859b309f9a4eedc48231a29925b6446df5f6912ca73e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "runner",
+        "level": "component",
+        "location": "tests/sofa/test_runner.py:WorktreeTests.test_symlinked_source_file_is_refused",
+        "finding_key": "runner-symlink-test-flaky"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "tests/sofa/test_runner.py:WorktreeTests.test_symlinked_source_file_is_refused",
+        "finding_key": "runner-symlink-test-flaky",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Platform/environment-dependent test that fails rather than degrades when symlinks are unavailable.",
+        "expected": "The test skips with a clear reason (or uses a portable fixture) when symlink checkout is unsupported, so CI results reflect behavior, not host config.",
+        "evidence": "Test comment states it 'assumes a POSIX-like platform where git checks a mode-120000 entry out as a real symlink; elsewhere the refusal is unreachable, so the test errors loudly instead of passing silently.'",
+        "sensor": "Run the test with `core.symlinks=false` / on a non-POSIX runner and assert it reports skip, not error; `python -m unittest tests.sofa.test_runner.WorktreeTests` in both environments.",
+        "suggested_change": "",
+        "affected_paths": [
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_runner.py:WorktreeTests.test_symlinked_source_file_is_refused",
+        "expected": "The test skips with a clear reason (or uses a portable fixture) when symlink checkout is unsupported, so CI results reflect behavior, not host config.",
+        "observed": "Platform/environment-dependent test that fails rather than degrades when symlinks are unavailable.",
+        "command": "Run the test with `core.symlinks=false` / on a non-POSIX runner and assert it reports skip, not error; `python -m unittest tests.sofa.test_runner.WorktreeTests` in both environments.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`test_symlinked_source_file_is_refused` builds a symlink fixture and its own comment admits it assumes a POSIX-like platform where git checks out a mode-120000 entry as a real symlink, erroring elsewhere. On a filesystem or git config without symlink mode it cannot reach the refusal path, producing a spurious failure in CI."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified tests/sofa/test_runner.py WorktreeTests.test_symlinked_source_file_is_refused (lines 81-110): builds TODO.md via Path.symlink_to(\"README.md\"), git-adds mode-120000 entry, then assertRaisesRegex(Refused, \"unsafe or changed category-only worktree\"). No skipUnless/skipIf decorator on that method; module imports show only unittest, no platform guard. Test comment at lines 86-88 confirms reporter's quote verbatim: 'assumes a POSIX-like platform where git checks a mode-120000 entry out as a real symlink; elsewhere the refusal is unreachable, so the test errors loudly instead of passing silently.' Product-side refusal exists at src/sofa/runner.py:220 worktree() line 248 condition '(source_file and (tree / source_file).is_symlink())', so production behavior is unaffected; the change touches only fixture portability. Repo convention for platform-gated tests exists: @unittest.skipUnless(sys.platform.startswith((\"linux\",\"darwin\")), ...) in tests/sofa/test_improvements.py:376 and tests/sofa/test_planning.py:186, plus capability-gated form tests/sofa/test_stamp_bytes_value.py:32 (@unittest.skipUnless(STAMP_BYTES is not None, MISSING)). Class: test-only quality change, no product behavior change, intent already documented in the comment, so refactoring, not defect (comment declares erroring intentional, not a broken contract) and not ktlo (git symlink mode is core capability, not a versioned external contract). Reporter's failure observation is unverified here: I ran no tests. Missing check: actual unsupported environment proof, i.e. run with core.symlinks=false or a Windows runner and observe error-not-skip; capability probe instead of sys.platform string is the open design choice, not a scope question.",
+      "step_runs": [
+        "51e26d52cd3b4ccf86c5ad106ba6cae3"
+      ],
+      "last_step_run": "bcb16d7299a540dc8fae83c6828c9b55",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "3728e928091bfdb1b413f59d268f45eaef9307f58eb753b3ce1695f7654cdbfd",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

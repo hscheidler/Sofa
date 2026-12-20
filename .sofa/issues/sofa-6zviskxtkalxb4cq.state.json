@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-6zviskxtkalxb4cq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:27:06Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a8557e351e2fd19c59b56a3b17ed80096287a7d9801d9409319b0e1a691010d6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:1",
+        "finding_key": "runner-module-docstring-stale"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:1",
+        "finding_key": "runner-module-docstring-stale",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Module documentation is a milestone tag; no purpose, entry-point inventory, side effects, ownership rules or error contract are documented for a 1050-line coordinator.",
+        "expected": "The module docstring names the entry points and the contract of each (inputs, side effects, raised errors, who owns ledger/store rows), points to where the step-bundle and dispatch contracts are defined, and either drops the stale \"no credential defaults\" claim or states the settings-driven defaults accurately. Ideally the file is also split by responsibility so each piece can be documented in one place.",
+        "evidence": "Line 1 is `\"\"\"M1.2 one-step coordinator. No live provider, store or credential defaults.\"\"\"`, followed by FIELDS/REPORT_CONTRACT, answer_schema, result, validate_step, publish, issue_detail_suppliers, tracker_for, _prior_model_session, dispatch, worktree. `reserve_classes` reads `settings.get(\"budget_classes\")` and invents defaults; `bundle_for_step` indexes settings[\"budget_classes\"], settings[\"strata_model\"], settings[\"copilot_variants\"], settings[\"gate_timeout\"], settings[\"step_timeout\"], settings[\"host_limits\"]. `dispatch` calls `ledger.pause(...)`, `ledger.admit`, `ledger.cancel`, `ledger.defer_local_attempt`; `publish` calls `store.project_step` and `ledger.published`.",
+        "sensor": "grep -n '\"\"\"M1.2' src/sofa/runner.py should return nothing; a doc check asserting every module-level public function in src/sofa/runner.py has a docstring naming its raised exception types (`python - <<'PY'` over ast, or `python -m unittest tests.sofa.test_runner -v` once a doc test exists).",
+        "suggested_change": "Replace the one-line docstring with a short contract section: entry points (freeze/bundle_for_step -> dispatch -> publish; result/validate_step for the corrective loop; worktree for git state; issue_detail_suppliers/tracker_for for read-only tools), the ledger/store/git side effects each performs, the exception types callers must handle, and a pointer to the documented bundle key set. Record the settings keys the module requires.",
+        "affected_paths": [
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:1",
+        "expected": "The module docstring names the entry points and the contract of each (inputs, side effects, raised errors, who owns ledger/store rows), points to where the step-bundle and dispatch contracts are defined, and either drops the stale \"no credential defaults\" claim or states the settings-driven defaults accurately. Ideally the file is also split by responsibility so each piece can be documented in one place.",
+        "observed": "Module documentation is a milestone tag; no purpose, entry-point inventory, side effects, ownership rules or error contract are documented for a 1050-line coordinator.",
+        "command": "grep -n '\"\"\"M1.2' src/sofa/runner.py should return nothing; a doc check asserting every module-level public function in src/sofa/runner.py has a docstring naming its raised exception types (`python - <<'PY'` over ast, or `python -m unittest tests.sofa.test_runner -v` once a doc test exists).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "src/sofa/runner.py opens with a one-line docstring written for an early milestone (\"M1.2 one-step coordinator. No live provider, store or credential defaults.\") while the file in scope is a 1050-line coordinator owning bundle freezing, answer-schema generation, git worktree lifecycle, dispatch/admission, publishing, read-only tool suppliers, session resume and prompt assembly. Nothing tells a maintainer which functions are the public seams (freeze/bundle_for_step, dispatch, publish, validate_step, result, worktree), what they mutate (bare repo + worktrees under `state`, ledger rows via admit/cancel/pause/published, store projection through `store.project_step`), or which error types callers must handle (ValueError, diwan.Refused, diwan.HardLimit, gateway.BudgetExceeded/NotDispatched). The \"no credential defaults\" claim is also stale: behaviour is driven by settings keys the module now requires or defaults (budget_classes in reserve_classes, gate_timeout/recent_closed_window/step_timeou"
+      }
+    }
+  },
+  "master_sha256": "86ee86ced59e16c7d472120d1a668665a76114f323946531f82e9d4c27b7a322"
+}

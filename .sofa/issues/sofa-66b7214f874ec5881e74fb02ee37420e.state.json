@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-66b7214f874ec5881e74fb02ee37420e",
-  "rev": 105,
+  "rev": 117,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,10 +10,9 @@
     "sofa:task-sofa-66b7214f874ec5881e74fb02ee37420e",
     "sofa:deferred:implement.implement:3",
     "sofa:deferred:validate-and-merge.merge-conflict:2",
-    "sofa:deferred:implement.referee:1",
-    "sofa:waiting"
+    "sofa:deferred:implement.referee:1"
   ],
-  "updated": "2026-12-20T01:40:06Z",
+  "updated": "2026-12-20T03:55:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -141,7 +140,7 @@
         "tests/sofa/test_implement.py:245 ProveGuardsTests",
         "tests/sofa/test_declared_guard.py"
       ],
-      "next_step": "human-gate",
+      "next_step": "referee",
       "released_by": "4dc2f574cb744c79bdfda05097dd6520",
       "approval_required": false,
       "impl": {
@@ -308,26 +307,26 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard)",
-                "AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
-                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
-                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
-                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
-                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
-                "FAILED (failures=3)",
+                "ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
+                "ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_error_becomes_refused)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
+                "ERROR: test_subprocess_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
+                "FAILED (errors=3)",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):"
               ],
               "counts": {
-                "total": 2330,
-                "passed": 2327,
+                "total": 2409,
+                "passed": 2406,
                 "failed": 3
               },
               "failures": [
-                "test_c6_the_runbook_move_breaks_no_prior_document_guard",
-                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
-                "test_c2_five_visitor_headings_lead_the_readme"
+                "test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+                "test_file_not_found_error_becomes_refused",
+                "test_subprocess_error_becomes_refused"
               ],
               "passed": false
             }
@@ -2560,50 +2559,61 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "c1-guard-repair-applies",
-              "evidence": "src/sofa/delivery.py commit_edits guards rule: need(not guards or (path.startswith((\"test/\",\"tests/\")) and (path not in current or path in guard_paths or path in expanded))). Case tests/sofa/test_declared_guard.py::DeclaredGuardPathTests.test_guards_mode_repairs_a_declared_existing_test asserts git show blob == 'repaired\\n'. Head 4f75418 carries both."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "and (path not in current or path in guard_paths or path in expanded)),"
             },
             {
               "id": "c2-undeclared-existing-test-still-refused",
-              "evidence": "Same guards rule refuses existing tests/ path not in guard_paths; message 'protection may only add new tests or repair a declared guard path' still contains the pinned substring 'protection may only add new tests'. Case DeclaredGuardPathTests.test_guards_mode_still_refuses_an_undeclared_existing_test."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "protection may only add new tests or repair a declared guard path"
             },
             {
               "id": "c3-new-guard-still-allowed",
-              "evidence": "Guards rule clause `path not in current` admits a brand-new tests/ file; scope clause `(guards and path.startswith(\"tests/\"))` admits it under guards=True with scope=(). Case DeclaredGuardPathTests.test_guards_mode_still_admits_a_brand_new_test_file asserts blob 'NEW = 1\\n'."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "and (path in scope or path.startswith(\"test/\") or (guards and path.startswith(\"tests/\"))),"
             },
             {
               "id": "c4-sensor-prefix-matches-tree",
-              "evidence": "src/sofa/delivery.py builtin_sensor returns path.startswith((\"test/\", \"tests/\")) or suffix/.clang-tidy set. Case DeclaredGuardPathTests.test_builtin_sensor_accepts_the_tests_tree: tests/sofa/test_x.py True, src/sofa/delivery.py False."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "    return (path.startswith((\"test/\", \"tests/\"))"
             },
             {
               "id": "c5-only-tests-guards-admitted",
-              "evidence": "src/sofa/delivery.py guard_repair_paths keeps only paths startswith((\"test/\",\"tests/\")) and builtin_sensor(path). Case DeclaredGuardPathTests.test_guard_repair_paths_keeps_only_tests_paths equals {'tests/a.py'} for a mixed guard list."
+              "path": "src/sofa/delivery.py",
+              "excerpt": "        if isinstance(path, str) and path.startswith((\"test/\", \"tests/\")) and builtin_sensor(path):"
             },
             {
               "id": "c6-implement-still-blocked",
-              "evidence": "src/sofa/implement.py edit_in_scope still returns `normalized.startswith(\"tests/\") and tree is not None and not (tree / normalized).exists()`; no implement.py hunk in the supplied diff. Case tests/sofa/test_implement.py StepTests.test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider unchanged."
+              "path": "src/sofa/implement.py",
+              "excerpt": "    if not allowed or normalized in allowed:"
             },
             {
               "id": "c7-integrity-sees-diff",
-              "evidence": "src/sofa/implement.py integrity_verdict still returns sensors-touched for a non-A status whose path is not declared; case IntegrityTests.test_only_new_test_files_is_intact keeps the 'M\\ttests/test_a.py' pin. No implement.py hunk in diff."
+              "path": "src/sofa/implement.py",
+              "excerpt": "def integrity_verdict(statuses, declared=()):"
             },
             {
               "id": "c8-no-declared-widening",
-              "evidence": "Supplied diff touches only src/sofa/delivery.py, new tests/sofa/test_declared_guard.py and tests/sofa/test_implement.py; src/sofa/implement.py has no hunk, so integrity_verdict(statuses, declared=()) and test_integrity(..., declared=...) bodies stay as at base."
+              "path": "src/sofa/implement.py",
+              "excerpt": "    def test_integrity(self, tree, base, head, declared=()):"
             },
             {
               "id": "c9-repair-routing-unchanged",
-              "evidence": "Worker.repair_guard and Worker.open_guard_gate bodies sit in src/sofa/implement.py, absent from the diff; guard-only check-build failure still routes 'check-build failed: ...' to repair_guard(nxt='protect-tests'), gate on repeated signature only."
+              "path": "src/sofa/implement.py",
+              "excerpt": "    def repair_guard(self, task, m, reason, *, nxt=\"protect-tests\"):"
             },
             {
               "id": "c10-proof-run-intact",
-              "evidence": "src/sofa/delivery.py prove_guards keeps `need(name in names and not builtin_sensor(guard[\"mutation\"][\"path\"]) and ... in scope)`; the widening only adds the tests/ prefix, so a mutation may still not target a sensor path. ProveGuardsTests in tests/sofa/test_implement.py unchanged."
+              "path": "tests/sofa/test_implement.py",
+              "excerpt": "class ProveGuardsTests(unittest.TestCase):"
             },
             {
               "id": "c11-build-and-suite",
-              "evidence": "Runner-recorded at head b7c8b1e: ruff exit 0, mypy src/sofa src/ottoman src/diwan exit 0, unit suite 1861/1861. Current head 4f75418 previous_attempt_failed names only tests.sofa.test_process_definition_runbook_guard.test_c6_the_runbook_move_breaks_no_prior_document_guard ('including 240 seconds for the final answer' missing), a doc guard outside this diff's files."
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             }
           ]
         },
@@ -3563,67 +3573,67 @@
           }
         ],
         "review_responses": {
-          "f69d0503cc99489e0a34114e1c8b8738fad329114d6013b7d26b1dcfc2db2568": "Head src/sofa/delivery.py commit_edits scope need now reads 'path in scope or path.startswith(\"test/\") or (guards and path.startswith(\"tests/\"))': tests/ admission gated on guards mode, routine implement caller refused as before; pinned by GuardRepairWiringTests refusal case.",
-          "7027e4a3213d56304f7967d396cf8d93c03eb87e0c2733e2ec47375c98e780bb": "Dropping 'guard_paths=guard_repair_paths(guards)' from the Delivery protect-tests call now turns test_the_delivery_call_site_hands_the_validated_guards_to_commit_edits red; this change adds pins that the repair set comes from out.get('guards') and that the delivery pre-check consults 'path not in repairable'. A full Delivery.advance case stays out: it needs the ledger/store/state fixture in tests/sofa/test_delivery.py, outside this task's touchpoints.",
-          "2c221ac7cd03dc863e30d99108841b6bbbade86fe2b5b0bfb04d14b615283fc7": "Contract text lives in src/sofa/delivery.py DELIVERY_CONTRACTS['protect-tests'], not implement.py; head already states 'rewritten in place ... declared as a guard for a criterion', pinned by ProtectContractTests needles.",
-          "667ab1ad0471c776b2677db50f4a5d624e39e53ef0ba0a2b814afe68e2aa7b52": "Head refusal reads 'protection may only add new tests or repair a declared guard path'; this change retargets the c2 pin in tests/sofa/test_declared_guard.py to that full sentence, same assertion strength (assertIn kept).",
-          "d9cee41b9c0af0a44c740eb1256d3eba0787f3241808ae6a5af60225ea783715": "Same contract: head sentence no longer reads 'Only new tests may be added to the protected tree' alone; it names the test-tree in-place repair set, and ProtectContractTests pins 'as a guard for a criterion' and 'rewritten in place'."
+          "f69d0503cc99489e0a34114e1c8b8738fad329114d6013b7d26b1dcfc2db2568": "Head delivery.py scope rule reads 'path in scope or path.startswith(\"test/\") or (guards and path.startswith(\"tests/\"))': tests/ admission gated on guards mode, routine implement caller still refused.",
+          "7027e4a3213d56304f7967d396cf8d93c03eb87e0c2733e2ec47375c98e780bb": "GuardRepairWiringTests in tests/sofa/test_implement.py pins the call site text 'guards=True, guard_paths=guard_repair_paths(guards)' plus repair and routine-caller Refused; full Delivery turn not driven (see remains).",
+          "2c221ac7cd03dc863e30d99108841b6bbbade86fe2b5b0bfb04d14b615283fc7": "Head DELIVERY_CONTRACTS['protect-tests'] states in-place rewrite of test/tests guard paths; ProtectContractTests asserts 'as a guard for a criterion' and 'rewritten in place'.",
+          "667ab1ad0471c776b2677db50f4a5d624e39e53ef0ba0a2b814afe68e2aa7b52": "Refusal message in commit_edits now 'protection may only add new tests or repair a declared guard path'; c2 pin in tests/sofa/test_declared_guard.py retargeted to that text.",
+          "d9cee41b9c0af0a44c740eb1256d3eba0787f3241808ae6a5af60225ea783715": "Same contract sentence in src/sofa/delivery.py now states the widened permitted set; needle set strengthened, assertions added only."
         },
         "noop": [
           {
             "id": "c1-guard-repair-applies",
-            "excerpt": "guard_paths=guard_repair_paths(guards)",
-            "path": "src/sofa/delivery.py"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "and (path not in current or path in guard_paths or path in expanded)),"
           },
           {
             "id": "c2-undeclared-existing-test-still-refused",
-            "excerpt": "protection may only add new tests or repair a declared guard path",
-            "path": "src/sofa/delivery.py"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "protection may only add new tests or repair a declared guard path"
           },
           {
             "id": "c3-new-guard-still-allowed",
-            "excerpt": "(guards and path.startswith(\"tests/\"))",
-            "path": "src/sofa/delivery.py"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "and (path in scope or path.startswith(\"test/\") or (guards and path.startswith(\"tests/\"))),"
           },
           {
             "id": "c4-sensor-prefix-matches-tree",
-            "excerpt": "startswith((\"test/\", \"tests/\"))",
-            "path": "src/sofa/delivery.py"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "    return (path.startswith((\"test/\", \"tests/\"))"
           },
           {
             "id": "c5-only-tests-guards-admitted",
-            "excerpt": "def guard_repair_paths(guards):",
-            "path": "src/sofa/delivery.py"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "        if isinstance(path, str) and path.startswith((\"test/\", \"tests/\")) and builtin_sensor(path):"
           },
           {
             "id": "c6-implement-still-blocked",
-            "excerpt": "edit_in_scope(\"tests/test_runner.py\", allowed, tree)",
-            "path": "tests/sofa/test_implement.py"
+            "path": "src/sofa/implement.py",
+            "excerpt": "    if not allowed or normalized in allowed:"
           },
           {
             "id": "c7-integrity-sees-diff",
-            "excerpt": "integrity_verdict(\"M\\ttests/test_a.py\")",
-            "path": "tests/sofa/test_implement.py"
+            "path": "src/sofa/implement.py",
+            "excerpt": "def integrity_verdict(statuses, declared=()):"
           },
           {
             "id": "c8-no-declared-widening",
-            "excerpt": "def integrity_verdict(statuses, declared=()):",
-            "path": "src/sofa/implement.py"
+            "path": "src/sofa/implement.py",
+            "excerpt": "    def test_integrity(self, tree, base, head, declared=()):"
           },
           {
             "id": "c9-repair-routing-unchanged",
-            "excerpt": "def open_guard_gate(self, task, m, question, resume):",
-            "path": "src/sofa/implement.py"
+            "path": "src/sofa/implement.py",
+            "excerpt": "    def repair_guard(self, task, m, reason, *, nxt=\"protect-tests\"):"
           },
           {
             "id": "c10-proof-run-intact",
-            "excerpt": "def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):",
-            "path": "tests/sofa/test_implement.py"
+            "path": "tests/sofa/test_implement.py",
+            "excerpt": "class ProveGuardsTests(unittest.TestCase):"
           },
           {
             "id": "c11-build-and-suite",
-            "excerpt": "select = [\"E4\", \"E9\", \"F\"]",
-            "path": "pyproject.toml"
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
           }
         ],
         "merge_conflict": {
@@ -3748,9 +3758,8 @@
           ],
           "passed": false
         },
-        "corrections": 4,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard) | AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, config",
-        "referee_rounds": 1,
+        "corrections": 5,
+        "referee_rounds": 3,
         "referee_history": [
           {
             "round": 1,
@@ -3761,8 +3770,28 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard) | AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, config",
             "at": "2026-12-20T00:40:00Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Check-build fails off-scope. Three error cases, all worker git: tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format; tests/sofa/test_worker_git_spawn_failure.py SpawnFailureRefusal.test_file_not_found_error_becomes_refused and test_subprocess_error_becomes_refused. Error identical: AttributeError NoneType object has no attribute _forbid_force_push. Task diff touches only src/sofa/delivery.py, tests/sofa/test_declared_guard.py, tests/sofa/test_implement.py; no worker path, no _forbid_force_push reference anywhere in supplied diff or criteria. Failure set appeared after operator merged origin/main per round-1 park resolution; suite grew 1861 to 2409, merge carried the three cases. Task's own evidence green: 11/11 guard proofs pass, lint exit 0, mypy exit 0. Fix lives in worker test setup/helper or src worker code returning None before _forbid_force_push \u2014 outside touchpoints. Retry cannot reach it without widening permissions; exception would grant paths unrelated to criteria.",
+            "instruction": "Operator: on the merged branch, trace which setUp or helper returns None before _forbid_force_push is called in tests/sofa/test_worker_git_guard.py and tests/sofa/test_worker_git_spawn_failure.py, fix it in a separate task owning those paths (plus src/sofa/worker.py if that is where the None producer sits), then resume this task at implement.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
+            "at": "2026-12-20T02:46:05Z"
           }
-        ]
+        ],
+        "last_correction": "check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.workergitguardtests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | attributeerror: 'nonetype' object has no attribute '_forbid_force_push' | error: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.spawnfailurerefusal.test_file_not_found_e"
+        ],
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format) | AttributeError: 'NoneType' object has no attribute '_forbid_force_push' | ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_e",
+          "resume": "implement",
+          "round": 3
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3776,18 +3805,50 @@
         }
       },
       "decision": {
-        "id": "sofa-o2kndae5udcywdrj",
+        "id": "sofa-5zlshy3shbwferc3",
         "run": "sofa-66b7214f874ec5881e74fb02ee37420e",
         "owner": "vscode",
-        "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Reconcile README.md's runbook state with the guard tests \u2014 either restore the runbook sections to README.md or update tests/sofa/test_process_definition_runbook_guard.py and tests/sofa/test_readme_visitor_guards.py as part of the runbook-move cleanup task \u2014 then resume sofa-66b7214f874ec5881e74fb02ee37420e at implement.. Root cause: Check-build fails outside task scope.\nAll 11 guard proofs pass; task criteria met.\nLint and mypy exit 0; no new diagnostic.\nFailure: three README-content guards.\ntests/sofa/test_process_definition_runbook_guard.py test_c6_the_runbook_move_breaks_no_prior_document_guard, test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup.\ntests/sofa/test_readme_visitor_guards.py test_c2_five_visitor_headings_lead_the_readme.\nGuards pin README.md to keep runbook content ('## Use it in Chufu', 'including 240 seconds for the final answer') until a later readme cleanup.\nHead README.md lacks both strings; it points to docs/design/process-definition.md#8-operations-runbook instead.\nTask diff touches . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
-        "deadline": "2026-12-27T00:43:25+00:00",
-        "state": "waiting",
+        "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Operator: on the merged branch, trace which setUp or helper returns None before _forbid_force_push is called in tests/sofa/test_worker_git_guard.py and tests/sofa/test_worker_git_spawn_failure.py, fix it in a separate task owning those paths (plus src/sofa/worker.py if that is where the None producer sits), then resume this task at implement.. Root cause: Check-build fails off-scope. Three error cases, all worker git: tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format; tests/sofa/test_worker_git_spawn_failure.py SpawnFailureRefusal.test_file_not_found_error_becomes_refused and test_subprocess_error_becomes_refused. Error identical: AttributeError NoneType object has no attribute _forbid_force_push. Task diff touches only src/sofa/delivery.py, tests/sofa/test_declared_guard.py, tests/sofa/test_implement.py; no worker path, no _forbid_force_push reference anywhere in supplied diff or criteria. Failure set appeared after operator merged origin/main per round-1 park resolution; suite. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+        "deadline": "2026-12-27T02:47:17+00:00",
+        "state": "superseded",
         "queue": "ready-for-implementation",
-        "resume": "implement"
-      }
+        "resume": "implement",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:52.346848+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-o2kndae5udcywdrj",
+          "run": "sofa-66b7214f874ec5881e74fb02ee37420e",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Reconcile README.md's runbook state with the guard tests \u2014 either restore the runbook sections to README.md or update tests/sofa/test_process_definition_runbook_guard.py and tests/sofa/test_readme_visitor_guards.py as part of the runbook-move cleanup task \u2014 then resume sofa-66b7214f874ec5881e74fb02ee37420e at implement.. Root cause: Check-build fails outside task scope.\nAll 11 guard proofs pass; task criteria met.\nLint and mypy exit 0; no new diagnostic.\nFailure: three README-content guards.\ntests/sofa/test_process_definition_runbook_guard.py test_c6_the_runbook_move_breaks_no_prior_document_guard, test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup.\ntests/sofa/test_readme_visitor_guards.py test_c2_five_visitor_headings_lead_the_readme.\nGuards pin README.md to keep runbook content ('## Use it in Chufu', 'including 240 seconds for the final answer') until a later readme cleanup.\nHead README.md lacks both strings; it points to docs/design/process-definition.md#8-operations-runbook instead.\nTask diff touches . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2026-12-27T00:43:25+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "implement",
+          "actor": "vscode",
+          "answer": "Approved: origin/main has been merged into the branch; rerun check-build and verification.",
+          "at": "2026-12-20T02:39:35.601129+00:00"
+        },
+        {
+          "id": "sofa-5zlshy3shbwferc3",
+          "run": "sofa-66b7214f874ec5881e74fb02ee37420e",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-66b7214f874ec5881e74fb02ee37420e. Needed input: Operator: on the merged branch, trace which setUp or helper returns None before _forbid_force_push is called in tests/sofa/test_worker_git_guard.py and tests/sofa/test_worker_git_spawn_failure.py, fix it in a separate task owning those paths (plus src/sofa/worker.py if that is where the None producer sits), then resume this task at implement.. Root cause: Check-build fails off-scope. Three error cases, all worker git: tests/sofa/test_worker_git_guard.py WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format; tests/sofa/test_worker_git_spawn_failure.py SpawnFailureRefusal.test_file_not_found_error_becomes_refused and test_subprocess_error_becomes_refused. Error identical: AttributeError NoneType object has no attribute _forbid_force_push. Task diff touches only src/sofa/delivery.py, tests/sofa/test_declared_guard.py, tests/sofa/test_implement.py; no worker path, no _forbid_force_push reference anywhere in supplied diff or criteria. Failure set appeared after operator merged origin/main per round-1 park resolution; suite. Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2026-12-27T02:47:17+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "implement",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:52.346848+00:00",
+          "answer": "forwarded to referee"
+        }
+      ],
+      "operator_answer": "Approved: origin/main has been merged into the branch; rerun check-build and verification."
     }
   },
   "acceptance_criteria": "New regression test: temp git repo commits tests/sofa/test_declared_guard.py, then commit_edits(tree, head, [{path: that file, old: declared, new: repaired}], (), guards=True, guard_paths={'tests/sofa/test_declared_guard.py'}) returns a new commit whose blob holds the repaired body. -> Repair commit created; no Refused; blob at new head contains repaired text\nSame test: commit_edits(guards=True, guard_paths=()) with an edit to an existing tests/ file raises Refused with message 'protection may only add new tests' (delivery.py:180). -> diwan.Refused raised\nSame test: commit_edits(guards=True) adding a brand-new tests/ file still succeeds (current behaviour at delivery.py:180 preserved). -> New-file guard commit created\nAssert builtin_sensor('tests/sofa/test_x.py') is True and builtin_sensor('src/sofa/delivery.py') is False. Today first returns False (delivery.py:213, `path.startswith(\"test/\")`); repo has only tests/ (`ls -d test*` -> tests). -> True / False respectively\nUnit test of new helper guard_repair_paths(guards) in src/sofa/delivery.py: given [{'path':'tests/a.py'},{'path':'src/sofa/delivery.py'},{'path':'docs/x.md'}] returns {'tests/a.py'} only. -> Only tests/ path kept; model-declared src/ path cannot widen set\nExisting test test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider stays green (implementer still cannot edit existing tests/). -> Pass, exit 0\nExisting integrity_verdict cases stay green: 'M\\ttests/test_a.py' -> sensors-touched. -> Pass; guard diff still reported touched\nChecklist: diff shows no change adding guard paths to integrity_verdict declared set or test_integrity(declared=...) (implement.py:1742-1764). -> No hunk in that region; verify-done keeps seeing the edited guard\nChecklist: repair_guard/open_guard_gate bodies unchanged; first guard-only failure still routes to protect-tests, gate only on repeated state. -> No hunk in those two methods\nExisting ProveGuardsTests green after builtin_sensor widening (mutation may not target a sensor, delivery.py:255). -> Pass, exit 0\nBuild: `ruff check .` (select E4,E9,F, pyproject.toml:19-20) and `mypy src/sofa src/ottoman src/diwan` (pinned files list, pyproject.toml:38); then full suite `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'`. -> All exit 0; full unfiltered suite, zero failures, no new ruff/mypy diagnostic",
-  "master_sha256": "ad80df737a45fd229bb81b3cd512048a3deb5ffe97dac254a6dde2fce566fc47",
+  "master_sha256": "26f7cd9089ccd0c745b15ca66a8a3897523292282a7405ed2e3c9237708d9e3a",
   "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: Refused: edit preimage is missing or ambiguous: src/sofa/delivery.py; deferred 1; no retry charged\nPlanning paused: Refused: edit preimage is missing or ambiguous: src/sofa/delivery.py; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

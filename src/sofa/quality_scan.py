@@ -3,7 +3,7 @@
 The controller launches this module with python -I for run items:
   --scan                 monthly smell scan -> heatmap snapshot and report
   --review project       monthly project-wide review perspectives -> refactoring issues
-  --review daily         daily lowest-quality component review -> refactoring issues
+  --review daily         all perspectives for the next lowest-quality component -> refactoring issues
 It reads SOFA_PROJECT_ROOT and uses the same functions as the on-demand CLI.
 """
 
@@ -42,8 +42,14 @@ def main(argv=None):
             else:
                 print("usage: quality_scan.py --scan | --review project|daily", file=sys.stderr)
                 return 2
-            print(f"quality {mode} review complete: {len(summary.get('filed') or [])} filed, "
-                  f"{len(summary.get('reused') or [])} reused")
+            if mode == "daily" and summary.get("component"):
+                print(f"quality daily review complete: component {summary.get('component')}, "
+                      f"{len(summary.get('perspectives') or [])} perspectives, "
+                      f"{len(summary.get('filed') or [])} filed, "
+                      f"{len(summary.get('reused') or [])} reused")
+            else:
+                print(f"quality {mode} review complete: {len(summary.get('filed') or [])} filed, "
+                      f"{len(summary.get('reused') or [])} reused")
             return 0
         print("usage: quality_scan.py --scan | --review project|daily", file=sys.stderr)
         return 2

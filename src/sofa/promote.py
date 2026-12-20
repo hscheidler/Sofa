@@ -594,10 +594,10 @@ class Promoter(Worker):
                              "as-is._" % reason)
                 question = ("Review needs a human decision for %s: %s; decide whether to keep reworking or merge "
                             "as-is." % (task["id"], reason))
-                return self.open_gate(task, m, question, last_run)
+                return self.escalate_review(task, m, question, last_run, reason, "review_escalation")
             return self.send_to_rework(task, m, self.finding_summary(open_findings))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
-        return self.open_gate(task, m, question, last_run)
+        return self.escalate_review(task, m, question, last_run, question, "review_decision")
 
     @staticmethod
     def previous_open_set(record):
@@ -1602,6 +1602,34 @@ class Promoter(Worker):
             return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, "risk-audit")
 
+    def verify_main_preserved(self, tree, before, merged, resolved_paths=()):
+        """Refuse a merge result that dropped main's changes outside the resolver-owned paths.
+
+        The merged head must contain origin/main, and every path main changed since the merge base that the
+        branch did not also touch (and that is not a recorded conflicted path) must match origin/main in the
+        result. This catches a bad resolution or an over-broad ``-X ours`` without rejecting a clean merge
+        where both sides legitimately changed different hunks of the same file.
+        """
+        main = self.git(tree, "rev-parse", "origin/main")
+        try:
+            self.git(tree, "merge-base", "--is-ancestor", main, merged)
+        except Refused as exc:
+            raise Refused("merge result does not contain origin/main: " + str(exc)) from exc
+        base = self.git(tree, "merge-base", before, main)
+        main_paths = {p.strip() for p in self.git(
+            tree, "diff", "--name-only", "--no-renames", base, main).splitlines() if p.strip()}
+        branch_paths = {p.strip() for p in self.git(
+            tree, "diff", "--name-only", "--no-renames", base, before).splitlines() if p.strip()}
+        resolved = {str(p) for p in resolved_paths or ()}
+        # One tree diff, not a git process per candidate path: main advances with thousands of live store
+        # snapshot paths, and per-path probing made a merge spend minutes spawning diffs.
+        merged_paths = {p.strip() for p in self.git(
+            tree, "diff", "--name-only", "--no-renames", main, merged).splitlines() if p.strip()}
+        dropped = sorted((main_paths - resolved - branch_paths) & merged_paths)
+        if dropped:
+            raise Refused("merge dropped or rewrote main changes outside resolved paths: "
+                          + ", ".join(dropped))
+
     def merge_main_after_resolution(self, tree, paths):
         """Complete the real merge with origin/main after the resolver committed its resolution.
 
@@ -1613,6 +1641,7 @@ class Promoter(Worker):
         whole conflicted file with ours: that silently drops every main change in the same file.
         """
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        before = self.git(tree, "rev-parse", "HEAD")
         try:
             self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                      "merge", "--no-edit", "origin/main")
@@ -1638,7 +1667,17 @@ class Promoter(Worker):
                 except Refused:
                     pass
                 raise Refused("merge with main failed after resolution: " + str(exc)) from exc
-        return self.git(tree, "rev-parse", "HEAD")
+        merged = self.git(tree, "rev-parse", "HEAD")
+        try:
+            self.verify_main_preserved(tree, before, merged, paths)
+        except Refused:
+            # Keep the branch on its resolver commit rather than leaving a merge that lost main changes.
+            try:
+                self.git(tree, "reset", "--hard", before)
+            except Refused:
+                pass
+            raise
+        return merged
 
     def apply_resolution(self, tree, paths, edits):
         """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
@@ -1722,12 +1761,20 @@ class Promoter(Worker):
                         f"Resume cursor: implement. Last rejection: {reason[:900]}. "
                         "The branch and pull request are preserved. Approve with operator direction to "
                         "resume implementation, or deny to park the task.")
+            if self.request_referee(task, m, {"kind": "rework_limit",
+                                               "reason": f"Rework correction limit {limit} reached: {reason[:1300]}",
+                                               "resume": "implement"}):
+                return self.project(task, m, "referee")
             self.open_operator_gate(task, m, question, "implement", queue=QUEUE)
-            nxt = self.project_validate(task, m, None, gated=True)
-            task["metadata"]["sofa"] = m
-            self.store.update(task["id"], metadata=self.store_metadata(task, m))
-            return nxt
+            return self.project_validate(task, m, None, gated=True)
         return self.project_validate(task, m, "implement")
+
+    def escalate_review(self, task, m, question, run, reason, kind):
+        """Route a review escalation through the referee before a human gate."""
+        if self.request_referee(task, m, {"kind": kind, "reason": str(reason)[:1500],
+                                           "resume": "implement"}):
+            return self.project(task, m, "referee")
+        return self.open_gate(task, m, question, run)
 
     def open_gate(self, task, m, question, run):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)
@@ -1841,7 +1888,17 @@ class Promoter(Worker):
             if not conflicts:
                 raise
             return False, conflicts
-        return self.git(tree, "rev-parse", "HEAD") != before, []
+        merged = self.git(tree, "rev-parse", "HEAD")
+        if merged != before:
+            try:
+                self.verify_main_preserved(tree, before, merged)
+            except Refused:
+                try:
+                    self.git(tree, "reset", "--hard", before)
+                except Refused:
+                    pass
+                raise
+        return merged != before, []
 
     def push_branch(self, tree, m):
         """Update the pull request's branch after integrating main; the forge merges that head."""

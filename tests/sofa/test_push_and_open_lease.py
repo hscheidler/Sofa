@@ -31,6 +31,9 @@ class PushNoForceGuard(unittest.TestCase):
                      ("push", "-f", "origin", "HEAD:refs/heads/sofa/task-t")):
             with self.subTest(args=args), self.assertRaises(Refused):
                 worker.git("/tmp/tree", *args)
+        # Worker.git is also called unbound in its guard tests; the force check must not require an instance.
+        with self.assertRaises(Refused):
+            sofa.implement.Worker.git(None, "/tmp/tree", "push", "--force", "origin", "HEAD:refs/heads/main")
 
 
 class PushAndOpenShapeGuard(unittest.TestCase):

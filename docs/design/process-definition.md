@@ -159,7 +159,7 @@ factory does not by itself enable a step in M1.
 | `related-tasks` | Tasks the same change could solve | model · work | `related-tasks` | `s` | related task ids and evidence |
 | `protect-tests` | Current tests guard against this change | model · sensor | `protect-tests` | `m` | guards (criterion, path, case, wrong_change, optional mutation), verdict; deterministic differential proofs; assertions are never weakened |
 | `implement` | Implementation | model · work | `implement-sofa` (Sofa); `implement-chufu` (Chufu) | `l` | edits/change, or a cited no-op acknowledgement; optional bounded `drive_by` observation fixes |
-| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths, instruction; capped at `REFEREE_LIMIT` rounds; a `park` decision or exhausted referee rounds opens a human gate with the worktree and branch preserved |
+| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths (files, directories or justified globs), optional amended criteria as full `id/kind/check/expected/artifact` definitions preserving intent and assertion strength, instruction; no lifetime round cap — asking the same or nearly the same question twice fails to a human gate with the worktree and branch preserved |
 | `check-build` | Run project checks | compute · sensor | none (`project_checks.sofa` or `project_checks.chufu`) | `none` | check results and criterion records; Sofa runs ruff, mypy and the full unfiltered unit suite; failures feed correction |
 | `verify-done` | Success against each done criterion | model · sensor | `verify-done` | `m` | integrity `sensors-intact`/`sensors-touched`/`out-of-scope` plus one verdict per criterion (`pass`/`fail`/`unverifiable`) with evidence |
 | `verify-quality` | Predict the review verdict | model · sensor | `review-change-coordinator` with checklist `[review-behavior, review-test-evidence, review-readability, review-error-handling]` | `m` | probability (0–1 or null) and checklist evidence; advisory prediction, no threshold configured |
@@ -181,8 +181,8 @@ a configuration error (`profile.validate_profile`).
 |---|---|---|
 | `reproduce` | `reproduced` · `not-reproduced` with kind `missing-information` · `environment-mismatch` · `not-in-current-build` | `not-reproduced -> unreproducible-defects`; the model writes a minimal failing test in the task worktree, the runner executes the project checks and derives the verdict from that executed result (not the model claim); an uncollectable or green test gets one informed retry, then parks |
 | `check-build` | `pass` · `fail` · `inconclusive` | `fail` feeds correction (or `protect-tests` for a guard/test-only failure); a timeout is exit 124, never a pass; an incomplete or inconclusive result re-enters and is never a pass |
-| `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected-with-reasons` opens a human guard gate with the worktree and branch preserved (it does not park in `failed-work`); the runner derives the verdict from edits, proves each guard deterministically, and never weakens or deletes an existing assertion |
-| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion opens a human gate for a person; `sensors-touched` is a hard integrity failure rather than a pass |
+| `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected-with-reasons` goes to the referee first; a referee park or a repeated unanswerable question opens a human guard gate with the worktree and branch preserved (it does not park in `failed-work`); the runner derives the verdict from edits, proves each guard deterministically, and never weakens or deletes an existing assertion |
+| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion goes to the referee first (which may repair a malformed criterion binding); only a referee park or repeated question opens a human gate; `sensors-touched` is a hard integrity failure rather than a pass |
 | `verify-quality` | profile signals `predicted-pass` · `not-predictable`; the delivery answer carries `probability` (0–1 or null) and `checklist` evidence | Advisory prediction only: no threshold is configured; the Coordinator decides whether to open the adversarial review in `review-prepare`, and a declined review is a correction round |
 | `risk-audit` | verified risk level and a policy-valid perspective subset | May not downgrade the classified `change_risk`. A raised actual risk expands the review to the full actual-risk perspective set; a matching/lower risk may narrow the set to the mandatory `review-behavior` + `review-test-evidence` plus selected perspectives within the reviewer cap. The audit is recorded on the task at the reviewed head |
 | `adversarial-review` | profile signals `pass` · `fail` · `blocked`; reviewer verdicts `LGTM` · `reject` · `blocked` | A review always decides: `LGTM` accepts, `reject` sends the task to rework with the findings that cause it, and `blocked` or worsening findings opens the human gate, never a pass. Only open findings matter; `reject` requires at least one open in-scope finding of major/critical/unknown severity. Minor/trivial-only findings take a polish pass (fix, re-check, merge without another review). Rounds converge and a finding that survives the rework limit escalates to the human gate (Tenet 4) |
@@ -370,9 +370,13 @@ solve; `protect-tests` owns the acceptance tests and guards; `implement` changes
 `check-build` runs the configured project checks and then the executable criteria at that head;
 `verify-done` judges each criterion; `verify-quality` predicts the review; `review-prepare`
 assembles the evidence and lets the Coordinator decide whether to open review; the configured
-graph ends at `referee`, which adjudicates a correction/exception request (at most
-`REFEREE_LIMIT = 2` rounds) and returns the task to `implement`/`protect-tests`; a `park` decision
-or exhausted referee rounds opens a human gate with the branch and worktree preserved.
+graph ends at `referee`, which adjudicates a correction/exception request and returns the task to
+`implement`/`protect-tests`/`check-build`. The referee is a no-progression cap, not a lifetime budget:
+a distinct question may be asked again, while asking the same or nearly the same question twice fails
+to a human gate; a `park` decision also opens a human gate with the branch and worktree preserved.
+Every automation escalation path (guard-repair stalls, `unprotected-with-reasons`, unverifiable
+criteria, rework/review escalation, correction-limit exhaustion) goes through the referee first; the
+only direct gates are policy-required approvals (risk/merge) and the referee's own `park`.
 On a clean passage `implement.project` sends the task to `pull-request`, where `validate-and-merge`
 starts at `risk-audit` (or directly at `merge` after a minor polish pass).
 
@@ -403,8 +407,8 @@ evidence, not a route, and no draft/sensor set binding is required in M1.
 workspace and evidence. Each candidate (`work_contract`) correction counts once against the risk
 level's `verify_rounds_max`; the initial implementation is not a correction. Guard/test-only
 failures are owned by `protect-tests` and use its budget-free repair path, not this counter. If
-another candidate correction would exceed the cap, the referee decides; if the referee asks for
-operator input or its rounds are exhausted, the item opens a human gate with the worktree and branch
+another candidate correction would exceed the cap, the referee decides; if the referee parks or the
+same question repeats without progress, the item opens a human gate with the worktree and branch
 preserved for operator direction rather than parking in `failed-work`. Restarts and queue moves do
 not refresh the correction counter. An infrastructure, timeout, output-contract or guard/test-repair
 failure is not a correction to the candidate.
@@ -450,7 +454,8 @@ correction. The deterministic differential proof is authoritative.
 failures — a broken guard definition, a weak/failed/missing guard proof, a stale or unknown guard, an
 added test that breaks checks, or a protected-test edit routed to protection — go to the
 `protect-tests` owner path. No fixed repair count is configured. The runner judges progress by failure
-state: a new state continues repair, while a repeated or oscillating state with no progress opens a
+state: a new state continues repair, while a repeated or oscillating state with no progress goes to the
+referee first; a referee park, an amended criterion binding, or a repeated referee question ends in a
 human gate with the worktree, branch and evidence preserved. Guard/test-only failures never park in
 `failed-work`.
 
@@ -660,22 +665,32 @@ The quality processes are implemented in
 [quality.py](../../src/sofa/quality.py) as scheduled compute workers. On the first UTC day of each month:
 - `monthly-heatmap` queues `compute-heatmap`, which discovers/loads the project's components, runs the
   existing smell-mapping skills over bounded component slices, writes a project-relative component heatmap
-  snapshot and a human-readable report under `.sofa/quality/`, and closes successfully without filing work
-  issues.
+  snapshot and human-readable Markdown/HTML reports under `.sofa/quality/` (committed with the live store),
+  and closes successfully without filing work issues.
 - `monthly-cross-cutting-scan` queues `cross-cutting-review-scan` right after it. It runs the project-wide
   review perspectives (`review-architecture`, build/release, journeys, privacy, protocol and
   production-operation perspectives) and files the most impactful refactoring improvements as
   `internal-issues` with structured review evidence for fast-track intake.
-- `daily-quality-scan` queues `quality-review-scan` at 06:00 each day until the next heatmap. It takes the
-  lowest-quality component from the heatmap first and distributes component/class/function/file-level
-  review perspectives over the month, persisting progress in `.sofa/quality/review-state.json`; each
-  finding is filed as a refactoring issue with evidence, or appended to an existing open issue instead of
-  duplicating it.
+- `daily-quality-scan` queues `quality-review-scan` at 06:00 each day until the next heatmap; the first
+  daily review for a newly generated heatmap fires on the next scheduler tick on that UTC day instead of
+  waiting for 06:00, and later components follow at 06:00 on subsequent days. Each run takes the next
+  lowest-quality component from the heatmap and runs every component/class/function/file review perspective
+  for that component together, persisting progress in `.sofa/quality/review-state.json`; related findings
+  can be grouped and deduplicated across perspectives. Each finding is filed as a refactoring issue with
+  evidence, or appended to an existing open or in-progress issue instead of duplicating it.
 
 Complete review evidence is stored in the issue metadata as `intake_evidence` (and the full review record
 under `quality_review`), so refactoring intake can fast-track from evidence the review already produced.
 The snapshot is exposed as the `statistics` input of `rank-quality-areas`. On-demand runs use
-`sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. The three
+`sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. Each scan
+also writes a self-contained presentation, `.sofa/quality/report.html`, with the current heatmap, score
+and family-density changes since the previous snapshot, growth/decline summaries, trends and component
+drill-downs. The report is committed with the live store and rendered through Codeberg Pages at
+`https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html`. The same presentation can be printed
+with `sofa quality report --format=html` or regenerated
+from the saved JSON with `PYTHONPATH=src python -m sofa.quality_html .sofa/quality/latest.json -o
+heatmap.html`; the script can also take a project root or quality directory and selects the previous
+snapshot automatically. The three
 processes are selected by the default workflow materialized by `sofa init`; Chufu MVP excludes them. The
 declared `rank-quality-areas`, `select-review-skill`, `review-quality-area`,
 `monthly-cross-cutting-review` and `file-quality-issue` model steps stay as process contracts while the
@@ -878,7 +893,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 8. **Step configuration.** Which skill, which model, which reasoning effort runs a step. The profile binds each step's skill and route (`project_planner.steps` and `implement.py`/`promote.py` resolve the operator's bound models); the runner validates the JSON answer schema and data contracts per step and records the skill source/hash and workflow version in the step log. `adversarial-review` fans out one reviewer per perspective selected by `risk-audit`/risk and severity (`perspectives_from`, `extra_perspectives_from`, `reviewers_cap_from`), and the coordinator merges findings by `signature` before returning one decision. A skill cannot start agents, so fan-out is runner and process-profile data, never code inside the coordinator skill.
 9. **Graph extension at runtime.** Branching on values discovered mid-flight (disposition, severity, risk, reproducibility, duplicate verdict, review findings) comes from the profile's `routes`, `out_by_class`, loop-back and approval-gate definitions and the runner's projection code (`planning.project`, `implement.apply_model_step`, `promote.Promoter`), not from a formula condition.
 10. **Gate evaluation loop.** `decisions.tick` is called by the controller every 60 seconds and by the refill cycle; it expires overdue gates, records reminders and escalation, replays interrupted terminal decisions, and supersedes/repairs stale waiting records. `Store.ready` excludes `sofa:waiting` waiters until the gate closes.
-11. **Workspace and sandbox lifecycle.** `worktree` creates the task workspace in private operator state; delivery reuses it on rework and removes it on close/park (`implement.cleanup`). Model and compute workers run in a Linux user/PID namespace (`unshare --user --map-current-user --pid --fork --kill-child=KILL`); project checks run inside the configured container/sandbox, with the profile's `sandbox`, `grant_default` and `grants` policy. The Chufu profile requires Linux/container isolation; the Windows host never builds or tests Chufu natively.
+11. **Workspace and sandbox lifecycle.** `worktree` creates the task workspace in private operator state; delivery reuses it on rework and removes it on close/park (`implement.cleanup`). Model and compute workers run in a Linux user/PID namespace (`unshare --user --map-current-user --pid --fork --kill-child=KILL`); project checks run inside the configured container/sandbox, with the profile's `sandbox`, `grant_default` and `grants` policy. The Chufu profile requires Linux/container isolation; the Windows host never builds or tests Chufu natively. All git wrappers share a positive-allowlist push guard (`src/sofa/git_guard.py`): only one plain fast-forward push of a branch to one remote is allowed; force flags/refspecs (`+...`), deletions, broad/mirror/tag pushes and direct pushes to `main` are refused (the dedicated store publisher is the sole `allow_main` caller). Commits stage only explicit changed paths and refuse unexpected paths, deletions/renames, binary or unreasonably large changes and amending on main; corrections amend only an unpublished implement commit and append a fast-forward child commit once the branch/PR head has been published; merges with main assert main's changes outside resolver-owned paths survived. Server-side branch protection (main: no force push/delete, PR required; self-hosted `receive.denyNonFastForwards`/`receive.denyDeletes`) is the required defense in depth.
 12. **Retry with increasing delays, and the `failed-work` queue.** Profile `retry` ladders define each step's infrastructure attempts and delays. The controller tracks retry/deferral counters in labels (`sofa:retry:<step>:N`, `sofa:deferred:<step>:N`, `sofa:planning-rerun:<step>:N`), defers retryable provider/timeout/output failures without charging the item, bounds deferrals/reruns (`MAX_DEFERRALS = 5`, `MAX_ATTEMPTS = 3`), holds repeated failures under `sofa:needs-inspection`, and routes exhausted work or denied/expired gates to `sofa:q-failed-work`; `remediation.triage_parked` performs a bounded periodic triage sweep of parked work.
 13. **Untrusted-label inheritance** along links. The profile declares `sandbox.untrusted_label_inherited: true`; skill contracts carry the `sofa:untrusted` marker forward. The code's enforced trusted-intake check reads `metadata.sofa.untrusted` (Gap G17), so no metadata-free label alone currently propagates the boundary.
 14. **Step data contracts.** Every step declares in the profile what it needs (`requires:` — item fields, evidence artifacts such as `reproduction` or `item.done_criteria`, vocabulary blocks, project facts such as `project_memory`). `runner.bundle_for_step` and `planning.step_context` resolve those names against the work item, the ledger/store and operator bindings and inject them into the step; a name the profile cannot resolve fails activation. Skills never open configuration files, so a value that is missing is an error, never a guess; the Project vocabulary block is injected into the relevant planning/classifier steps.
@@ -890,7 +905,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; correction/rework exhaustion and referee operator-input calls open human gates with work preserved |
+| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; all automation escalation paths go through the referee first, whose no-progression cap is a repeated question (not a lifetime round limit), and a referee park or repeated question opens a human gate with work preserved |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements; profiles declare `merge_queue: absent` |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success; Sofa uses local ruff, mypy and unfiltered unit suite |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |

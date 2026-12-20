@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-87d17101756640027e244e9abfaccc82",
-  "rev": 110,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f7b84790233c5def8716663c",
-    "expires": 1797734404.1270037
-  },
+  "rev": 145,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-87d17101756640027e244e9abfaccc82",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-check-build"
+    "sofa:deferred:implement.protect-tests:1"
   ],
-  "updated": "2026-12-20T01:40:04Z",
+  "updated": "2026-12-20T03:55:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -107,7 +101,7 @@
         "tests/sofa/test_delivery_correct_clears_fields.py",
         "tests/sofa/test_rework_runtime_existing_guards.py"
       ],
-      "next_step": "check-build",
+      "next_step": "referee",
       "released_by": "e2634eeb3ce74d768054cc0d0bad597f",
       "approval_required": false,
       "impl": {
@@ -2017,42 +2011,42 @@
         "guards": [
           {
             "criterion": "c1-runtime-rework-executes",
-            "path": "tests/sofa/test_delivery_rework_runtime.py",
             "case": "tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module",
-            "wrong_change": "Implementation reverted to base 05454bb: src/sofa/storage.py _shape stops aliasing tracker type to issue_type (real claim blocked, bare KeyError in decisions.validate_task) and src/sofa/delivery.py correct stops clearing delivery keys (stale merge_check parks the next merge); inner CompiledDelivery case errors, driver case fails. Also catches a driver that stops writing fixture.json or drops a bundle key.",
-            "evidence": "Runner differential proof at head 2f9211: case fails reverted, passes at head; testsRun==1, zero inner errors/failures asserted."
+            "evidence": "Existing registered case, no duplicate added. Runner differential proof recorded at this head: passes at 5797f87b (suite 1716/1716), fails with the implementation reverted to 05454bb97a97 on the case's own assertEqual(outcome.errors, [], inner).",
+            "path": "tests/sofa/test_delivery_rework_runtime.py",
+            "wrong_change": "Driver stops executing the compiled rework case: fixture.json not written where delivery_conformance.py reads Path('fixture.json'); build_bundles drops a step bundle or the item entry; /var/tmp shim removed so the hardcoded dir= raises before any pin; inner pins (testsRun==1, empty errors, empty failures) weakened. The q-rework cycle (delivery_conformance.py:154,176, stale-head merge refusal :189) then never runs under the configured unit command."
           },
           {
             "criterion": "c3-discoverable-name",
-            "path": "tests/sofa/test_delivery_correct_clears_fields.py",
             "case": "tests.sofa.test_delivery_correct_clears_fields.ShapePresentsIssueType.test_tracker_type_is_presented_as_issue_type",
-            "wrong_change": "src/sofa/storage.py _shape stops presenting tracker type as issue_type (fix reverted or alias renamed): real Store task reaches validate_task without issue_type, claim blocked with bare KeyError; case fails, and it is collected only while its module keeps the test_*.py name at config/process/process.sofa.yaml:341.",
-            "evidence": "Runner differential proof at head 2f9211: fails reverted, passes at head; tests.sofa.test_suite_integrity DiscoveryGuardTests stays green."
+            "evidence": "Runner differential proof already executed and recorded at this head: fails reverted to 05454bb97a97, passes at head 5797f87b. Carried unchanged.",
+            "path": "tests/sofa/test_delivery_correct_clears_fields.py",
+            "wrong_change": "src/sofa/storage.py _shape stops presenting the tracker's type as issue_type (fix reverted or alias renamed): a real Store task reaches decisions.validate_task without issue_type and the claim is refused as blocked with a bare KeyError; the case fails on its own assertion. Module stays collected only under the test_*.py discovery pattern (cross-pinned by tests.sofa.test_suite_integrity.DiscoveryGuardTests)."
           },
           {
             "criterion": "c4-full-suite-regression",
-            "path": "tests/sofa/test_delivery_correct_clears_fields.py",
             "case": "tests.sofa.test_delivery_correct_clears_fields.CorrectionClearsDeliveryKeys.test_a_corrective_round_sends_explicit_none_for_cleared_keys",
-            "wrong_change": "src/sofa/delivery.py correct stops sending the cleared delivery keys as explicit None in the persisted RFC 7386 patch (reverts to popping them): stale merge_check from an earlier head survives the merge and parks the next merge; registered member goes red inside the full unfiltered discovery run.",
-            "evidence": "Runner differential proof at head 2f9211: fails reverted, passes at head; persist stub records the patch once, asserts each cleared key present and None; head suite green (1716 passed)."
+            "evidence": "Runner differential proof already executed and recorded at this head: fails reverted (persist stub records a patch without the None keys), passes at head; head full suite green 1716/1716 via PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Carried unchanged.",
+            "path": "tests/sofa/test_delivery_correct_clears_fields.py",
+            "wrong_change": "src/sofa/delivery.py Delivery.correct stops sending the cleared delivery keys (verification, prediction, review, precheck, merge_check, approval_gate) as explicit None in the persisted RFC 7386 patch and reverts to popping them: a stale merge_check from an earlier head survives the merge and parks the next merge; the persisted-patch assertions go red inside the full unfiltered discovery run."
           },
           {
             "criterion": "c5-existing-guards-regression",
-            "path": "tests/sofa/test_rework_runtime_existing_guards.py",
             "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_existing_pins_stay_green_over_the_fix_alias",
-            "wrong_change": "src/sofa/storage.py _shape stops aliasing tracker type to issue_type: record shape the existing review-resume guards and tests.sofa.test_delivery read through reverts; case re-runs both modules green, then its own alias assertion fails.",
-            "evidence": "Runner differential proof at head 2f9211: fails reverted on the case's own assertion, passes at head."
+            "evidence": "Runner differential proof already executed and recorded at this head: fails reverted on the case's own assertion, passes at head; both re-run modules unchanged and green at head. Carried unchanged.",
+            "path": "tests/sofa/test_rework_runtime_existing_guards.py",
+            "wrong_change": "src/sofa/storage.py _shape stops aliasing tracker type to issue_type: the record shape the existing pins in tests.sofa.test_review_resume_guards and tests.sofa.test_delivery read through reverts; the case re-runs both modules and then fails on its own alias assertion against the reverted shape."
           },
           {
             "criterion": "c6-build-clean",
-            "path": "tests/sofa/test_rework_runtime_existing_guards.py",
             "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_the_candidate_module_imports_clean_under_the_pinned_rules",
-            "wrong_change": "Candidate modules regress the pinned lint surface (new ruff diagnostic from a new module), or the production shape the modules read is gone (fix reverted, _shape loses the type->issue_type alias); case fails on its own assertions, not a neighbour's.",
-            "evidence": "Prior round proof was weak: on revert the old case passed and only neighbours went red. This round adds the revert-sensitive alias assertion inside the case (edit below), so the reverted tree fails this case on its own assertion; head run: ruff probe exit 0, head suite green. Pinned mypy leg stays verified by the runner's check-build command."
+            "evidence": "Runner differential proof already executed and recorded at this head: fails reverted on its own alias assertion, passes at head; in-case ruff probe exit 0 at head. Carried unchanged.",
+            "path": "tests/sofa/test_rework_runtime_existing_guards.py",
+            "wrong_change": "A candidate module regresses the pinned lint surface (new ruff diagnostic from a new module) or src/sofa/storage.py _shape loses the type->issue_type alias these modules read: the case fails on its own assertions. The mypy leg stays the runner's types command over src/sofa src/ottoman src/diwan."
           }
         ],
         "corrections": 0,
-        "referee_rounds": 2,
+        "referee_rounds": 3,
         "referee_history": [
           {
             "round": 1,
@@ -2100,7 +2094,7 @@
         ],
         "implement_head": "7e70065b43aff8ae9ae466cd5d5de2cbe2333220",
         "criterion_records": {
-          "head": "2f92117018745449ed73519509594e7dbb52f477",
+          "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
           "records": {
             "c1-runtime-rework-executes": {
               "id": "c1-runtime-rework-executes",
@@ -2130,7 +2124,7 @@
               "id": "c4-full-suite-regression",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpb7gl80tn/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpjn5r3ws4/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpjn5r3ws4/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmpk0_ttsib/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpk0_ttsib/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................implement.carry_discarded reason=no_entry key=k-new\n....................................................................................................................................................{\"time\":\"2026-12-20T01:28:46.839839+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T01:28:46.840095+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T01:28:46.840276+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.............................................................................../usr/lib/python3.13/argparse.py:1369: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c453fac8b0>\n  def __init__(self,\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................................../usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c45399fb50>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................../usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa2f0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa3e0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa5c0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa7a0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa890>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa6b0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faa980>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faaa70>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faaa70>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faae30>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab6a0>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab5b0>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab790>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab880>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab970>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fabb50>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faba60>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fabc40>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fabd30>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fabe20>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faba60>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fabb50>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab970>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab790>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab5b0>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:38: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452fab880>\n  def __init__(self, token_number, required, index, line, column, mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79c452faab60>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=cde565d57f630b1147277787654b27bd42b699c8b1106c541005c5cee2b9ed9f\n..........................................................................................................................{\"time\":\"2026-12-20T01:29:19.753244+00:00\",\"event\":\"controller.started\",\"pid\":4403,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T01:29:19.753597+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-2_krpmyf/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:29:19.753895+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-2_krpmyf/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:29:19.754206+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-2_krpmyf/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:29:19.754526+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-pl9qduhq/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T01:29:19.754640+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T01:29:19.904689+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-2_krpmyf/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:29:19.904745+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T01:29:20.105574+00:00\",\"event\":\"controller.stopped\",\"pid\":4403,\"error\":null}\n.............................................................................................{\"time\":\"2026-12-20T01:29:21.703488+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp_j79w9me/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T01:29:21.703785+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp10y_0p04/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T01:29:21.703922+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp10y_0p04/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n............................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=50e5c1571276a6271ec43ee30f4e49b41daef098fd244308448c842237058fd1\n..adversarial-review.carry_discarded reason=no_entry key=4188c1cb2b49fe82e2bf01da3de979e3087b0e2db0c1908e5e3bb26b7bd91fde\n.................................................................................................adversarial-review.carry_discarded reason=no_entry key=30c5a37ecb20fe33f1e0f3e31711937a95a1557bc69e827b6666e50f31974056\n........................................adversarial-review.carry_discarded reason=no_entry key=4188c1cb2b49fe82e2bf01da3de979e3087b0e2db0c1908e5e3bb26b7bd91fde\n.adversarial-review.carry_discarded reason=no_entry key=0c4ef8f3df2353dbfc61638c6cfa42e56c2f362e4b43f967ed6315c3c5c36969\n.adversarial-review.carry_discarded reason=no_entry key=0c4ef8f3df2353dbfc61638c6cfa42e56c2f362e4b43f967ed6315c3c5c36969\n.....adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=30c5a37ecb20fe33f1e0f3e31711937a95a1557bc69e827b6666e50f31974056\n.adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=224355033fc2a38e9c6817c3d3c61878de56216d3f8aef21240a7a3c09638178\n.adversarial-review.carry_discarded reason=no_entry key=224355033fc2a38e9c6817c3d3c61878de56216d3f8aef21240a7a3c09638178\n............adversarial-review.carry_discarded reason=no_entry key=64adaed38038bb839c867aef9b9a401ed21ea50eaf3cbc9b67bd509a837aa366\n..adversarial-review.carry_discarded reason=no_entry key=9e7a8682189b97c5e6d36edad3df382a6575c9aabd1f328d9ad2c03d97382572\n",
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpoveulegq/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpe_7m_0q3/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpe_7m_0q3/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmp7vmby0a1/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp7vmby0a1/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................implement.carry_discarded reason=no_entry key=k-new\n....................................................................................................................................................{\"time\":\"2026-12-20T02:41:21.679453+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T02:41:21.679934+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T02:41:21.682816+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.............................................................................../usr/lib/python3.13/argparse.py:1369: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7cfc908b0>\n  def __init__(self,\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................................../usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7cf69a7a0>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................../usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e2f0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e3e0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e5c0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e7a0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e890>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e6b0>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3e980>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3ea70>\n  _iterencode = c_make_encoder(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3ea70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3ee30>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f6a0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f5b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f790>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f880>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f970>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fb50>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fa60>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fc40>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fd30>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fe20>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fc40>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fa60>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3fb50>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f880>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f790>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3f970>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7cd7ceb3eb60>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=cde565d57f630b1147277787654b27bd42b699c8b1106c541005c5cee2b9ed9f\n..........................................................................................................................{\"time\":\"2026-12-20T02:41:55.962519+00:00\",\"event\":\"controller.started\",\"pid\":4403,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T02:41:55.962921+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-iexinmid/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:41:55.963334+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-iexinmid/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:41:55.963687+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-iexinmid/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:41:55.964085+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-dqxpihiz/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T02:41:55.964323+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T02:41:56.114961+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-iexinmid/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:41:56.115024+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T02:41:56.315728+00:00\",\"event\":\"controller.stopped\",\"pid\":4403,\"error\":null}\n.............................................................................................{\"time\":\"2026-12-20T02:41:58.227223+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmprjttf81e/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T02:41:58.227523+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpqsf2yxj3/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T02:41:58.227653+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpqsf2yxj3/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n............................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=50e5c1571276a6271ec43ee30f4e49b41daef098fd244308448c842237058fd1\n..adversarial-review.carry_discarded reason=no_entry key=4188c1cb2b49fe82e2bf01da3de979e3087b0e2db0c1908e5e3bb26b7bd91fde\n.................................................................................................adversarial-review.carry_discarded reason=no_entry key=30c5a37ecb20fe33f1e0f3e31711937a95a1557bc69e827b6666e50f31974056\n........................................adversarial-review.carry_discarded reason=no_entry key=4188c1cb2b49fe82e2bf01da3de979e3087b0e2db0c1908e5e3bb26b7bd91fde\n.adversarial-review.carry_discarded reason=no_entry key=0c4ef8f3df2353dbfc61638c6cfa42e56c2f362e4b43f967ed6315c3c5c36969\n.adversarial-review.carry_discarded reason=no_entry key=0c4ef8f3df2353dbfc61638c6cfa42e56c2f362e4b43f967ed6315c3c5c36969\n.....adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=30c5a37ecb20fe33f1e0f3e31711937a95a1557bc69e827b6666e50f31974056\n.adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=8fb816ed5ca5e9305f2137d3c87427c7a1ee1222adbbacb719b4d0fbf95a6a30\n.adversarial-review.carry_discarded reason=no_entry key=224355033fc2a38e9c6817c3d3c61878de56216d3f8aef21240a7a3c09638178\n.adversarial-review.carry_discarded reason=no_entry key=224355033fc2a38e9c6817c3d3c61878de56216d3f8aef21240a7a3c09638178\n............adversarial-review.carry_discarded reason=no_entry key=64adaed38038bb839c867aef9b9a401ed21ea50eaf3cbc9b67bd509a837aa366\n..adversarial-review.carry_discarded reason=no_entry key=9e7a8682189b97c5e6d36edad3df382a6575c9aabd1f328d9ad2c03d97382572\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -2139,7 +2133,7 @@
               "id": "c5-existing-guards-regression",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards tests.sofa.test_delivery -v",
               "exit": 0,
-              "output": "test_the_existing_delivery_unit_module_still_passes (tests.sofa.test_review_resume_guards.ExistingDeliverySuiteStands.test_the_existing_delivery_unit_module_still_passes) ... ok\ntest_the_review_resume_fixture_signals_only_the_forked_child (tests.sofa.test_review_resume_guards.ReviewFixtureSignalGuard.test_the_review_resume_fixture_signals_only_the_forked_child) ... ok\ntest_a_settled_delivery_run_is_reused_without_reinvoking_transport (tests.sofa.test_review_resume_guards.SettledPerspectiveReuse.test_a_settled_delivery_run_is_reused_without_reinvoking_transport) ... ok\ntest_failed_criterion_or_prediction_cannot_stand_in_for_review (tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review) ... ok\ntest_missing_verification_fields_are_a_clean_refusal (tests.sofa.test_delivery.CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal) ... ok\ntest_reject_incomplete_mismatched_or_filtered_merge (tests.sofa.test_delivery.CandidateEvidence.test_reject_incomplete_mismatched_or_filtered_merge) ... ok\ntest_skip_requires_exact_source_case_reason_and_inventory (tests.sofa.test_delivery.CandidateEvidence.test_skip_requires_exact_source_case_reason_and_inventory) ... ok\ntest_restated_cause_keeps_signature_across_rounds (tests.sofa.test_delivery.CauseRestatement.test_restated_cause_keeps_signature_across_rounds) ... ok\ntest_accepted_correction_records_durable_history_and_receipt (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_records_durable_history_and_receipt)\nThe accepted branch keeps the round and its retained evidence on disk (delivery.py:359-367). ... ok\ntest_accepted_correction_updates_task_state (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_updates_task_state) ... ok\ntest_continue (tests.sofa.test_delivery.CorrectionBranches.test_continue) ... ok\ntest_correction_rejects_non_integer_cap (tests.sofa.test_delivery.CorrectionBranches.test_correction_rejects_non_integer_cap)\ndiwan's Ledger.correction refuses a cap that is not a non-negative int (diwan/__init__.py:444-451). ... ok\ntest_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\ntest_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) ... ok\ntest_known_severities_merge_to_the_higher_level (tests.sofa.test_delivery.ReviewResultSeverityMerge.test_known_severities_merge_to_the_higher_level) ... ok\ntest_known_severity_survives_an_unknown_co_report (tests.sofa.test_delivery.ReviewResultSeverityMerge.test_known_severity_survives_an_unknown_co_report) ... ok\ntest_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause) ... ok\ntest_cause_less_prior_finding_converges_when_restated_without_cause (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_cause_less_prior_finding_converges_when_restated_without_cause) ... ok\ntest_contracts_and_docs_agree_on_cause_key (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_contracts_and_docs_agree_on_cause_key) ... ok\ntest_divergent_cause_is_not_collapsed (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_divergent_cause_is_not_collapsed) ... ok\ntest_restated_cause_keeps_signature_across_rounds (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_restated_cause_keeps_signature_across_rounds) ... ok\ntest_reworded_scenario_with_echoed_cause_keeps_signature (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_reworded_scenario_with_echoed_cause_keeps_signature) ... ok\ntest_empty_round_never_escalates (tests.sofa.test_delivery.WorseFindingsGate.test_empty_round_never_escalates) ... ok\ntest_known_levels_keep_their_order (tests.sofa.test_delivery.WorseFindingsGate.test_known_levels_keep_their_order) ... ok\ntest_strictly_worse_known_finding_still_escalates (tests.sofa.test_delivery.WorseFindingsGate.test_strictly_worse_known_finding_still_escalates) ... ok\ntest_unknown_never_outranks_a_known_previous_finding (tests.sofa.test_delivery.WorseFindingsGate.test_unknown_never_outranks_a_known_previous_finding) ... ok\n\n----------------------------------------------------------------------\nRan 28 tests in 0.026s\n\nOK\n",
+              "output": "test_the_existing_delivery_unit_module_still_passes (tests.sofa.test_review_resume_guards.ExistingDeliverySuiteStands.test_the_existing_delivery_unit_module_still_passes) ... ok\ntest_the_review_resume_fixture_signals_only_the_forked_child (tests.sofa.test_review_resume_guards.ReviewFixtureSignalGuard.test_the_review_resume_fixture_signals_only_the_forked_child) ... ok\ntest_a_settled_delivery_run_is_reused_without_reinvoking_transport (tests.sofa.test_review_resume_guards.SettledPerspectiveReuse.test_a_settled_delivery_run_is_reused_without_reinvoking_transport) ... ok\ntest_failed_criterion_or_prediction_cannot_stand_in_for_review (tests.sofa.test_delivery.CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review) ... ok\ntest_missing_verification_fields_are_a_clean_refusal (tests.sofa.test_delivery.CandidateEvidence.test_missing_verification_fields_are_a_clean_refusal) ... ok\ntest_reject_incomplete_mismatched_or_filtered_merge (tests.sofa.test_delivery.CandidateEvidence.test_reject_incomplete_mismatched_or_filtered_merge) ... ok\ntest_skip_requires_exact_source_case_reason_and_inventory (tests.sofa.test_delivery.CandidateEvidence.test_skip_requires_exact_source_case_reason_and_inventory) ... ok\ntest_restated_cause_keeps_signature_across_rounds (tests.sofa.test_delivery.CauseRestatement.test_restated_cause_keeps_signature_across_rounds) ... ok\ntest_accepted_correction_records_durable_history_and_receipt (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_records_durable_history_and_receipt)\nThe accepted branch keeps the round and its retained evidence on disk (delivery.py:359-367). ... ok\ntest_accepted_correction_updates_task_state (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_updates_task_state) ... ok\ntest_continue (tests.sofa.test_delivery.CorrectionBranches.test_continue) ... ok\ntest_correction_rejects_non_integer_cap (tests.sofa.test_delivery.CorrectionBranches.test_correction_rejects_non_integer_cap)\ndiwan's Ledger.correction refuses a cap that is not a non-negative int (diwan/__init__.py:444-451). ... ok\ntest_correction_cap_parks_at_risk_rounds_and_counter_never_resets (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets) ... ok\ntest_ledger_that_allows_a_past_cap_round_does_not_get_the_park (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_ledger_that_allows_a_past_cap_round_does_not_get_the_park) ... ok\ntest_typeerror_ledger_decides_locally_and_records_the_bypass (tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_typeerror_ledger_decides_locally_and_records_the_bypass) ... ok\ntest_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) ... ok\ntest_known_severities_merge_to_the_higher_level (tests.sofa.test_delivery.ReviewResultSeverityMerge.test_known_severities_merge_to_the_higher_level) ... ok\ntest_known_severity_survives_an_unknown_co_report (tests.sofa.test_delivery.ReviewResultSeverityMerge.test_known_severity_survives_an_unknown_co_report) ... ok\ntest_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_an_open_report_survives_an_earlier_addressed_report_for_the_same_cause) ... ok\ntest_cause_less_prior_finding_converges_when_restated_without_cause (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_cause_less_prior_finding_converges_when_restated_without_cause) ... ok\ntest_contracts_and_docs_agree_on_cause_key (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_contracts_and_docs_agree_on_cause_key) ... ok\ntest_divergent_cause_is_not_collapsed (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_divergent_cause_is_not_collapsed) ... ok\ntest_restated_cause_keeps_signature_across_rounds (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_restated_cause_keeps_signature_across_rounds) ... ok\ntest_reworded_scenario_with_echoed_cause_keeps_signature (tests.sofa.test_delivery.ReviewRoundSignatureContract.test_reworded_scenario_with_echoed_cause_keeps_signature) ... ok\ntest_empty_round_never_escalates (tests.sofa.test_delivery.WorseFindingsGate.test_empty_round_never_escalates) ... ok\ntest_known_levels_keep_their_order (tests.sofa.test_delivery.WorseFindingsGate.test_known_levels_keep_their_order) ... ok\ntest_strictly_worse_known_finding_still_escalates (tests.sofa.test_delivery.WorseFindingsGate.test_strictly_worse_known_finding_still_escalates) ... ok\ntest_unknown_never_outranks_a_known_previous_finding (tests.sofa.test_delivery.WorseFindingsGate.test_unknown_never_outranks_a_known_previous_finding) ... ok\n\n----------------------------------------------------------------------\nRan 28 tests in 0.021s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -2155,14 +2149,14 @@
           }
         },
         "guard_proof_carry": {
-          "head": "2f92117018745449ed73519509594e7dbb52f477",
+          "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
           "digest": "fa641bc0e301d4bf211faaca970b539e81b30670e1a07b8a94cbdeac88815c6a",
           "proofs": [
             {
               "criterion": "c1-runtime-rework-executes",
               "case": "tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module",
               "path": null,
-              "head": "2f92117018745449ed73519509594e7dbb52f477",
+              "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2171,7 +2165,7 @@
               "criterion": "c3-discoverable-name",
               "case": "tests.sofa.test_delivery_correct_clears_fields.ShapePresentsIssueType.test_tracker_type_is_presented_as_issue_type",
               "path": null,
-              "head": "2f92117018745449ed73519509594e7dbb52f477",
+              "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2180,7 +2174,7 @@
               "criterion": "c4-full-suite-regression",
               "case": "tests.sofa.test_delivery_correct_clears_fields.CorrectionClearsDeliveryKeys.test_a_corrective_round_sends_explicit_none_for_cleared_keys",
               "path": null,
-              "head": "2f92117018745449ed73519509594e7dbb52f477",
+              "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2189,7 +2183,16 @@
               "criterion": "c5-existing-guards-regression",
               "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_existing_pins_stay_green_over_the_fix_alias",
               "path": null,
-              "head": "2f92117018745449ed73519509594e7dbb52f477",
+              "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
+            },
+            {
+              "criterion": "c6-build-clean",
+              "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_the_candidate_module_imports_clean_under_the_pinned_rules",
+              "path": null,
+              "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2201,7 +2204,7 @@
             "criterion": "c1-runtime-rework-executes",
             "case": "tests.sofa.test_delivery_rework_runtime.CompiledDeliveryReworkRuntime.test_real_claim_rework_case_runs_through_the_discovered_module",
             "path": null,
-            "head": "2f92117018745449ed73519509594e7dbb52f477",
+            "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
             "proof": "pass",
             "method": "differential",
             "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2210,7 +2213,7 @@
             "criterion": "c3-discoverable-name",
             "case": "tests.sofa.test_delivery_correct_clears_fields.ShapePresentsIssueType.test_tracker_type_is_presented_as_issue_type",
             "path": null,
-            "head": "2f92117018745449ed73519509594e7dbb52f477",
+            "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
             "proof": "pass",
             "method": "differential",
             "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2219,7 +2222,7 @@
             "criterion": "c4-full-suite-regression",
             "case": "tests.sofa.test_delivery_correct_clears_fields.CorrectionClearsDeliveryKeys.test_a_corrective_round_sends_explicit_none_for_cleared_keys",
             "path": null,
-            "head": "2f92117018745449ed73519509594e7dbb52f477",
+            "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
             "proof": "pass",
             "method": "differential",
             "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2228,7 +2231,7 @@
             "criterion": "c5-existing-guards-regression",
             "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_existing_pins_stay_green_over_the_fix_alias",
             "path": null,
-            "head": "2f92117018745449ed73519509594e7dbb52f477",
+            "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
             "proof": "pass",
             "method": "differential",
             "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
@@ -2237,10 +2240,10 @@
             "criterion": "c6-build-clean",
             "case": "tests.sofa.test_rework_runtime_existing_guards.ExistingGuardsWithTheFixes.test_the_candidate_module_imports_clean_under_the_pinned_rules",
             "path": null,
-            "head": "2f92117018745449ed73519509594e7dbb52f477",
-            "proof": "weak",
+            "head": "5797f87bd1e54a14bcd6cf70dee5675f2607bb2b",
+            "proof": "pass",
             "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "detail": "the guard case failed with the implementation reverted to 05454bb97a97"
           }
         ],
         "guard_rejections": [],
@@ -2252,7 +2255,12 @@
           "21799017438316f3c3f20b6f7bf365d766bdb22337410216f0c3287d1aa49b5e",
           "a37f468f9942f111a7336882be8f9d5089a3da6b023550a8f83d36089eb59fb9",
           "5386f27fb07dec3d6b91b9915b24c9ff201e0688d794c7c3da88a2cda0e2b789",
-          "05af79c3ad9cd3ca90277ccf45914f81456391e993a9a0b63d9fcc6281a89235"
+          "05af79c3ad9cd3ca90277ccf45914f81456391e993a9a0b63d9fcc6281a89235",
+          "4e41871895902dfa41bc3532eff6c40e5c01234137dad251c37cc330a3b6c6d2",
+          "f1c539238e53f89c17c97df2515a9b55e8fb21f410d25f5845dc0cd18b7591b1",
+          "b0d652df3cbdd06225ebd30d21296306c7d0c273a7335b7008fa724307487e29",
+          "fbfb234467159743ee98d6894d6b60a87692648345548895969a673e0d6cf4e8",
+          "76fb2dcf8a424da42f7958e9e55c45140196f35278d03a053fdc61256b2f0eb7"
         ],
         "acknowledgement": {
           "noop": [
@@ -2263,28 +2271,28 @@
             },
             {
               "id": "c2-gap-test-rework-mutation-fails",
-              "path": "tests/sofa/delivery_conformance.py",
-              "excerpt": "self.assertIn(\"sofa:q-rework\", store.issue(iid)[\"labels\"])"
+              "path": "src/sofa/delivery.py",
+              "excerpt": "persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=[\"sofa:q-rework\"], priority=0)"
             },
             {
               "id": "c3-discoverable-name",
-              "path": "tests/sofa/test_suite_integrity.py",
-              "excerpt": "PATTERN = \"test_*.py\""
+              "path": "tests/sofa/test_delivery_rework_runtime.py",
+              "excerpt": "class CompiledDeliveryReworkRuntime(unittest.TestCase):"
             },
             {
               "id": "c4-full-suite-regression",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\""
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             },
             {
               "id": "c5-existing-guards-regression",
               "path": "tests/sofa/test_review_resume_guards.py",
-              "excerpt": "self.assertGreaterEqual(result.testsRun, 7)"
+              "excerpt": "unittest.TestLoader().loadTestsFromName('tests.sofa.test_delivery').run(result)"
             },
             {
               "id": "c6-build-clean",
               "path": "tests/sofa/test_rework_runtime_existing_guards.py",
-              "excerpt": "[sys.executable, \"-m\", \"ruff\", \"check\","
+              "excerpt": "self.assertEqual(probe.returncode, 0, probe.stdout + probe.stderr)"
             }
           ]
         },
@@ -2296,35 +2304,72 @@
           },
           {
             "id": "c2-gap-test-rework-mutation-fails",
-            "path": "tests/sofa/delivery_conformance.py",
-            "excerpt": "self.assertIn(\"sofa:q-rework\", store.issue(iid)[\"labels\"])"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=[\"sofa:q-rework\"], priority=0)"
           },
           {
             "id": "c3-discoverable-name",
-            "path": "tests/sofa/test_suite_integrity.py",
-            "excerpt": "PATTERN = \"test_*.py\""
+            "path": "tests/sofa/test_delivery_rework_runtime.py",
+            "excerpt": "class CompiledDeliveryReworkRuntime(unittest.TestCase):"
           },
           {
             "id": "c4-full-suite-regression",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\""
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           },
           {
             "id": "c5-existing-guards-regression",
             "path": "tests/sofa/test_review_resume_guards.py",
-            "excerpt": "self.assertGreaterEqual(result.testsRun, 7)"
+            "excerpt": "unittest.TestLoader().loadTestsFromName('tests.sofa.test_delivery').run(result)"
           },
           {
             "id": "c6-build-clean",
             "path": "tests/sofa/test_rework_runtime_existing_guards.py",
-            "excerpt": "[sys.executable, \"-m\", \"ruff\", \"check\","
+            "excerpt": "self.assertEqual(probe.returncode, 0, probe.stdout + probe.stderr)"
           }
-        ]
-      }
+        ],
+        "referee_questions": [
+          "guard_repair_stalled | protect-tests | guard/test repair made no progress for sofa-87d17101756640027e244e9abfaccc82; a human must decide. resume cursor: protect-tests. last failure: criterion c2-gap-test-rework-mutation-fails has no executed guard proof"
+        ],
+        "referee_request": {
+          "kind": "guard_repair_stalled",
+          "reason": "Guard/test repair made no progress for sofa-87d17101756640027e244e9abfaccc82; a human must decide. Resume cursor: protect-tests. Last failure: criterion c2-gap-test-rework-mutation-fails has no executed guard proof",
+          "resume": "protect-tests",
+          "round": 3
+        }
+      },
+      "decision": {
+        "id": "sofa-u4wzbfsi6zdc54im",
+        "run": "sofa-87d17101756640027e244e9abfaccc82",
+        "owner": "vscode",
+        "question": "Guard/test repair made no progress for sofa-87d17101756640027e244e9abfaccc82; a human must decide. Resume cursor: protect-tests. Last failure: criterion c2-gap-test-rework-mutation-fails has no executed guard proof",
+        "deadline": "2026-12-27T02:42:25+00:00",
+        "state": "superseded",
+        "queue": "ready-for-implementation",
+        "resume": "protect-tests",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:53.559263+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-u4wzbfsi6zdc54im",
+          "run": "sofa-87d17101756640027e244e9abfaccc82",
+          "owner": "vscode",
+          "question": "Guard/test repair made no progress for sofa-87d17101756640027e244e9abfaccc82; a human must decide. Resume cursor: protect-tests. Last failure: criterion c2-gap-test-rework-mutation-fails has no executed guard proof",
+          "deadline": "2026-12-27T02:42:25+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "protect-tests",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:53.559263+00:00",
+          "answer": "forwarded to referee"
+        }
+      ]
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_rework_runtime -v; exit 0 and testsRun>=1 -> Runner-executed module imports tests/sofa/delivery_conformance.py, builds delivery bundles in-process and runs CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge: q-rework label (delivery_conformance.py:154,176), round 2 then 3 (:161,176), stale-head merge refusal (:189)\nApply controlled mutation dropping the sofa:q-rework label on reject, run c1 command, expect nonzero; revert -> Mutation makes tests.sofa.test_delivery_rework_runtime fail; unmutated revision passes\nTest file name matches test_*.py; python -m unittest discover -s tests -t . -p 'test_*.py' collects it -> New module is inside configured discovery; no HELPERS entry needed; tests/sofa/test_suite_integrity.py DiscoveryGuardTests stays green\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full unfiltered unit suite passes on candidate revision, no new failure\nPYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards tests.sofa.test_delivery -v -> Existing static pins and delivery unit module still pass unchanged\npython -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan exit 0 -> No new ruff or mypy diagnostic from the new module",
-  "master_sha256": "8a6fd9a40c15dbf40fa650938ac910957ebd4009099f5e9ee1665c1d6e75e220",
+  "master_sha256": "cd24b62e6a33a7a27dfa0e1f240a9fc74a11a4f8f2fbb372102a97f5c760ff72",
   "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged",
   "description": "Add tests/sofa/test_delivery_rework_runtime.py. Name matches test_*.py at config/process/process.sofa.yaml:341.\nImport CompiledDelivery from tests.sofa.delivery_conformance (class at tests/sofa/delivery_conformance.py:77). Import raises path setup: tests/sofa/__init__.py:11 adds tests/sofa to sys.path.\nBuild six bundles via sofa.runner.freeze (src/sofa/runner.py:110): related-tasks, protect-tests, implement, verify-done, verify-quality with process=implement; adversarial-review with process=validate-and-merge.\nWrite fixture.json into tempdir; chdir there; run CompiledDelivery('test_real_claim_checks_review_rework_and_idempotent_merge') via unittest loader.\nDo not copy fixture setup: delivery_conformance.py:79 reads Path('fixture.json').\n/var/tmp absent in this sandbox (ls fails). delivery_conformance.py:80 hardcodes dir='/var/tmp'. Driver must shim tempfile.TemporaryDirectory to drop dir= when /var/tmp missing; patch scoped to the case, reverted after.\nProduction untouched: src/sofa/delivery.py, tests/sofa/delivery_conformance.py, tests/sofa/m14_sandbox.py byte-identical. No HELPERS edit needed (tests/sofa/test_suite_integrity.py:104).\nMust hold after: full suite green, no new ruff/mypy.\nMutation proof for c2: drop sofa:q-rework label on reject, driver fails; revert before commit.\n\nOperator scope amendment (2026-12-17): the discoverable driver is correct; production fixes are authorized for this task. Permitted production files: src/sofa/storage.py, src/sofa/decisions.py, src/sofa/delivery.py. Keep tests/sofa/delivery_conformance.py and tests/sofa/m14_sandbox.py byte-identical. Fix (1) Store._shape exposes workflow issue_type from ottoman type so validate_task no longer returns a blocked claim (KeyError issue_type/item); Fix (2) Delivery.correct clears removed delivery keys (verification, prediction, review, precheck, merge_check, approval_gate) with explicit None in the persisted RFC 7386 metadata patch so stale merge_check does not park the next merge. Add focused regression tests in a new test module; keep existing test modules and guard cases unchanged. Re-run c1/c2/c4/c5/c6."
 }

@@ -527,7 +527,10 @@ def build_parser():
                               help="rediscover the component map before scanning")
     quality_report = quality_actions.add_parser("report", description="print the latest quality report")
     _add_project_argument(quality_report)
-    quality_report.add_argument("--json", action="store_true", help="print the latest snapshot as JSON")
+    quality_report.add_argument("--format", choices=["markdown", "html", "json"], default="markdown",
+                                help="report format (default: markdown)")
+    quality_report.add_argument("--json", action="store_true",
+                                help="alias for --format=json (kept for compatibility)")
     quality_review = quality_actions.add_parser("review", description="run a quality code-review scan now")
     _add_project_argument(quality_review)
     quality_review.add_argument("--mode", choices=["project", "daily"], default="project",
@@ -624,11 +627,17 @@ def main():
                       else f"quality {args.mode} review: {len(summary.get('filed') or [])} filed, "
                            f"{len(summary.get('reused') or [])} reused, {summary.get('leads', 0)} leads")
                 return 0
+            report_format = "json" if args.json else args.format
             snapshot = quality_module.latest_snapshot(repo)
             if snapshot is None:
                 raise ValueError("no quality snapshot yet; run `sofa quality scan` first")
-            print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
-                  else quality_module.latest_report(repo))
+            if report_format == "json":
+                print(json.dumps(snapshot, indent=2, sort_keys=True))
+            elif report_format == "html":
+                from . import quality_html
+                print(quality_html.render_repo_html(repo))
+            else:
+                print(quality_module.latest_report(repo))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle

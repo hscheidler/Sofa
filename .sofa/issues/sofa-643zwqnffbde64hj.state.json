@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-643zwqnffbde64hj",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:23:38Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1a95f4c6091b81592282a5a0205ddd8f85c0c34a4baa0e6464a6c818863115af"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "runner",
+        "level": "class",
+        "location": "src/sofa/runner.py:_prior_model_session",
+        "finding_key": "runner-prior-session-raw-sql"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "runner",
+        "level": "class",
+        "location": "src/sofa/runner.py:_prior_model_session",
+        "finding_key": "runner-prior-session-raw-sql",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Runner holds persistence knowledge (table, columns, state vocabulary, ordering rule) that belongs to the ledger; any schema change breaks resume silently and is indistinguishable from 'no prior attempt'.",
+        "expected": "The ledger exposes a public query such as prior_runs(item, step, exclude=run, states=..., limit=8) returning typed records (or a documented error); runner logs/handles the failure instead of swallowing it, and reads no SQL or table names.",
+        "evidence": "`with ledger.transaction() as db: rows = db.execute(\"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8\", (pin.get(\"item\"), pin.get(\"step\"), run)).fetchall()` wrapped in `except Exception: return None`; the code then filters on row['error_class'] and decodes row['pin'] itself.",
+        "sensor": "Add a test in tests/sofa/test_runner.py that passes a ledger double exposing only ledger.get/transaction-free public methods to _prior_model_session; today it returns None silently, after the change it should use the new public query. Add a migration/schema-rename test in tests/diwan that proves the query stays valid across the ledger's supported schema.",
+        "suggested_change": "Add Ledger.prior_runs(...) (and a typed PriorRun record) inside diwan; in _prior_model_session call it and on error log a warning or return a reason instead of silently disabling resume.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:_prior_model_session",
+        "expected": "The ledger exposes a public query such as prior_runs(item, step, exclude=run, states=..., limit=8) returning typed records (or a documented error); runner logs/handles the failure instead of swallowing it, and reads no SQL or table names.",
+        "observed": "Runner holds persistence knowledge (table, columns, state vocabulary, ordering rule) that belongs to the ledger; any schema change breaks resume silently and is indistinguishable from 'no prior attempt'.",
+        "command": "Add a test in tests/sofa/test_runner.py that passes a ledger double exposing only ledger.get/transaction-free public methods to _prior_model_session; today it returns None silently, after the change it should use the new public query. Add a migration/schema-rename test in tests/diwan that proves the query stays valid across the ledger's supported schema.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_prior_model_session opens ledger.transaction() and executes SQL against the ledger's private schema: table `runs`, columns id/pin/error_class, item/step/state literals and rowid ordering. This makes session-resume durability depend on an unversioned internal layout held outside the ledger. The failure path is `except Exception: return None`, so a schema migration, renamed state, or temporary DB lock silently disables resume (the next attempt starts blind) with no log or observable signal."
+      }
+    }
+  },
+  "master_sha256": "c0310181fa49daaecd5b802160aa6cee1986d0f3adac9c66f07ac310bbdd5ae9",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_prior_model_session\nObserved: The runner owns ledger table, column, state-vocabulary and ordering knowledge, plus pin decoding and session-home path construction.\nExpected: The ledger exposes a narrow method such as prior_sessions(item, step, run) returning decoded session records with their ids and homes. The runner consumes only that API and has no SQL or runs-table knowledge.\nEvidence: `with ledger.transaction() as db: rows = db.execute(\"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8\", (pin.get(\"item\"), pin.get(\"step\"), run)).fetchall()`; then `json.loads(row[\"pin\"])`, `row[\"id\"]`, `row[\"error_class\"]`, and `Path(state) / (\"home-\" + str(row[\"id\"]) + \"-\" + str(index))`.\nSuggested change: Add ledger.prior_sessions(item, step, run) that performs the query and pin decode inside diwan, returning typed records; replace the SQL block in _prior_model_session with that call.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a runner test with a fake ledger exposing only prior_sessions; assert no sqlite/transaction call is needed. A grep check can assert 'FROM runs' does not occur outside src/diwan. Run python -m unittest tests.sofa.test_runner.\nAffected paths: src/sofa/runner.py, src/diwan/__init__.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_prior_model_session executes SQL against the ledger's private runs table, knowing its columns, state literals, rowid ordering and pin serialization. This leaks persistence implementation and makes a ledger schema change a runner change.\nFinding key: ledger-private-sql\n\nRe-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:publish/_prior_model_session/issue_detail_suppliers.steps/issue_detail_suppliers.step_log_tail\nObserved: Four owners of the ledger row's pin shape and failure rules; a malformed pin is silently skipped, becomes an empty dict, or marks the log unreadable depending on call site.\nExpected: One decoder/owner for a ledger run record. A malformed pin has one documented outcome (for example, ledger returns None or raises a named record error), and all consumers use that result.\nEvidence: publish: `pin = json.loads(row[\"pin\"])` with no exception handling. _prior_model_session: `try: old = json.loads(row[\"pin\"]) except (TypeError, ValueError): continue`. steps: `if isinstance(row.get(\"pin\"), str): try: pin = json.loads(row[\"pin\"]) except ValueError: pin = {}`. step_log_tail: same parse but `except ValueError: pin, readable = {}, False`. publish also does `json.loads(row[\"output\"])` with no handler.\nSuggested change: Have diwan return decoded run records (pin and output) or a single runner helper decode them once with a documented failure policy; update publish, _prior_model_session and issue_detail_suppliers to use it.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add unit tests feeding row['pin']='not json' through publish, _prior_model_session, steps and step_log_tail and assert one documented outcome. Run python -m unittest tests.sofa.test_runner.\nAffected paths: src/sofa/runner.py, src/diwan/__init__.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe same ledger pin field is decoded by four consumers with three different failure behaviors. Callers cannot predict whether a malformed pin means skip, empty dict, unreadable log, or uncaught JSONDecodeError.\nFinding key: pin-decode-policy"
+}
