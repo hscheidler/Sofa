@@ -101,6 +101,25 @@ def release_task(store, task, run, policy, queue):
         persist(store, task, add=["sofa:q-" + queue])
 
 
+def _deadline(d):
+    """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
+
+    ``datetime.fromisoformat`` accepts a stamp that carries no UTC offset, and comparing that naive value with
+    the aware clock raises a bare TypeError out of the overdue check, so the refusal names the gate and the
+    stored value instead. No naive-to-UTC coercion: a coerced stamp would hide the corrupt record, and a
+    caller cannot act on a bare TypeError.
+    """
+    stamp = d.get("deadline")
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        raise Refused("decision gate " + str(d.get("id")) + " deadline is not a timestamp: "
+                      + str(stamp)) from None
+    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,
+         "decision gate " + str(d.get("id")) + " deadline is not a timezone-aware timestamp: " + str(stamp))
+    return parsed
+
+
 def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
     """Operator entry point, not an agent tool. Serialize expiry and manual decisions."""
     now = now or utcnow()
@@ -115,7 +134,7 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
              "missing native manual gate")
         if d["state"] == "waiting":
             need(gate["status"] == "open", "native gate closed outside the decision protocol; reconcile")
-            overdue = now >= datetime.fromisoformat(d["deadline"])
+            overdue = now >= _deadline(d)
             if overdue:
                 action, actor, answer = "expired", "sofa-deadline", "Decision deadline elapsed"
             else:
@@ -298,7 +317,7 @@ def tick(store, now=None):
         d = item["metadata"]["sofa"]["decision"]
         if d["state"] != "waiting":
             results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-        elif now >= datetime.fromisoformat(d["deadline"]):
+        elif now >= _deadline(d):
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
     return results

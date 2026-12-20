@@ -58,6 +58,10 @@ class DecideNaiveDeadlineTest(unittest.TestCase):
         open_decision(self.store, item, "run-1", "Approve?",
                       {"owner": "operator", "gate_seconds": 3600},
                       "ready-for-implementation", "worktree")
+        # open_decision writes the decision into the waiter's metadata and persists only the gate, so the
+        # waiter record must be stored before it can be read back; without this persist the stamp lookup
+        # raised KeyError: 'decision' instead of asserting the writer's shape.
+        persist(self.store, item)
         stamp = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["deadline"]
         self.assertIsNotNone(datetime.fromisoformat(stamp).utcoffset())
 
