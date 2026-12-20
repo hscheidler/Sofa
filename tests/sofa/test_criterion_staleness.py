@@ -136,6 +136,33 @@ class NoRewriteCase(unittest.TestCase):
         self.assertIn("count", kinds)
 
 
+class GuardsParamCase(unittest.TestCase):
+    """The signature promises guards=(): cited guard paths are inspected."""
+
+    def test_guard_paths_are_inspected_and_counted(self):
+        tree = _make_tree({"mod.py": "value = 1\n", "guard.py": "g = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        result = staleness(
+            tree,
+            [_criterion("cg", "mod.py:1 owns the value")],
+            guards=("guard.py",),
+        )
+        self.assertEqual(result["checked"], 2)
+        self.assertEqual(result["notes"], [])
+
+    def test_an_unreadable_guard_path_skips_with_a_reason(self):
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        result = staleness(
+            tree,
+            [_criterion("cg2", "mod.py:1 owns the value")],
+            guards=("absent.py",),
+        )
+        reasons = {entry["path"]: entry["reason"] for entry in result["skipped"]}
+        self.assertIn("absent.py", reasons)
+        self.assertEqual(result["checked"], 2)
+
+
 class SkippedCase(unittest.TestCase):
     def test_absent_and_symlinked_paths_skip_with_a_reason(self):
         tree = _make_tree({"real.py": "value = 1\n"})
