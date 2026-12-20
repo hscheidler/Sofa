@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-nwoa4l7ib5d2xyew",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:24:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "68eb55f685ee85ccd97bdb3edbceecbe77d63bb0080b07e80bebe6a877c875a5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result",
+        "finding_key": "runner-double-report-normalize"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result",
+        "finding_key": "runner-double-report-normalize",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.",
+        "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block.",
+        "evidence": "`validate_report(value)` is followed immediately by `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`, while validate_report's body already performs `value[name] = _report_block(value.get(name), fields)` for the same mapping.",
+        "sensor": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+        "suggested_change": "Delete the second REPORT_CONTRACT loop in result; if a normalized return value is needed, have validate_report return it.",
+        "affected_paths": [
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:result",
+        "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block.",
+        "observed": "Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.",
+        "command": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "result calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice."
+      }
+    }
+  },
+  "master_sha256": "46c300990d9599bc630532156676673f2783f1c305e0bcf93c93fafc901cd560",
+  "notes": "Re-observed by quality daily review (review-component-design) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:result vs bundle_for_step\nObserved: Whether delivery normalization runs is decided by an undocumented key that only an external caller could set; the producer and consumer contract disagree.\nExpected: The bundle carries a declared delivery boolean, or result derives delivery from an explicit StepSpec/process property.\nEvidence: `if bundle.get('delivery'): return _delivery_result(value, step)`; bundle_for_step's returned dict has step/next/queue/process/source_path/source_file, delivery-only extras, version/skill/prompt/classes/dispositions/policy/routes/tokens/iterations/allowance/reserve_usd/host_limits/timeout, but no `delivery` key. It computes `delivery = process in (...) or ...` locally.\nSuggested change: Include `delivery` in bundle_for_step's return (or use StepSpec.delivery) and branch on that field.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: low\nCheck/sensor: `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract`; add a test asserting result uses delivery normalization for an implement/validate-and-merge bundle.\nAffected paths: src/sofa/runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nresult branches on bundle.get('delivery'), but bundle_for_step computes delivery only as a local boolean and never stores a delivery key. The consumer's branch depends on a field the producer does not emit.\nFinding key: runner-delivery-key\n\nRe-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:bundle_for_step/answer_schema/result/validate_step\nObserved: A bundle produced by bundle_for_step for process='implement', step='implement' has no delivery flag, so result falls through to validate_report instead of _delivery_result; answer_schema for the same bundle forbids edits/guards/criteria/checklist; validate_step still routes the answer to planning.checked_output.\nExpected: One typed StepBundle/StepContract owns the step mode, answer schema and validator. The producer sets the mode once; result, answer_schema and validate_step read it, and delivery answers are normalized and validated by the delivery contract.\nEvidence: bundle_for_step returns step/next/queue/process and conditionally adds perspectives/stall_seconds/recovery_retries/checklist when delivery is true, but never puts a 'delivery' key in the returned dict. result does `if bundle.get(\"delivery\"): return _delivery_result(value, step)`. answer_schema's step_keys has no 'implement' or 'merge-conflict' entry and obj(...) sets additionalProperties=False, while _delivery_result accepts edits, drive_by, guards, criteria, checklist, findings and verdict. validate_step does `if bundle[\"step\"] != \"separate-defects\": from .planning import checked_output` for every non-defect step, including delivery steps.\nSuggested change: Introduce a StepBundle or StepContract value that carries process, step, delivery mode, schema and validator selection. Set delivery in bundle_for_step from the same expression that selects delivery extras, and replace ad hoc bundle.get('delivery') and step-name checks with that field and contract.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: Add tests in tests/sofa/test_runner.py: bundle_for_step(..., process='implement', step='implement')['delivery'] is True; result(json.dumps({'edits':'bad'}), bundle) raises _delivery_result's ValueError; answer_schema(bundle)['properties'] contains edits/guards/criteria; validate_step with an implement bundle does not call planning.checked_output. Run python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py, src/sofa/delivery.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nA delivery step is classified four different ways: the producer computes a local delivery boolean but omits it from the returned bundle, result tests bundle.get('delivery'), answer_schema has no delivery answer keys, and validate_step always invokes planning.checked_output for non-separate-defects. A caller cannot construct one public bundle that reliably reaches the delivery normalizer, schema and validator.\nFinding key: delivery-contract-split\n\nRe-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:result\nObserved: The same normalization runs twice on the same object; the second pass can change values already coerced by the first and any future change to one loop can diverge from the other.\nExpected: One function owns report normalization; result calls validate_report once and does not repeat its loop.\nEvidence: `validate_report(value)` is followed by `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`. validate_report itself does `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value.get(name), fields)`.\nSuggested change: Delete the duplicate REPORT_CONTRACT loop from result and rely on validate_report, or move the normalization call entirely into result and make validate_report a thin alias.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unit test monkeypatching runner._report_block and asserting one call per report field for a normal result; run python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract.\nAffected paths: src/sofa/runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nresult calls validate_report(value) and then immediately repeats the exact same REPORT_CONTRACT loop, giving two owners for the report normalization rule and re-processing already-normalized values.\nFinding key: report-normalize-twice"
+}

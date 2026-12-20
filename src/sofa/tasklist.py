@@ -63,37 +63,119 @@ def _parent(store, task):
     return task["id"]
 
 
+BLOCKS = "blocks"
+
+
+def _dependent_index(store, records):
+    """Open dependents per blocked task, indexed once per build.
+
+    Built once per build rather than once per row: the count is a property of the whole record
+    set, and rescanning it for every row makes the list quadratic. A closed dependent no longer
+    holds its target, so it is not counted.
+    """
+    index = {}
+    for record in records:
+        if record.get("status") != "open":
+            continue
+        for edge in _edges(store, record):
+            if edge.get("type") == BLOCKS:
+                target = _target(edge)
+                if target:
+                    index[target] = index.get(target, 0) + 1
+    return index
+
+
+def _dependents(index, task_id):
+    """How many open tasks block on task_id, read from build's by-target index."""
+    return index.get(task_id, 0)
+
+
+def _row(store, task, name, dependents, started=None):
+    """One row for the list: the rendered columns plus the type and open-dependent count.
+
+    The type falls back to the parent issue's type because a task raised from an issue often
+    carries none of its own. `started` is passed by build so the started-issue set is computed
+    once per build; a row built on its own falls back to the store's records.
+    """
+    if started is None:
+        started = started_issues(store.records())
+    parent = _parent(store, task)
+    try:
+        issue = store.issue(parent)
+    except IssueError:
+        issue = task
+    return {
+        "id": task["id"],
+        "title": task.get("title") or "",
+        "issue_id": issue.get("id") or parent,
+        "issue_title": issue.get("title") or "",
+        "step": name,
+        "type": task.get("type") or issue.get("type") or "",
+        "priority": _priority(task),
+        "dependents": dependents,
+        "completion": 0 if issue_parent(task) in started else 1,
+        "created": str(task.get("created") or task.get("created_at") or ""),
+    }
+
+
 def build(store, steps, count=10):
     """Rows for the tasks each step could claim, ordered by priority, issue completion, age, step then id.
 
     Tasks belonging to an issue that already has an implemented or completed task come before new issues of the
     same priority, so the scheduler finishes what it started. The workflow's step order breaks remaining ties. A
-    positive count caps the list; zero means every row.
+    positive count caps the list; zero means every row. Each row also carries the issue type and
+    the count of open tasks blocking on it, both built from one pass over the records.
     """
     from .controller import ready
 
-    started = started_issues(store.records())
+    records = store.records()
+    started = started_issues(records)
+    blocked = _dependent_index(store, records)
     order = {name: position for position, name in enumerate(steps)}
     rows = []
     for name in steps:
         for task in ready(store.repo, os.environ, steps, name):
-            parent = _parent(store, task)
-            try:
-                issue = store.issue(parent)
-            except IssueError:
-                issue = task
-            rows.append({
-                "id": task["id"],
-                "title": task.get("title") or "",
-                "issue_id": issue.get("id") or parent,
-                "issue_title": issue.get("title") or "",
-                "step": name,
-                "priority": _priority(task),
-                "completion": 0 if issue_parent(task) in started else 1,
-                "created": str(task.get("created") or task.get("created_at") or ""),
-            })
+            blocking = _dependents(blocked, task["id"])
+            rows.append(_row(store, task, name, blocking, started))
     rows.sort(key=lambda row: (row["priority"], row["completion"], row["created"], order[row["step"]],
                                row["id"]))
+    return rows[:count] if count > 0 else rows
+
+
+def _selector_labels(labels):
+    """One selector's label group as the flat tuple `Store.ready_from` compares against rows.
+
+    ``controller.step_selector`` names a step's queue labels as a group; a caller that already
+    passes flat labels keeps them, so both shapes reach the same filter instead of matching nothing.
+    """
+    flat = []
+    for label in labels or ():
+        if isinstance(label, (list, tuple)):
+            flat.extend(label)
+        else:
+            flat.append(label)
+    return tuple(flat)
+
+
+def build_queue(store, steps, count=0):
+    """Rows in the order the controller would claim them: step order first, then the claim key.
+
+    `sofa list` and the scheduler must not disagree, so the records are read once, each step asks
+    `Store.ready_ordered` for its ready rows with the same key `claim_ready_from` uses, and the rows are
+    appended in `steps` order with no global re-sort: a higher-priority task of a later step does not
+    jump ahead of the first step's queue. A positive count caps the list after that ordering.
+    """
+    from .controller import step_selector
+
+    records = store.records()
+    dependents = _dependent_index(store, records)
+    started = started_issues(records)
+    rows = []
+    for name in steps:
+        labels, excluded, type_ = step_selector(steps, name)
+        for task in store.ready_ordered(records, labels=_selector_labels(labels), exclude=excluded,
+                                        type=type_, step=name):
+            rows.append(_row(store, task, name, _dependents(dependents, task["id"]), started))
     return rows[:count] if count > 0 else rows
 
 
