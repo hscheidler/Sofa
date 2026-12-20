@@ -407,9 +407,11 @@ def staleness(
     Why: the design decides, the criteria claim, head can disagree with both,
     and a gate that reads a stale claim as checked lets a wrong result through.
     This pass only observes: ``notes`` is always a list, ``checked`` counts the
-    distinct cited paths read, and ``skipped`` carries a reason for every
-    citation the pass could not read (absent, symlinked, oversized, unreadable).
-    Criterion text is never edited, so the input list deep-equals the output.
+    distinct cited paths examined, including paths that ended in ``skipped``
+    (absent, symlinked, oversized, unreadable), and ``skipped`` carries one
+    reasoned entry per distinct unread path, attributed to the first criterion
+    that cited it. Criterion text is never edited, so the input list deep-equals
+    the output.
     """
     notes: list[dict[str, object]] = []
     skipped: list[dict[str, object]] = []
@@ -712,7 +714,14 @@ def _count_note(
         stale = claimed_total != total
     if not stale:
         return (None, "")
-    detail = f"criterion claims {claimed_passed} passed, records count {passed}"
+    if claimed_total is None:
+        detail = f"criterion claims {claimed_passed} passed, records count {passed}"
+        head = f"passed={passed}"
+    else:
+        claimed_text = f"{claimed_passed}/{claimed_total}"
+        counts_text = f"{passed}/{total}" if total is not None else f"{passed} passed"
+        detail = f"criterion claims {claimed_text}, records count {counts_text}"
+        head = f"passed={passed}, total={total}"
     return (
         {
             "kind": "count",
@@ -720,7 +729,7 @@ def _count_note(
             "claimed": claimed_passed,
             "counts": passed,
             "message": detail,
-            "head": f"passed={passed}",
+            "head": head,
         },
         "",
     )

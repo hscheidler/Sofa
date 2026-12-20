@@ -58,6 +58,20 @@ class CountDriftCase(unittest.TestCase):
         reasons = [entry["reason"] for entry in result["skipped"]]
         self.assertTrue(any("counts" in reason for reason in reasons))
 
+    def test_pair_claim_names_the_drifted_total(self):
+        """An X/Y claim whose passed figure agrees still names the drifted total."""
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c1c", "suite at 918/1000 at head")]
+        result = staleness(
+            tree, criteria, records={"counts": {"passed": 918, "total": 1875}}
+        )
+        counts = [note for note in result["notes"] if note["kind"] == "count"]
+        self.assertEqual(len(counts), 1)
+        self.assertIn("918/1000", counts[0]["message"])
+        self.assertIn("918/1875", counts[0]["message"])
+        self.assertIn("1875", counts[0]["head"])
+
 
 class RangeDriftCase(unittest.TestCase):
     def test_symbol_outside_the_cited_range_emits_a_range_note(self):
@@ -80,6 +94,15 @@ class RangeDriftCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tree, True)
         criteria = [_criterion("c2b", "mod.py:1-2 defines kept")]
         self.assertEqual(staleness(tree, criteria)["notes"], [])
+
+    def test_range_past_eof_stays_silent(self):
+        """Past-EOF is resolve()'s refusal; staleness reports drift only."""
+        tree = _make_tree({"mod.py": "def kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c2c", "mod.py:1-9999 declares kept")]
+        result = staleness(tree, criteria)
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(result["checked"], 1)
 
 
 class LiteralDriftCase(unittest.TestCase):
