@@ -374,5 +374,294 @@ class SpecDesignGateTests(unittest.TestCase):
         self.assertIn("design_revisions", RUNNER_OWNED)
 
 
+class ReviseActionTests(unittest.TestCase):
+    """Guards for the revise gate action and the operator.design_revision_limit cap.
+
+    The revise cases fail on the protected tree (the base refuses 'revise' as a
+    wrong action at src/sofa/decisions.py:63) and pin the promised contract,
+    never the current output. test_denied_still_parks is green before and after
+    the change: it pins the old gate actions the change must not disturb.
+    """
+
+    def _hold(self, queue, resume, policy, extra=None, revisit="design", record_limit=None):
+        """A waiter held at human-gate by a design hold; revisit=None builds a legacy gate."""
+        import tempfile
+        from pathlib import Path
+
+        from sofa.decisions import open_decision
+        from sofa.planning import persist
+        from sofa.storage import Store
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        (repo / ".sofa").mkdir()
+        store = Store(repo)
+        created = store.create(title="design hold", description="guard",
+                               issue_type="chore", metadata={"sofa": {}})
+        item = store.issue(created["id"])
+        open_decision(store, item, "run-1", "Tighten the design?", policy, queue, resume)
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        if revisit is not None:
+            item["metadata"]["sofa"]["decision"]["revisit"] = revisit
+        if extra:
+            item["metadata"]["sofa"].update(extra)
+        if record_limit is not None:
+            item["metadata"]["sofa"]["decision"]["design_revision_limit"] = record_limit
+        persist(store, item, add=["sofa:waiting"])
+        gate_id = store.issue(created["id"])["metadata"]["sofa"]["decision"]["id"]
+        return store, created["id"], gate_id
+
+    def test_revise_reruns_design(self):
+        """C6-revise-reruns-design: decide(..., 'revise', owner, 'tighten X') on a
+        waiting design hold gives next_step=='design', operator_answer==
+        'tighten X', design_revisions==1, the sofa:next-design and queue labels,
+        and closes the native gate with a reason prefixed 'revise:'. Wrong
+        change: revise refused as a wrong action, a resume to the old next step
+        instead of the revisit step, a dropped answer or count, or a close
+        reason without the revise prefix."""
+        import json
+
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 5}
+        store, waiter, gate_id = self._hold("ready-for-implementation", "classify",
+                                            policy, extra={"design_revision_limit": 5})
+
+        out = decide(store, waiter, gate_id, "revise", "operator", "tighten X")
+
+        self.assertEqual(out["state"], "revise")
+        after = store.issue(waiter)
+        m = after["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "design")
+        self.assertEqual(m["operator_answer"], "tighten X")
+        self.assertEqual(m["design_revisions"], 1)
+        self.assertIn("sofa:next-design", after["labels"])
+        self.assertIn("sofa:q-ready-for-implementation", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        closed = store.issue(gate_id)
+        self.assertEqual(closed["status"], "closed")
+        self.assertIn("revise: tighten X", json.dumps(closed, default=str))
+
+    def test_revise_cap_parks_on_decision_record(self):
+        """C7-revise-cap-parks: a cap carried only on the decision record parks
+        the revise answer to failed-work with a reason and opens no further gate.
+        Wrong change: the cap ignored so design re-runs past the limit."""
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600}
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify", policy,
+            extra={"design_revisions": 1}, record_limit=1)
+
+        decide(store, waiter, gate_id, "revise", "operator", "again")
+
+        after = store.issue(waiter)
+        m = after["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertTrue(m.get("park_reason"))
+        self.assertIn("sofa:q-failed-work", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertNotIn("sofa:next-design", after["labels"])
+        self.assertFalse([g for g in store.gates_for(waiter) if g.get("status") == "open"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_revise_cap_parks_on_waiter_metadata(self):
+        """C7-revise-cap-parks: a cap carried only on the waiter metadata parks
+        the revise answer to failed-work with a reason and opens no further gate.
+        Wrong change: the metadata transport ignored, so design re-runs."""
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600}
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify", policy,
+            extra={"design_revision_limit": 1, "design_revisions": 1})
+
+        decide(store, waiter, gate_id, "revise", "operator", "again")
+
+        after = store.issue(waiter)
+        m = after["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertTrue(m.get("park_reason"))
+        self.assertIn("sofa:q-failed-work", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertNotIn("sofa:next-design", after["labels"])
+        self.assertFalse([g for g in store.gates_for(waiter) if g.get("status") == "open"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_revise_cap_parks_from_the_resolved_gate_policy(self):
+        """C7-revise-cap-parks, production transport: the cap frozen into the gate
+        policy is written onto the decision record by open_decision, so a real
+        design gate binds without hand-seeding either transport. Wrong change:
+        open_decision drops design_revision_limit from the record, leaving every
+        production revise uncapped and this case waiting instead of parked."""
+        from sofa.decisions import decide
+
+        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 1}
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify", policy,
+            extra={"design_revisions": 1})
+        record = store.issue(waiter)["metadata"]["sofa"]["decision"]
+        self.assertEqual(record["design_revision_limit"], 1)
+
+        decide(store, waiter, gate_id, "revise", "operator", "again")
+
+        m = store.issue(waiter)["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("design revision limit 1", m["park_reason"])
+        self.assertIn("sofa:q-failed-work", store.issue(waiter)["labels"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_revise_counter_survives_runner_design_write(self):
+        """C7-revise-cap-parks follow-up: the spent count survives the runner's
+        design_revisions write between two revises, so the next revise still
+        parks at the limit instead of the runner's digest mapping resetting it."""
+        from sofa.decisions import decide, open_decision
+        from sofa.planning import persist
+
+        policy = {"owner": "operator", "gate_seconds": 3600, "design_revision_limit": 1}
+        store, waiter, gate_id = self._hold("ready-for-implementation", "classify", policy)
+        decide(store, waiter, gate_id, "revise", "operator", "first")
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["design_revision_count"], 1)
+
+        after["metadata"]["sofa"]["design_revisions"] = {"design": "a" * 40}
+        after["metadata"]["sofa"]["next_step"] = "human-gate"
+        open_decision(store, after, "run-2", "Tighten the design?", policy,
+                      "ready-for-implementation", "classify")
+        after["metadata"]["sofa"]["decision"]["revisit"] = "design"
+        persist(store, after, add=["sofa:waiting"])
+        after = store.issue(waiter)
+        gate2 = store.issue(waiter)["metadata"]["sofa"]["decision"]["id"]
+
+        decide(store, waiter, gate2, "revise", "operator", "second")
+
+        m = store.issue(waiter)["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertIn("design revision limit 1", m["park_reason"])
+
+    def test_revise_refuses_legacy_gate_without_revisit(self):
+        """A gate opened before the revise action carries no revisit and must
+        refuse 'revise' as a wrong action, leaving its metadata, labels and open
+        gate unchanged, so a legacy waiter is never sent back to an arbitrary step."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600}, revisit=None)
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "wrong gate or action"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
+
+    def test_revise_refuses_invalid_revisit_name(self):
+        """A record revisit that is not a plain lower-case step name refuses by
+        name and mutates nothing, so a corrupt value cannot steer the runner."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600}, revisit="Design")
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "revisit step is not a step name"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
+
+    def test_revise_refuses_invalid_record_limit(self):
+        """A present non-positive decision-record cap refuses by name and
+        mutates nothing, so a mistyped cap cannot silently lift itself."""
+        from diwan import Refused
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "classify",
+            {"owner": "operator", "gate_seconds": 3600},
+            extra={"design_revisions": 1}, record_limit=0)
+        before = store.issue(waiter)
+        labels = list(before["labels"])
+
+        with self.assertRaisesRegex(Refused, "invalid design revision limit"):
+            decide(store, waiter, gate_id, "revise", "operator", "redo")
+
+        after = store.issue(waiter)
+        self.assertEqual(after["metadata"]["sofa"]["next_step"], "human-gate")
+        self.assertEqual(sorted(after["labels"]), sorted(labels))
+        self.assertEqual(store.issue(gate_id)["status"], "open")
+
+    def test_denied_still_parks(self):
+        """C8-old-gate-actions-replay: 'denied' still parks to failed-work with
+        the answer as the reason and closes the native gate, exactly as before
+        the revise action exists. Green on the protected tree and at head."""
+        from sofa.decisions import decide
+
+        store, waiter, gate_id = self._hold(
+            "ready-for-implementation", "worktree",
+            {"owner": "operator", "gate_seconds": 3600})
+
+        out = decide(store, waiter, gate_id, "denied", "operator", "no")
+
+        self.assertEqual(out["state"], "denied")
+        after = store.issue(waiter)
+        m = after["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "parked")
+        self.assertEqual(m["park_reason"], "no")
+        self.assertIn("sofa:q-failed-work", after["labels"])
+        self.assertNotIn("sofa:waiting", after["labels"])
+        self.assertEqual(store.issue(gate_id)["status"], "closed")
+
+    def test_cli_decide_accepts_revise(self):
+        """The decide subcommand's action choices accept 'revise' (promised at
+        src/sofa/decisions.py:319). Wrong change: the CLI still refusing
+        'revise', so a design gate cannot be answered from the command line."""
+        import sys
+        from unittest import mock
+
+        from sofa.decisions import main
+
+        argv = ["sofa-decisions", "--workspace", "w", "--endpoint", "e",
+                "--token-file", "t", "decide", "--item", "i", "--gate", "g",
+                "--actor", "a", "--answer", "x", "revise"]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch("sofa.decisions.Store", side_effect=OSError("parsed")):
+            with self.assertRaises(OSError):
+                main()
+
+    def test_design_revision_limit_is_accepted_and_validated(self):
+        """operator.design_revision_limit is an accepted operator binding with a
+        positive-integer check (src/sofa/operator.py:10-13,129-130). Wrong
+        change: the binding dropped from the accepted set (an unknown-operator-
+        key refusal) or the validation branch missing (invalid values pass)."""
+        from sofa.operator import blockers
+
+        errors = blockers({}, {"design_revision_limit": 2}, {})
+        self.assertNotIn("unknown operator.design_revision_limit", errors)
+        errors = blockers({}, {"design_revision_limit": 0}, {})
+        self.assertIn("invalid operator.design_revision_limit", errors)
+
+    def test_operator_example_documents_design_revision_limit(self):
+        """The documented operator knob (config/operator.example.yaml:39) names
+        design_revision_limit. Wrong change: the example operator file omitting
+        the binding, leaving the cap undocumented for operators."""
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        example = (root / "config" / "operator.example.yaml").read_text(encoding="utf-8")
+        self.assertIn("design_revision_limit", example)
+
+
 if __name__ == "__main__":
     unittest.main()

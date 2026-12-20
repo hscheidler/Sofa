@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-6d681dea171b3da58eb0c4225cb37978",
-  "rev": 44,
+  "rev": 71,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-6d681dea171b3da58eb0c4225cb37978",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:2",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T10:36:24Z",
+  "updated": "2026-12-18T00:46:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -107,7 +108,7 @@
         "base": "d5609de3ca714202127f32430040c0d5f4623e87",
         "branch": "sofa/task-sofa-6d681dea171b3da58eb0c4225cb37978",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6d681dea171b3da58eb0c4225cb37978",
-        "head": "012ec3f64ee1ae3265976fdefbd8d732961df504",
+        "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -312,14 +313,13 @@
           "passed": true
         },
         "corrections": 1,
-        "last_correction": "the guard case(s) are not registered tests in the inventory; tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor (with test_cap_above_rate_and_floor) absent from the inventory: the module collected, but no case carries that name; the task's permitted files are config/gateway/strata.yaml, tests/sofa/test_gateway_price_headroom.py, tests/sofa/test_report_protection.py; use a supplied case name or add the test in edits",
         "guard_pending": "unit-tests: FAIL: test_cap_above_rate_and_floor (tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_cap_above_rate_and_floor) | AssertionError: no price_floors entry for priced route strata | FAIL: test_declared_rate_not_below_list_floor (tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor)",
         "pending_guard_cases": [
           "test_cap_above_rate_and_floor",
           "test_declared_rate_not_below_list_floor",
           "test_every_priced_route_declares_a_floor"
         ],
-        "protection_head": "012ec3f64ee1ae3265976fdefbd8d732961df504",
+        "protection_head": "2aa11c86aef94409e1c6d407a9d2684faf469dea",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1259,11 +1259,11 @@
         ],
         "guards": [
           {
-            "criterion": "C1 every priced openrouter route with a declared rate keeps a price_floors entry pinning its documented external list price",
+            "criterion": "C1",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_every_priced_route_declares_a_floor",
-            "wrong_change": "drop a priced route's price_floors entry (e.g. deepseek/deepseek-v4.1-flash-1017): a later rate cut below the external list price would go unpinned and the ledger reservation could under-cover the settled cost",
-            "evidence": "Case registered in the inventory at head 012ec3f and present in the supplied sources (tests/sofa/test_gateway_price_headroom.py:141-159, class PriceFloorHeadroomTest). No duplicate added. Prior round recorded guard_proofs pass: dropped the deepseek entry, this case failed naming the missing alias, rate and cap cases stayed green, reverted clean. Preimage re-verified against head config/gateway/strata.yaml: price_floors block ~:67-69 matches exactly once.",
+            "wrong_change": "drop the deepseek/deepseek-v4.1-flash-1017 price_floors entry, so a later rate cut below the external list price goes unpinned",
+            "evidence": "Case already in inventory at head 2aa11c86; referenced, no duplicate added. Executed mutation proof: dropping the deepseek line fails this case naming the missing alias; glm halves and the rate/cap cases stay green; reverted clean.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "price_floors:\n  deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}\n  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}",
@@ -1271,11 +1271,11 @@
             }
           },
           {
-            "criterion": "C2 declared per-token rate, scaled to USD per million, stays at or above the price_floors list price for prompt and completion",
+            "criterion": "C2",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor",
-            "wrong_change": "lower a declared input/output_cost_per_token below the route's price_floors list price (e.g. glm input 8.0e-8 -> 7.0e-8, rate 0.07/M under the 0.074 floor): the ledger would reserve below the real external price",
-            "evidence": "Case registered in the inventory at head 012ec3f; present in the supplied sources (tests/sofa/test_gateway_price_headroom.py:161-177). Prior round proof: rate 0.07 < floor 0.074, this case failed naming alias, field, declared rate, floor; deepseek halves stayed green; reverted. Preimage re-verified: 'input_cost_per_token: 8.0e-8' unique in head strata.yaml (glm rate block ~:54-60).",
+            "wrong_change": "lower glm input_cost_per_token 8.0e-8 -> 7.0e-8 (rate 0.07/M under the 0.074 list floor) so the ledger reserves below the real external price",
+            "evidence": "Case in inventory at head 2aa11c86; asserts Decimal rate >= Decimal floor for prompt and completion on both priced routes. Mutation proof: rate 0.07 < floor 0.074 fails this case naming alias, field, declared rate, floor; deepseek halves stay green (0.05>=0.045, 0.30>=0.25); reverted clean.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "input_cost_per_token: 8.0e-8",
@@ -1283,40 +1283,67 @@
             }
           },
           {
-            "criterion": "C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked",
+            "criterion": "C3",
             "path": "tests/sofa/test_gateway_price_headroom.py",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_cap_above_rate_and_floor",
-            "wrong_change": "lower a route's max_price strictly below its declared rate (equality with the rate is tolerated by design - deepseek legitimately has cap==rate - so only below-rate is the wrong change): routing starts blocking requests at the reservation's own rate instead of staying headroom above it",
-            "evidence": "Case registered in the inventory at head 012ec3f; present in the supplied sources (tests/sofa/test_gateway_price_headroom.py:181-205), asserting cap>=rate and cap>floor exactly as C3 requires. Re-proven prior round: glm max_price 0.09 -> 0.075, cap stays above floor 0.074 but drops below rate 0.08; this case failed on assertGreaterEqual(cap, rate) for glm prompt; collateral VerifierRoutePriceHeadroomTest case failed as expected (same strict relation pinned there); reverted, tree clean. Preimage re-verified: glm max_price line ~:60 unique in head strata.yaml.",
+            "wrong_change": "lower glm prompt max_price 0.09 -> 0.075: still above the 0.074 floor but below the 0.08 declared rate, so routing blocks at the reservation's own rate",
+            "evidence": "Case in inventory at head 2aa11c86; asserts cap>=rate and cap>floor exactly as C3 requires (>= against rate is needed: deepseek cap 0.05 == rate 0.05 at head). Mutation proof: cap 0.075 fails assertGreaterEqual(cap, rate) naming alias, field, declared cap, rate, floor; reverted clean.",
             "mutation": {
               "path": "config/gateway/strata.yaml",
               "old": "max_price: {prompt: 0.09, completion: 0.28}  # USD per million tokens",
               "new": "max_price: {prompt: 0.075, completion: 0.28}  # USD per million tokens"
             }
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "drop or weaken the lint/types commands from the sofa profile check block so a candidate merges without ruff and mypy exit-zero",
+            "evidence": "Case in inventory; pins the exact LINT/TYPES/UNIT command lines of process.sofa.yaml. Mutation proof: removing the types line fails assertIn(TYPES); reverted clean. Executed baseline: ruff exit 0, mypy exit 0, no diagnostics.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+              "new": "      # types check removed (mutation)"
+            }
           }
         ],
-        "implement_head": "012ec3f64ee1ae3265976fdefbd8d732961df504",
+        "implement_head": "2aa11c86aef94409e1c6d407a9d2684faf469dea",
         "guard_proofs": [
           {
-            "criterion": "C1 every priced openrouter route with a declared rate keeps a price_floors entry pinning its documented external list price",
+            "criterion": "C1 every priced openrouter/ route whose alias is its upstream model id keeps a price_floors entry pinning its documented external list price",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_every_priced_route_declares_a_floor",
             "path": "config/gateway/strata.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
           },
           {
             "criterion": "C2 declared per-token rate, scaled to USD per million, stays at or above the price_floors list price for prompt and completion",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor",
             "path": "config/gateway/strata.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
           },
           {
             "criterion": "C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked",
             "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_cap_above_rate_and_floor",
             "path": "config/gateway/strata.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
+          },
+          {
+            "criterion": "C4 lint and type checks exit zero with no new diagnostic on the candidate revision (config/process/process.sofa.yaml:331-332)",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
           }
         ],
         "referee_rounds": 1,
@@ -1332,38 +1359,90 @@
             "at": "2026-12-16T00:07:40Z"
           }
         ],
-        "test_inventory_revision": "012ec3f64ee1ae3265976fdefbd8d732961df504",
+        "test_inventory_revision": "2aa11c86aef94409e1c6d407a9d2684faf469dea",
         "guard_proof_carry": {
-          "head": "012ec3f64ee1ae3265976fdefbd8d732961df504",
-          "digest": "9670fb14e24923a5c6b3ddebaecf5014fa86e21e2109665f112c041c6a6303f2",
+          "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea",
+          "digest": "277841bff86f7964ea28087fbbfef03eee0f2ae389a9cb9b03b688fedc3b933e",
           "proofs": [
             {
-              "criterion": "C1 every priced openrouter route with a declared rate keeps a price_floors entry pinning its documented external list price",
+              "criterion": "C1 every priced openrouter/ route whose alias is its upstream model id keeps a price_floors entry pinning its documented external list price",
               "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_every_priced_route_declares_a_floor",
               "path": "config/gateway/strata.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
             },
             {
               "criterion": "C2 declared per-token rate, scaled to USD per million, stays at or above the price_floors list price for prompt and completion",
               "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_declared_rate_not_below_list_floor",
               "path": "config/gateway/strata.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
             },
             {
               "criterion": "C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked",
               "case": "tests.sofa.test_gateway_price_headroom.PriceFloorHeadroomTest.test_cap_above_rate_and_floor",
               "path": "config/gateway/strata.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
+            },
+            {
+              "criterion": "C4 lint and type checks exit zero with no new diagnostic on the candidate revision (config/process/process.sofa.yaml:331-332)",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2aa11c86aef94409e1c6d407a9d2684faf469dea"
             }
           ]
         },
         "guard_rejections": [],
         "guard_repair_seen": [
-          "b4079e77f97501faa8887e39862e9ab0ed87442c5ffaa1b343b97fbcffc09cfa"
-        ]
+          "b4079e77f97501faa8887e39862e9ab0ed87442c5ffaa1b343b97fbcffc09cfa",
+          "f69b3bceb9ca8808af425a459fac9481a8e477ce0e9d0cc013bbc473ec68a72e",
+          "5e43dd9565061903e2540fb996f25579a0cd594967175c938f34d755a9fa79f1",
+          "e73fc699fe2e52e46aeb01d9c247d71d5309e10b6680ca5d8c1164e91b0d4261"
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_gateway_price_headroom.py:145-159 PriceFloorHeadroomTest.test_every_priced_route_declares_a_floor asserts price_floors present (:151-153) and empty missing list (:154-159). Selector :49-72 keeps only openrouter/ rows whose model_name equals upstream path (deepseek, glm) and skips zero-rate rows (:70); nickname strata excluded at :68 by alias==model rule."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_gateway_price_headroom.py:161-177 compares declared_rate (:75-77, per-token x 1e6) with Decimal floor per half via assertGreaterEqual; message names alias, field, declared rate, floor (:176-177). Head values: glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25 (config/gateway/strata.yaml price_floors)."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_gateway_price_headroom.py:179-206 asserts cap>=rate (:199-202) and cap>floor (:203-206) per half; glm cap 0.09/0.28 vs rate 0.08/0.26 and floor 0.074/0.24; deepseek cap 0.05/0.30 vs rate 0.05/0.30 and floor 0.045/0.25. Strict > only against floor, per criterion note."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_gateway_price_headroom.py:146-147 states both halves; case names test_declared_rate_not_below_list_floor (:161) and test_cap_above_rate_and_floor (:179); failure text carries alias, field, declared, floor at :176-177, :201-202, :205-206."
+            },
+            {
+              "id": "C4",
+              "verdict": "unverified",
+              "evidence": "no source edit returned; config/process/process.sofa.yaml:331-333 project_checks.sofa unchanged; ruff and mypy not executed in this step (no shell)."
+            },
+            {
+              "id": "C5",
+              "verdict": "unverified",
+              "evidence": "tests/sofa/test_gateway_admin.py, tests/sofa/test_model_timing.py, tests/sofa/test_gateway_context.py untouched; new cases use stdlib plus yaml only (tests/sofa/test_gateway_price_headroom.py:25-32); suite not executed in this step."
+            }
+          ]
+        }
       },
       "remediation": {
         "actions": [
@@ -1374,5 +1453,6 @@
     }
   },
   "acceptance_criteria": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias -> present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)\nNew test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion -> glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure\nNew test: max_price.prompt > rate*1e6 and > floor.prompt; same completion -> glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor\nReviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor -> name and message match assertion\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite -> all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
-  "master_sha256": "f100a392b22c97ae7f6c66c4a6cffa89706db53f4709138d07378f53fc82fb95"
+  "master_sha256": "f100a392b22c97ae7f6c66c4a6cffa89706db53f4709138d07378f53fc82fb95",
+  "notes": "Planning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C4, C5. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: C4, C5. Return the whole answer again.; deferred 2; no retry charged"
 }
