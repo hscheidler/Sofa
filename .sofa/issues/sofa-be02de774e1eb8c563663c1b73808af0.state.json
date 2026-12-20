@@ -1,20 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-be02de774e1eb8c563663c1b73808af0",
-  "rev": 4,
+  "rev": 23,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ea368294d029fcc8b21401d7",
-    "expires": 1797584469.0384521
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:deferred:imported-refactoring.define-done:4"
   ],
-  "updated": "2026-12-18T08:04:41Z",
+  "updated": "2026-12-20T01:44:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -34,43 +30,138 @@
         ]
       },
       "work_class": "refactoring",
-      "next_step": "human-gate",
+      "next_step": "planned",
       "assessment": {
-        "basis": "config/process/process.sofa.yaml `project_checks.sofa.commands` = lint, types, unit-tests with discover `-p 'test_*.py'`; `extend_later` lists conformance sandboxes. tests/sofa/delivery_conformance.py and tests/sofa/planning_conformance.py are unittest modules but do not match `test_*.py`, so never collected. tests/sofa/test_suite_integrity.py lists both by name among sandbox modules (not collected assertions). Other observations cited: c4-end-to-end-leg-not-executed, conformance-module-outside-suite-discovery (runner run 5d99210b6c0e4d778a346c67a69dbeea). Threshold that named item: none \u2014 origin is file-memory-review, not a threshold statistic. Statistic thresholds unavailable: duplication rate unknown, dependency/cycle counts unknown, test kill rate unknown, defect/change density unknown; period unknown. Statistics read: none (no statistics step input supplied). Change risk high per risk vocabulary: criteria artifacts have no automatic check pinning behaviour, coverage thin at candidate head. Cost withheld: scope undecided, see question. Priority withheld: depends on cost band and risk.",
-        "change_risk": "high",
-        "cost_band": "unknown",
-        "disposition": "clarification-needed",
+        "basis": "Scope binding: operator decision sofa-gyb4yus2lckmzqgv 'add the conformance sandboxes to project_checks.sofa.commands (config-only, cost s); do not rename or collect the test modules'. Verified at revision 7ac6815: config/process/process.sofa.yaml `project_checks.sofa.commands` = lint, types, unit-tests discover `-p 'test_*.py'`; `extend_later` lists conformance sandboxes as future. tests/sofa/delivery_conformance.py and tests/sofa/planning_conformance.py outside discovery; 16 `*_conformance.py`/sandbox files named in tests/sofa/test_suite_integrity.py HELPERS. Commands pinned by tests/sofa/test_process_check_commands_guard.py (assertIn lint/types/unit strings) and tests/sofa/test_candidate_checks.py CheckPlanTests.test_resolve_check_plan (exact resolved plan equality, must update). Check plan consumed by check-build, verify-done, merge steps (commands_ref/requires project_checks.sofa). Issue tracker: sofa-ikafbts2mro42n7d open (duplicates closed sofa-hkp4yauoi47ychla), same non-execution found independently twice -> likelihood regular, workaround is manual execution -> severity minor via indirect_criteria 'recurring extra work confined to one component with a known workaround'. Cost s: touchpoints config/process/process.sofa.yaml plus test pin updates, one component, no test rewrite, no API change. Risk medium: several files, one component, working guards pin the change; new gate commands must pass before merge. Rollback floor not triggered: git revert of config commit, no data or coordination. Boundary check: no public API, file format or caller-visible behaviour added -> stays indirect work. Threshold that named item: none; origin file-memory-review observations c4-end-to-end-leg-not-executed, conformance-module-outside-suite-discovery, run 5d99210b6c0e4d778a346c67a69dbeea. Duplication rate, dependency/cycle counts, test kill rate, defect/change density: unknown, no statistics step input supplied, period unknown.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "regular",
         "measurement": "c4-end-to-end-leg-not-executed",
         "performance_only": false,
-        "priority": "unknown",
-        "question": "Which scope: add conformance sandboxes to `project_checks.sofa.commands` (touches config only, cost s), or rename/collect tests/sofa/*_conformance.py under `-p 'test_*.py'` (touches ~10+ modules plus importers such as tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py, cost l)? Rating withheld for cost_band and priority until answered.",
+        "priority": "normal",
+        "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Rollback action: git revert of the check-plan or module-rename commit; `project_checks.sofa` commands restored to lint, types, unit-tests. Affected data: none, no on-disk or wire format touched. Affected consumers: check-build, verify, merge steps reading commands_ref project_checks.sofa. Recovery evidence: config text plus merge_success expectation `lint, type-check and the unit suite pass on the same candidate revision`; revert restores prior state directly. Limits: none verified for the rename scope, import rewrites must be complete before revert is clean. Rollback floor not triggered: no coordination, migration or restore; readily reversible does not lower change_risk.",
-        "scope_changes_cost": true,
+        "rollback": "Rollback action: git revert of the check-plan commit; config/process/process.sofa.yaml `project_checks.sofa.commands` restored to lint, types, unit-tests. Affected data: none, no on-disk or wire format. Affected consumers: check-build, verify-done, merge steps reading commands_ref project_checks.sofa. Recovery evidence: config text plus merge_success expectation 'lint, type-check and the unit suite pass on the same candidate revision'; revert restores prior state directly. Limits: guard-test pin updates (tests/sofa/test_candidate_checks.py) revert with the same commit. Readily reversible; does not lower change_risk.",
+        "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "not-applicable",
-        "value": "local reasoning: conformance fixtures split across tests/sofa/*_conformance.py, not named by check plan; reader must read config/process/process.sofa.yaml `project_checks.sofa` to learn which assertions run. later work cheaper: criteria artifacts (c4 end-to-end leg, c5 dispatch) gated by no automatic check; every candidate head re-derives that by hand. component load: check plan is `requires` input for check-build, verify, merge steps (process.sofa.yaml lines ~226-230, 267-268) \u2014 broad dependents. confusion cost: high; `extend_later` names conformance sandboxes as future while test_* modules import them (tests/sofa/test_recovery.py:9 `from tests.sofa.planning_conformance import StepResults`), so layout suggests they run. spread: medium; new sandboxes follow the uncollected `*_conformance.py` naming. fix risk: low for the config-only scope, medium for the rename scope (imports across tests/sofa). numbers: unknown \u2014 no defect-per-change, kill-rate, duplication or cycle measurement supplied for this component."
+        "value": "- local reasoning: conformance sandboxes split from collected suite; reader must read config/process/process.sofa.yaml `project_checks.sofa.commands` (lint, types, unit-tests discover `-p 'test_*.py'`) to know which assertions run. Numbers unknown.\n- later work cheaper: criteria c4 end-to-end leg and c5 dispatch gated by no automatic check; each candidate head re-derives that manually. Numbers unknown.\n- component load: `project_checks.sofa` is `requires`/`commands_ref` input for check-build, verify-done, merge (config/process/process.sofa.yaml steps). Broad dependents. Caller count unknown.\n- confusion cost: high. `extend_later` marks conformance sandboxes future while tests/sofa/test_recovery.py:9 imports `from tests.sofa.planning_conformance import StepResults`; layout implies execution. Probability unmeasured.\n- spread: medium. New sandboxes follow uncollected `tests/sofa/*_conformance.py` naming (16 files in tests/sofa/test_suite_integrity.py HELPERS set). Probability unmeasured.\n- fix risk: low. Approved scope config-only: add commands to `project_checks.sofa.commands`; no module renames, no import rewrites."
       },
-      "disposition": "clarification-needed",
+      "disposition": "assessed",
       "step_runs": [
-        "251e0bc472ea438bba09085fac9eb9f8"
+        "251e0bc472ea438bba09085fac9eb9f8",
+        "d66feeee2f034924a12293c2dc1ed860",
+        "d2601c9630114481be0b6ae31a11269a",
+        "ab8d043ffbe14fb480c983c90e549e5b"
       ],
-      "last_step_run": "1d4cad8b653e4c2d86c6616e932a7af4",
-      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
+      "last_step_run": "ef80c09f3a914e878314bf9867a22fe2",
+      "process_version": "f0a5bfcb9bb8a76b49236ec0e9050f6f78a68cf340867475d87e9c629b2835df",
       "decision": {
         "id": "sofa-gyb4yus2lckmzqgv",
         "run": "1d4cad8b653e4c2d86c6616e932a7af4",
         "owner": "vscode",
         "question": "Which scope: add conformance sandboxes to `project_checks.sofa.commands` (touches config only, cost s), or rename/collect tests/sofa/*_conformance.py under `-p 'test_*.py'` (touches ~10+ modules plus importers such as tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py, cost l)? Rating withheld for cost_band and priority until answered.",
         "deadline": "2026-12-25T08:04:41+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "refactoring",
-        "resume": "classify-indirect"
-      }
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "Approved scope: add the conformance sandboxes to project_checks.sofa.commands (config-only, cost s); do not rename or collect the test modules.",
+        "at": "2026-12-20T00:18:07.009529+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-gyb4yus2lckmzqgv",
+          "run": "1d4cad8b653e4c2d86c6616e932a7af4",
+          "owner": "vscode",
+          "question": "Which scope: add conformance sandboxes to `project_checks.sofa.commands` (touches config only, cost s), or rename/collect tests/sofa/*_conformance.py under `-p 'test_*.py'` (touches ~10+ modules plus importers such as tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py, cost l)? Rating withheld for cost_band and priority until answered.",
+          "deadline": "2026-12-25T08:04:41+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "Approved scope: add the conformance sandboxes to project_checks.sofa.commands (config-only, cost s); do not rename or collect the test modules.",
+          "at": "2026-12-20T00:18:07.009529+00:00"
+        }
+      ],
+      "operator_answer": "Approved scope: add the conformance sandboxes to project_checks.sofa.commands (config-only, cost s); do not rename or collect the test modules.",
+      "research_carry": "# external tracker adapter, no sanitizer and no quarantine in this profile # (\u00a71a-\u00a71e stay declared-but-absent). Implementation and review are local: build, #\n- `cd /source && grep -n \"project_checks\" -A 40 config/process/process.sofa.yaml | head -80` -> 149: requires: [item, workspace, project_checks.sofa], 150- cost: m, retry: { max: 2, delays: [10m] }, 151- signals: [reproduced, not-reproduced], 152- not_reproduced_kinds: [missing-information, environment-mismatch, not-in-current-build] } 153- bisect-blame: { mechanism: model, role: sensor, skill: bisect-blame, 154- requires: [item, reproduction, git_history], cost: m, 155- signals: [blamed, no\n- `cd /source && grep -n \"project_checks:\" -A 60 config/process/process.sofa.yaml` -> 398:project_checks: 399- sofa: 400- container: linux container with the devtools toolchain 401- commands: 402- - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero } 403- - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero } 404- - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfilt\n- `cd /source && sed -n '1,200p' tests/sofa/test_process_check_commands_guard.py && echo ==== && ls tests/sofa | head -60 && echo ==== && ls tests/sofa/*conformance*` -> \"\"\"Guard for config/process/process.sofa.yaml project_checks.sofa (criterion c6-build-suite). Pins the documented check commands: lint, types and the full unfiltered unit discovery. Dropping a command or filtering the suite fails this guard. \"\"\" import unittest from pathlib import Path PROCESS_YAML = Path(__file__).resolve().parents[2] / \"config\" / \"process\" / \"process.sofa.yaml\" LINT = '- { name:\n- `cd /source && grep -rn \"test_resolve_check_plan\" -A 30 tests/sofa/test_candidate_checks.py | head -60 && echo ==== && grep -rn \"project_checks\" src/sofa/*.py | head -30` -> 13: def test_resolve_check_plan(self): 14- p, _ = load_profile(name=\"sofa\") 15- self.assertEqual([(name, cmd) for name, cmd, _ in resolve_check_plan(p)], 16- [(\"lint\", \"python -m ruff check .\"), 17- (\"types\", \"python -m mypy src/sofa src/ottoman src/diwan\"), 18- (\"unit-tests\", 19- \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\")]) 20- p, _ = load_profile(name=\"mvp\") 21- s\n- `cd /source && head -40 tests/sofa/delivery_conformance.py && echo ==== && tail -20 tests/sofa/delivery_conformance.py && echo ==== && head -30 tests/sofa/planning_conformance.py && echo ==== && tail -20 tests/sofa/planning_conformance.py` -> \"\"\"An offline, compiled fixture with real native task claims, manual gates, receipts, Git and local checks.\"\"\" import json import os import secrets import signal import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest.mock import patch from store_conformance import serving from tests.sofa.planning_conformance import StepResults, rating from sofa\n- `cd /source && head -60 tests/sofa/store_conformance.py && echo ==== && grep -rn \"delivery_conformance\\|planning_conformance\" --include=*.py -l . | head -20 && echo ==== && grep -rn \"delivery_conformance\\|planning_conformance\" tests/sofa/m13_sandbox.py tests/sofa/m12_sandbox.py 2>/dev/null | head` -> \"\"\"Shared fixtures for the conformance runners. This module used to be the Store-client conformance test and supplied a ``serving`` context that started a ``bd serve`` HTTP service. The store is files now and has no server, so ``serving`` just yields the project's tracker; ``CHECKOUT``/``REVISION`` remain the pinned Chufu fixtures the runners use. \"\"\" from contextlib import contextmanager from pat\n- `cd /source && sed -n '1,80p' tests/sofa/m12_sandbox.py && echo ==== && grep -n \"HELPERS\" -A 25 tests/sofa/test_suite_integrity.py | head -60` -> \"\"\"Host launcher: stage only the runner, synthetic bindings and tests in the running devcontainer.\"\"\" import io import json import subprocess import tempfile import unittest import zipfile from sofa.profile import ROOT from sofa.runner import freeze from sofa.sandbox import Sandbox from test_preflight import bindings # Every helper a delivery pattern imports is staged with it. The fixture runs ins\n- `cd /source && grep -n \"__main__\\|unittest.main\\|class .*TestCase\" tests/sofa/delivery_conformance.py tests/sofa/planning_conformance.py | head -30 && echo ==== && sed -n '80,120p' tests/sofa/m12_sandbox.py` -> tests/sofa/delivery_conformance.py:77:class CompiledDelivery(unittest.TestCase): tests/sofa/delivery_conformance.py:308:class DeliveryGatePersonContract(unittest.TestCase): tests/sofa/delivery_conformance.py:380:class MergeApprovalRouting(unittest.TestCase): tests/sofa/delivery_conformance.py:452:class ReviewResumeAfterKill(unittest.TestCase): tests/sofa/planning_conformance.py:65:class PlanningCa\n- `cd /source && cat tests/sofa/__init__.py; echo ====; sed -n '1,25p' tests/sofa/test_recovery.py; echo ====; grep -rn \"sys.path\" tests/sofa/test_recovery.py tests/sofa/test_runner.py tests/sofa/store_conformance.py src/sofa/*.py | head` -> \"\"\"Sibling test modules import each other by bare name (``from test_runner import ...``). Make this directory importable so those imports resolve when the suite runs as ``tests.sofa.<module>``. \"\"\" import sys from pathlib import Path _HERE = str(Path(__file__).resolve().parent) if _HERE not in sys.path: sys.path.insert(0, _HERE) ==== import io import tempfile import unittest from pathlib import Pa\n- `cd /source && timeout 45 env PYTHONPATH=src python -m unittest discover -s tests/sofa -t tests/sofa -p 'planning_conformance.py' 2>&1 | tail -15` -> File \"/usr/lib/python3.13/pathlib/_local.py\", line 548, in read_text return PathBase.read_text(self, encoding, errors, newline) ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/usr/lib/python3.13/pathlib/_abc.py\", line 632, in read_text with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f: ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ",
+      "design": "Config-only change at config/process/process.sofa.yaml `project_checks.sofa.commands`. Add one command after unit-tests that executes the sandbox runners already in tree: cmd \"PYTHONPATH=src python -m unittest tests.sofa.m13_sandbox tests.sofa.m14_sandbox tests.sofa.m15_sandbox tests.sofa.m16_sandbox\", expect full-unfiltered-suite-passed (same parser as unit-tests, src/sofa/checks.py `run` counts). Runners call tests/sofa/m12_sandbox.py `sandbox_case`, which executes planning_conformance.py / delivery_conformance.py / recovery_conformance.py / experiment_conformance.py inside the private sandbox; those assertions then run at every candidate head through check-build, verify-done and merge (requires project_checks.sofa). Drop the stale `extend_later` entry naming those same sandboxes as future (config line `extend_later: [conformance sandboxes ...]`); coverage stays in `extend_later`. Stale pin tests/sofa/test_candidate_checks.py `CheckPlanTests.test_resolve_check_plan` asserts exact resolved plan equality and must gain the new entry via a protect-tests update (declared path plus reason), not by implementer edit. tests/sofa/test_process_check_commands_guard.py uses assertIn only, stays green. Rejected alternative: rename/collect tests/sofa/*_conformance.py under -p 'test_*.py' (operator decision sofa-gyb4yus2lckmzqgv rejected it: 10+ modules plus importers, cost l). Boundary: no source change, no API change, no registry change; lint/types/unit-tests commands unchanged; every existing collected test must still pass. UNRESOLVED and routed to Ask a Human: tests/sofa/m13_sandbox.py raises FileNotFoundError 'docker' here (no docker binary, no /.dockerenv at revision 7ac6815), because tests/sofa/m12_sandbox.py `sandbox_case` builds Sandbox(ROOT.parent/'b-tree') which shells `docker ps`; src/sofa/sandbox.py LocalSandbox exists only inside the devcontainer. Config-only cannot fix that. Answer needed: should the new command be added when it is red on a host without the configured 'linux container with the devtools toolchain', or should it be gated/skipped there (and by which marker)?",
+      "done_criteria": [
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands plus src/sofa/profile.py resolve_check_plan",
+          "check": "PYTHONPATH=src python -c \"from sofa.profile import load_profile, resolve_check_plan; p,_=load_profile(name='sofa'); names=[n for n,_,_ in resolve_check_plan(p)]; assert names[:3]==['lint','types','unit-tests'], names; assert len(names)==4 and 'conformance' in names[3], names\"",
+          "expected": "exit 0; resolved plan keeps lint, types, unit-tests first and appends one conformance command; no absolute count pinned",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/m13_sandbox.py M13Sandbox, tests/sofa/m14_sandbox.py M14Sandbox, tests/sofa/m15_sandbox.py RecoveryDrills, tests/sofa/m16_sandbox.py ExperimentSandbox",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.m13_sandbox tests.sofa.m14_sandbox tests.sofa.m15_sandbox tests.sofa.m16_sandbox",
+          "expected": "exit 0, zero failures, no new diagnostic \u2014 but requires the configured devtools container (docker binary plus /.dockerenv); red today at 7ac6815 with FileNotFoundError 'docker' in tests/sofa/m12_sandbox.py sandbox_case, so the Ask a Human answer governs whether this criterion is evaluable where the check plan runs",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_process_check_commands_guard.py ProcessCheckCommandsGuard, tests/sofa/test_candidate_checks.py CheckPlanTests.test_resolve_check_plan",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard tests.sofa.test_candidate_checks",
+          "expected": "exit 0, zero failures after the declared protect-tests pin update; guard assertIn strings for lint/types/unit-tests stay in config and the exact resolved-plan assertion names the new command",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands unit-tests entry",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full unfiltered suite, zero failures, no new compiler, analyzer or sanitizer diagnostic; no absolute count pinned",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa.commands lint and types entries",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0 for both, no new ruff or mypy diagnostic; config-only change adds no lint or type finding",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa extend_later",
+          "check": "read config/process/process.sofa.yaml project_checks.sofa extend_later",
+          "expected": "conformance sandboxes no longer listed as future in extend_later; coverage may remain; commands block now names them",
+          "id": "c6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c6"
+          ],
+          "depends_on": [],
+          "description": "Edit config/process/process.sofa.yaml `project_checks: sofa: commands` to append one command after unit-tests: `PYTHONPATH=src python -m unittest tests.sofa.m13_sandbox tests.sofa.m14_sandbox tests.sofa.m15_sandbox tests.sofa.m16_sandbox`, expect `full-unfiltered-suite-passed` (parser src/sofa/baseline.py `evidence`). Remove the stale `extend_later` entry text `conformance sandboxes (beads_conformance.py, delivery_conformance.py, ...)`; keep `coverage` there. Extend tests/sofa/test_candidate_checks.py `CheckPlanTests.test_resolve_check_plan` exact tuple list with the new (name, cmd) entry via the protect-tests declaration, not a weakening edit. Do not edit tests/sofa/test_process_check_commands_guard.py (assertIn only). No change to lint/types/unit-tests entries, src/sofa/profile.py, or any conformance module. Rationale for one task: the exact-equality pin in `test_resolve_check_plan` turns any split (config-only or pin-only head) red, so both edits share one green head.",
+          "key": "add-conformance-plan-command",
+          "title": "Add conformance sandboxes to the configured Sofa check plan and update the exact plan pin",
+          "touchpoints": [
+            "config/process/process.sofa.yaml project_checks sofa commands",
+            "config/process/process.sofa.yaml project_checks sofa extend_later",
+            "tests/sofa/test_candidate_checks.py CheckPlanTests.test_resolve_check_plan",
+            "tests/sofa/test_process_check_commands_guard.py ProcessCheckCommandsGuard (read-only, assertIn stays green)",
+            "tests/sofa/m12_sandbox.py sandbox_case (read-only: builds Sandbox via docker ps)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-5a8a8ac718411284c67fdb7b8111e7ea"
+      ]
     }
   },
-  "master_sha256": "eef3ffa0c23ed9de19e08a804ca25ce7ad16bf9827b5a9834c9e45705d782bfd"
+  "master_sha256": "eef3ffa0c23ed9de19e08a804ca25ce7ad16bf9827b5a9834c9e45705d782bfd",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged"
 }

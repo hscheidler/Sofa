@@ -1065,6 +1065,14 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # Every unhealthy entry names what is wrong, so a reader never sees ok:false without a reason.
         if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
             block["error"] = "unhealthy: " + name
+    if "quality_scan" not in result:
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(repo)
+            if quality_scan:
+                result["quality_scan"] = quality_scan
+        except Exception:  # noqa: BLE001 - optional scan state must not break diagnostics
+            pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health, self_deploy=_self_deploy_status(repo))
 
@@ -1188,6 +1196,11 @@ class Controller:
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
         self_deploy = _self_deploy_status(self.repo)
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(self.repo)
+        except Exception:  # noqa: BLE001 - status is printed even when optional scan state is unreadable
+            quality_scan = None
         # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
         # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
         # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
@@ -1197,6 +1210,7 @@ class Controller:
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
                     **({"route_saturated": route_saturated} if route_saturated else {}),
+                    **({"quality_scan": quality_scan} if quality_scan else {}),
                     **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
@@ -1437,7 +1451,10 @@ class Controller:
             # its declared name, the same normalization project.declared_profile applies.
             if not isinstance(template, Mapping):
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
-            if "improvement-review" not in (template.get("processes") or []):
+            processes = template.get("processes") or []
+            from .quality import QUALITY_PROCESS_ENTRY_STEPS
+            quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
+            if "improvement-review" not in processes and not quality_processes:
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1450,7 +1467,13 @@ class Controller:
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
-            created = fire_due_reviews(store, self.repo, profile, revision)
+            created = []
+            if "improvement-review" in processes:
+                created.extend(fire_due_reviews(store, self.repo, profile, revision))
+            if quality_processes:
+                from .quality import fire_due_heatmap_scans
+                created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
+                                                      processes=quality_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
