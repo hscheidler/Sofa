@@ -208,11 +208,18 @@ def research_python(tools=None):
 
 
 def check_sandbox():
-    p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
-                        "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
-                        "git --version >/dev/null"],
-                       capture_output=True,
-                       text=True, timeout=5, stdin=subprocess.DEVNULL)
+    probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
+             "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
+             "git --version >/dev/null"]
+    try:
+        p = subprocess.run(probe, capture_output=True,
+                           text=True, timeout=5, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired as exc:
+        seconds = 5 if exc.timeout is None else exc.timeout
+        raise Refused(f"sandbox probe timed out after {seconds} s; probe: {probe}") from exc
+    except OSError as exc:
+        binary = exc.filename or probe[0]
+        raise Refused(f"sandbox probe failed to spawn {binary}: {exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
