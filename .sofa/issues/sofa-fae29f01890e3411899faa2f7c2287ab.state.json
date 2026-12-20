@@ -1,18 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-fae29f01890e3411899faa2f7c2287ab",
-  "rev": 47,
+  "rev": 69,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fcccd19db629e2cfc87e9902",
+    "expires": 1797741300.418975
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-fae29f01890e3411899faa2f7c2287ab",
     "sofa:deferred:implement.review-prepare:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-review-prepare",
+    "sofa:needs-inspection"
   ],
-  "updated": "2026-12-17T11:08:29Z",
+  "updated": "2026-12-20T03:35:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +86,7 @@
         "config/process/process.sofa.yaml:338-341 (build rule, C5)",
         "src/ottoman/store.py:136,:242,:424 (must stay untouched, C6)"
       ],
-      "next_step": "implement",
+      "next_step": "review-prepare",
       "released_by": "e0a0f283fa41402c89467142d9f3ad91",
       "approval_required": false,
       "impl": {
@@ -1391,14 +1397,13 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
         "corrections": 1,
-        "last_correction": "criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof",
         "guards": [
           {
-            "criterion": "C4 tests/ottoman/test_store.py:161-170 reconcile report contract stays unchanged and passing",
+            "criterion": "C4",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_reports_a_missing_state",
-            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named; second registered case test_reconcile_returns_a_list_of_strings additionally pins list-of-strings so a reshaped report also fails",
-            "evidence": "existing registered case, no duplicate added; mutation applied to scratch copy and run: unit-tests 1110 total, 1 failed, tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state failed; reverted, tree byte-identical, full suite green again; runner re-proves differentially",
+            "wrong_change": "reconcile drops the missing-state report, so a stripped state half is silently skipped instead of named; a second registered case test_reconcile_returns_a_list_of_strings additionally pins the list-of-strings shape so a reshaped report also fails",
+            "evidence": "existing registered case, no duplicate added; mutation applied to a scratch copy and the case run: unit-tests 1110 total, 1 failed (tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state); reverted, tree byte-identical, full suite green again; runner re-proves differentially/by preimage",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    problems.append(f\"missing state for {iid}\")",
@@ -1406,11 +1411,11 @@
             }
           },
           {
-            "criterion": "C5 config/process/process.sofa.yaml:338-341 build rule stays lint+types+full unfiltered suite",
+            "criterion": "C5",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the unit-tests command is filtered to a subset pattern (or a check dropped) so a broken candidate hides behind a partial suite",
-            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to scratch copy and run: case failed on assertIn(UNIT); reverted, tree byte-identical, suite green again; runner re-proves differentially",
+            "wrong_change": "the unit-tests command is filtered to a subset pattern (or a check command dropped) so a broken candidate hides behind a partial suite",
+            "evidence": "existing registered sensor named by its own docstring contract, no duplicate added; mutation applied to a scratch copy and the case run: case failed on assertIn(UNIT); reverted, tree byte-identical, suite green again; runner re-proves by preimage/differential",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -1418,40 +1423,67 @@
             }
           },
           {
-            "criterion": "C6 src/ottoman/store.py:136,:242,:424 other state readers (_read, _records, reconcile state parse) show no change; loop-head edit stays confined",
+            "criterion": "C6",
             "path": "tests/ottoman/test_store.py",
             "case": "test_reconcile_scope_leaves_the_other_state_readers_untouched",
             "wrong_change": "the loop-head guard leaks: the unreadable-master try/except or its guard call is duplicated onto the _read reader (:136), the _records reader (:242) or the reconcile state json.loads (:424), so unguarded readers silently swallow parse damage owned by other items",
-            "evidence": "case already at head a687400e, pins each reader as a full line (indent through trailing newline), so an appended guard kwarg breaks the exact-line assertion - bare assertIn superset matching is why the earlier proof stayed green; mutation applied to scratch copy and run: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again",
+            "evidence": "existing registered case at head a687400e pins each reader as a full line (indent through trailing newline), so an appended guard kwarg breaks the exact-line assertion - bare assertIn superset matching is why the earlier proof stayed green; mutation applied to a scratch copy and the case run: case failed on the _read full-line assertion; reverted, tree byte-identical, suite green again",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body",
               "new": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"), guard=True)\n        return front, state, body"
+            }
+          },
+          {
+            "criterion": "review findings 87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f / ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da: the change's own new path (non-mapping front matter) is executed and its contract pinned - report row, list-of-strings, continuation, untouched master bytes",
+            "path": "tests/ottoman/test_store.py",
+            "case": "test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping",
+            "wrong_change": "the isinstance guard at the reconcile loop head is removed or weakened, so a master whose front matter parses to a non-mapping reaches front.get and reconcile aborts with AttributeError, losing the whole report instead of naming the file",
+            "evidence": "case already registered at head a687400e (inventory tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping), so referenced, not duplicated; it is differentially discriminative: with the implementation reverted to base 5a3f190 the branch is absent, front.get raises AttributeError and the case fails; at head it passes and pins both reaching shapes (flow sequence, bare scalar), the missing-state problem behind them and unchanged bytes; mutation fast path declared on the guarded condition",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "            if not isinstance(front, dict):\n                # Front matter that parses to a scalar or a list carries no id to read: front.get below",
+              "new": "            if False and not isinstance(front, dict):\n                # Front matter that parses to a scalar or a list carries no id to read: front.get below"
             }
           }
         ],
         "implement_head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
         "guard_proofs": [
           {
-            "criterion": "C4 tests/ottoman/test_store.py:161-170 reconcile report contract stays unchanged and passing",
+            "criterion": "C4",
             "case": "test_reconcile_reports_a_missing_state",
             "path": "src/ottoman/store.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
           },
           {
-            "criterion": "C5 config/process/process.sofa.yaml:338-341 build rule stays lint+types+full unfiltered suite",
+            "criterion": "C5",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "path": "config/process/process.sofa.yaml",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
           },
           {
-            "criterion": "C6 src/ottoman/store.py:136,:242,:424 other state readers (_read, _records, reconcile state parse) show no change; loop-head edit stays confined",
+            "criterion": "C6",
             "case": "test_reconcile_scope_leaves_the_other_state_readers_untouched",
             "path": "src/ottoman/store.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
+          },
+          {
+            "criterion": "review findings 87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f / ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da: the change's own new path (non-mapping front matter) is executed and its contract pinned - report row, list-of-strings, continuation, untouched master bytes",
+            "case": "test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping",
+            "path": "src/ottoman/store.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
           }
         ],
         "verification": {
@@ -1459,76 +1491,74 @@
           "criteria": [
             {
               "id": "C4",
+              "task": "sofa-fae29f01890e3411899faa2f7c2287ab",
               "verdict": "pass",
-              "evidence": "Diff 5a3f190..3e3bdcd edits tests/ottoman/test_store.py by additions only: '+import ottoman.store' (head line 12) and two new methods appended before `if __name__`; zero '-' lines in either hunk. test_reconcile_reports_a_missing_state and test_reconcile_returns_a_list_of_strings (cited range :161-170) byte-unchanged. Executed: baseline 1107/1107 exit 0 at base 5a3f190; head 1109/1109 exit 0; delta +2 equals exactly the two added cases, so both named cases ran and passed. Runner inventory lists tests.ottoman.test_store only as a unittest.loader._FailedTest row, which contradicts the executed counts (a load failure inside the executed run would be an error, and total==passed==1109) \u2014 inventory rows are collection-probe artifacts; the executed full-suite result decides, and it is green."
+              "evidence": "tests/ottoman/test_store.py diff = additions only (import ottoman.store + three new methods); test_reconcile_reports_a_missing_state and test_reconcile_returns_a_list_of_strings byte-unchanged. Both in test_inventory at head a687400e. Head suite 1110/1110 exit 0; baseline 5a3f190 1107/1107 exit 0. Record not-run is the prose check string only, no contradiction: unittest-named criterion decided by inventory + green suite."
             },
             {
               "id": "C5",
+              "task": "sofa-fae29f01890e3411899faa2f7c2287ab",
               "verdict": "pass",
-              "evidence": "config/process/process.sofa.yaml absent from the diff \u2014 pinned commands unchanged; guard ProcessCheckCommandsGuard green in the executed suite and its mutation proof failed the case under the filtered-pattern mutation (proof pass), so the pin is a live sensor. Runner executed exactly the pinned commands: lint 'python -m ruff check .' exit 0, types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, unit-tests \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\" exit 0 with 1109/1109 \u2014 full unfiltered suite. Diagnostics arrays empty before and after: no new ruff/mypy diagnostic; no flag or suppression change (yaml untouched, guard pins the literal strings)."
+              "evidence": "Runner-executed head checks: lint `python -m ruff check .` exit 0 diagnostics []; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 1110/1110 exit 0, unfiltered. Baseline 5a3f190 same commands 1107/1107, diagnostics [] \u2014 no new ruff/mypy diagnostic. config/process/process.sofa.yaml untouched in diff; ProcessCheckCommandsGuard mutation (pattern filtered to test_sofa*) made the case fail on assertIn(UNIT), proof pass. Record not-run is the prose string; executed checks supplied in inputs decide."
             },
             {
               "id": "C6",
+              "task": "sofa-fae29f01890e3411899faa2f7c2287ab",
               "verdict": "pass",
-              "evidence": "Diff carries exactly one store.py hunk @@ -489,6 +489,11 @@, inside reconcile()'s master loop head, adding the non-dict-front guard (append 'unreadable master: {path.name}', continue) after the parse try/except; plus the sensor-file additions. The three reader lines \u2014 _read 'state = json.loads(state_path.read_text(encoding=\"utf-8\"))', _records 'state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\"))', reconcile's own 'state = json.loads(self._state_path(iid).read_text(encoding=\"utf-8\"))' \u2014 appear in no hunk and are present verbatim in the head content. Guard test_reconcile_scope_leaves_the_other_state_readers_untouched pins each line as a full line and its mutation proof failed under a leaked guard kwarg on the _read line (proof pass). Note: criterion line numbers (:417/:424) cite an older layout; head hunk sits at :489 \u2014 judged by content, the encoded diff property holds."
+              "evidence": "store.py diff = one hunk: `if not isinstance(front, dict)` guard inserted in reconcile loop head between _split_master try/except and `iid = front.get(\"id\")`. No hunk at _read `state = json.loads(state_path.read_text(...))` + `return front, state, body`, none at _records listing scan, none at reconcile `state = json.loads(self._state_path(iid)...)`. Added test_reconcile_scope_leaves_the_other_state_readers_untouched pins all three as full lines; its mutation proof (guard=True appended to _read json.loads) failed the case under mutation, proof pass. Cited ranges :413-427/:417/:424 stale hints; located by symbol."
             }
           ],
-          "scope": "No violation found here and scope is the review's call: diff touches only src/ottoman/store.py (one loop-head hunk) and tests/ottoman/test_store.py (import + two new tests). C6's own confinement property holds; config/process/process.sofa.yaml untouched.",
-          "reproduction": "No supplied criterion names a reproduction scenario with a red-before obligation. The two added tests pin newly added behavior and the protected reconcile contract; both green in the executed suite (1109/1109). No recorded red run exists for them \u2014 not required by any criterion here.",
-          "diagnostics": "Build configuration compared: project_checks.sofa commands from config/process/process.sofa.yaml (unchanged in diff, guard-pinned). Before (baseline 5a3f190): lint exit 0/0 diagnostics, types exit 0/0 diagnostics, unit-tests 1107/1107. After (head 3e3bdcd): lint exit 0/0 diagnostics, types exit 0/0 diagnostics, unit-tests 1109/1109. No new diagnostic; no suppression-driven disappearance.",
-          "promises": [
-            "reconcile() report contract: returns list of strings, damaged master named, loop continues \u2014 kept: guard appends 'unreadable master: {path.name}' and continues; new test asserts all rows str and the missing-state problem still reported.",
-            "Master bytes never rewritten by reconcile \u2014 kept: new test asserts broken.read_text() equals the original broken_text after reconcile.",
-            "Other state readers stay unguarded (owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5) \u2014 kept: no hunks at those lines; scope test pins the exact lines.",
-            "No public API change: reconcile() signature and return type unchanged in the diff."
-          ],
-          "coverage": "Read: the full diff vs base 5a3f190, supplied head content of src/ottoman/store.py, tests/ottoman/test_store.py, config/process/process.sofa.yaml, tests/sofa/test_process_check_commands_guard.py. Runner-executed checks: lint, types, unit-tests at baseline (1107/1107) and head (1109/1109), all exit 0; three guard mutation proofs, each failing its own case (pass). Not reached: no shell, nothing re-run by this step; other modules (sofa/, diwan/, install/) not read \u2014 not referenced by these criteria; reason for the inventory's _FailedTest rows not determinable from supplied inputs.",
-          "unverifiable": "none \u2014 all three criteria scored from runner-executed evidence (diff, baseline, executed checks, mutation proofs).",
+          "scope": "Changed: src/ottoman/store.py (reconcile loop head only), tests/ottoman/test_store.py (additions only). Untouched: config/process/process.sofa.yaml, tests/sofa/test_process_check_commands_guard.py, tests/ottoman/test_reconcile_unreadable_master.py. Matches task diff property; final scope call belongs to review.",
+          "diagnostics": "Baseline 5a3f190: lint/types diagnostics [], unit-tests 1107/1107. Head a687400e: lint/types diagnostics [], unit-tests 1110/1110. Same three configured commands compared; delta = +3 new tests, no new diagnostic.",
+          "promises": "reconcile() stays list-of-strings health report \u2014 pinned by test_reconcile_returns_a_list_of_strings plus new tests asserting all str rows. _read/_records/reconcile state readers keep raise-on-corrupt behavior owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5 \u2014 pinned by new scope test. No public API signature change; master bytes never rewritten (new tests assert file text unchanged).",
+          "coverage": "Read: supplied diff, src/ottoman/store.py, tests/ottoman/test_store.py, config/process/process.sofa.yaml, tests/sofa/test_process_check_commands_guard.py, test_inventory, guard_proofs, baseline + head check records. Runner checks executed: lint, types, unit-tests at head and baseline; four guard mutation proofs. No own shell: verify-done judges records only. Not read: rest of src/sofa, src/diwan, remaining tests beyond inventory counts.",
           "retrospective": {
-            "fit": "Right-sized. Three criteria, one small diff, executed results supplied. One sitting, no overflow.",
-            "missing": "Test inventory polluted: many modules listed only as unittest.loader._FailedTest rows, collection environment not stated; had to reconcile against executed counts. Criterion C6 line numbers stale vs head layout (:417 vs hunk at :489), forcing content-based matching.",
-            "wanted": "Inventory collected in the same env as the executed checks, or per-case rows; criteria pinned by content anchors, not bare line numbers.",
-            "cost": "Effort went to diff hunk reading and cross-checking inventory-vs-counts and criterion-line-vs-head-line drift. No guessing, no retry.",
-            "friction": "none beyond the inventory/line-number mismatches already named in missing.",
+            "fit": "Right-sized: three criteria, small diff, records decisive.",
+            "missing": "C4/C5 bound checks are prose strings, not runnable commands; executor recorded not-run, so verdicts rest on inventory plus executed suite/check records.",
+            "wanted": "Done-criteria written as the actual shell commands; executor could then run them and records would carry exits directly.",
+            "cost": "Reading diff plus four sources plus guard proofs; recount 1107 to 1110; low, no retry.",
+            "friction": "Stale line hints (store.py:417 vs hunk at 489; C4 range 161-170) had to be ignored; located by symbol and quoted content.",
             "cheaper": "yes",
-            "notes": "Sensor verdict here is additions-only test diff; runner recomputes from implement diff regardless."
-          },
-          "handover": {
-            "done": "verify-done run for task sofa-fae29f01890e3411899faa2f7c2287ab, base 5a3f190, head 3e3bdcd. C4, C5, C6 all pass with executed evidence. Integrity sensors-intact: test diff is additions only, no existing test edited or deleted.",
-            "remains": "verify-quality, review-prepare, adversarial-review, merge \u2014 per the implement graph, runner dispatches.",
-            "next": "Runner: dispatch verify-quality on diff 5a3f190..3e3bdcd with the recorded check results.",
-            "decided": "C4 pass accepted on baseline 1107/1107 + head suite 1109/1109 despite inventory _FailedTest rows; rejected making C4 unverifiable \u2014 executed suite is the bound check and delta +2 matches the two added cases. C6 pass judged by content, not the stale criterion line numbers; rejected line-number matching.",
-            "invariants": "tests/ottoman/test_store.py:161-170 text unchanged; config/process/process.sofa.yaml:338-341 pinned command strings; store.py _read/_records/reconcile state-parse reader lines untouched; check commands exactly: ruff check ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover -p 'test_*.py'.",
-            "verified": "Read the diff and head file content; matched pinned reader lines verbatim; compared executed check results and diagnostics against baseline; read all three guard mutation proofs (each fails its own case).",
-            "assumed": "The _FailedTest inventory rows come from a collection probe without PYTHONPATH=src, not from the executed suite run \u2014 1109 total with 0 errors makes in-run load failures impossible; the probe environment itself was not supplied."
-          }
-        },
-        "prediction": {
-          "probability": 0.55,
-          "checklist": {
-            "review-behavior": "Hunk @ src/ottoman/store.py:489-494 (old) \u2192 489-499 (new): guard `if not isinstance(front, dict)` inserted after the parse except, before `iid = front.get(\"id\")`. For dict front the branch is skipped \u2192 flow identical to base, so pinned tests at tests/ottoman/test_store.py:161-170 unaffected (diff hunks only at :9 and :519; :161-170 not intersected \u2192 C4 unchanged property holds statically). For non-dict front (list/scalar/None) base raised AttributeError out of reconcile (not in `except (ValueError, OSError, yaml.YAMLError)`), aborting the sweep; head reports `unreadable master: {path.name}` and continues \u2014 strictly a new error path, no pinned path altered. Caveat: criteria cite loop head at store.py:417, diff hunk sits at :489 \u2014 line drift since criteria base 0c5988b, or stale numbers; code pattern (unreadable-master except + front.get + file-stem check) matches reconcile's master loop, and no hunk touches :136/:242/:424, so C6's no-collateral property holds. Drift itself unexplained \u2192 recorded, not assumed.",
-            "review-test-evidence": "tests/ottoman/test_store.py:523-531 test_reconcile_reports_an_unreadable_master_and_keeps_the_rest_of_the_report: writes `title: [unclosed` \u2192 yaml.ScannerError (YAMLError) \u2192 caught by the PRE-EXISTING except at store.py:489 context (`except (ValueError, OSError, yaml.YAMLError)` is unchanged context, no +/-). So this test passes with AND without the new guard; it does not reach the `isinstance(front, dict)` branch. No visible test creates non-dict front matter (e.g. `---\\n- a\\n---`) \u2192 the guard's own path appears unexecuted by any check; per review rules that is reject-grade at review time. Probability of absence beyond the diff: not verifiable here, flagged as assumption. test_reconcile_scope_leaves_the_other_state_readers_untouched (:533-555) source-scans store.py for the three reader lines verbatim \u2014 enforces C6 from inside the suite, but is brittle: exact-string match unverified by me against full source. C4's two named tests unmodified (hunks don't intersect :161-170). C5 build rule not run by this step \u2014 no execution evidence; end-state criterion per its own expected.",
-            "review-readability": "Guard comment names the failure it prevents (front.get AttributeError aborts the sweep) \u2014 matches item intent. Message string `unreadable master: {path.name}` reused verbatim from adjacent except \u2192 consistent user-visible wording; duplicate literal now in two places, minor. `import ottoman.store` at test_store.py:12 is used by the source-scan test (ottoman.store.__file__) \u2192 no unused import for ruff. Test comments explain scope intent (C6 reference). Style matches surroundings; no readability finding.",
-            "review-error-handling": "Guard converts uncaught AttributeError into the established report-and-continue pattern, preserving list-of-strings contract of reconcile() and keeping later problems (pinned by test 1's missing-state assertion). No new exception type swallowed; no control removed; defaults unchanged. None/empty/parse-to-scalar front all route to the guard. Weakness: error-handling claim rests on static reading only \u2014 no executed check drives front to non-dict, so the branch's runtime behavior (including that the message lands before the missing-state problem, ordering asserted only via `any`) is unproven. C5 (ruff/mypy/full suite exit 0) not run here; prior observation 1005 passed / 1 error (sensor import only) is from base 0c5988b, a different revision than this diff's base 5a3f190."
-          },
-          "retrospective": {
-            "fit": "Right-sized. One candidate diff, three criteria, static check only. No overflow.",
-            "missing": "No execution: ruff/mypy/unittest not runnable from this step, so C5 has zero fresh evidence. No full store.py source, so :136/:242/:424 current text and the source-scan strings unverified beyond hunk absence. No view of tests beyond diff, so absence of a non-dict-front fixture unconfirmed.",
-            "wanted": "Tool access to run the C5 triple and `git diff base..head --stat`. Full text of src/ottoman/store.py to confirm the three scanned lines verbatim.",
-            "cost": "Effort went to re-deriving YAML semantics of `title: [unclosed` (flow-context document marker) and to reconciling criteria line :417 against hunk :489. No retries.",
-            "friction": "Criteria cite line numbers from a different base (0c5988b per C4) than the diff base (5a3f190) \u2014 forced drift analysis instead of a direct position check.",
-            "cheaper": "no",
             "notes": "none"
           },
           "handover": {
-            "done": "C4: tests/ottoman/test_store.py:161-170 unmodified \u2014 diff hunks touch only :9 (import ottoman.store) and :519+ (two new tests); static, not re-run. C6: single store.py hunk at old :489-494, in reconcile master loop pattern; store.py:136/:242/:424 untouched; no other file touched. C5: NOT run, no result. Finding: new isinstance(front, dict) branch at store.py:490-494 is executed by no visible test \u2014 test_reconcile_reports_an_unreadable_master... (:523-531) feeds yaml.YAMLError, caught by the pre-existing except, green with or without the guard. Finding: criteria cite loop head :417, hunk at :489 \u2014 drift vs base 0c5988b or stale criteria; unresolved.",
-            "remains": "1) Run C5 triple: ruff check ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover \u2014 all exit 0. 2) Confirm source-scan strings in test_reconcile_scope_leaves_the_other_state_readers_untouched match src/ottoman/store.py verbatim. 3) Add or point to a test with non-dict front matter (e.g. `---\\n- a\\n---`) hitting the isinstance branch \u2014 without it review returns reject per unexecuted-new-path rule. 4) Resolve :417 vs :489 drift against 5a3f190 tree.",
-            "next": "Run the C5 triple at head 3e3bdcd45dcf6852d82a27cffd670b049ecd84dc, then `git diff 5a3f190bb3822aa6ce5966fca8243481121380e8..3e3bdcd45dcf6852d82a27cffd670b049ecd84dc -- src/ottoman/store.py` and confirm hunk positions against current reconcile body.",
-            "decided": "Treated hunk placement :489 as reconcile loop head despite criteria saying :417 \u2014 code pattern (unreadable-master except, front.get, file-stem check) matches; rejected treating it as wrong-loop scope violation because no alternative master loop is evidenced. Kept test-evidence gap as an open finding rather than assuming a hidden fixture covers non-dict front \u2014 unverified assumptions become defects downstream.",
-            "invariants": "store.py:136, :242, :424 must stay untouched (other readers owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5). tests/ottoman/test_store.py:161-170 must stay unchanged. Build rule at config/process/process.sofa.yaml:338-341 applies at every risk level; full unfiltered suite must exit 0 with no new ruff/mypy diagnostic. Finding signature for the untested guard: guard-unexecuted-non-dict-front@store.py:489-494.",
-            "verified": "Static only: diff hunk positions and intersection with :161-170/:136/:242/:424; YAML semantics of the test fixture (ScannerError \u2282 YAMLError, caught by base except) derived, not executed. Nothing run; C5 blank.",
-            "assumed": "Base except already contained yaml.YAMLError (diff shows it as context). The three source-scan strings exist verbatim in store.py at head. No existing fixture produces non-dict front matter. Criteria line numbers were authored against 0c5988b, explaining :417 vs :489. Suite was green but for the sensor-import error at 0c5988b and stays green at head."
-          }
+            "done": "sofa-fae29f01890e3411899faa2f7c2287ab verified at head a687400e vs base 5a3f190: C4, C5, C6 all pass; integrity sensors-intact; scope = store.py reconcile loop head + test_store.py additions only.",
+            "remains": "No failing criterion, no rework. Downstream per implement graph: verify-quality prediction, then review-prepare, then adversarial-review.",
+            "next": "Advance candidate a687400e to implement.verify-quality carrying this verify-done result.",
+            "decided": "Scored C4/C5 pass from inventory + executed check records despite not-run prose records; rejected unverifiable because decisive executed evidence exists (1110/1110 suite, exit-0 lint/mypy).",
+            "invariants": "store.py _read/_records/reconcile state json.loads lines pinned full-line by test_reconcile_scope_leaves_the_other_state_readers_untouched; unit-tests discovery pattern 'test_*.py' pinned by ProcessCheckCommandsGuard; existing tests in tests/ottoman/test_store.py must not be edited.",
+            "verified": "Read diff and supplied sources; head suite 1110/1110 exit 0 vs baseline 1107/1107; lint/mypy exit 0 both revisions; all four guard proofs show cases failing under their mutations; no own shell run.",
+            "assumed": "Head records reflect a687400e and baseline reflects 5a3f190 as labeled in inputs; not re-derived."
+          },
+          "unverified": []
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Guard = one hunk, src/ottoman/store.py reconcile loop head: quoted `if not isinstance(front, dict):` then `problems.append(f\"unreadable master: {path.name}\")` then `continue`, placed before `iid = front.get(\"id\")`. Behavior delta: sweep abort via AttributeError -> named row, rest of report kept. List + scalar shapes pinned by test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping. Other readers (_read, _records, reconcile state parse) untouched; owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5. Static reasoning over supplied diff.",
+            "review-test-evidence": "tests/ottoman/test_store.py adds 3 tests: truncated-master yaml.YAMLError keep-rest path, non-mapping front matter list+scalar (comment notes _split_master `or {}` already covers empty), scope pin assertIn exact full reader lines. C4 pair :161-170 untouched per diff. No head run record supplied; impl.last_check green at base 0c5988b (1005 passed, 1 sensor-import error) predates new tests. Limitation stated, not assumed.",
+            "review-readability": "Guard comment states reason: `front.get below would raise AttributeError and abort the sweep`. Message reuses existing `unreadable master` wording, same sweep taxonomy. Test names follow test_reconcile_reports_a_* convention; comments explain YAML shapes. Evidence: diff text.",
+            "review-error-handling": "Failure path names file, continues; nothing swallowed, nothing mutated. test_reconcile_reports_an_unreadable_master... asserts broken.read_text unchanged plus missing-state row still reported. Scope pin matches full lines exactly, so appended guard args cannot hide inside a superset; plus C6 diff check: no hunks at store.py :136 :242 :424."
+          },
+          "retrospective": {
+            "fit": "Right-sized; single diff read.",
+            "missing": "No exec tool. No head gate-run record.",
+            "wanted": "Runner-run C5 triple at head a687400e.",
+            "cost": "One diff read. Content-match hunks to criteria.",
+            "friction": "Line hints stale: check says store.py:417, hunk header @@ -489.",
+            "cheaper": "unsure",
+            "notes": "Scope-pinning test plus diff check cover C6 jointly. Import-order risk reasoned away, not run."
+          },
+          "handover": {
+            "done": "C6 verified statically from supplied diff base 5a3f190 -> head a687400: one store.py hunk at reconcile loop head, test-file additions only; store.py :136 :242 :424 absent from hunks. C4 unchanged-pair confirmed. Checklist mapped.",
+            "remains": "C5 gate execution at head: ruff check, mypy, unittest discover triple. New tests unexecuted.",
+            "next": "Run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` plus ruff and mypy at head a687400e; record exits.",
+            "decided": "Hunk header @@ -489 treated as reconcile loop head via quoted `unreadable master` + `iid = front.get(\"id\")`, not line :417. Rejected: scope-violation flag on header mismatch - line hints stale by step rules.",
+            "invariants": "store.py readers :136 :242 :424 untouched. tests/ottoman/test_store.py:161-170 unchanged. Guard confined to loop head.",
+            "verified": "Nothing executed. Static diff enumeration: 2 files; store.py one hunk; test file one import + three test additions, no deletions.",
+            "assumed": "impl.last_check green at base 0c5988b covers C4 pair. Ruff tolerates long comment lines - neighboring diff lines match style. `import ottoman.store` before `from ottoman import` fits isort-default straight-then-from ordering."
+          },
+          "findings": []
         },
         "review": {
           "base": "5a3f190bb3822aa6ce5966fca8243481121380e8",
@@ -1821,38 +1851,110 @@
           }
         ],
         "review_responses": {
-          "87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f": "Added test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping in tests/ottoman/test_store.py: list front ('- a\\n- b') and scalar front ('42') both parse to a non-mapping, assert 'unreadable master: <name>' rows, list-of-strings report, companion missing-state problem still reported, master bytes unchanged. Existing YAMLError-path test kept as-is.",
-          "ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da": "Same new test executes the isinstance branch at src/ottoman/store.py:492-495. Mutation proof specified for the runner: setting the branch condition to False, or dropping its append/continue, makes the new test error with AttributeError from front.get (base behaviour). No store.py change needed; the guard is already correct."
+          "87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f": "Head a687400 already carries tests/ottoman/test_store.py test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping: writes '---\\n- a\\n- b\\n---' and '---\\n42\\n---', both parse successfully, both reach the isinstance branch; asserts 'unreadable master:' rows for each, list-of-strings, companion missing-state problem, unchanged bytes. No edit needed.",
+          "ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da": "Same test executes the new branch: without the guard, _split_master binds a list/int and front.get raises AttributeError, so deleting or weakening the isinstance branch fails this test red. Old YAMLError test kept as-is; no test rewritten."
         },
         "test_inventory_revision": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
         "guard_proof_carry": {
           "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
-          "digest": "108f31a7e2b29010440f464f9984a118728885023a415ca9534f4a8fc57c81ad",
+          "digest": "944452bcb0c8ff468ea550d6aadd8a698ba370e9a7a1038b970c5584cd6c5a0b",
           "proofs": [
             {
-              "criterion": "C4 tests/ottoman/test_store.py:161-170 reconcile report contract stays unchanged and passing",
+              "criterion": "C4",
               "case": "test_reconcile_reports_a_missing_state",
               "path": "src/ottoman/store.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
             },
             {
-              "criterion": "C5 config/process/process.sofa.yaml:338-341 build rule stays lint+types+full unfiltered suite",
+              "criterion": "C5",
               "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
               "path": "config/process/process.sofa.yaml",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
             },
             {
-              "criterion": "C6 src/ottoman/store.py:136,:242,:424 other state readers (_read, _records, reconcile state parse) show no change; loop-head edit stays confined",
+              "criterion": "C6",
               "case": "test_reconcile_scope_leaves_the_other_state_readers_untouched",
               "path": "src/ottoman/store.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
+            },
+            {
+              "criterion": "review findings 87263cd4f6043a3508384a4fdc3d5bafca098e706f07b3ea1a1b36db297ed85f / ad481340ee6beb05e87e786494e6bbfbeac996512dffb427f305aad17b0331da: the change's own new path (non-mapping front matter) is executed and its contract pinned - report row, list-of-strings, continuation, untouched master bytes",
+              "case": "test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5"
             }
           ]
         },
-        "guard_rejections": []
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "C4",
+              "path": "tests/ottoman/test_store.py",
+              "excerpt": "    def test_reconcile_reports_a_missing_state(self):\n        issue = self.tracker.create(title=\"t\")\n        (self.tracker.issues / f\"{issue['id']}.state.json\").unlink()\n        self.assertTrue(any(issue[\"id\"] in problem for problem in self.tracker.reconcile()))\n\n    def test_reconcile_returns_a_list_of_strings(self):"
+            },
+            {
+              "id": "C5",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+            },
+            {
+              "id": "C6",
+              "path": "src/ottoman/store.py",
+              "excerpt": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "C4",
+            "path": "tests/ottoman/test_store.py",
+            "excerpt": "    def test_reconcile_reports_a_missing_state(self):\n        issue = self.tracker.create(title=\"t\")\n        (self.tracker.issues / f\"{issue['id']}.state.json\").unlink()\n        self.assertTrue(any(issue[\"id\"] in problem for problem in self.tracker.reconcile()))\n\n    def test_reconcile_returns_a_list_of_strings(self):"
+          },
+          {
+            "id": "C5",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+          },
+          {
+            "id": "C6",
+            "path": "src/ottoman/store.py",
+            "excerpt": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body"
+          }
+        ],
+        "criterion_records": {
+          "head": "a687400e27e6cb3d3fa56c53ae0e1eedd86f85c5",
+          "records": {
+            "C4": {
+              "id": "C4",
+              "command": "test_reconcile_reports_a_missing_state and test_reconcile_returns_a_list_of_strings stay unchanged and pass.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C5": {
+              "id": "C5",
+              "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. All exit 0, full unfiltered suite, no new ruff/mypy diagnostic.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        }
       },
       "remediation": {
         "actions": [
@@ -1864,5 +1966,5 @@
   },
   "acceptance_criteria": "test_reconcile_reports_a_missing_state and test_reconcile_returns_a_list_of_strings stay unchanged and pass. -> Green before and after. Observed green per impl.last_check at base 0c5988b: unit-tests 1005 passed, 1 error (sensor import only). Not re-run by this step.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. All exit 0, full unfiltered suite, no new ruff/mypy diagnostic. -> Every task at every risk level keeps this rule. End-state criterion: only checkable after implementation.\ngit diff property on candidate: hunks confined to reconcile loop head (:417) and the sensor file. src/ottoman/store.py:136, :242 (other unguarded readers) and :424 (state json.loads) show no change. -> Scope holds; guard not duplicated onto state bytes or history reads (owned by sofa-bd2tlm5okf3al2sp, sofa-ey6b3b3oqd6i3ywh, sofa-aqbi2vqwqaqvsdn5).",
   "master_sha256": "68407e5cb27c484d5f20e72f0fd2f3664c4453d5d5a4982553b9da15ebb87774",
-  "notes": "Planning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection"
 }

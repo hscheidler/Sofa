@@ -596,8 +596,8 @@ absent:
     engine lands. The quality schedules are wired to the controller: monthly-heatmap
     queues code-quality-heatmap, monthly-cross-cutting-scan queues
     cross-cutting-review-scan right after it, and daily-quality-scan queues
-    quality-review-scan to distribute component/class/function/file reviews over
-    the month from the heatmap's lowest-quality component first. Their compute worker
+    quality-review-scan to run every component/class/function/file review perspective
+    for one component per day, starting from the heatmap's lowest-quality component. Their compute worker
     (compute-heatmap) writes the heatmap/report and files refactoring issues with
     review evidence; the declared rank-quality-areas, select-review-skill,
     review-quality-area, monthly-cross-cutting-review and file-quality-issue model
@@ -618,6 +618,19 @@ absent:
 # long timeout; a run truncated by the tool timeout is not a pass and records no
 # passed/failed counts.
 
+# Gate record (task sofa-3157f359382ca82a6dd66b4166fe90ea, criteria c11-c13): this task is
+# the integration gate, not a behavior change. c11 = `python -m ruff check .` exit 0, no new
+# diagnostic; c12 = `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no new diagnostic;
+# c13 = `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full,
+# unfiltered, no new failure. The three command lines above stay byte-identical; this note is
+# the only addition. A red result is a regression to fix in that round, never a diagnostic to
+# silence: no noqa, no `type: ignore`, no narrowed select/exclude in pyproject.toml, no narrower
+# discover pattern. pyproject.toml is a touchpoint and carries no edit here, so the pinned
+# select list (tests/sofa/test_lint_rule_set_guard.py) and the [tool.mypy] files list
+# (tests/sofa/test_mypy_config_guard.py) are untouched. No test, criterion text or protected
+# acceptance file is edited. Rollback: revert this comment; the operator recorded the change
+# as readily reversible (state repaired by re-raising the decision, open_decision in
+# src/sofa/storage.py).
 # Gate record (task sofa-53377801dd951c86fb47fce5fe0206c7, criteria C13-C15): the four
 # regression files named by C13 stay green and the three commands above pass on the
 # candidate with no new ruff or mypy diagnostic. The change adds no public Store method

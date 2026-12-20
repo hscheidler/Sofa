@@ -744,7 +744,7 @@ class MergeConflictTests(unittest.TestCase):
         p.git = self.fake_git(log)
         head = p.merge_main_after_resolution("/wt", ["src/sofa/x.py"])
         self.assertEqual(head, "OURS0")
-        origin_merges = [a for a in log["git"] if "origin/main" in a]
+        origin_merges = [a for a in log["git"] if "merge" in a and "origin/main" in a]
         self.assertEqual(len(origin_merges), 2)
         self.assertIn("-X", origin_merges[1])
         self.assertIn("ours", origin_merges[1])
@@ -2798,6 +2798,23 @@ class ReanchorRefusalBranchTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
 
 
+class ReviewEscalationRefereeTests(unittest.TestCase):
+    def test_review_escalation_goes_through_referee_first(self):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m.setdefault("impl", {})
+        self.assertEqual(p.escalate_review(t, m, "Review needs a human decision",
+                                           "run-1", "finding survived two rework rounds",
+                                           "review_escalation"), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "review_escalation")
+        updates = [c for c in store.calls if c["op"] == "update"]
+        self.assertIn("sofa:next-referee", updates[0]["add"])
+        self.assertNotIn("sofa:waiting", updates[0]["add"])
+
+
 class ReworkGatePersistenceTests(unittest.TestCase):
     """A capped rework opens a human gate and keeps the branch, PR and worktree intact."""
 
@@ -2811,6 +2828,7 @@ class ReworkGatePersistenceTests(unittest.TestCase):
     def test_a_refused_gate_projection_keeps_the_worktree_for_intact_retry(self):
         p = promoter(FakeStore())
         p.log = lambda event, **kw: None
+        p.request_referee = lambda *a, **kw: False
         p.cleanup = lambda *a, **kw: self.fail("cleanup must not run while opening the operator gate")
 
         def refuse(task, m, nxt, **kw):
@@ -2823,13 +2841,33 @@ class ReworkGatePersistenceTests(unittest.TestCase):
         self.assertEqual(m["impl"]["tree"], "/tmp/sofa-tree")
         self.assertEqual(m["decision"]["state"], "waiting")
 
-    def test_a_capped_rework_opens_a_human_gate_without_cleaning_the_tree(self):
+    def test_a_capped_rework_goes_through_referee_first(self):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        p.abandon_pull_request = lambda *a: self.fail("a capped task keeps its pull request")
+        p.cleanup = lambda m: self.fail("a capped task keeps its worktree")
+        t, m = self.capped_item()
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "referee")
+        updates = [c for c in store.calls if c["op"] == "update"]
+        self.assertIn("sofa:q-ready-for-implementation", updates[0]["add"])
+        self.assertIn("sofa:next-referee", updates[0]["add"])
+        self.assertNotIn("sofa:waiting", updates[0]["add"])
+        self.assertNotIn("sofa:q-failed-work", updates[0]["add"])
+        self.assertEqual(m["next_step"], "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "rework_limit")
+
+    def test_a_repeated_rework_question_opens_a_human_gate_without_cleaning_the_tree(self):
+        from sofa.implement import referee_question
         store = FakeStore()
         p = promoter(store)
         p.log = lambda event, **kw: None
         p.abandon_pull_request = lambda *a: self.fail("a gated task keeps its pull request")
         p.cleanup = lambda m: self.fail("a gated task keeps its worktree")
         t, m = self.capped_item()
+        reason = "Rework correction limit 2 reached: review rejected: major x"
+        m["impl"]["referee_questions"] = [referee_question(
+            {"kind": "rework_limit", "reason": reason, "resume": "implement"})]
         self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "human-gate")
         updates = [c for c in store.calls if c["op"] == "update"]
         self.assertIn("sofa:waiting", updates[0]["add"])
@@ -3873,6 +3911,113 @@ class RefreshMainTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("rebase in progress", failures[0][1]["error"])
         self.assertEqual(asked, ["rebase-merge", "rebase-apply"])
+
+
+class DemandTiedAlreadyAddressedTests(unittest.TestCase):
+    """C2: addressed marking is tied to the finding's own demand, never to guard proximity.
+
+    A live guard's mutation path is one of the change's own source files, so a bare file match
+    would silence every finding located there - including the finding that reports the defect.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        (root / "src" / "sofa").mkdir(parents=True)
+        (root / "src" / "sofa" / "a.py").write_text("APPLIED\n", encoding="utf-8")
+        self.worker = Promoter.__new__(Promoter)
+
+    def guards(self):
+        return [{"criterion": "c5", "case": "test_provided_signature_beats_a_64_hex_cause",
+                 "path": "tests/sofa/test_delivery.py",
+                 "mutation": {"path": "src/sofa/a.py", "old": "APPLIED", "new": "x"}}]
+
+    def marked(self, found):
+        return Promoter.mark_addressed_at_head(self.worker, found, self.guards(), self.tmp.name, "HEAD0")
+
+    def test_an_unrelated_open_finding_in_a_guarded_file_stays_open(self):
+        # The negative sensor: no guard/mutation demand and no criterion reference, so sharing the
+        # live guard's file is not evidence and the finding keeps forcing rework.
+        found = {**finding("major"), "location": "src/sofa/a.py:1", "status": "open",
+                 "fix": "guard the empty case in src/sofa/a.py"}
+        out = self.marked(found)
+        self.assertEqual(finding_status(out), "open")
+        self.assertNotIn("deduped", out)
+        self.assertEqual(Promoter.route_review(self.worker, {"k": out}, {"p": "LGTM"}), "rework")
+
+    def test_a_finding_that_only_names_the_guarded_case_in_prose_stays_open(self):
+        found = {**finding("major"), "location": "src/sofa/a.py:1",
+                 "fix": "make test_provided_signature_beats_a_64_hex_cause pass"}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_an_explicit_reviewer_open_status_is_never_overwritten(self):
+        found = {**finding("major"), "status": "open", "demands_guard": "c5"}
+        out = self.marked(found)
+        self.assertEqual(out.get("status"), "open")
+        self.assertNotIn("deduped", out)
+
+    def test_a_consumed_demanded_preimage_marks_addressed(self):
+        # The demanded fix landed: its declared live guard exists and its preimage is gone at head.
+        found = {**finding("major"), "demands_guard": "c5",
+                 "mutation": {"path": "src/sofa/a.py", "old": "NOT-PRESENT", "new": "x"}}
+        out = self.marked(found)
+        self.assertEqual(finding_status(out), "addressed")
+        self.assertTrue(out.get("deduped"))
+
+    def test_a_consumed_preimage_without_a_declared_guard_stays_open(self):
+        # A bare preimage is not a demand: only its declared live guard ties it to this finding.
+        found = {**finding("major"), "mutation": {"path": "src/sofa/a.py", "old": "NOT-PRESENT",
+                                                  "new": "x"}}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_still_applying_demanded_preimage_stays_open(self):
+        # The demanded fix was not applied: its preimage is still at head. The old stale_guards
+        # reading of this state called it addressed, which is the inverted polarity this pins.
+        found = {**finding("major"), "guard": {"path": "src/sofa/a.py", "old": "APPLIED", "new": "x"}}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_missing_or_unreadable_demanded_target_stays_open(self):
+        for path in ("src/sofa/gone.py", "../escape.py", "/etc/hostname"):
+            with self.subTest(path=path):
+                found = {**finding("major"), "mutation": {"path": path, "old": "APPLIED", "new": "x"}}
+                self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_declared_criterion_marks_addressed_only_when_that_guard_is_live(self):
+        self.assertEqual(finding_status(self.marked({**finding("major"), "demands_guard": "c5"})),
+                         "addressed")
+        self.assertEqual(finding_status(self.marked({**finding("major"), "demands_guard": "c9"})),
+                         "open")
+        stale = [{**g, "stale": True} for g in self.guards()]
+        self.assertEqual(finding_status(Promoter.mark_addressed_at_head(
+            self.worker, {**finding("major"), "demands_guard": "c5"}, stale, self.tmp.name, "HEAD0")),
+            "open")
+
+
+class StoredSignatureEchoContractTests(unittest.TestCase):
+    """C1 boundary: a prior keyed before this change stays matched through the echo requirement.
+
+    Stored keys were digested over raw text, so the canonical digest cannot recompute them. The
+    reviewer contract requires a restatement to be reported under its original signature, and
+    `finding_signature` honours a 64-hex stored key byte-exact, so a pre-change key keeps its own
+    identity across the boundary instead of reading as a newcomer.
+    """
+
+    def test_the_reviewer_contract_requires_echoing_the_stored_signature(self):
+        from sofa.delivery import DELIVERY_CONTRACTS
+
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("match each one you still see to its original signature", contract)
+        self.assertIn("never a rephrased new one", contract)
+
+    def test_an_echoed_stored_key_survives_the_canonical_digest(self):
+        from sofa.delivery import review_result
+
+        stored = {**finding("major"), "signature": "b" * 64, "cause": "b" * 64,
+                  "location": "a.py reworded at head"}
+        verdict, findings = review_result({"p": report("reject", [stored])}, ["p"])
+        self.assertEqual(verdict, "reject")
+        self.assertEqual(list(findings), ["b" * 64])
 
 
 if __name__ == "__main__":

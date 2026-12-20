@@ -226,6 +226,8 @@ def worktree(state, checkout, revision, name, source_file=None):
     repo, tree = state / "source.git", state / name
 
     def git(*args):
+        from .git_guard import forbid_destructive_git
+        forbid_destructive_git(args)
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 
@@ -537,16 +539,27 @@ def _delivery_result(value, step=""):
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
-    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
-    # verdicts carry the extra verdict field.
-    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
-    if criteria is not None and (not isinstance(criteria, list)
-                                 or not all(isinstance(c, dict)
-                                            and all(isinstance(c.get(k), str)
-                                                    for k in criteria_keys)
-                                            for c in criteria)):
-        label = "/".join(criteria_keys)
-        raise ValueError(f"{step}: criteria must be an array of {label} string objects")
+    # An implement acknowledgement names each criterion and its evidence; verify-done's criterion
+    # verdicts carry the extra verdict field; a referee's optional criteria replacement carries the
+    # criterion-definition shape the runner later applies.
+    if step == "referee":
+        definition_keys = ("id", "kind", "check", "expected", "artifact")
+        if criteria is not None and (not isinstance(criteria, list)
+                                     or not all(isinstance(c, dict)
+                                                and all(isinstance(c.get(k), str)
+                                                        for k in definition_keys)
+                                                for c in criteria)):
+            label = "/".join(definition_keys)
+            raise ValueError(f"referee: criteria must be an array of {label} string objects")
+    else:
+        criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
+        if criteria is not None and (not isinstance(criteria, list)
+                                     or not all(isinstance(c, dict)
+                                                and all(isinstance(c.get(k), str)
+                                                        for k in criteria_keys)
+                                                for c in criteria)):
+            label = "/".join(criteria_keys)
+            raise ValueError(f"{step}: criteria must be an array of {label} string objects")
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
@@ -1020,7 +1033,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose, so
+        # referenced_branch_text appends only that field (never whole metadata) and refs stay [] off research.
         refs = (referenced_branches(checkout, referenced_branch_text(
             data["title"], data["description"], data["metadata"])) if research else [])
         # read_issue answers with the issue, its gates and its recorded step runs through read-only suppliers: the

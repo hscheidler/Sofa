@@ -10,14 +10,14 @@ Parking stops a loop safely, but most parked work is machine-remediable rather t
   independent referee (`implement.referee`) for root-cause analysis and an explicit allow/retry/park decision.
 
 The sweep only transitions tasks, never blindly resets a correction counter: the referee owns that decision and
-its own round cap keeps automation bounded. Tasks the referee already parked (reason starts "referee:") or whose
-referee rounds are exhausted are left for the operator.
+the repeated-question (no-progression) cap keeps automation bounded. Tasks the referee already parked (reason
+starts "referee:") or whose next question repeats an earlier one are left for the operator.
 """
 from __future__ import annotations
 
 import re
 
-from .implement import REFEREE_LIMIT
+from .implement import REFEREE_HISTORY, referee_question, referee_question_repeats
 from .planning import cursor_labels
 
 FAILED = "sofa:q-failed-work"
@@ -99,10 +99,6 @@ def triage_parked(store, repo, *, limit=5, now=None):
             _requeue(store, item, m, item.get("labels") or [], "merge")
             taken.append({"issue": item["id"], "action": "merge", "cause": "fresh main base"})
             continue
-        rounds = int(impl.get("referee_rounds") or 0)
-        if rounds >= REFEREE_LIMIT:
-            rem.setdefault("needs_operator", True)
-            continue
         protected_only = bool(re.search(r"guard test\(s\) .*? are protected", reason))
         request = {
             "kind": "protected_test_exception" if protected_only else "correction_limit",
@@ -110,7 +106,14 @@ def triage_parked(store, repo, *, limit=5, now=None):
             "resume": _resume_for(reason),
             "paths": _protected_paths(reason),
         }
+        question = referee_question(request)
+        asked = list(impl.get("referee_questions") or [])
+        if referee_question_repeats(asked, question):
+            rem.setdefault("needs_operator", True)
+            continue
+        rounds = int(impl.get("referee_rounds") or 0)
         impl["referee_rounds"] = rounds + 1
+        impl["referee_questions"] = [*asked, question][-REFEREE_HISTORY:]
         impl["referee_request"] = dict(request, round=rounds + 1)
         _requeue(store, item, m, item.get("labels") or [], "referee")
         taken.append({"issue": item["id"], "action": "referee",

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-6vzkkzpovmtpamzd",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:21:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "999ae0454f46147d78ad21130ed711e99e2890637dbf7feeb9e5465735a21049"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:publish",
+        "finding_key": "runner-publish-nonatomic"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:publish",
+        "finding_key": "runner-publish-nonatomic",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The state check and the state transition are separated by external side effects. A retry or concurrent caller can duplicate projection or trace publication, and a failure after projection leaves an unrecoverable `\"publishing\"` run unless every side effect is idempotent.",
+        "expected": "Exactly one publisher should win the run and project it once. The ledger should expose an atomic claim (`UPDATE ... WHERE state='publishing'`) or the projection should be idempotent and keyed by run id, with a recovery path that republishes safely.",
+        "evidence": "`row = ledger.get(run); if row[\"state\"] == \"done\": return; if row[\"state\"] != \"publishing\": raise Refused(...); ... traces.publish(row, ledger.usage(run)); store.project_step(*args); ledger.published(run)`. No lock, conditional update, idempotency key or transaction spans the side effects.",
+        "sensor": "Add a test with a fake ledger whose `published()` raises after `store.project_step`; call `publish()` twice and assert `project_step`/`traces.publish` are not duplicated. Add a concurrent-call test with a fake ledger exposing the same `publishing` row to both callers.",
+        "suggested_change": "Add a ledger claim/complete protocol (for example `ledger.claim_publish(run)` returning success only once) or make `store.project_step` and `traces.publish` idempotent by run id, and reorder so the durable state transition cannot leave duplicate side effects.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:publish",
+        "expected": "Exactly one publisher should win the run and project it once. The ledger should expose an atomic claim (`UPDATE ... WHERE state='publishing'`) or the projection should be idempotent and keyed by run id, with a recovery path that republishes safely.",
+        "observed": "The state check and the state transition are separated by external side effects. A retry or concurrent caller can duplicate projection or trace publication, and a failure after projection leaves an unrecoverable `\"publishing\"` run unless every side effect is idempotent.",
+        "command": "Add a test with a fake ledger whose `published()` raises after `store.project_step`; call `publish()` twice and assert `project_step`/`traces.publish` are not duplicated. Add a concurrent-call test with a fake ledger exposing the same `publishing` row to both callers.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`publish()` reads the run row, checks `state == \"publishing\"`, then performs `traces.publish`, `store.project_step` and finally `ledger.published(run)`. There is no atomic claim transition. Two concurrent publishers can both observe `\"publishing\"` and both project the same run; a crash or failure between `store.project_step` and `ledger.published` leaves the run in `\"publishing\"`, so a retry repeats the trace/store side effects."
+      }
+    }
+  },
+  "master_sha256": "0f5457e61ab9e9801c17cc6c4f69928e1dde0d1f8455fac21b10e90cca51bd61",
+  "notes": "Re-observed by quality daily review (review-data-durability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component runner \u00b7 class level\nLocation: src/sofa/runner.py:publish\nObserved: A damaged or migrated ledger record fails with a raw decode error at the publish boundary and the run never leaves 'publishing'; other readers hide the same damage as 'no step' or 'unpinned', so recovery has no single signal to act on.\nExpected: The ledger owns parsing of its own persisted run record and returns either a typed record or a named damaged-record error; publish then marks that run failed/cancelled (or otherwise actionable) instead of wedging, and there is exactly one pin/output decoder.\nEvidence: publish: `pin = json.loads(row[\"pin\"])` \u2026 `store.project_step(row[\"item\"], run, pin.get(\"claim_actor\", ...), row[\"trace\"], pin, json.loads(row[\"output\"]))` then `ledger.published(run)` \u2014 no try/except and no validation that pin/output are the strings the ledger wrote. Contrast issue_detail_suppliers.steps (`except ValueError: pin = {}`), step_log_tail (`pin, readable = {}, False`) and _prior_model_session (`except (TypeError, ValueError): continue`). dispatch also does `pin = json.loads(ledger.get(run)[\"pin\"])` unguarded.\nSuggested change: Add ledger.pin(run)/ledger.output(run) (or a parsed RunRecord accessor) that validate field presence, JSON-decode and raise a dedicated DamagedRun error; use it in publish, dispatch, _prior_model_session and issue_detail_suppliers. In publish, convert DamagedRun into ledger.fail/cancel with a reason so the durable state is explicit.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a test in tests/sofa/test_runner.py that calls publish with a fake ledger row whose pin is '{not json' (and one whose output is None) and asserts a classified Refused naming the run rather than JSONDecodeError, and that the run is not left in 'publishing'; also assert `grep -c 'json.loads(row\\[\"pin\"\\])' src/sofa/runner.py` is 1 after centralization.\nAffected paths: src/sofa/runner.py, src/diwan/__init__.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\npublish is the durable completion boundary: it only proceeds when the ledger row is in state 'publishing', then bare-decodes row['pin'] and row['output'] and calls store.project_step before ledger.published. A truncated, absent or non-string pin/output raises JSONDecodeError/TypeError before projection, leaving the run in 'publishing' with no runner-side recovery path. The same persisted pin is decoded at three other sites with three different policies (steps silently -> {}, step_log_tail -> readable=False, _prior_model_session -> continue), so the same damaged record is sometimes reported as absence and sometimes wedges publishing.\nFinding key: runner-publish-pin-decode"
+}

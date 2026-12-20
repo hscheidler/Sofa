@@ -341,11 +341,17 @@ def recent_runs(ledger_path, limit):
     negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
     for no rows gets none, never the whole history.
     """
+    # as_uri() in the shared opener needs an absolute path, so only a relative caller path
+    # is resolved: recent_runs('ledger.db', 5) yields rows instead of ValueError, while an
+    # absolute path reaches the opener unchanged, so the URI a ledger test pins is not
+    # rewritten by symlink resolution (macOS /var, /tmp). The resolve stays out of the
+    # shared opener, whose one-line body the dashboard sensor guard mutates to prove the
+    # read-only pin.
     path = Path(ledger_path)
     limit = max(0, int(limit))
     if not path.is_file() or not limit:
         return []
-    with closing(_read_only(path)) as db:
+    with closing(_read_only(path if path.is_absolute() else path.resolve())) as db:
         if not _has_runs_table(db):
             return []
         db.row_factory = sqlite3.Row

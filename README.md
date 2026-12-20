@@ -1,3 +1,16 @@
+<!-- Copyright (C) 2026 Hannes Scheidler
+     SPDX-License-Identifier: Apache-2.0
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+         http://www.apache.org/licenses/LICENSE-2.0
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+
 # Sofa
 
 Sofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
@@ -6,10 +19,10 @@ Note: This project is pre-alpha. It works for me, your mileage will vary.
 
 ## Difference to other software factories
 
-Human review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.
-The system classifies all work items to prioritize for a balance of customer value and code quality.
-Cost and budget awareness picks the most cost-efficient model for each task.
-Self-inspection identifies friction and automatically fixes itself.
+- Human review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.
+- The system classifies all work items to prioritize for a balance of customer value and code quality.
+- Cost and budget awareness picks the most cost-efficient model for each task.
+- Self-inspection identifies friction and automatically fixes itself.
 
 ## What this project does
 
@@ -24,7 +37,14 @@ deterministic ones - claims, worktrees, checks, gates, budgets and the ledger.
 The [requirements](docs/design/requirements.md) state what the factory must do,
 and the [process definition](docs/design/process-definition.md) gives the
 concrete form: the queues, the step registry, the graphs, the gates and the
-budgets. 
+budgets.
+
+Sofa also measures its own code quality. The scheduled quality scan writes the
+[current quality heatmap report](https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html)
+([source](.sofa/quality/report.html)), showing per-component scores, smell
+families and changes since the previous scan; the report is committed with the
+live store and served as rendered HTML through Codeberg Pages. Regenerate it on
+demand with `sofa quality report --format=html`. 
 
 ## Why it is useful
 
@@ -42,7 +62,7 @@ budgets.
   new work item linked to its origin, and every refusal, pause and metered
   request leaves a record.
 - **Self-improving.** The system inspects itself to identify friction and cost
-  and automatically improve itself.
+  and automatically improve itself. Our latest [code quality report](https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html).
 
 ## Getting started
 
@@ -65,7 +85,8 @@ sofa status .
 
 `sofa init .` proposes a workflow, confirms the local OpenAI-compatible API
 base, picks a model from its `/models` inventory and records the decision owner
-and the step timeout. `sofa launch .` authorises processing with that saved
+and the step timeout, including 240 seconds for the final answer. `sofa launch .`
+authorises processing with that saved
 binding, and `sofa status .` reports the workflow, the eligible count, the
 active steps, the log path and health. The first-run walkthrough, the log and
 transcript locations, the file layout and the classifier pool models are kept in

@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
+from .review import finding_signature
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
@@ -57,9 +58,11 @@ DELIVERY_CONTRACTS = {
                  "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
                  + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
-               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
-               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
-               "grant paths unrelated to the criteria and never weaken a regression guard.",
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
+               "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
+               "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
+               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
+               "regression guard merely to make verification pass.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
                       "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
                       "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
@@ -107,7 +110,10 @@ DELIVERY_CONTRACTS = {
                           "previous round did not report, and call that out as divergence. When that previous "
                           "finding carries no `cause` (a round stored before this field existed), re-state it "
                           "without a cause so the signature falls back to attribution, location and scenario "
-                          "and reproduces the stored signature.",
+                          "and reproduces the stored signature. When the change you demand is a guard, "
+                  "state it machine-readably: `demands_guard` names the guard case or criterion, and "
+                  "`guard` (or `mutation`) carries the exact {path, old, new} edit, so a demanded guard "
+                  "already live at head marks the finding addressed instead of costing another round.",
 }
 
 
@@ -180,6 +186,35 @@ def checked_path(path):
     return path
 
 
+def checked_scope_path(path):
+    """A repo-relative scope pattern (concrete path, directory or glob) for a visible scope expansion."""
+    text(path, "scope path")
+    parts = PurePosixPath(path).parts
+    need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
+         and all(p not in (".", "..", ".git", "build", "build.log")
+                 and re.fullmatch(r"[A-Za-z0-9_.*?\[\] -]+", p) for p in parts),
+         "unsafe scope path: " + path)
+    return path
+
+
+def _glob_pattern(pattern):
+    return any(ch in str(pattern) for ch in "*?[")
+
+
+def path_in_scope(path, scope):
+    """Whether an edit path matches a declared touchpoint/expansion (exact, directory or glob)."""
+    normalized = touchpoint_path(path)
+    for entry in scope or ():
+        base = touchpoint_path(str(entry)).rstrip("/")
+        if not base or base == ".":
+            continue
+        if normalized == base or normalized.startswith(base + "/"):
+            return True
+        if _glob_pattern(base) and fnmatch.fnmatchcase(normalized, base):
+            return True
+    return False
+
+
 _NOT_NEEDED = frozenset({"none", "not needed", "not-needed", "n/a", "no edits needed"})
 
 
@@ -209,7 +244,7 @@ def parse_scope_expansion(output):
         raw_path, reason = entry.get("path"), entry.get("reason")
         need(isinstance(raw_path, str) and raw_path.strip(), "each scope_expansion entry needs a nonempty path")
         need(isinstance(reason, str) and reason.strip(), "each scope_expansion entry needs a nonempty reason")
-        path = checked_path(touchpoint_path(raw_path.strip()))
+        path = checked_scope_path(touchpoint_path(raw_path.strip()))
         if path not in seen:
             entries.append({"path": path, "reason": reason.strip()})
             seen.add(path)
@@ -275,9 +310,10 @@ def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
         path = checked_path(e["path"])
         old, new = e["old"], e["new"]
         need(path not in updates and isinstance(old, str) and isinstance(new, str) and old != new
-             and (path in scope or path.startswith("test/")), "edit outside scope or duplicate: " + path)
+             and (path_in_scope(path, scope) or path.startswith("test/")),
+             "edit outside scope or duplicate: " + path)
         need(not guards or ((path not in current and path.startswith("test/"))
-                            or (path in expanded and path.startswith("test/"))),
+                            or (path_in_scope(path, expanded) and path.startswith("test/"))),
              "protection may only add new tests unless scope_expansion documents the existing test: " + path)
         if path in current:
             mode, blob = current[path]
@@ -508,14 +544,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
             # finding on that signature even when its prose location was reworded; otherwise every restated
             # finding would look new and the rework loop would never converge.
-            provided = f.get("signature")
-            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
-                key = provided
-            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
-                key = cause
-            else:
-                key = digest([f["attribution"], f["location"],
-                              cause if cause is not None else f["scenario"]])
+            key = finding_signature(f)
             occurrences.setdefault(key, []).append(dict(f, signature=key))
     # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
     # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
@@ -525,7 +554,16 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     for key, items in occurrences.items():
         open_items = [f for f in items if finding_status(f) == "open"]
         pool = open_items or items
-        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
+        chosen = max(pool, key=lambda f: sev_rank(f["severity"]))
+        trail = []
+        for item in items:
+            for field in ("cause", "signature"):
+                value = item.get(field)
+                if isinstance(value, str) and value.strip() and value.strip() != key:
+                    trail.append(value.strip())
+        if len(items) > 1 and trail:
+            chosen = dict(chosen, reviewed_responses=sorted(dict.fromkeys(trail)))
+        findings[key] = chosen
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -884,7 +922,7 @@ class Delivery:
             expanded_paths = {entry["path"] for entry in expansions}
             for entry in optional_edits(out) or []:
                 path = checked_path(entry["path"])
-                if path in blobs and path not in scope and path not in expanded_paths:
+                if path in blobs and not path_in_scope(path, scope) and not path_in_scope(path, expanded_paths):
                     need(False, "editing existing test %s requires a scope_expansion entry naming the path and "
                                 "reason" % path)
             if expansions:
