@@ -142,13 +142,16 @@ OUTCOMES = (
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("not-a-defect", ("not-a-defect", "not a defect")),
-    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit",
+                        "completed directly by operator")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
-    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+    ("done", ("planned tasks completed", "planned tasks are closed", "merged pull request",
+              "accepted experiment revision")),
 )
 GATE_STATES = ("approved", "denied", "expired")
+COLON_CODE_ALIASES = {"completed": "done"}
 
 
 def outcome(issue):
@@ -169,6 +172,11 @@ def outcome(issue):
     if not reason:
         return "closed-without-reason"
     low = reason.lower()
+    # Operator closures prepend who closed the item to the outcome text. Strip that framing before reading the
+    # outcome so "Closed by operator: all N planned tasks are closed" classifies by the outcome it records.
+    operator_prefix = "closed by operator: "
+    if low.startswith(operator_prefix):
+        low = low[len(operator_prefix):]
     if low.startswith("duplicate"):
         return "duplicate"
     # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
@@ -199,7 +207,7 @@ def outcome(issue):
     # slicing a file extension or sentence fragment out of the explanation.
     head, sep, tail = low.partition(":")
     if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
-        return head
+        return COLON_CODE_ALIASES.get(head, head)
     return reason.split(". ")[0][:60]
 
 
@@ -333,11 +341,17 @@ def recent_runs(ledger_path, limit):
     negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
     for no rows gets none, never the whole history.
     """
+    # as_uri() in the shared opener needs an absolute path, so only a relative caller path
+    # is resolved: recent_runs('ledger.db', 5) yields rows instead of ValueError, while an
+    # absolute path reaches the opener unchanged, so the URI a ledger test pins is not
+    # rewritten by symlink resolution (macOS /var, /tmp). The resolve stays out of the
+    # shared opener, whose one-line body the dashboard sensor guard mutates to prove the
+    # read-only pin.
     path = Path(ledger_path)
     limit = max(0, int(limit))
     if not path.is_file() or not limit:
         return []
-    with closing(_read_only(path)) as db:
+    with closing(_read_only(path if path.is_absolute() else path.resolve())) as db:
         if not _has_runs_table(db):
             return []
         db.row_factory = sqlite3.Row

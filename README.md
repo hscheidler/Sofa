@@ -1,3 +1,16 @@
+<!-- Copyright (C) 2026 Hannes Scheidler
+     SPDX-License-Identifier: Apache-2.0
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+         http://www.apache.org/licenses/LICENSE-2.0
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+
 # Sofa
 
 Sofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.
@@ -65,7 +78,8 @@ sofa status .
 
 `sofa init .` proposes a workflow, confirms the local OpenAI-compatible API
 base, picks a model from its `/models` inventory and records the decision owner
-and the step timeout. `sofa launch .` authorises processing with that saved
+and the step timeout, including 240 seconds for the final answer. `sofa launch .`
+authorises processing with that saved
 binding, and `sofa status .` reports the workflow, the eligible count, the
 active steps, the log path and health. The first-run walkthrough, the log and
 transcript locations, the file layout and the classifier pool models are kept in

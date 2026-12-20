@@ -1,18 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-14fa196566005151fe5eb07621adbf00",
-  "rev": 7,
+  "rev": 15,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
-    "sofa:q-refactoring",
     "sofa:step-pending",
-    "sofa:next-define-done",
-    "sofa:deferred:imported-refactoring.define-done:1"
+    "sofa:deferred:imported-refactoring.define-done:2"
   ],
-  "updated": "2026-12-19T23:10:28Z",
+  "updated": "2026-12-20T00:27:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -32,7 +30,7 @@
         ]
       },
       "work_class": "refactoring",
-      "next_step": "define-done",
+      "next_step": "planned",
       "assessment": {
         "basis": "Read src/sofa/project_config.py initialize_config: `carried = previous if (previous.get(\"base\"), previous_model) == (base, model) else {}` unguarded, while _refuse_stale_binding guards with `pools = binding.get(\"pools\") if isinstance(binding, dict) else None` and legacy branch guards `isinstance(previous, dict)`. previous comes from read_json of the private operator file; non-mapping stored value crashes init with bare AttributeError, no file named. Tests present: tests/sofa/test_project_config_pair_guard.py, test_project_config_pair_order.py pin init pairing behaviour; no non-mapping carry case found by grep. Item origin is file-memory-review observations operator-json-non-mapping-carry-crash, init-carried-pair-unguarded-non-dict-operator-json; no statistic (duplication rate, cycle count, kill rate, defect/change density) named it, so no threshold fired to record; density and duplication unknown. search_issues window returned 0 matches. Boundary note: expected fix (named refusal vs empty carry) alters caller-visible behaviour on corrupt binding, so item may belong to enhancement path; runner decides. Value above runner value_threshold overhead floor (median_cost_usd 0.055085), so not not-worth-it.",
         "change_risk": "low",
@@ -54,13 +52,86 @@
       },
       "disposition": "assessed",
       "step_runs": [
-        "8105c41ca30a45289a181cbed70b9adc"
+        "8105c41ca30a45289a181cbed70b9adc",
+        "20a42b18ada34357bd4eb940d09f709f",
+        "76c08de4db104c238a6786b306ec4e95"
       ],
-      "last_step_run": "3b00533260654540ac2a3ea7de6bf449",
-      "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
-      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/project_config.py` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints. The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one of them before it asks anything, so a half-configured pair is repaired rather than answered past. \"\"\" import getpass import hashlib import json import os import re import shutil import temp\n- `read_memory` -> \n- `cd /source && grep -n \"def initialize_config\\|_refuse_stale_binding\\|carried\\|previous\" src/sofa/project_config.py | head -60 && echo ---- && git rev-parse HEAD && echo ---- && ls tests/sofa/ | grep -i project_config` -> 143: fallback a catalog written before the entries carried those fields still needs: reading the 191: # The catalog's own alias is carried beside the route, so a name later found to repeat has a 602: role, so it is refused by name instead of being carried along unnoticed. The None return keeps an 778:def _refuse_stale_binding(binding, binding_path): 861:def initialize_config(repo, choice=None): 90\n- `cd /source && sed -n '1,200p' tests/sofa/test_project_config_pair_guard.py` -> \"\"\"Reproduction sensor for the answered ledger/operator-binding pair at `sofa init`. One answered soft/hard pair sizes the fresh ledger and records the operator binding, so the two cannot disagree: a ledger without its binding is refused before any write, the binding-without-ledger refusal keeps its reviewed text, the carried pair still reaches the prompts on a rerun, and a fresh init sizes the le\n- `cd /source && sed -n '760,830p' src/sofa/project_config.py && echo ==== && sed -n '860,1030p' src/sofa/project_config.py` -> value = float(answer) except ValueError: value = 0.0 if not positive(value): raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\") return value def _refuse_ledger_without_binding(db): \"\"\"Refuse a project whose ledger exists without the operator binding that approved it. A pool with no binding still holds the operator's money, so init neither adopts nor re-sizes it, and no bi\n- `cd /source && grep -n \"def bound_models\\|def read_json\\|def write_json\\|def registry_aliases\\|def registry_degraded\\|MODELS_FILE\" src/sofa/project_config.py src/sofa/gateway.py | head -30 && echo ==== && sed -n '/^def bound_models/,/^def /p' src/sofa/project_config.py | head -50` -> src/sofa/project_config.py:263:def write_json(path, value, *, mode=None): src/sofa/project_config.py:285:def write_jsonl(path, records): src/sofa/project_config.py:304:def read_json(path): src/sofa/project_config.py:485:MODELS_FILE = \"config/models/models.yaml\" src/sofa/project_config.py:515: raise ValueError(f\"{MODELS_FILE} is not readable YAML: {exc}\") from exc src/sofa/project_config.py:518:def\n- `cd /source && grep -rn \"non-mapping\\|not a dict\\|not a mapping\\|not_a_dict\\|isinstance(previous\" tests/sofa/ src/sofa/ | head -30 && echo ==== && git branch -a | head && git log --oneline -3` -> tests/sofa/test_c4_head_boundary_inputs.py:4:padded or non-text stored head, and a stored row that is not a mapping, must never tests/sofa/test_c4_head_boundary_inputs.py:6:is not a mapping is refused by name instead of silently hiding every prior finding tests/sofa/test_c4_head_boundary_inputs.py:48: with self.assertRaisesRegex(Refused, \"stored findings are not a mapping\"): tests/sofa/test_concur\n- `cd /source && sed -n '300,330p' src/sofa/project_config.py && echo ==== && grep -n \"carried\\|operator\\|timeout\\|limit\\|non\\|dict\\|list\" tests/sofa/test_project_config_pair_order.py | head -40 && echo ==== && wc -l tests/sofa/test_project_config_pair_order.py` -> finally: tmp.unlink(missing_ok=True) def read_json(path): return json.loads(path.read_text(encoding=\"utf-8\")) # Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings() # cannot disagree about what project.json accepts. STORE_COMMIT_BOUNDS = {\"max_files\": (1, 1000000), \"max_minutes\": (1, 1440)} STORE_COMMIT_DEFAULTS = {\"max_files\": 100, \"max_minutes\": 60\n- `read_memory` -> \n- `cd /source && grep -rn \"operator.json\\|operator binding\" docs/design/ | grep -i \"mapping\\|refus\\|corrupt\\|non-\" | head -20; echo ====; grep -rln \"operator.json\" docs/design/ | head` -> docs/design/requirements.md:480:- An interrupted sofa init is not resumable: when it created .sofa/ledger.db and stopped before the operator binding was written, the next run refuses with \"ledger exists but operator binding is missing\"; to recover, delete .sofa/ledger.db and rerun sofa init. ==== docs/design/process-definition.md\n- `cd /source && grep -rn \"protected\\|protected_tests\" config/process/process.sofa.yaml 2>/dev/null | head; echo ====; sed -n '1,80p' config/process/process.sofa.yaml 2>/dev/null` -> 219: signals: [protected, protected-after-additions, unprotected-with-reasons] } 424: violation_coordinator: runner-protected 667:# edits no protected file. The requirements prose at those anchors already 687:# above). The implement step changes no retry value and edits no protected file; 709:# untouched and no protected test is edited. ==== # The Sofa-native process: Sofa runs its own backlog (Re\n- `cd /source && grep -n \"operator binding\\|operator.json\\|binding\" docs/design/requirements.md | sed -n '1,40p'` -> 480:- An interrupted sofa init is not resumable: when it created .sofa/ledger.db and stopped before the operator binding was written, the next run refuses with \"ledger exists but operator binding is missing\"; to recover, delete .sofa/ledger.db and rerun sofa init.\n- `cd /source && PYTHONPATH=src timeout 90 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order 2>&1 | tail -5` -> 1. test-model 1. test-model 1. reg/cls 2. reg/impl 3. reg/ver"
+      "last_step_run": "2731ebb6bbd14191a23a7822e59bb2cb",
+      "process_version": "26203d4e7187b1b6ca4b6b840d0ba0f9a5c47be5f6f8eca9102f6027f316ba92",
+      "research_carry": " | head -30 && echo ==== && git rev-parse HEAD` -> 149: requires: [item, workspace, project_checks.sofa], 218: requires: [task.done_criteria, project_checks.sofa, workspace], cost: m, 221: requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.sofa, project_memory], 224: requires: [task.done_criteria, task.work_description, workspace, project_checks.sofa], 226: check-build: { mechani\n- `cd /source && grep -n \"^def prompt\\|^def limit\" -A25 src/sofa/project_config.py | head -70` -> 715:def prompt(label, default): 716- try: 717- return input(f\"{label} [{default}]: \").strip() or str(default) 718- except EOFError: 719- raise ValueError(\"setup requires confirmation; rerun sofa init in a terminal\") from None 720- 721- 722-def validate_timing(timeout, reserve): 723- if type(timeout) is not int or not 1 <= timeout <= 3600: 724- raise ValueError(\"expected a 1..3600 second step timeo\n- `cd /source && PYTHONPATH=src timeout 200 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order 2>&1 | tail -6; echo \"EXIT=${PIPESTATUS[0]}\"` -> 1. test-model 1. test-model 1. test-model 1. reg/cls 2. reg/impl 3. reg/ver /bin/sh: 1: Bad substitution\n- `cd /source && PYTHONPATH=src timeout 200 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order > /tmp/pg.log 2>&1; echo \"EXIT=$?\"; grep -E \"^(OK|FAILED|Ran )\" /tmp/pg.log; tail -3 /tmp/pg.log` -> EXIT=120 owner = prompt(\"Human decision owner\", getpass.getuser()) ~~~~~~~~~~~~~~~^^ File \"/usr/lib/python3.13/getpass.py\", line 175, in g\n- `cd /source && wc -l /tmp/pg.log; grep -cE \"^(test_|ERROR|FAIL)\" /tmp/pg.log; tail -25 /tmp/pg.log` -> wc: /tmp/pg.log: No such file or directory grep: /tmp/pg.log: No such file or directory tail: cannot open '/tmp/pg.log' for reading: No such file or directory\n- `cd /source && T=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-b55b361606d74e53a3927f78101a6bcc-0/sofa-opencode-v2/tmp/opencode && PYTHONPATH=src timeout 200 python -m unittest tests.sofa.test_project_config_pair_guard > $T/pg.log 2>&1; echo \"EXIT=$?\"; grep -E \"^(OK|FAILED|Ran )\" $T/pg.log; grep -nE \"^(ERROR|FAIL):\" $T/pg.log | head` -> /bin/sh: 1: cannot create /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-b55b361606d74e53a3927f78101a6bcc-0/sofa-opencode-v2/tmp/opencode/pg.log: Directory nonexistent EXIT=2 grep: /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-b55b361606d74e53a3927f78101a6bcc-0/sofa-op\n- `cd /source && PYTHONPATH=src timeout 240 python -m unittest tests.sofa.test_project_config_pair_guard > /tmp/pg.log 2>&1; echo \"EXIT=$?\"; grep -E \"^(OK|FAILED|Ran )\" /tmp/pg.log; grep -nE \"^(ERROR|FAIL):\" /tmp/pg.log | head -5; tail -4 /tmp/pg.log` -> EXIT=120 32:ERROR: test_both_present_init_completes (tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes) 54:ERROR: test_existing_refusal_text_and_carried_pair_are_pinned (tests.sofa.test_project_config_pair_guard.GuardTests.test_existing_refusal_text_and_carried_pair_are_pinned) 79:ERROR: test_fresh_init_creates_ledger_sized_from_the_answered_pair (tests.sofa.tes\n- `cd /source && sed -n '30,60p' /tmp/pg.log; echo ====; sed -n '175,185p' /usr/lib/python3.13/getpass.py` -> sed: can't read /tmp/pg.log: No such file or directory ==== raise OSError('No username set in the environment') from e # Bind the name getpass to the appropriate function try: import termios # it's possible there is an incompatible termios from the # McMillan Installer, make sure we have a UNIX-compatible termios termios.tcgetattr, termios.tcsetattr except (ImportError, AttributeError): try:\n- `cd /source && W=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/98e0cc48a014ada6c77c3a8bbdabb50d && PYTHONPATH=src timeout 240 python -m unittest tests.sofa.test_project_config_pair_guard > $W/pg.log 2>&1; echo \"EXIT=$?\"; sed -n '1,35p' $W/pg.log` -> /bin/sh: 1: cannot create /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/98e0cc48a014ada6c77c3a8bbdabb50d/pg.log: Directory nonexistent EXIT=2 sed: can't read /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/98e0cc48a014ada6c77c3a8bbdabb50d/pg.log: No such file or directory\n- `cd /source && USER=operator LOGNAME=operator PYTHONPATH=src timeout 240 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order > /tmp/pg2.log 2>&1; echo \"EXIT=$?\"; grep -E \"^(OK|FAILED|Ran )\" /tmp/pg2.log; grep -nE \"^(ERROR|FAIL):\" /tmp/pg2.log | head -5` -> EXIT=120 Ran 42 tests in 0.289s FAILED (errors=10) 36:ERROR: test_both_present_init_completes (tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes) 58:ERROR: test_ledger_present_without_binding_completes (tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_present_without_binding_completes) 80:ERROR: test_refuses_ledger_without_operator_binding (tests\n- `cd /source && sed -n '30,58p' /tmp/pg2.log` -> sed: can't read /tmp/pg2.log: No such file or directory\n- `cd /source && USER=operator LOGNAME=operator PYTHONPATH=src timeout 240 python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order 2>&1 | sed -n '30,60p'` -> ResourceWarning: Enable tracemalloc to get the object allocation traceback /usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x70c089094130> def __setattr__(self, name, value): ResourceWarning: Enable tracemalloc to get the object allocation traceback E.......E ====================================================================== ERROR: ",
+      "design": "Fix: guard carry comparison in `src/sofa/project_config.py:initialize_config`. Change `carried = previous if (previous.get(\"base\"), previous_model) == (base, model) else {}` to `carried = previous if isinstance(previous, dict) and (previous.get(\"base\"), previous_model) == (base, model) else {}`. Non-mapping stored binding -> empty carry; prompts use planner-timing defaults; the later `write_json` at `initialize_config` binding save rewrites a well-formed binding. Matches neighbours: `_refuse_stale_binding` reads `pools = binding.get(\"pools\") if isinstance(binding, dict) else None` and returns when not a dict; legacy branch guards `isinstance(previous, dict) and isinstance(previous.get(\"model\"), str)`; `bound_models` guards its pool read, so `previous_model` is already safe. Rejected alternative: named refusal naming the private binding file. Rejected because `docs/design/requirements.md` documents only the ledger-missing refusal (\"ledger exists but operator binding is missing\"; delete ledger and rerun); no requirement names a corrupt private-binding refusal, `_refuse_stale_binding` already returns silently on a non-dict binding, and a refusal would be new unrequested surface blocking init on a file no doc mentions. Empty carry self-heals on save. Boundaries: dict-binding carry unchanged; fresh init unchanged; legacy `model` alias carry unchanged; both refusal texts unchanged; no public API or caller-visible text change for dict bindings; revertible by one-line revert. Touchpoints: one line plus one case in `tests/sofa/test_project_config_pair_guard.py` -> risk low, cost band s.",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_config.py:initialize_config (carried assignment); tests/sofa/test_project_config_pair_guard.py (new case in module, subclass of `InitializeConfigLedgerBindingPairTest`)",
+          "check": "New case in `tests/sofa/test_project_config_pair_guard.py`, in class `InitializeConfigLedgerBindingPairTest` fixture (setUp patches `project_config.prompt`, `model_inventory`, `registry_aliases`, `WORKFLOWS`, `MODELS`, `state_dir` via `XDG_STATE_HOME`): write `self.operator` as JSON `[\"not-a-mapping\"]`, call `self._run()`; run `USER=operator PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -k NonMapping -v`. Case does not exist yet; implementer adds it because risk low sets `acceptance_tests_pre_implementation: false`.",
+          "expected": "Exit 0; `initialize_config` returns the `.sofa/project.json` path; both project.json and the private binding file exist afterwards; no exception escapes. Red before the guard at the `carried` assignment (`'list' object has no attribute 'get'`), green after.",
+          "id": "c1-non-mapping-binding-completes",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py::InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
+          "check": "Existing protected test `InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned` in `tests/sofa/test_project_config_pair_guard.py`: CARRIED dict binding present, ledger missing.",
+          "expected": "Exit 0; text stays `operator binding exists but ledger is missing; restore it before running`; prompts receive Step timeout 77, soft 10.0, hard 99.0.",
+          "id": "c2-dict-carry-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py::LegacyBindingCarry.test_legacy_alias_binding_still_carries_its_defaults",
+          "check": "Existing protected test `LegacyBindingCarry.test_legacy_alias_binding_still_carries_its_defaults` in `tests/sofa/test_project_config_pair_guard.py`: dict binding with `base` and `model` keys, no pools, ledger missing.",
+          "expected": "Exit 0; `ValueError` ledger refusal fires; Step timeout 77, soft 10.0, hard 99.0 reach prompts through the legacy `model` alias carry.",
+          "id": "c3-legacy-alias-carry-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py::GuardTests.test_both_present_init_completes",
+          "check": "Existing protected test `GuardTests.test_both_present_init_completes` in `tests/sofa/test_project_config_pair_guard.py`: ledger created through `Ledger.create` plus CARRIED dict binding.",
+          "expected": "Exit 0; returns project.json path; both files exist; prior ledger bytes unchanged; no pair refusal fires.",
+          "id": "c4-both-present-rerun-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa; src/sofa/project_config.py:initialize_config; tests/sofa/test_project_config_pair_guard.py",
+          "check": "`project_checks.sofa` from `config/process/process.sofa.yaml`: `python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+          "expected": "Each command exits 0; full unfiltered suite, zero failures; no new ruff or mypy diagnostic on `initialize_config` or the added case. Runner records counts; prose pins none.",
+          "id": "c5-project-checks-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:initialize_config; tests/sofa/test_project_config_pair_guard.py (existing classes unchanged)",
+          "check": "Read implementation diff: only the isinstance guard on the `carried` assignment in `initialize_config` plus one added case in `tests/sofa/test_project_config_pair_guard.py`; no edit to existing assertions in `InitializeConfigLedgerBindingPairTest`, `GuardTests`, `PoolsBindingAcceptance`, `LegacyBindingCarry`; no new refusal string.",
+          "expected": "Diff touches only guarded carry line and one added case; existing protected assertions byte-identical; no `operator binding` refusal text added.",
+          "id": "c6-diff-scope-one-line-plus-case",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-non-mapping-binding-completes",
+            "c2-dict-carry-unchanged",
+            "c3-legacy-alias-carry-unchanged",
+            "c4-both-present-rerun-unchanged",
+            "c5-project-checks-green",
+            "c6-diff-scope-one-line-plus-case"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/project_config.py:initialize_config change `carried = previous if (previous.get(\"base\"), previous_model) == (base, model) else {}` to `carried = previous if isinstance(previous, dict) and (previous.get(\"base\"), previous_model) == (base, model) else {}`. Non-mapping stored binding falls to empty carry; prompts use planner-timing defaults; the later write_json rewrites well-formed binding. Do not add a refusal string. Add one case to tests/sofa/test_project_config_pair_guard.py inside `InitializeConfigLedgerBindingPairTest`: write operator.json as `[\"not-a-mapping\"]`, call self._run(), assert return equals self.project_json, no exception, project.json and operator.json exist. Note `GuardTests` subclasses the fixture class, so the added case also runs there; that is acceptable. If the binding-without-ledger refusal fires before the carry line for a non-mapping binding with no ledger, create the ledger first in the case (`Ledger.create(self.db, SOFT, HARD)`) so the carry line is reached; keep the assertion red-before/green-after intent. Leave existing assertions in InitializeConfigLedgerBindingPairTest, GuardTests, PoolsBindingAcceptance, LegacyBindingCarry byte-identical.",
+          "key": "t1-guard-carry-non-mapping",
+          "title": "Guard non-mapping stored binding in initialize_config carry comparison",
+          "touchpoints": [
+            "src/sofa/project_config.py:initialize_config (carried assignment)",
+            "tests/sofa/test_project_config_pair_guard.py:InitializeConfigLedgerBindingPairTest (new case)",
+            "tests/sofa/test_project_config_pair_guard.py:GuardTests.test_both_present_init_completes (protected, unchanged)",
+            "tests/sofa/test_project_config_pair_guard.py:LegacyBindingCarry.test_legacy_alias_binding_still_carries_its_defaults (protected, unchanged)",
+            "tests/sofa/test_project_config_pair_guard.py:InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned (protected, unchanged)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-17160c4a8dc91187cb462c95da4706cd"
+      ]
     }
   },
   "master_sha256": "77ac817e4fb87b4d9237dafe23cbbeeaec517a9ccbaefa99e25e5398a9fbad3a",
-  "notes": "Planning paused: ValueError: cited symbol not defined: tests/sofa/test_project_config_pair_guard.py::NonMappingBindingCarryTest; deferred 1; no retry charged"
+  "notes": "Planning paused: ValueError: cited symbol not defined: tests/sofa/test_project_config_pair_guard.py::NonMappingBindingCarryTest; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: operator.json; deferred 2; no retry charged"
 }

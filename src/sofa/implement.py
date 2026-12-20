@@ -1101,20 +1101,26 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
+        if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
-            # edits are exact-diff; short reasoning is the right trade.
-            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every edit is a "
+            # edits are exact-diff; short reasoning is the right trade. This line is about code edits: a guard
+            # is declared by the wrong change it names, not by an implementation preimage.
+            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every code edit is a "
                                  "minimal {path,old,new} diff that must match the file exactly once; keep your "
                                  "reasoning short and spend the budget on the answer, not on a long trace.")
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "protect-tests":
-            bundle["prompt"] += ("\nGuards are proven by the runner deterministically: the guard case must fail on "
-                                 "the implementation reverted to the protection base and pass at head. Do not spend "
-                                 "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
-                                 "fast path, and a stale one falls back to differential proof automatically.")
+            bundle["prompt"] += ("\nDeclare each guard by the wrong change it catches, in the shape "
+                                 "{criterion, path, case, wrong_change}: name wrong_change, never transcribe an "
+                                 "implementation preimage. Guards are proven by the runner deterministically: the "
+                                 "guard case must fail on the implementation reverted to the protection base and "
+                                 "pass at head. An exact {path,old,new} mutation is optional and only a fast path; "
+                                 "a stale one falls back to differential proof automatically. "
+                                 "Keep your reasoning short and spend the budget on the answer: a protection "
+                                 "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
+                                 "and stop there.")
         if step in ("implement", "protect-tests"):
             bundle["prompt"] += ("\nIf the work needs a path outside the task's declared touchpoints (including an "
                                  "existing protected test or pin), declare it explicitly in scope_expansion: an array "
@@ -1140,7 +1146,11 @@ class Worker:
                                  "pass contradicting a nonzero exit is refused. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
-                                 "use it to avoid deciding."
+                                 "use it to avoid deciding. Judge every verdict against the executed criterion "
+                                 "records: a pass contradicting an executed nonzero exit is refused, never a pass, "
+                                 "and a pass contradicted by its executed record never stands; beside the "
+                                 "executed-record-is-not-unverifiable rule, an executed record also refutes an "
+                                 "unverifiable verdict."
                                  "\nTest integrity: the acceptance set is the tests the protection step added; "
                                  "adding them is intact. sensors-touched only when this implementation modified "
                                  "or deleted an existing acceptance test relative to the protection commit — a "
@@ -1344,9 +1354,19 @@ class Worker:
             self.ledger.published(run)
 
     # --- git and checks ------------------------------------------------------------------
+    @staticmethod
+    def _forbid_force_push(args):
+        """Refuse any push carrying a force flag: remote history must only ever advance fast-forward."""
+        if "push" not in args:
+            return
+        tail = args[args.index("push") + 1:]
+        if any(token in ("--force", "-f") or token.startswith("--force-with-lease") for token in tail):
+            raise Refused("force push is forbidden: remote history may only advance fast-forward")
+
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
+        self._forbid_force_push(args)
         try:
             p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                                 "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
@@ -1360,33 +1380,18 @@ class Worker:
         return p.stdout.strip()
 
     def publish_branch(self, tree, branch, *, tracking=False, source=None):
-        """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
+        """Push ``branch`` to origin with a plain fast-forward-only push; force is never allowed.
 
-        A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
-        have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
-        overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
-        that one: the push is accepted over a stale local view and still refused if the branch moves between the
-        two calls. A branch the remote does not have yet is pushed without an expect clause. With
-        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
-        keeps the argv identical for existing callers. ``source`` names the refspec to push instead of the
-        default ``HEAD:<ref>``, so a caller whose argv pushes the branch by name keeps that form.
+        The remote head must already be an ancestor of this push. A diverged branch is refused by git and
+        surfaced as a task refusal instead of overwriting whatever another actor put on the remote. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch;
+        ``source`` names the refspec to push instead of the default ``HEAD:<ref>``.
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
-        # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
-        # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
-        # ``--heads`` restricts the answer to branch heads, so a tag sharing the branch name is never read as
-        # the branch head, and the argv matches the ls-remote lookup push_and_open used inline before the move.
-        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "--heads", "origin", ref)
-        sha = out.split()[0] if out.split() else ""
-        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
-        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
-        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
-        # non-fast-forward re-push is refused by git rather than forced.
-        held = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
+        need(str(branch) not in ("main", "refs/heads/main"),
+             "refusing to push directly to main")
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
-        if held:
-            args.append("--force-with-lease=" + ref + ":" + held)
         if tracking:
             # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
             args.append("-u")
@@ -2520,8 +2525,12 @@ class Worker:
                 "request": req.get("reason"), "at": task.get("updated")})
             if decision == "park":
                 impl["referee_request"] = None
-                m["park_reason"] = "referee: " + root_cause + " | " + instruction
-                return None
+                resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
+                          else "implement")
+                question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
+                            f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
+                            "Approve with the needed input to resume this step, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, resume)
             if decision == "allow_exception" and paths:
                 added = apply_scope_expansion(
                     task, m, [{"path": p, "reason": "referee exception: " + root_cause} for p in paths],
@@ -2546,6 +2555,8 @@ class Worker:
             impl["related"] = related
             return "protect-tests"
         if step == "protect-tests":
+            # Guard shape: {criterion, path, case, wrong_change}; wrong_change names the sensor, and an exact
+            # mutation is optional fast path only, so no preimage is transcribed.
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
             declared_before = {touchpoint_path(str(t)) for t in m.get("touchpoints") or []}
@@ -2811,8 +2822,11 @@ class Worker:
             if self.verification_unverifiable(out, records=records):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
                 # implementer can make, so it needs a person, not another blind corrective round.
-                m["park_reason"] = self.verification_failures(out, records=records)
-                return None
+                failure = self.verification_failures(out, records=records)
+                question = (f"Criterion verification is unverifiable for {task.get('id')}: {failure[:900]}. "
+                            "Provide the missing evidence or operator direction, then approve to resume "
+                            "verify-done, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, "verify-done")
             return self.correct(task, m, self.verification_failures(out, records=records))
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
@@ -2841,8 +2855,10 @@ class Worker:
             if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
                                                "resume": nxt}):
                 return "referee"
-            m["park_reason"] = full
-            return None
+            question = (f"Correction limit {limit} reached and the referee retry limit is exhausted for "
+                        f"{task.get('id')}. Resume cursor: {nxt}. Last failure: {full[:900]}. "
+                        "Approve with operator direction to resume this step, or deny to park the task.")
+            return self.open_operator_gate(task, m, question, nxt)
         return nxt
 
     def repair_guard(self, task, m, reason, *, nxt="protect-tests"):
@@ -2873,22 +2889,28 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_guard_gate(self, task, m, question, resume):
-        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+        """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
         from .decisions import open_decision
-        if resume not in CURSORS or resume == "worktree":
-            resume = "protect-tests"
+        if resume not in CURSORS or resume in ("worktree", "referee"):
+            resume = "implement"
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "guard", question, policy, QUEUE, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
             m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": QUEUE, "resume": resume, "answer": None, "actor": None}
+                             "queue": queue, "resume": resume, "answer": None, "actor": None}
         log = getattr(self, "log", None) or (lambda *a, **k: None)
-        log("implement.guard_gate", issue=task.get("id"), resume=resume, reason=question[:400])
+        log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
+
+    def open_guard_gate(self, task, m, question, resume):
+        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+        if resume not in CURSORS or resume == "worktree":
+            resume = "protect-tests"
+        return self.open_operator_gate(task, m, question, resume)
 
     @staticmethod
     def known_case(case, inventory):
@@ -2991,11 +3013,9 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
-        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
-        # never a blind force.
-        # The refspec stays the branch name: that is the argv the initial open has always pushed, and changing it
-        # under the move to the shared lease helper would rewrite a caller-visible push for no gain.
+        # Publishing is always a plain fast-forward push (never --force or --force-with-lease): a remote
+        # head that moved is refused so another actor's commits are never overwritten.
+        # The refspec stays the branch name: that is the argv the initial open has always pushed.
         self.publish_branch(tree, branch, tracking=True, source=str(branch))
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()

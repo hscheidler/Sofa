@@ -608,7 +608,10 @@ def main():
         if args.action == "quality":
             from . import quality as quality_module
             if args.quality_action == "scan":
-                snapshot = quality_module.scan_project(repo, refresh_components=args.refresh_components)
+                def quality_progress(message):
+                    print(f"quality scan: {message}", file=sys.stderr, flush=True)
+                snapshot = quality_module.scan_project(repo, refresh_components=args.refresh_components,
+                                                       progress=quality_progress)
                 print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
                       else quality_module.latest_report(repo))
                 return 0
