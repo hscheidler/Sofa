@@ -65,7 +65,8 @@ sofa status .
 
 `sofa init .` proposes a workflow, confirms the local OpenAI-compatible API
 base, picks a model from its `/models` inventory and records the decision owner
-and the step timeout. `sofa launch .` authorises processing with that saved
+and the step timeout, including 240 seconds for the final answer. `sofa launch .`
+authorises processing with that saved
 binding, and `sofa status .` reports the workflow, the eligible count, the
 active steps, the log path and health. The first-run walkthrough, the log and
 transcript locations, the file layout and the classifier pool models are kept in
