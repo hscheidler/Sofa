@@ -44,7 +44,7 @@ triggers. Graphs below name queues, never positions.
 | `pull-request` | `implement` after review preparation/referee hand-off | `validate-and-merge` | empty |
 | `low-value-candidates` | `classify`/`classify-indirect` disposition `not-worth-it` | scheduled improvement review (`review-low-value-candidates`) | grouped-or-dropped |
 | `improvement-review` | the interval trigger (30d by default; 90d can be configured) | `improvement-review` (`review-file-memory` -> `review-low-value-candidates`) | empty |
-| `failed-work` | a step past its retry limit, exhausted corrections, a denied/expired gate, or an unresolvable merge conflict | operator review | operator-review |
+| `failed-work` | a step past its retry limit, a denied/expired gate, or an unresolvable merge conflict | operator review | operator-review |
 
 The Chufu MVP profile declares the same queues except `low-value-candidates` and
 `improvement-review`, and its `operations` queue is declared for the diagnostic rows. The external
@@ -159,7 +159,7 @@ factory does not by itself enable a step in M1.
 | `related-tasks` | Tasks the same change could solve | model · work | `related-tasks` | `s` | related task ids and evidence |
 | `protect-tests` | Current tests guard against this change | model · sensor | `protect-tests` | `m` | guards (criterion, path, case, wrong_change, optional mutation), verdict; deterministic differential proofs; assertions are never weakened |
 | `implement` | Implementation | model · work | `implement-sofa` (Sofa); `implement-chufu` (Chufu) | `l` | edits/change, or a cited no-op acknowledgement; optional bounded `drive_by` observation fixes |
-| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths, instruction; capped at `REFEREE_LIMIT` rounds |
+| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths, instruction; capped at `REFEREE_LIMIT` rounds; a `park` decision or exhausted referee rounds opens a human gate with the worktree and branch preserved |
 | `check-build` | Run project checks | compute · sensor | none (`project_checks.sofa` or `project_checks.chufu`) | `none` | check results and criterion records; Sofa runs ruff, mypy and the full unfiltered unit suite; failures feed correction |
 | `verify-done` | Success against each done criterion | model · sensor | `verify-done` | `m` | integrity `sensors-intact`/`sensors-touched`/`out-of-scope` plus one verdict per criterion (`pass`/`fail`/`unverifiable`) with evidence |
 | `verify-quality` | Predict the review verdict | model · sensor | `review-change-coordinator` with checklist `[review-behavior, review-test-evidence, review-readability, review-error-handling]` | `m` | probability (0–1 or null) and checklist evidence; advisory prediction, no threshold configured |
@@ -182,7 +182,7 @@ a configuration error (`profile.validate_profile`).
 | `reproduce` | `reproduced` · `not-reproduced` with kind `missing-information` · `environment-mismatch` · `not-in-current-build` | `not-reproduced -> unreproducible-defects`; the model writes a minimal failing test in the task worktree, the runner executes the project checks and derives the verdict from that executed result (not the model claim); an uncollectable or green test gets one informed retry, then parks |
 | `check-build` | `pass` · `fail` · `inconclusive` | `fail` feeds correction (or `protect-tests` for a guard/test-only failure); a timeout is exit 124, never a pass; an incomplete or inconclusive result re-enters and is never a pass |
 | `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected-with-reasons` opens a human guard gate with the worktree and branch preserved (it does not park in `failed-work`); the runner derives the verdict from edits, proves each guard deterministically, and never weakens or deletes an existing assertion |
-| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion parks for a person; `sensors-touched` is a hard integrity failure rather than a pass |
+| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion opens a human gate for a person; `sensors-touched` is a hard integrity failure rather than a pass |
 | `verify-quality` | profile signals `predicted-pass` · `not-predictable`; the delivery answer carries `probability` (0–1 or null) and `checklist` evidence | Advisory prediction only: no threshold is configured; the Coordinator decides whether to open the adversarial review in `review-prepare`, and a declined review is a correction round |
 | `risk-audit` | verified risk level and a policy-valid perspective subset | May not downgrade the classified `change_risk`. A raised actual risk expands the review to the full actual-risk perspective set; a matching/lower risk may narrow the set to the mandatory `review-behavior` + `review-test-evidence` plus selected perspectives within the reviewer cap. The audit is recorded on the task at the reviewed head |
 | `adversarial-review` | profile signals `pass` · `fail` · `blocked`; reviewer verdicts `LGTM` · `reject` · `blocked` | A review always decides: `LGTM` accepts, `reject` sends the task to rework with the findings that cause it, and `blocked` or worsening findings opens the human gate, never a pass. Only open findings matter; `reject` requires at least one open in-scope finding of major/critical/unknown severity. Minor/trivial-only findings take a polish pass (fix, re-check, merge without another review). Rounds converge and a finding that survives the rework limit escalates to the human gate (Tenet 4) |
@@ -371,7 +371,8 @@ solve; `protect-tests` owns the acceptance tests and guards; `implement` changes
 `verify-done` judges each criterion; `verify-quality` predicts the review; `review-prepare`
 assembles the evidence and lets the Coordinator decide whether to open review; the configured
 graph ends at `referee`, which adjudicates a correction/exception request (at most
-`REFEREE_LIMIT = 2` rounds) and returns the task to `implement`/`protect-tests` or parks it.
+`REFEREE_LIMIT = 2` rounds) and returns the task to `implement`/`protect-tests`; a `park` decision
+or exhausted referee rounds opens a human gate with the branch and worktree preserved.
 On a clean passage `implement.project` sends the task to `pull-request`, where `validate-and-merge`
 starts at `risk-audit` (or directly at `merge` after a minor polish pass).
 
@@ -402,9 +403,11 @@ evidence, not a route, and no draft/sensor set binding is required in M1.
 workspace and evidence. Each candidate (`work_contract`) correction counts once against the risk
 level's `verify_rounds_max`; the initial implementation is not a correction. Guard/test-only
 failures are owned by `protect-tests` and use its budget-free repair path, not this counter. If
-another candidate correction would exceed the cap, the referee decides, then the item parks in
-`failed-work` for operator review. Restarts and queue moves do not refresh it. An infrastructure,
-timeout, output-contract or guard/test-repair failure is not a correction to the candidate.
+another candidate correction would exceed the cap, the referee decides; if the referee asks for
+operator input or its rounds are exhausted, the item opens a human gate with the worktree and branch
+preserved for operator direction rather than parking in `failed-work`. Restarts and queue moves do
+not refresh the correction counter. An infrastructure, timeout, output-contract or guard/test-repair
+failure is not a correction to the candidate.
 
 **Decision — failure taxonomy and retry ownership.** Every failed attempt has one recorded cause:
 `provider_pre_inference` (429/5xx/connection or paused pool), `provider_configuration` (401/403/404,
@@ -470,7 +473,7 @@ routes:
   adversarial-review: { fail -> rework, blocked -> human-gate }
   merge: { fail -> rework, conflict -> rework }
 before_merge: human-gate
-on_correction_limit: failed-work
+on_correction_limit: human-gate
 merge_queue: absent
 
 Chufu MVP validate-and-merge (in pull-request):
@@ -499,8 +502,8 @@ to hold this pull request. Rounds converge: a rework round re-checks the open si
 that finds no worse open finding than the previous round stays in rework, and a round that finds a
 new or worsened major/critical/unknown finding escalates to the human gate instead of looping; a
 finding surviving two rework rounds also escalates. Rework rounds count against the combined
-`verify_rounds_max`, and exhaustion parks in `failed-work` (`Promoter.review_convergence`,
-`send_to_rework`).
+`verify_rounds_max`, and exhaustion opens a human gate with the branch, pull request and worktree
+preserved (`Promoter.review_convergence`, `send_to_rework`).
 
 Human approval is required for high/extreme risk or severity levels (the `human_gate: required`
 effect): `decisions.release_task` opens the human gate before the task enters
@@ -855,14 +858,14 @@ runner described by [config/process/README.md](../../config/process/README.md).
 
 | Knob | Where it is read | Documented value | Enforced today |
 | --- | --- | --- | --- |
-| Ledger slot (`per-item`, not global) | `diwan.Ledger.admit` (`src/diwan/__init__.py`) | one active run per item, plus one active run per classifier slot | yes (unique partial indexes `active_item` and `active_model`) |
-| `scheduling.concurrency.per_project` | `concurrency_limits`/`concurrency` in `src/sofa/controller.py`; `launch` passes it as `SOFA_MAX_WORKERS`; `Controller.max_workers` caps total workers and `delivery_cap = max_workers - classifier_max` | Sofa 12; Chufu 1 | yes — total and delivery worker caps |
+| Ledger slot (`per-item`, not global) | claim query in `sofa/ledger.py` | one active run per item, plus one slot per classifier | yes |
+| `scheduling.concurrency.per_project` | read by `concurrency()` in `src/sofa/controller.py` (summed with `classifier` into `SOFA_MAX_WORKERS`), consumed by `Controller.max_workers` = `max(1, env SOFA_MAX_WORKERS or 1)`, which gates the claim loop | Sofa 12; Chufu 1 | yes — worker caps; catalog caps are read separately for route admission |
 | `classifier` | `concurrency_limits` in `src/sofa/controller.py`; `Controller.classifier_max` (raised to the size of the configured classification pool) | Sofa 4; Chufu 1 | yes — dedicated classifier slots |
 | `per_queue` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa 12; Chufu 1 | declared and validated only |
 | `per_provider` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: git_host 12; Chufu 1 | declared and validated only |
-| `agent_pool` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: max 16; Chufu max 1 | declared and validated only |
-| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, strata 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller; the controller also reads the same catalog cap per alias for admission |
+| `agent_pool` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: max 16; Chufu 1 | declared and validated only |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, strata 8, other catalog routes 8 (fallback 1) | controller-enforced per-alias admission; a full alias is reported as `route_saturated` |
 
 Values are taken from `config/process/process.sofa.yaml` (`scheduling.concurrency`: `per_project` 12, `classifier` 4, `per_queue` 12, `per_provider` strata 4 / copilot 1, `per_resource` git_host 12, and `agent_pool` max 16), from `config/gateway/strata.yaml` (`model_list[].litellm_params.max_parallel_requests`: deepseek 8, glm 8 and strata 8; 1 is the fallback only for an entry with no cap), and from `config/process/process.mvp.yaml` (`scheduling.concurrency`: every knob 1, and `profile.validate_profile` requires exactly 1 in that profile).
 
@@ -887,7 +890,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget and escalates to a human gate instead of `failed-work` |
+| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; correction/rework exhaustion and referee operator-input calls open human gates with work preserved |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements; profiles declare `merge_queue: absent` |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success; Sofa uses local ruff, mypy and unfiltered unit suite |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |
