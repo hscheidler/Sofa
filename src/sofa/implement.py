@@ -27,6 +27,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification
+from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -1434,12 +1435,8 @@ class Worker:
     # --- git and checks ------------------------------------------------------------------
     @staticmethod
     def _forbid_force_push(args):
-        """Refuse any push carrying a force flag: remote history must only ever advance fast-forward."""
-        if "push" not in args:
-            return
-        tail = args[args.index("push") + 1:]
-        if any(token in ("--force", "-f") or token.startswith("--force-with-lease") for token in tail):
-            raise Refused("force push is forbidden: remote history may only advance fast-forward")
+        """Refuse every destructive or broad push shape, not only literal force flags."""
+        forbid_destructive_git(args)
 
     def git(self, cwd, *args):
         if not args:
@@ -1644,15 +1641,51 @@ class Worker:
             fp.parent.mkdir(parents=True, exist_ok=True)
             fp.write_text(updated[path], encoding="utf-8")
 
-    def commit(self, tree, subject, body=None, *, amend=False):
-        self.git(tree, "add", "-A")
+    def commit(self, tree, subject, body=None, *, amend=False, paths=None):
+        """Commit only the explicit paths of this turn, never the whole working tree.
+
+        Staging with pathspecs keeps check-generated artifacts and unrelated pre-existing changes out of the
+        commit. The staged diff is checked for unexpected paths, deletions/renames, binary files and an
+        unreasonable size before the commit is created.
+        """
+        normalized = sorted({safe_path(touchpoint_path(str(p))) for p in (paths or []) if str(p).strip()})
+        if not normalized:
+            raise Refused("commit requires the explicit changed paths of this turn")
+        if amend:
+            branch = self.git(tree, "rev-parse", "--abbrev-ref", "HEAD")
+            if branch in ("main", "HEAD", "refs/heads/main"):
+                raise Refused("refusing to amend a commit on " + branch)
+        self.git(tree, "add", "-A", "--", *normalized)
+        status = self.git(tree, "diff", "--cached", "--name-status", "--no-renames", "--", *normalized)
+        for line in status.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            status_code, path = parts[0].strip(), parts[-1].strip()
+            if path not in normalized:
+                raise Refused("commit would include an unexpected path: " + path)
+            if status_code.startswith(("D", "R")):
+                raise Refused("commit refuses deletion/rename of existing path: " + path)
+        numstat = self.git(tree, "diff", "--cached", "--numstat", "--no-renames", "--", *normalized)
+        changed_lines = 0
+        for line in numstat.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 3:
+                continue
+            if parts[0] == "-" or parts[1] == "-":
+                raise Refused("commit refuses binary change: " + parts[2])
+            if parts[0].isdigit() and parts[1].isdigit():
+                changed_lines += int(parts[0]) + int(parts[1])
+        if changed_lines > 200_000:
+            raise Refused("commit change is unreasonably large (%d lines)" % changed_lines)
         args = [tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                 "commit", "--no-gpg-sign", "-m", subject]
         if body:
             args += ["-m", body]
         if amend:
             args.append("--amend")
-        self.git(*args, "--allow-empty")
+        args += ["--allow-empty", "--", *normalized]
+        self.git(*args)
         return self.git(tree, "rev-parse", "HEAD")
 
     def commit_subject(self, task, m, *, protect=False):
@@ -2711,7 +2744,8 @@ class Worker:
                     impl["scope_expansions"] = expansion_records_before
                     return self.repair_guard(task, m, "the guard edit did not apply: " + str(exc),
                                              nxt="protect-tests")
-                self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+                self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True),
+                            paths=[e.get("path") for e in edits])
                 report = self.run_checks(tree)
                 if report["passed"] or guard_only_failures(report, guards):
                     impl["last_check"] = report
@@ -2871,7 +2905,8 @@ class Worker:
             # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
             amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
             impl["implement_head"] = impl["head"] = self.commit(
-                tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
+                tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend,
+                paths=[e.get("path") for e in edits])
             if drive_ids and hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys"):
                 remove_file_observation_ids(self.store, drive_ids)
             if isinstance(out.get("resolved"), dict):
@@ -3366,7 +3401,8 @@ class Worker:
         except Refused as exc:
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           "the proposed test edit did not apply: " + str(exc))
-        self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+        self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True),
+                    paths=[e.get("path") for e in edits])
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after

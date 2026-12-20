@@ -226,6 +226,8 @@ def worktree(state, checkout, revision, name, source_file=None):
     repo, tree = state / "source.git", state / name
 
     def git(*args):
+        from .git_guard import forbid_destructive_git
+        forbid_destructive_git(args)
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 

@@ -744,7 +744,7 @@ class MergeConflictTests(unittest.TestCase):
         p.git = self.fake_git(log)
         head = p.merge_main_after_resolution("/wt", ["src/sofa/x.py"])
         self.assertEqual(head, "OURS0")
-        origin_merges = [a for a in log["git"] if "origin/main" in a]
+        origin_merges = [a for a in log["git"] if "merge" in a and "origin/main" in a]
         self.assertEqual(len(origin_merges), 2)
         self.assertIn("-X", origin_merges[1])
         self.assertIn("ours", origin_merges[1])
